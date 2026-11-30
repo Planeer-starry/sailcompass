@@ -81,3 +81,23 @@ class GenerateImageRequest(BaseModel):
 class ParseIntentRequest(BaseModel):
     """一句话需求描述"""
     text: str = ""
+
+class TaskCreateRequest(GenerateRequest):
+    """M3a v1 创建任务请求：字段与旧 GenerateRequest 一致，product 必填"""
+
+
+class RetryRequest(BaseModel):
+    """M3a v1 重试请求：from_stage 可选，M3a 暂时从第 1 段重跑"""
+    from_stage: str | None = None
+
+
+class ComplianceStatusRequest(BaseModel):
+    """M3a v1 合规处理状态：待处理 / 已整改 / 不适用 / 已确认"""
+    status: str
+
+
+class ExportRequest(BaseModel):
+    """M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖"""
+    format: str = "docx"
+    sections: list[str] = []
+    contents: dict = {}

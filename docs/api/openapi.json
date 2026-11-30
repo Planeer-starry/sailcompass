@@ -797,10 +797,348 @@
         }
       }
     },
+    "/api/v1/tasks": {
+      "post": {
+        "summary": "Create Task V1",
+        "description": "创建任务并立刻返回任务快照；生成在后台执行（复用旧 /api/generate 逻辑）。",
+        "operationId": "create_task_v1_api_v1_tasks_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Tasks V1",
+        "description": "任务列表：按创建时间倒序，轻量字段。",
+        "operationId": "list_tasks_v1_api_v1_tasks_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}": {
+      "get": {
+        "summary": "Get Task V1",
+        "description": "任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。",
+        "operationId": "get_task_v1_api_v1_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/retry": {
+      "post": {
+        "summary": "Retry Task V1",
+        "description": "重试：沿用原资料重跑。M3a 从第 1 段重跑，from_stage 暂忽略。",
+        "operationId": "retry_task_v1_api_v1_tasks__task_id__retry_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryRequest",
+                "default": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/compliance/{row_key}": {
+      "patch": {
+        "summary": "Patch Compliance V1",
+        "description": "合规条目状态落库，返回更新行与该任务当前红黄待处理数。",
+        "operationId": "patch_compliance_v1_api_v1_tasks__task_id__compliance__row_key__patch",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "row_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Row Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplianceStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/export": {
+      "post": {
+        "summary": "Export Task V1",
+        "description": "导出报告：红黄未归零时 422 拦截，否则按 format 生成文件流。",
+        "operationId": "export_task_v1_api_v1_tasks__task_id__export_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/intent/parse": {
+      "post": {
+        "summary": "Parse Intent V1",
+        "description": "一句话解析：演示模式走规则，正常模式调 intent prompt 并做 JSON 容错。",
+        "operationId": "parse_intent_v1_api_v1_intent_parse_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParseIntentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/analyze": {
+      "post": {
+        "summary": "Analyze Image V1",
+        "description": "识图：multipart file 字段，demo 返回内置结果，非 demo 调 vision 模型。",
+        "operationId": "analyze_image_v1_api_v1_images_analyze_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_image_v1_api_v1_images_analyze_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "summary": "Index",
-        "description": "首页：读取 frontend/index.html 并替换构建版本号",
+        "description": "首页：读构建产物或旧站 index.html，并替换构建版本号",
         "operationId": "index__get",
         "responses": {
           "200": {
@@ -858,6 +1196,24 @@
         "type": "object",
         "title": "Body_analyze_image_api_analyze_image_post"
       },
+      "Body_analyze_image_v1_api_v1_images_analyze_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "title": "Body_analyze_image_v1_api_v1_images_analyze_post"
+      },
       "ChatRequest": {
         "properties": {
           "task_id": {
@@ -881,6 +1237,46 @@
         ],
         "title": "ChatRequest",
         "description": "追问请求：某个任务某个 Tab 的一句提问"
+      },
+      "ComplianceStatusRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ComplianceStatusRequest",
+        "description": "M3a v1 合规处理状态：待处理 / 已整改 / 不适用 / 已确认"
+      },
+      "ExportRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "default": "docx"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sections",
+            "default": []
+          },
+          "contents": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Contents",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "ExportRequest",
+        "description": "M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖"
       },
       "GenerateImageRequest": {
         "properties": {
@@ -1006,6 +1402,24 @@
         ],
         "title": "RecheckRequest"
       },
+      "RetryRequest": {
+        "properties": {
+          "from_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stage"
+          }
+        },
+        "type": "object",
+        "title": "RetryRequest",
+        "description": "M3a v1 重试请求：from_stage 可选，M3a 暂时从第 1 段重跑"
+      },
       "ReviseRequest": {
         "properties": {
           "task_id": {
@@ -1042,6 +1456,53 @@
         },
         "type": "object",
         "title": "RevisionDeleteRequest"
+      },
+      "TaskCreateRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "title": "Product"
+          },
+          "selling_points": {
+            "type": "string",
+            "title": "Selling Points",
+            "default": ""
+          },
+          "params": {
+            "type": "string",
+            "title": "Params",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": ""
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "default": ""
+          },
+          "market": {
+            "type": "string",
+            "title": "Market",
+            "default": ""
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "TaskCreateRequest",
+        "description": "M3a v1 创建任务请求：字段与旧 GenerateRequest 一致，product 必填"
       },
       "TestConfigRequest": {
         "properties": {
