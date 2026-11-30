@@ -1,0 +1,100 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+
+vi.mock('@/api/endpoints/health', () => ({
+  getHealth: vi.fn(),
+}))
+
+import { getHealth } from '@/api/endpoints/health'
+import type { HealthResponse } from '@/api/endpoints/health'
+import ModeBadge from '@/components/layout/ModeBadge.vue'
+import TopBar from '@/components/layout/TopBar.vue'
+import SideNav from '@/components/layout/SideNav.vue'
+import MobileMenu from '@/components/layout/MobileMenu.vue'
+
+const mockedGetHealth = vi.mocked(getHealth)
+
+const routerStub = { global: { stubs: { RouterLink: RouterLinkStub } } }
+
+function makeHealth(demo: boolean): HealthResponse {
+  const model = { configured: false, model: 'test-model', provider: 'test-provider' }
+  return {
+    ok: true,
+    version: '1.0.0',
+    build: 'test-build',
+    git_sha: 'testsuite',
+    mode: { demo, source: demo ? 'demo' : 'env' },
+    models: { text: model, vision: model, image: model },
+  }
+}
+
+beforeEach(() => {
+  mockedGetHealth.mockReset()
+})
+
+describe('ModeBadge', () => {
+  it('加载中默认显示「演示模式」', () => {
+    mockedGetHealth.mockReturnValue(new Promise<HealthResponse>(() => {}))
+    const wrapper = mount(ModeBadge)
+    expect(wrapper.text()).toBe('演示模式')
+    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+  })
+
+  it('mode.demo=true 时显示「演示模式」（黄底）', async () => {
+    mockedGetHealth.mockResolvedValue(makeHealth(true))
+    const wrapper = mount(ModeBadge)
+    await flushPromises()
+    expect(wrapper.text()).toBe('演示模式')
+    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+  })
+
+  it('mode.demo=false 时显示「真实模型」（绿底）', async () => {
+    mockedGetHealth.mockResolvedValue(makeHealth(false))
+    const wrapper = mount(ModeBadge)
+    await flushPromises()
+    expect(wrapper.text()).toBe('真实模型')
+    expect(wrapper.find('.mode-badge--real').exists()).toBe(true)
+  })
+
+  it('请求失败时回退为「演示模式」且不抛错', async () => {
+    mockedGetHealth.mockRejectedValue(new Error('network down'))
+    const wrapper = mount(ModeBadge)
+    await flushPromises()
+    expect(wrapper.text()).toBe('演示模式')
+    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+  })
+})
+
+describe('TopBar', () => {
+  it('渲染品牌名与右侧模式徽标', async () => {
+    mockedGetHealth.mockResolvedValue(makeHealth(true))
+    const wrapper = mount(TopBar)
+    await flushPromises()
+    expect(wrapper.text()).toContain('出海罗盘 SailCompass')
+    expect(wrapper.find('.mode-badge').exists()).toBe(true)
+  })
+})
+
+describe('SideNav', () => {
+  it('渲染主导航链接', () => {
+    const wrapper = mount(SideNav, routerStub)
+    const text = wrapper.text()
+    expect(text).toContain('首页')
+    expect(text).toContain('报告工作台')
+    expect(text).toContain('设置')
+    expect(wrapper.findAllComponents(RouterLinkStub).length).toBe(8)
+  })
+})
+
+describe('MobileMenu', () => {
+  it('点击汉堡按钮展开抽屉并展示导航', async () => {
+    const wrapper = mount(MobileMenu, routerStub)
+    expect(wrapper.find('.hamburger').exists()).toBe(true)
+    expect(wrapper.find('.drawer').exists()).toBe(false)
+
+    await wrapper.find('.hamburger').trigger('click')
+    expect(wrapper.find('.drawer').exists()).toBe(true)
+    expect(wrapper.text()).toContain('首页')
+    expect(wrapper.findAllComponents(RouterLinkStub).length).toBe(8)
+  })
+})

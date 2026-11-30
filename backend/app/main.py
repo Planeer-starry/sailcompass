@@ -60,8 +60,43 @@ class NoCacheStaticFiles(StaticFiles):
         return resp
 
 
-# 静态资源只挂子路径，绝不挂根路径（避免吞掉 /api/* 路由）
-app.mount("/static", NoCacheStaticFiles(directory=str(FRONTEND_DIR)), name="static")
+# 前端静态根：优先 Vite 构建产物 frontend/dist；未构建（开发/测试环境）时回退旧站 frontend-legacy
+FRONTEND_DIST_DIR = FRONTEND_DIR / "dist"
+FRONTEND_LEGACY_DIR = FRONTEND_DIR.parent / "frontend-legacy"
+# 生图固定落盘 frontend/generated（见 app/demo/image.py），单独映射以免切到 dist 根后 /static/generated 404
+FRONTEND_GENERATED_DIR = FRONTEND_DIR / "generated"
+
+
+def _has_dist() -> bool:
+    return (FRONTEND_DIST_DIR / "index.html").is_file()
+
+
+# 静态资源只挂子路径，绝不挂根路径（避免吞掉 /api/* 路由）。
+# /static/generated 先注册：Starlette 按注册顺序匹配，须先于 /static 根。
+app.mount(
+    "/static/generated",
+    NoCacheStaticFiles(directory=str(FRONTEND_GENERATED_DIR), check_dir=False),
+    name="static-generated",
+)
+if _has_dist():
+    # dist 存在：/static 服务构建产物，Vite base='/' 的资源经 /assets/* 单独挂载
+    app.mount(
+        "/static",
+        NoCacheStaticFiles(directory=str(FRONTEND_DIST_DIR), check_dir=False),
+        name="static",
+    )
+    app.mount(
+        "/assets",
+        NoCacheStaticFiles(directory=str(FRONTEND_DIST_DIR / "assets"), check_dir=False),
+        name="assets",
+    )
+else:
+    # 未构建：回退旧站，保持既有 /static/* 引用可用
+    app.mount(
+        "/static",
+        NoCacheStaticFiles(directory=str(FRONTEND_LEGACY_DIR), check_dir=False),
+        name="static",
+    )
 
 # 全部业务路由：前缀写在各路由路径字面里（/api/...）
 app.include_router(api_router)
@@ -76,7 +111,7 @@ app.state.build_id = BUILD_ID
 
 
 def _render_frontend(frontend_dir):
-    """读 index.html 并把 __BUILD_ID__ 占位符替换为启动版本号
+    """读 <frontend_dir>/index.html 并把 __BUILD_ID__ 占位符替换为启动版本号
 
     html 本身也加 no-cache（与静态资源同策略）：防止浏览器导航缓存钉住旧版本号链接。
     """
@@ -87,10 +122,25 @@ def _render_frontend(frontend_dir):
     )
 
 
+def _active_frontend_dir():
+    """dist 优先，其次 legacy；两者都不存在（测试/未构建）时返回 None，不抛错"""
+    for candidate in (FRONTEND_DIST_DIR, FRONTEND_LEGACY_DIR):
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None
+
+
 @app.get("/")
 def index():
-    """首页：读取 frontend/index.html 并替换构建版本号"""
-    return _render_frontend(FRONTEND_DIR)
+    """首页：读构建产物或旧站 index.html，并替换构建版本号"""
+    frontend_dir = _active_frontend_dir()
+    if frontend_dir is None:
+        return HTMLResponse(
+            "<!doctype html><meta charset='utf-8'><title>SailCompass</title>"
+            "<p>前端尚未构建：请先在 frontend/ 执行 npm run build。</p>",
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )
+    return _render_frontend(frontend_dir)
 
 
 if __name__ == "__main__":
