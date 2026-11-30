@@ -1,0 +1,102 @@
+"""M4a v1 段落路由：改写 / 版本列表 / 回退 / 删除历史 / 重算质检。
+
+业务全部复用 domain.revision，api 层只做请求校验、响应组装与错误模型转换。
+"""
+from fastapi import APIRouter, Request
+
+from ...agents import llm_config
+from ...domain.revision import (
+    delete_revisions_business,
+    recheck_quality_business,
+    restore_business,
+    revise as revise_business,
+)
+from ...storage.repository import MAX_REVISIONS, get_repository
+from ._deps import agent_cfg, force_demo
+from .errors import ApiError
+from .schemas import RevisionVersionsRequest, SectionPatchRequest
+
+router = APIRouter()
+
+WRITABLE_SECTIONS = ("insight", "listing", "quality")
+REVISION_FIELDS = ("section", "content", "quality", "revision", "previous")
+
+
+def raise_domain_error(payload: dict) -> None:
+    """domain 层失败 dict（status/ok/error）→ 统一 ApiError；版本上限映射 409 REVISION_LIMIT。"""
+    status = int(payload.get("status") or 400)
+    message = str(payload.get("error") or "请求失败")
+    if status == 400 and "个版本" in message:
+        raise ApiError("REVISION_LIMIT", message, 409)
+    code = {400: "VALIDATION_ERROR", 404: "NOT_FOUND"}.get(status, "INTERNAL_ERROR")
+    raise ApiError(code, message, status)
+
+
+@router.patch("/api/v1/tasks/{task_id}/sections/{section}")
+def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, request: Request):
+    """整段改写：优先 instruction（模型改写并重算质检），仅 content 时直接替换内容。"""
+    if section not in WRITABLE_SECTIONS:
+        if section == "compliance":
+            raise ApiError("VALIDATION_ERROR", "合规表是结构化结果，不支持整段改写；可修改上架文案后重新生成", 400)
+        raise ApiError("VALIDATION_ERROR", "未知段落：" + section, 400)
+    instruction = (req.instruction or "").strip()
+    content = req.content if req.content and str(req.content).strip() else None
+    if not instruction and content is None:
+        raise ApiError("VALIDATION_ERROR", "请先写一句要怎么改", 400)
+    cfg = llm_config.resolve_llm_config(request)
+    demo = force_demo(request) or not llm_config.text_ready(cfg)
+    payload = revise_business(
+        task_id, section, instruction, demo=demo, cfg=agent_cfg(cfg), content=content,
+    )
+    if payload.get("status"):
+        raise_domain_error(payload)
+    body = {field: payload.get(field) for field in REVISION_FIELDS}
+    if demo:
+        body["demo"] = True
+    return body
+
+
+@router.get("/api/v1/tasks/{task_id}/sections/{section}/revisions")
+def list_revisions_v1(task_id: str, section: str):
+    """某段当前内容与历史版本（升序，含首版）。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    result = task.get("result") or {}
+    return {
+        "current": result.get(section, ""),
+        "current_time": repo.get_section_time(task_id, section) or task.get("created"),
+        "current_version": repo.get_current_version(task_id, section),
+        "history": repo.get_revisions(task_id, section),
+        "limit": MAX_REVISIONS,
+    }
+
+
+@router.post("/api/v1/tasks/{task_id}/sections/{section}/revisions/{version}/restore")
+def restore_revision_v1(task_id: str, section: str, version: int):
+    """回退到历史版本：当前版先补存历史，再恢复目标内容。"""
+    payload = restore_business(task_id, section, version)
+    if payload.get("status"):
+        raise_domain_error(payload)
+    return {"section": payload.get("section", section), "content": payload.get("content", "")}
+
+
+@router.delete("/api/v1/tasks/{task_id}/sections/{section}/revisions")
+def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest):
+    """删除指定历史版本（可多选）；当前版不在历史里，不受影响。"""
+    payload = delete_revisions_business(task_id, section, req.versions)
+    if payload.get("status"):
+        raise_domain_error(payload)
+    return {"removed": payload["removed"], "history": payload["history"]}
+
+
+@router.post("/api/v1/tasks/{task_id}/quality/recheck")
+def recheck_quality_v1(task_id: str, request: Request):
+    """只重算第 4 段质检，不改前两段；成功后清除 quality 的待复核标记。"""
+    cfg = llm_config.resolve_llm_config(request)
+    demo = force_demo(request) or not llm_config.text_ready(cfg)
+    payload = recheck_quality_business(task_id, demo=demo, cfg=agent_cfg(cfg))
+    if payload.get("status"):
+        raise_domain_error(payload)
+    return {field: payload.get(field) for field in ("quality", "revision", "demo", "history_full")}

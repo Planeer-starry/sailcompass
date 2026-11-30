@@ -177,6 +177,7 @@ class MemoryRepository:
             },
             "current_versions": dict(task["current_versions"]),
             "section_times": dict(task["section_times"]),
+            "needs_review": list(task.get("needs_review") or []),
         }
 
     def _append_one(self, task: dict, key: str, value) -> None:
@@ -495,6 +496,7 @@ class SqlRepository:
                 "section_times": {
                     row.section: row.updated_at for row in section_rows if row.updated_at
                 },
+                "needs_review": list(task.needs_review or []),
             }
 
     def _clear_result(self, session: Session, task: Task) -> None:

@@ -101,3 +101,19 @@ class ExportRequest(BaseModel):
     format: str = "docx"
     sections: list[str] = []
     contents: dict = {}
+
+class SectionPatchRequest(BaseModel):
+    """M4a v1 段落改写：优先 instruction（模型改写），仅 content 时直接替换"""
+    instruction: str = ""
+    content: str | None = None
+
+
+class RevisionVersionsRequest(BaseModel):
+    """M4a v1 删除历史版本：要删除的版本号列表"""
+    versions: list[int] = []
+
+
+class ChatV1Request(BaseModel):
+    """M4a v1 追问请求：section 缺省 insight"""
+    section: str | None = "insight"
+    question: str = ""

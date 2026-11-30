@@ -119,6 +119,7 @@ def get_task_v1(task_id: str):
             "created": task["created"],
             "info": task["info"],
             "sections": sections,
+            "needs_review": list(task.get("needs_review") or []),
             "compliance_rows": repo.get_compliance_rows(task_id),
             "demo": bool(result.get("demo", False)),
             "demo_notice": result.get("demo_notice", ""),

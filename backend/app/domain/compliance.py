@@ -1,4 +1,9 @@
 """合规结果格式化：把风险清单转成 Markdown 表格（直出存档与历史查看共用）。"""
+import hashlib
+
+from ..agents import compliance_check
+from ..demo.builder import build_demo_result
+from ..storage.repository import get_repository
 
 
 def compliance_markdown(rows: list) -> str:
@@ -12,3 +17,56 @@ def compliance_markdown(rows: list) -> str:
         ]
         lines.append("| " + " | ".join(str(cell).replace("|", "｜") for cell in cells) + " |")
     return "\n".join(lines)
+
+
+def _row_key(item: str, basis: str) -> str:
+    """合规行稳定标识：同 item|basis 重跑前后得到同一 key。"""
+    return hashlib.sha1(f"{item}|{basis}".encode()).hexdigest()
+
+
+def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
+    """重跑合规体检：按 row_key 保留旧处理状态，新增/变化的行回「待处理」并清 needs_review。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        return {"status": 404, "ok": False, "error": "任务不存在"}
+    result = task.get("result") or {}
+    if not result.get("insight") or not result.get("listing"):
+        return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算合规"}
+    info = task.get("info") or {}
+    old_status_map = {
+        row["row_key"]: row.get("action_status") or "待处理"
+        for row in repo.get_compliance_rows(task_id)
+    }
+    try:
+        if demo:
+            data = build_demo_result(info)
+            rows = data.get("compliance") or []
+            raw = data.get("compliance_raw", "")
+        else:
+            rows, raw = compliance_check(info, result.get("listing", ""), cfg=cfg)
+    except Exception as e:
+        return {"status": 500, "ok": False, "error": f"重算合规失败：{e}"}
+    preserved = []
+    final_rows = []
+    for row in rows or []:
+        item = str(row.get("item", "") or "")
+        basis = str(row.get("basis", "") or "")
+        key = _row_key(item, basis)
+        old_status = old_status_map.get(key, "待处理")
+        final_rows.append({
+            "item": item,
+            "risk_level": str(row.get("risk_level", "") or ""),
+            "basis": basis,
+            "action": str(row.get("action", "") or ""),
+            "need_verify": str(row.get("need_verify", "") or ""),
+            "action_status": old_status,
+        })
+        if old_status != "待处理":
+            preserved.append(key)
+    repo.append_result(task_id, compliance=final_rows, compliance_raw=raw)
+    repo.set_section_time(task_id, "compliance")
+    needs = [name for name in (task.get("needs_review") or []) if name != "compliance"]
+    if needs != list(task.get("needs_review") or []):
+        repo.update_task(task_id, needs_review=needs)
+    return {"rows": repo.get_compliance_rows(task_id), "preserved": preserved}
