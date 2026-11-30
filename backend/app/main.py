@@ -3,26 +3,48 @@ import time
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api.v1 import router as api_router
+from .api.v1._reqid import RequestIdMiddleware
+from .api.v1.errors import (
+    ApiError,
+    api_error_handler,
+    http_exception_handler,
+    unhandled_exception_handler,
+    validation_exception_handler,
+)
 from .config import FRONTEND_DIR
+from .settings import get_settings
 from .storage.db import init_db
 
 app = FastAPI(title="出海罗盘 SailCompass")
 
-# CORS 兜底：正常从 http://127.0.0.1:8000 访问是同源用不到；留着方便调试期换端口
+_settings = get_settings()
+_cors_origins = [origin.strip() for origin in _settings.security_cors_origins.split(",") if origin.strip()] or ["*"]
+
+# CORS 来源由 SECURITY_CORS_ORIGINS 配置（逗号分隔，默认 *）
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 # 静态资源（尤其 400KB 的 Tailwind 运行时）启用 gzip：慢网络下页面样式不会加载一半而错位
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+# X-Request-ID：覆盖全应用（含旧 /api/*、静态）
+app.add_middleware(RequestIdMiddleware)
+
+# 统一错误模型：仅 /api/v1/* 生效；旧 /api/* 由各处理器按 path 分流保持原形状
+app.add_exception_handler(ApiError, api_error_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 
 class NoCacheStaticFiles(StaticFiles):
@@ -50,6 +72,7 @@ init_db()
 
 # 静态资源版本号：进程启动时刻（模块级常量）。重启即变 → 链接变 → 浏览器强制拉新文件；部署本来就要重启，等于"部署即生效"，零维护
 BUILD_ID = str(int(time.time()))
+app.state.build_id = BUILD_ID
 
 
 def _render_frontend(frontend_dir):
