@@ -2,17 +2,88 @@
 from ..agents import quality_check, revise_section
 from ..storage import memory as task_manager
 
+# 演示模式质检占位结论：不调模型，只给结构占位（旧 /api 路由与 v1 共用）
+DEMO_QUALITY = (
+    "# 交叉质检（演示）\n\n"
+    "> 🔧 演示模式：未调用模型，以下为结构占位结论；接入模型后会逐条核对前三段。\n\n"
+    "## 一、一致性\n- 市场洞察与上架文案的核心卖点方向一致（演示占位）\n\n"
+    "## 二、可执行性\n- 合规表中标「需人工核实」的项需要逐条补依据（演示占位）\n\n"
+    "## 三、建议\n- 导出前先处理红色风险项，再核对标题与五点的参数是否一致（演示占位）\n"
+)
 
-def revise(task_id: str, section: str, instruction: str, demo: bool, cfg=None) -> dict:
+SECTION_ORDER = ("insight", "listing", "compliance", "quality")
+
+
+
+def _is_generated(result: dict, section: str) -> bool:
+    """判断某段是否已有内容：合规是结构化表，正文与原文任一存在即算已生成。"""
+    if section == "compliance":
+        return bool(result.get("compliance") or result.get("compliance_raw"))
+    return bool(result.get(section))
+
+
+def _mark_downstream(task_id: str, section: str) -> None:
+    """改写成功后把下游已生成段并入 needs_review（去重，保留既有标记）。"""
+    task = task_manager.get_task(task_id) or {}
+    result = task.get("result") or {}
+    existing = list(task.get("needs_review") or [])
+    index = SECTION_ORDER.index(section)
+    marked = [name for name in SECTION_ORDER[index + 1:] if _is_generated(result, name)]
+    merged = existing + [name for name in marked if name not in existing]
+    if merged != existing:
+        task_manager.update_task(task_id, needs_review=merged)
+
+
+def _clear_needs_review(task_id: str, section: str) -> None:
+    """重算成功后清除该段的待复核标记。"""
+    task = task_manager.get_task(task_id) or {}
+    existing = list(task.get("needs_review") or [])
+    kept = [name for name in existing if name != section]
+    if kept != existing:
+        task_manager.update_task(task_id, needs_review=kept)
+
+
+def _bump_quality(task_id: str, task: dict, old_quality: str, new_quality: str, reason: str) -> bool:
+    """把重算后的质检写入质量版本历史；返回历史是否已满（满则不追加，仍推进当前版本）。"""
+    if not old_quality:
+        return False
+    quality_version = task_manager.get_current_version(task_id, "quality")
+    if not any(item.get("version") == quality_version for item in task_manager.get_revisions(task_id, "quality")):
+        task_manager.add_revision(
+            task_id, "quality", old_quality, "当前版本补存",
+            time_value=task_manager.get_section_time(task_id, "quality") or task.get("created"),
+            version=quality_version,
+        )
+    new_version = quality_version + 1
+    history_full = False
+    if len(task_manager.get_revisions(task_id, "quality")) < task_manager.MAX_REVISIONS:
+        task_manager.add_revision(task_id, "quality", new_quality, reason, version=new_version)
+    else:
+        history_full = True
+    task_manager.set_current_version(task_id, "quality", new_version)
+    return history_full
+
+
+def revise(
+    task_id: str,
+    section: str,
+    instruction: str,
+    demo: bool,
+    cfg=None,
+    content: str | None = None,
+) -> dict:
     """协商改写：失败返回 {"status": ..., "ok": False, "error": ...}，成功直接返回响应体。
 
+    `instruction` 优先走模型改写（演示模式回落占位）；仅传 `content` 时直接替换段内容。
     insight/listing 改写后只重跑第 4 段质检，不重跑前两段；演示模式不调模型。
     """
     if section not in ("insight", "listing", "quality"):
         if section == "compliance":
             return {"status": 400, "ok": False, "error": "合规表是结构化结果，不支持整段改写；可修改上架文案后重新生成"}
         return {"status": 400, "ok": False, "error": "未知段落：" + section}
-    if not instruction.strip():
+    instruction = (instruction or "").strip()
+    has_content = content is not None and str(content).strip() != ""
+    if not instruction and not has_content:
         return {"status": 400, "ok": False, "error": "请先写一句要怎么改"}
     task = task_manager.get_task(task_id)
     if task is None:
@@ -36,47 +107,47 @@ def revise(task_id: str, section: str, instruction: str, demo: bool, cfg=None) -
             "error": f"这一段已达到 {task_manager.MAX_REVISIONS} 个版本，请先删除历史存档再改写",
         }
     try:
-        quality = result.get("quality", "") if section != "quality" else ""
+        old_quality = result.get("quality", "")
+        quality = new_content = ""
         quality_history_full = False
-        if demo:
-            new_content = current + "\n\n> \U0001F527 演示改写（未调用模型）：已收到你的要求「" + instruction.strip() + "」。配置文本模型后会真实重写；这里保留原文便于对比。"
-            quality = new_content if section == "quality" else result.get("quality", "")
-        else:
-            new_content = revise_section(section, current, instruction.strip(), task.get("info", {}), cfg=cfg)
-            quality = new_content if section == "quality" else result.get("quality", "")
-            if section in ("insight", "listing"):
+        if instruction:
+            if demo:
+                new_content = current + "\n\n> \U0001F527 演示改写（未调用模型）：已收到你的要求「" + instruction + "」。配置文本模型后会真实重写；这里保留原文便于对比。"
+            else:
+                new_content = revise_section(section, current, instruction, task.get("info", {}), cfg=cfg)
+            quality = new_content if section == "quality" else old_quality
+            if section in ("insight", "listing") and not demo:
                 insight = new_content if section == "insight" else result.get("insight", "")
                 listing = new_content if section == "listing" else result.get("listing", "")
                 quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
-                old_quality = result.get("quality", "")
-                if old_quality:
-                    quality_version = task_manager.get_current_version(task_id, "quality")
-                    if not any(item.get("version") == quality_version for item in task_manager.get_revisions(task_id, "quality")):
-                        task_manager.add_revision(
-                            task_id, "quality", old_quality, "当前版本补存",
-                            time_value=task_manager.get_section_time(task_id, "quality") or task.get("created"),
-                            version=quality_version,
-                        )
-                    quality_new_version = quality_version + 1
-                    if len(task_manager.get_revisions(task_id, "quality")) < task_manager.MAX_REVISIONS:
-                        task_manager.add_revision(
-                            task_id, "quality", quality,
-                            f"随「{section}」改写自动重算",
-                            version=quality_new_version,
-                        )
-                    else:
-                        quality_history_full = True
-                    task_manager.set_current_version(task_id, "quality", quality_new_version)
+                quality_history_full = _bump_quality(
+                    task_id, task, old_quality, quality, f"随「{section}」改写自动重算",
+                )
+        else:
+            new_content = content
+            if section == "quality":
+                quality = new_content
+            elif section in ("insight", "listing"):
+                if demo:
+                    quality = DEMO_QUALITY
+                else:
+                    insight = new_content if section == "insight" else result.get("insight", "")
+                    listing = new_content if section == "listing" else result.get("listing", "")
+                    quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
+                quality_history_full = _bump_quality(
+                    task_id, task, old_quality, quality, f"随「{section}」改写自动重算",
+                )
         new_version = current_version + 1
         task_manager.add_revision(
-            task_id, section, new_content, instruction.strip(),
+            task_id, section, new_content, instruction or "直接替换内容",
             version=new_version,
         )
         task_manager.set_current_version(task_id, section, new_version)
         task_manager.append_result(task_id, **{section: new_content, "quality": quality})
         task_manager.set_section_time(task_id, section)
-        if section in ("insight", "listing") and not demo:
+        if section in ("insight", "listing") and (not demo or not instruction):
             task_manager.set_section_time(task_id, "quality")
+        _mark_downstream(task_id, section)
         return {
             "ok": True,
             "section": section,
@@ -89,3 +160,74 @@ def revise(task_id: str, section: str, instruction: str, demo: bool, cfg=None) -
         }
     except Exception as e:
         return {"status": 500, "ok": False, "error": f"改写失败：{e}"}
+
+
+def recheck_quality_business(task_id: str, demo: bool, cfg=None) -> dict:
+    """只重算第 4 段质检，不改前两段；成功后清除 quality 的 needs_review。"""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        return {"status": 404, "ok": False, "error": "任务不存在"}
+    result = task.get("result", {})
+    if not result.get("insight") or not result.get("listing"):
+        return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算质检"}
+    current_quality = result.get("quality", "")
+    current_version = task_manager.get_current_version(task_id, "quality")
+    if current_quality and not any(item.get("version") == current_version for item in task_manager.get_revisions(task_id, "quality")):
+        task_manager.add_revision(
+            task_id, "quality", current_quality, "当前版本补存",
+            time_value=task_manager.get_section_time(task_id, "quality") or task.get("created"),
+            version=current_version,
+        )
+    if demo:
+        quality = DEMO_QUALITY
+    else:
+        try:
+            quality = quality_check(task.get("info", {}), result.get("insight", ""), result.get("listing", ""), result.get("compliance", []), cfg=cfg)
+        except Exception as e:
+            return {"status": 500, "ok": False, "error": f"重算质检失败：{e}"}
+    history_full = False
+    if current_quality:
+        current_version += 1
+        if len(task_manager.get_revisions(task_id, "quality")) < task_manager.MAX_REVISIONS:
+            task_manager.add_revision(task_id, "quality", quality, "重算质检", version=current_version)
+        else:
+            history_full = True
+        task_manager.set_current_version(task_id, "quality", current_version)
+    task_manager.append_result(task_id, quality=quality)
+    task_manager.set_section_time(task_id, "quality")
+    _clear_needs_review(task_id, "quality")
+    return {"ok": True, "quality": quality, "revision": current_version, "demo": demo, "history_full": history_full}
+
+
+def restore_business(task_id: str, section: str, version: int) -> dict:
+    """回退到历史版本：先把当前版补存历史（未存且未满），再恢复目标内容。"""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        return {"status": 404, "ok": False, "error": "任务不存在"}
+    history = task_manager.get_revisions(task_id, section)
+    target = next((item for item in history if item.get("version") == version), None)
+    if target is None:
+        return {"status": 404, "ok": False, "error": "版本不存在"}
+    current = (task.get("result") or {}).get(section, "")
+    current_version = task_manager.get_current_version(task_id, section)
+    if current and not any(item.get("version") == current_version for item in history) and len(history) < task_manager.MAX_REVISIONS:
+        task_manager.add_revision(
+            task_id, section, current, "当前版本补存",
+            time_value=task_manager.get_section_time(task_id, section) or task.get("created"),
+            version=current_version,
+        )
+    content = target.get("content", "")
+    task_manager.append_result(task_id, **{section: content})
+    task_manager.set_current_version(task_id, section, current_version + 1)
+    task_manager.set_section_time(task_id, section)
+    return {"section": section, "content": content}
+
+
+def delete_revisions_business(task_id: str, section: str, versions: list) -> dict:
+    """删除指定历史版本（可多选）；当前版本不在历史里，不受影响。"""
+    if task_manager.get_task(task_id) is None:
+        return {"status": 404, "ok": False, "error": "任务不存在"}
+    if not versions:
+        return {"status": 400, "ok": False, "error": "请先勾选要删除的历史版本"}
+    removed = task_manager.delete_revisions(task_id, section, versions)
+    return {"removed": removed, "history": task_manager.get_revisions(task_id, section)}

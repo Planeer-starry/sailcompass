@@ -1,7 +1,27 @@
 """API v1 路由汇总：各子路由路径字面以 /api/ 开头，这里不再加前缀。"""
 from fastapi import APIRouter
 
-from . import ask, catalog, chat, compat, exports, health, images, images_v1, intent, intent_v1, revisions, settings, stream, tasks, tasks_v1, translate
+from . import (
+    ask,
+    catalog,
+    chat,
+    chat_v1,
+    compat,
+    compliance_v1,
+    exports,
+    health,
+    images,
+    images_v1,
+    intent,
+    intent_v1,
+    revisions,
+    sections_v1,
+    settings,
+    stream,
+    tasks,
+    tasks_v1,
+    translate,
+)
 
 router = APIRouter()
 
@@ -22,5 +42,9 @@ router.include_router(settings.router)
 router.include_router(tasks_v1.router)
 router.include_router(intent_v1.router)
 router.include_router(images_v1.router)
+# M4a：改写 / 版本 / 质检重算 / 追问 / 合规重算
+router.include_router(sections_v1.router)
+router.include_router(chat_v1.router)
+router.include_router(compliance_v1.router)
 
 __all__ = ["router"]
