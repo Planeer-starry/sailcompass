@@ -11,7 +11,7 @@ import uuid
 
 from openai import OpenAI
 
-from .config import FRONTEND_DIR
+from ..config import FRONTEND_DIR
 
 # 独立 logger：自带 handler 直接打 stderr，不依赖 uvicorn 日志配置，实测排查方便
 logger = logging.getLogger("image_gen")

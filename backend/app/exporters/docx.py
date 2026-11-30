@@ -1,22 +1,17 @@
 """出海罗盘 SailCompass · Word 导出（python-docx 生成 .docx 二进制流）
 
-路由与文档构建都放在本模块，main.py 只挂一行 include_router，避免主文件越过 400 行红线。
+本模块只做文档构建（纯函数），HTTP 路由见 api/v1/exports.py。
 """
 import io
 import os
 import re
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
-from fastapi import APIRouter, Body
-from fastapi.responses import JSONResponse, StreamingResponse
-
-from . import task_manager
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 BRAND = RGBColor(0x1E, 0x3A, 0x8A)   # 主色 #1E3A8A
@@ -191,60 +186,3 @@ def _safe_filename(name: str) -> str:
     """文件名安全化：Windows 非法字符一律替换为下划线"""
     cleaned = re.sub(r'[/\\:*?"<>|]', "_", name or "").strip()
     return cleaned or "未命名产品"
-
-
-router = APIRouter()
-
-
-@router.get("/api/export-docx/{task_id}")
-def export_docx_route(task_id: str, sections: str = ""):
-    """按任务已生成结果导出 Word；sections=insight,listing,... 可只导所选段"""
-    task = task_manager.get_task(task_id)
-    if task is None:
-        return JSONResponse(status_code=404, content={"error": "任务不存在"})
-    result = task.get("result") or {}
-    if not result:
-        return JSONResponse(status_code=400, content={"error": "还没有生成结果"})
-    info = dict(task.get("info") or {})
-    info["created"] = task.get("created") or time.time()
-    allowed = {"insight", "listing", "compliance", "quality", "translate"}
-    picked = [x.strip() for x in sections.split(",") if x.strip() in allowed]
-    try:
-        data = build_report_docx(result, info, picked or None)
-    except ValueError as e:
-        return JSONResponse(status_code=400, content={"error": str(e)})
-    filename = "出海罗盘报告_%s_%s.docx" % (
-        _safe_filename(info.get("product")),
-        time.strftime("%Y%m%d", time.localtime(info["created"])))
-    headers = {"Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(filename)}
-    return StreamingResponse(iter([data]), media_type=DOCX_MIME, headers=headers)
-
-
-@router.post("/api/export-docx/{task_id}")
-def export_docx_with_contents(task_id: str, payload: dict = Body(default={})):
-    """按前端选定的版本内容导出 Word；contents 优先于任务当前结果
-
-    多语翻译是独立功能，可能没有生成任务：此时允许仅凭 contents 导出。
-    """
-    task = task_manager.get_task(task_id)
-    result = dict(task.get("result") or {}) if task else {}
-    allowed = {"insight", "listing", "compliance", "quality", "translate"}
-    contents = payload.get("contents") or {}
-    for key in allowed:
-        value = contents.get(key)
-        if value:
-            result[key] = value
-    if not result:
-        return JSONResponse(status_code=400, content={"error": "还没有生成结果"})
-    picked = [x for x in (payload.get("sections") or []) if x in allowed]
-    info = dict(task.get("info") or {}) if task else {"product": "多语翻译"}
-    info["created"] = (task.get("created") if task else None) or time.time()
-    try:
-        data = build_report_docx(result, info, picked or None)
-    except ValueError as e:
-        return JSONResponse(status_code=400, content={"error": str(e)})
-    filename = "出海罗盘报告_%s_%s.docx" % (
-        _safe_filename(info.get("product")),
-        time.strftime("%Y%m%d", time.localtime(info["created"])))
-    headers = {"Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(filename)}
-    return StreamingResponse(iter([data]), media_type=DOCX_MIME, headers=headers)

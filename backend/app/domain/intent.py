@@ -1,89 +1,22 @@
-"""出海罗盘 · 意图理解（一句话解析产品字段 + 生成/咨询分流）
-
-配置优先级与全局一致：请求头 > .env > 演示模式；密钥不落盘、不写日志。
-"""
+"""意图解析纯业务：规则/模型解析产品字段并做枚举精确匹配，枚举来自 domain.catalog。"""
 import json
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
-from . import agents
-from . import llm_config
-from .config import APP_DIR
-
-DEMO_DATA_PATH = APP_DIR / "prompts" / "demo_answers.json"
+from . import catalog
+from ..agents import call_llm, load_prompt
 
 MAX_TEXT_LEN = 200
 
-CATEGORIES = (
-    "3C电子", "家居生活", "家具家居", "户外运动", "户外用品", "美妆个护",
-    "母婴玩具", "医疗器械", "宠物用品", "服饰鞋包", "服装鞋帽", "皮具箱包", "食品饮料",
-    "汽车用品", "汽车配件", "五金工具", "办公文具", "珠宝饰品", "运动健身",
-    "园艺工具", "其他",
-)
-PLATFORMS = (
-    "Amazon", "TikTok Shop", "Shopee", "Temu", "AliExpress", "eBay", "Walmart",
-    "Lazada", "Mercado Libre", "Rakuten", "Coupang", "独立站", "其他",
-)
-MARKETS = (
-    "美国", "加拿大", "墨西哥", "英国", "德国", "法国", "意大利", "西班牙",
-    "荷兰", "波兰", "瑞典", "日本", "韩国", "新加坡", "马来西亚", "泰国",
-    "越南", "菲律宾", "印度尼西亚", "澳大利亚", "新西兰", "印度",
-    "沙特阿拉伯", "阿联酋", "以色列", "巴西", "智利", "哥伦比亚",
-    "南非", "尼日利亚", "俄罗斯", "乌克兰", "土耳其", "巴基斯坦",
-    "孟加拉国", "埃及", "摩洛哥", "秘鲁", "阿根廷", "全球市场",
-)
-LANGUAGES = (
-    "English", "Español", "Deutsch", "Français", "Italiano", "Português",
-    "日本語", "한국어", "العربية", "ไทย", "Tiếng Việt", "Bahasa Indonesia",
-    "Bahasa Melayu", "Türkçe", "Nederlands", "Polski",
-    "Русский", "Українська", "Čeština", "Română", "Magyar", "Ελληνικά",
-    "עברית", "हिन्दी", "বাংলা", "اردو", "فارسی", "Kiswahili",
-    "Svenska", "Dansk", "Norsk", "Suomi",
-)
+CATEGORIES = tuple(item.code for item in catalog.CATEGORIES)
+PLATFORMS = tuple(item.code for item in catalog.PLATFORMS)
+MARKETS = tuple(item.code for item in catalog.MARKETS)
+LANGUAGES = tuple(item.code for item in catalog.LANGUAGES)
 INFERRED_FIELDS = ("category", "platform", "market", "languages")
 FAIL_NOTE = "解析失败，请手动填写"
 
-router = APIRouter()
-_demo_data = None
-
-
-class ParseIntentRequest(BaseModel):
-    """一句话需求描述"""
-    text: str = ""
-
-
-def _load_demo_data() -> dict:
-    """读取演示数据（含 intent 预设），首次读取后缓存"""
-    global _demo_data
-    if _demo_data is None:
-        _demo_data = json.loads(DEMO_DATA_PATH.read_text(encoding="utf-8"))
-    return _demo_data
-
-
-def _empty_result(note: str = "") -> dict:
-    """全部字段为空；intent 固定 consult，避免前端误跳工作台"""
-    return {
-        "intent": "consult",
-        "product": "",
-        "category": "",
-        "platform": "",
-        "market": "",
-        "languages": [],
-        "selling_points": "",
-        "params": "",
-        "note": note,
-        "inferred": [],
-    }
-
-
-def _clean_str(value) -> str:
-    """字符串字段去空白；非字符串一律视为空"""
-    return value.strip() if isinstance(value, str) else ""
-
+# 市场 → 默认语言（唯一来源 catalog.MARKET_DEFAULT_LANGUAGE，此处仅做本地别名）
+_MARKET_DEFAULT_LANG = catalog.MARKET_DEFAULT_LANGUAGE
 
 # 全角数字/字母/常用符号 → 半角，避免「５００ｍｌ」这类输入识别不到
 _FULLWIDTH_MAP = str.maketrans(
@@ -341,18 +274,6 @@ _LANGUAGE_ALIASES = (
     ("Suomi", ("芬兰语", "finnish")),
 )
 
-_MARKET_DEFAULT_LANG = {
-    "美国": "English", "加拿大": "English", "英国": "English", "澳大利亚": "English",
-    "新西兰": "English", "新加坡": "English", "菲律宾": "English", "印度": "English",
-    "德国": "Deutsch", "法国": "Français", "意大利": "Italiano",
-    "西班牙": "Español", "墨西哥": "Español", "荷兰": "Nederlands", "波兰": "Polski",
-    "日本": "日本語", "韩国": "한국어", "沙特阿拉伯": "العربية", "阿联酋": "العربية",
-    "泰国": "ไทย", "越南": "Tiếng Việt", "印度尼西亚": "Bahasa Indonesia",
-    "马来西亚": "Bahasa Melayu", "巴西": "Português", "土耳其": "Türkçe",
-    "埃及": "العربية", "摩洛哥": "العربية", "秘鲁": "Español", "阿根廷": "Español",
-    "巴基斯坦": "اردو", "孟加拉国": "বাংলা", "俄罗斯": "Русский", "乌克兰": "Українська",
-    "瑞典": "Svenska", "以色列": "עברית",
-}
 
 _CATEGORY_WORDS = (
     ("3C电子", ("充电宝", "移动电源", "蓝牙耳机", "耳机", "手机壳", "数据线", "充电器", "机械键盘", "键盘", "鼠标", "相机", "运动相机", "蓝牙音箱", "音箱", "显示器", "笔记本电脑", "平板", "智能手表", "手环", "投影仪", "摄像头", "行车记录仪", "扫地机器人", "无人机", "电动滑板车", "路由器", "移动硬盘", "u盘", "电子书", "打印机", "数码", "电子")),
@@ -541,24 +462,20 @@ def _demo_intent(text: str) -> dict:
         "inferred": inferred,
     }
 
+def parse(text: str, demo: bool, cfg=None) -> dict:
+    """一句话解析：失败返回 {"status": ..., "error": ...}，成功返回响应体。
 
-@router.post("/api/parse-intent")
-def parse_intent(req: ParseIntentRequest, request: Request):
-    """一句话解析：先判演示模式，正常模式调 intent prompt 并做 JSON 容错"""
-    text = (req.text or "").strip()
+    demo=True 走规则解析；否则调 intent 提示词并做 JSON 容错，调用失败给空结果不抛 500。
+    """
+    text = (text or "").strip()
     if not text:
-        return JSONResponse(status_code=400, content={"error": "请先输入需求描述"})
+        return {"status": 400, "error": "请先输入需求描述"}
     if len(text) > MAX_TEXT_LEN:
-        return JSONResponse(status_code=400, content={"error": "描述太长了，请精简到 200 字以内"})
-
-    forced = request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
-    cfg = llm_config.resolve_llm_config(request)
-    if forced or not llm_config.text_ready(cfg):
+        return {"status": 400, "error": "描述太长了，请精简到 200 字以内"}
+    if demo:
         return {**_demo_intent(text), "demo": True}
-
-    agent_cfg = cfg if cfg.get("from_header") else None
     try:
-        raw = agents.call_llm(agents.load_prompt("intent"), text, temperature=0, cfg=agent_cfg)
+        raw = call_llm(load_prompt("intent"), text, temperature=0, cfg=cfg)
     except Exception:
         # 模型调用失败不抛 500：返回空结果，前端可退回咨询路径
         return _empty_result(FAIL_NOTE)

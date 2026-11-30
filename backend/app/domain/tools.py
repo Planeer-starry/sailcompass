@@ -3,9 +3,10 @@
 数据集中在 compliance_words.json，缺失时降级为空结果，不阻断生成。
 """
 import json
-from pathlib import Path
 
-WORDS_PATH = Path(__file__).parent / "compliance_words.json"
+from ..config import APP_DIR
+
+WORDS_PATH = APP_DIR / "compliance_words.json"
 _cache = None
 
 

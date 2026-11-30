@@ -12,7 +12,7 @@ from datetime import datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .config import FRONTEND_DIR
+from ..config import FRONTEND_DIR
 
 GENERATED_DIR = FRONTEND_DIR / "generated"
 

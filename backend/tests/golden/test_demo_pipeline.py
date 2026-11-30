@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app import intent
+from app.domain import intent
 
 PRODUCT = "316 不锈钢保温杯"
 ASK_MARKET = "帮我推荐"

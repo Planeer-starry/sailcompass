@@ -1,0 +1,47 @@
+"""HTTP 关注点小工具：演示模式判定、请求头配置透传、演示数据读取与响应转换。"""
+import json
+
+from fastapi.responses import JSONResponse
+
+from ...config import APP_DIR
+
+DEMO_DATA_PATH = APP_DIR / "agents" / "prompts" / "demo_answers.json"
+_demo_data = None
+
+
+def force_demo(request) -> bool:
+    """请求头强制演示：X-Force-Mode: demo 时优先于 .env 自动判定"""
+    return request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
+
+
+def agent_cfg(cfg: dict):
+    """请求头触发的配置才透传给 Agent；.env 路径返回 None，沿用原全局单例"""
+    return cfg if cfg.get("from_header") else None
+
+
+def load_demo_data() -> dict:
+    """读取演示问答/识图/模型清单；首次读取后缓存，文件缺失时抛出明确异常"""
+    global _demo_data
+    if _demo_data is None:
+        _demo_data = json.loads(DEMO_DATA_PATH.read_text(encoding="utf-8"))
+    return _demo_data
+
+
+def demo_ask_answer(question: str) -> str:
+    """演示模式首页问答：按关键词返回预置回答，未命中给兜底引导"""
+    ask = load_demo_data()["ask"]
+    upper = question.upper()
+    if any(keyword.upper() in upper for keyword in ask["cert_keywords"]):
+        return ask["cert_answer"]
+    if any(keyword in question for keyword in ask["time_keywords"]):
+        return ask["time_answer"]
+    return ask["fallback_answer"]
+
+
+def to_response(payload: dict):
+    """domain 层用 status 标记失败：弹出 status 后按错误码返回；成功体原样返回"""
+    if "status" in payload:
+        body = dict(payload)
+        status = body.pop("status")
+        return JSONResponse(status_code=status, content=body)
+    return payload
