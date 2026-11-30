@@ -1,0 +1,45 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--c-ink);
+  background: var(--c-bg);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --fs-title: var(--fs-title-m);
+    --lh-title: var(--lh-title-m);
+    --fs-section: var(--fs-section-m);
+    --lh-section: var(--lh-section-m);
+    --fs-body: var(--fs-body-m);
+    --lh-body: var(--lh-body-m);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

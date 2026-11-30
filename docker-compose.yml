@@ -5,6 +5,10 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      # 容器内 SQLite 固定落 /app/data，由 ./data 卷持久化
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/sailcompass.db}
     volumes:
+      - ./data:/app/data
       - ./frontend/generated:/app/frontend/generated
     restart: unless-stopped

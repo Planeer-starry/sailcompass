@@ -1,0 +1,32 @@
+:root {
+  /* 颜色 */
+  --c-ink: #102238;          /* 正文／侧栏 */
+  --c-ink-2: #516278;        /* 辅助文字 */
+  --c-bg: #F5F7FA;           /* 应用底色 */
+  --c-card: #FFFFFF;
+  --c-primary: #2459D3;      /* 主操作／焦点 */
+  --c-primary-hover: #1C47AC;
+  --c-line: #DCE3EC;         /* 容器边线 */
+  --c-input-line: #7B8A9E;   /* 输入边线 */
+  --c-disabled: #E7ECF3;
+  --c-selected: #EBF1FF;
+  --c-red: #AB252D;  --c-red-bg: #FFF0F1;
+  --c-yellow: #925300; --c-yellow-bg: #FFF4DD;
+  --c-green: #216547; --c-green-bg: #E9F6EF;
+  /* 字号/行高：桌面 */
+  --fs-title: 28px; --lh-title: 38px;
+  --fs-section: 20px; --lh-section: 28px;
+  --fs-body: 14px;   --lh-body: 22px;
+  /* 字号/行高：手机（≤767px 覆盖） */
+  --fs-title-m: 24px; --lh-title-m: 32px;
+  --fs-section-m: 18px; --lh-section-m: 26px;
+  --fs-body-m: 15px;  --lh-body-m: 24px;
+  /* 间距 / 圆角 / 触控 */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
+  --r-control: 8px; --r-card: 10px;
+  --h-control: 44px;         /* 按钮及输入目标高 */
+  --focus-ring: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--c-primary); /* 2px 外描边 + 2px 间隔 */
+  --font-stack: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  /* 布局断点 */
+  --sidebar-w: 212px;        /* ≥1200px */
+}
