@@ -40,13 +40,13 @@
 
 ### category
 必须精确匹配以下 21 个之一，否则留空：
-3C电子、家居生活、家具家居、户外运动、户外用品、美妆个护、母婴玩具、医疗器械、宠物用品、服饰鞋包、服装鞋帽、皮具箱包、食品饮料、汽车用品、汽车配件、五金工具、办公文具、珠宝饰品、运动健身、园艺工具、其他。
+{{categories}}。
 判断依据是产品核心用途，不按字面词。判断不出来留空，不要硬塞「其他」。
 
 ### platform
 目标平台 = 在哪个渠道卖货，只写渠道，不写国家/地区。
 必须精确匹配以下 13 个之一，否则留空：
-Amazon、TikTok Shop、Shopee、Temu、AliExpress、eBay、Walmart、Lazada、Mercado Libre、Rakuten、Coupang、独立站、其他。
+{{platforms}}。
 - 用户说「亚马逊美国站」→ platform="Amazon"，market="美国"
 - 用户说「TikTok 美国」→ platform="TikTok Shop"，market="美国"
 - 用户只说「美国站」→ platform 留空，market="美国"
@@ -54,14 +54,14 @@ Amazon、TikTok Shop、Shopee、Temu、AliExpress、eBay、Walmart、Lazada、Me
 ### market
 目标站点/市场 = 卖给哪个国家或地区。站点属性是市场，不是平台。
 必须精确匹配以下 40 个之一，否则留空：
-美国、加拿大、墨西哥、英国、德国、法国、意大利、西班牙、荷兰、波兰、瑞典、日本、韩国、新加坡、马来西亚、泰国、越南、菲律宾、印度尼西亚、澳大利亚、新西兰、印度、沙特阿拉伯、阿联酋、以色列、巴西、智利、哥伦比亚、南非、尼日利亚、俄罗斯、乌克兰、土耳其、巴基斯坦、孟加拉国、埃及、摩洛哥、秘鲁、阿根廷、全球市场。
+{{markets}}。
 - 用户说「欧洲」但没有具体国家 → 留空或「全球市场」，不要编造
 - 用户说「美国站」→ market="美国"
 - 用户说「德国」→ market="德国"
 
 ### languages
 只能从以下 32 种里选，精确匹配：
-English（英语）、Español（西班牙语）、Deutsch（德语）、Français（法语）、Italiano（意大利语）、Português（葡萄牙语）、日本語（日语）、한국어（韩语）、العربية（阿拉伯语）、ไทย（泰语）、Tiếng Việt（越南语）、Bahasa Indonesia（印尼语）、Bahasa Melayu（马来语）、Türkçe（土耳其语）、Nederlands（荷兰语）、Polski（波兰语）、Русский（俄语）、Українська（乌克兰语）、Čeština（捷克语）、Română（罗马尼亚语）、Magyar（匈牙利语）、Ελληνικά（希腊语）、עברית（希伯来语）、हिन्दी（印地语）、বাংলা（孟加拉语）、اردو（乌尔都语）、فارسی（波斯语）、Kiswahili（斯瓦希里语）、Svenska（瑞典语）、Dansk（丹麦语）、Norsk（挪威语）、Suomi（芬兰语）。
+{{languages}}。
 - 用户明确说了语言 → 用用户说的
 - 用户没说语言，但说了明确站点 → 按该市场主流用语推断 1 个主语言；推断不出来留空
 - 什么都没说 → 空数组

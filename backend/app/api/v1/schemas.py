@@ -1,0 +1,83 @@
+"""全部 API 请求模型。"""
+from pydantic import BaseModel
+
+
+class GenerateRequest(BaseModel):
+    """生成请求：产品六字段，产品名称必填"""
+    product: str
+    selling_points: str = ""
+    params: str = ""
+    category: str = ""
+    platform: str = ""
+    market: str = ""
+    languages: list[str] = []
+
+
+def generate_to_info(req: GenerateRequest) -> dict:
+    """请求模型转 info dict（契约六字段）"""
+    return {
+        "product": req.product.strip(),
+        "selling_points": req.selling_points.strip(),
+        "params": req.params.strip(),
+        "category": req.category.strip(),
+        "platform": req.platform.strip(),
+        "market": req.market.strip(),
+        "languages": req.languages,
+    }
+
+
+class ChatRequest(BaseModel):
+    """追问请求：某个任务某个 Tab 的一句提问"""
+    task_id: str
+    tab: str
+    question: str
+
+
+class AskRequest(BaseModel):
+    """首页自由问答请求：问题 + 前端维护的最近对话历史"""
+    question: str
+    history: list[dict] = []
+
+
+class TranslateRequest(BaseModel):
+    """05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语"""
+    text: str = ""
+    doc_type: str = "商品上架文案"
+    languages: list[str] = []
+    terms: str = ""
+
+
+class ReviseRequest(BaseModel):
+    task_id: str
+    section: str
+    instruction: str
+
+
+class RevisionDeleteRequest(BaseModel):
+    versions: list[int] = []
+
+
+class RecheckRequest(BaseModel):
+    task_id: str
+
+
+class TestConfigRequest(BaseModel):
+    """连通测试请求：不落盘、不记录密钥"""
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
+
+
+class GenerateImageRequest(BaseModel):
+    """02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图"""
+    product: str
+    scene: str = "outdoor"
+    description: str = ""
+    image_kind: str = "scene"
+    reference_image: str = ""
+    count: int = 1
+
+
+class ParseIntentRequest(BaseModel):
+    """一句话需求描述"""
+    text: str = ""

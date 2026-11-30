@@ -1,0 +1,44 @@
+"""生成任务路由：创建任务与轮询状态。"""
+from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi.responses import JSONResponse
+
+from ...agents import llm_config
+from ...domain.pipeline import run_demo_pipeline, run_pipeline
+from ...storage import memory as task_manager
+from ._deps import agent_cfg, force_demo
+from .schemas import GenerateRequest, generate_to_info
+
+router = APIRouter()
+
+
+@router.post("/api/generate")
+def generate(req: GenerateRequest, background_tasks: BackgroundTasks, request: Request):
+    """创建任务并立刻返回 task_id：强制/自动演示走示例数据，否则跑 Agent"""
+    forced = force_demo(request)
+    cfg = llm_config.resolve_llm_config(request)
+    if not req.product.strip():
+        # 错误格式统一 {"error": ...}，不用 HTTPException 默认的 {"detail": ...}
+        return JSONResponse(status_code=400, content={"error": "请先填写产品名称"})
+    info = generate_to_info(req)
+    task_id = task_manager.create_task()
+    task_manager.update_task(task_id, info=info)  # 导出 Word 需要产品名与创建时间
+    if forced or not llm_config.text_ready(cfg):
+        background_tasks.add_task(run_demo_pipeline, task_id)
+    else:
+        background_tasks.add_task(run_pipeline, task_id, info, agent_cfg(cfg))
+    return {"task_id": task_id}
+
+
+@router.get("/api/task/{task_id}")
+def get_task_status(task_id: str):
+    """轮询端点：前端每 1.5 秒查一次"""
+    task = task_manager.get_task(task_id)
+    if task is None:
+        return JSONResponse(status_code=404, content={"error": "任务不存在"})
+    return {
+        "status": task["status"],
+        "stage": task["stage"],
+        "progress": task["progress"],
+        "result": task["result"],
+        "error": task["error"],
+    }
