@@ -1,0 +1,200 @@
+"""M3a v1 tasks 路由：创建 / 列表 / 详情 / 重试 + 合规落库 + 导出 gate。
+
+全部逻辑复用旧 service（pipeline / compliance / exporters / storage），api 层只做
+请求校验、响应形状组装与错误模型转换。
+"""
+import re
+import time
+from urllib.parse import quote
+
+from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi.responses import StreamingResponse
+
+from ...agents import llm_config
+from ...domain.compliance import compliance_markdown
+from ...domain.pipeline import run_demo_pipeline, run_pipeline
+from ...exporters import docx as docx_exporter
+from ...exporters import markdown as markdown_exporter
+from ...exporters import pdf as pdf_exporter
+from ...storage.repository import get_repository
+from ._deps import agent_cfg, force_demo
+from .errors import ApiError
+from .schemas import (
+    ComplianceStatusRequest,
+    ExportRequest,
+    RetryRequest,
+    TaskCreateRequest,
+    generate_to_info,
+)
+
+router = APIRouter()
+
+ALLOWED_SECTIONS = {"insight", "listing", "compliance", "quality", "translate"}
+ALLOWED_COMPLIANCE_STATUS = {"待处理", "已整改", "不适用", "已确认"}
+MD_MIME = "text/markdown; charset=utf-8"
+
+
+def _task_brief(task_id: str, task: dict) -> dict:
+    """任务轻量视图：创建 / 重试后的即时快照（后台流水线尚未执行）。"""
+    return {
+        "id": task_id,
+        "status": task["status"],
+        "stage": task["stage"],
+        "progress": task["progress"],
+        "error": task["error"],
+        "created": task["created"],
+        "info": task["info"],
+    }
+
+
+def _safe_name(product, limit=None) -> str:
+    """文件名安全化：Windows 非法字符替换下划线，可按格式截断长度。"""
+    cleaned = re.sub(r'[/\\:*?"<>|]', "_", str(product or "")).strip() or "未命名产品"
+    return cleaned[:limit] if limit else cleaned
+
+
+def _file_response(data: bytes, info: dict, suffix: str, media_type: str, limit=None):
+    """按旧命名规则下载：出海罗盘报告_<产品>_<日期>.<后缀>。"""
+    filename = "出海罗盘报告_%s_%s.%s" % (
+        _safe_name(info.get("product"), limit),
+        time.strftime("%Y%m%d", time.localtime(info.get("created") or time.time())),
+        suffix,
+    )
+    headers = {"Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(filename)}
+    return StreamingResponse(iter([data]), media_type=media_type, headers=headers)
+
+
+def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
+    """复用生成逻辑：强制/无文本配置走示例流水线，否则跑真实四段流水线。"""
+    if forced or not llm_config.text_ready(cfg):
+        background_tasks.add_task(run_demo_pipeline, task_id)
+    else:
+        background_tasks.add_task(run_pipeline, task_id, info, agent_cfg(cfg))
+
+
+@router.post("/api/v1/tasks")
+def create_task_v1(
+    req: TaskCreateRequest, background_tasks: BackgroundTasks, request: Request
+):
+    """创建任务并立刻返回任务快照；生成在后台执行（复用旧 /api/generate 逻辑）。"""
+    if not req.product.strip():
+        raise ApiError("VALIDATION_ERROR", "请先填写产品名称", 400)
+    forced = force_demo(request)
+    cfg = llm_config.resolve_llm_config(request)
+    info = generate_to_info(req)
+    repo = get_repository()
+    task_id = repo.create_task()
+    repo.update_task(task_id, info=info)
+    _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
+    return {"task": _task_brief(task_id, repo.get_task(task_id))}
+
+
+@router.get("/api/v1/tasks")
+def list_tasks_v1(limit: int = 10):
+    """任务列表：按创建时间倒序，轻量字段。"""
+    return {"tasks": get_repository().list_tasks(limit)}
+
+
+@router.get("/api/v1/tasks/{task_id}")
+def get_task_v1(task_id: str):
+    """任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    result = task.get("result") or {}
+    sections = {
+        "insight": result.get("insight", ""),
+        "listing": result.get("listing", ""),
+        "compliance": compliance_markdown(result.get("compliance") or []),
+        "quality": result.get("quality", ""),
+    }
+    return {
+        "task": {
+            "id": task_id,
+            "status": task["status"],
+            "stage": task["stage"],
+            "progress": task["progress"],
+            "error": task["error"],
+            "created": task["created"],
+            "info": task["info"],
+            "sections": sections,
+            "compliance_rows": repo.get_compliance_rows(task_id),
+            "demo": bool(result.get("demo", False)),
+            "demo_notice": result.get("demo_notice", ""),
+        }
+    }
+
+
+@router.post("/api/v1/tasks/{task_id}/retry")
+def retry_task_v1(
+    task_id: str,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    req: RetryRequest = RetryRequest(),
+):
+    """重试：沿用原资料重跑。M3a 从第 1 段重跑，from_stage 暂忽略。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    forced = force_demo(request)
+    cfg = llm_config.resolve_llm_config(request)
+    repo.update_task(task_id, status="running", error="")
+    info = task.get("info") or {}
+    _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
+    return {"task": _task_brief(task_id, repo.get_task(task_id))}
+
+
+@router.patch("/api/v1/tasks/{task_id}/compliance/{row_key}")
+def patch_compliance_v1(task_id: str, row_key: str, req: ComplianceStatusRequest):
+    """合规条目状态落库，返回更新行与该任务当前红黄待处理数。"""
+    if req.status not in ALLOWED_COMPLIANCE_STATUS:
+        raise ApiError("VALIDATION_ERROR", "非法的处理状态", 400)
+    repo = get_repository()
+    if repo.get_task(task_id) is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    row = repo.set_compliance_status(task_id, row_key, req.status)
+    if row is None:
+        raise ApiError("NOT_FOUND", "合规条目不存在", 404)
+    return {"row": row, "pending_count": repo.pending_compliance_count(task_id)}
+
+
+@router.post("/api/v1/tasks/{task_id}/export")
+def export_task_v1(task_id: str, req: ExportRequest):
+    """导出报告：红黄未归零时 422 拦截，否则按 format 生成文件流。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+
+    pending = repo.pending_compliance_count(task_id)
+    if pending > 0:
+        raise ApiError(
+            "COMPLIANCE_PENDING",
+            f"还有 {pending} 项红黄风险待处理",
+            422,
+            {"pending": pending},
+        )
+
+    result = dict(task.get("result") or {})
+    for key, value in (req.contents or {}).items():
+        if key in ALLOWED_SECTIONS and value:
+            result[key] = value
+    picked = [x for x in (req.sections or []) if x in ALLOWED_SECTIONS]
+
+    info = dict(task.get("info") or {})
+    info["created"] = task.get("created") or time.time()
+    try:
+        if req.format == "docx":
+            data = docx_exporter.build_report_docx(result, info, picked or None)
+            return _file_response(data, info, "docx", docx_exporter.DOCX_MIME)
+        if req.format == "pdf":
+            data = pdf_exporter.build_report_pdf(result, info, picked or None)
+            return _file_response(data, info, "pdf", pdf_exporter.PDF_MIME, limit=24)
+        if req.format == "md":
+            text = markdown_exporter.build_report_markdown(result, info, picked or None)
+            return _file_response(text.encode("utf-8"), info, "md", MD_MIME)
+    except ValueError as e:
+        raise ApiError("VALIDATION_ERROR", str(e), 400)
+    raise ApiError("VALIDATION_ERROR", "不支持的导出格式", 400)

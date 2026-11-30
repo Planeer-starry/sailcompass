@@ -1,5 +1,6 @@
 """任务仓储：Protocol 接口 + 内存实现 + SQLModel 实现 + 单例工厂 + llm_call 记录。"""
 import copy
+import hashlib
 import time
 from contextlib import contextmanager
 from typing import Optional, Protocol
@@ -26,6 +27,8 @@ MAX_CHAT_ROUNDS = 10
 INFO_FIELDS = ("product", "selling_points", "params", "category", "platform", "market", "languages")
 SECTION_FIELDS = ("insight", "listing", "quality")
 COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
+RISKY_LEVELS = ("红", "黄")
+PENDING_STATUS = "待处理"
 
 
 class TaskRepository(Protocol):
@@ -65,6 +68,14 @@ class TaskRepository(Protocol):
 
     def append_chat(self, task_id: str, tab: str, question: str, answer: str) -> None: ...
 
+    def get_compliance_rows(self, task_id: str) -> list: ...
+
+    def set_compliance_status(self, task_id: str, row_key: str, status: str) -> Optional[dict]: ...
+
+    def pending_compliance_count(self, task_id: str) -> int: ...
+
+    def list_tasks(self, limit: int = 10) -> list: ...
+
     def cleanup(self) -> None: ...
 
     def record_llm_call(self, **kwargs) -> None: ...
@@ -94,7 +105,7 @@ def _normalize_compliance(rows: list) -> list:
 
 
 def _compliance_row_to_dict(row: ComplianceRow) -> dict:
-    """合规表行 → 契约行 dict（status 列映射为 action_status）。"""
+    """合规表行 → 契约行 dict（status 列映射为 action_status；不含 row_key，保持 6 键形状）。"""
     return {
         "item": row.item,
         "risk_level": row.risk_level,
@@ -103,6 +114,17 @@ def _compliance_row_to_dict(row: ComplianceRow) -> dict:
         "need_verify": row.need_verify,
         "action_status": row.status,
     }
+
+
+def _row_key(item: str, basis: str) -> str:
+    """合规行稳定标识：同 item|basis 在内存与 SQL 两类仓储中得到同一 key。"""
+    return hashlib.sha1(f"{item}|{basis}".encode()).hexdigest()
+
+
+def _clamp_limit(limit: Optional[int]) -> int:
+    """任务列表条数夹到 1..MAX_TASKS，None 视为默认 10。"""
+    value = 10 if limit is None else int(limit)
+    return max(1, min(value, MAX_TASKS))
 
 
 class MemoryRepository:
@@ -278,6 +300,56 @@ class MemoryRepository:
         if overflow > 0:
             del messages[:overflow]
 
+    def get_compliance_rows(self, task_id: str) -> list:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return []
+        rows = _normalize_compliance(task["result"].get("compliance"))
+        return [{**row, "row_key": _row_key(row["item"], row["basis"])} for row in rows]
+
+    def set_compliance_status(self, task_id: str, row_key: str, status: str) -> Optional[dict]:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        rows = _normalize_compliance(task["result"].get("compliance"))
+        for row in rows:
+            if _row_key(row["item"], row["basis"]) == row_key:
+                row["action_status"] = status
+                task["result"]["compliance"] = rows
+                return {**row, "row_key": row_key}
+        return None
+
+    def pending_compliance_count(self, task_id: str) -> int:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return 0
+        rows = _normalize_compliance(task["result"].get("compliance"))
+        return sum(
+            1 for row in rows
+            if row["risk_level"] in RISKY_LEVELS and row["action_status"] == PENDING_STATUS
+        )
+
+    def list_tasks(self, limit: int = 10) -> list:
+        count = _clamp_limit(limit)
+        ordered = sorted(
+            self._tasks.items(), key=lambda item: item[1]["created"], reverse=True
+        )[:count]
+        tasks = []
+        for task_id, task in ordered:
+            info = _default_info()
+            info.update(task["info"])
+            tasks.append({
+                "id": task_id,
+                "status": task["status"],
+                "stage": task["stage"],
+                "progress": task["progress"],
+                "created": task["created"],
+                "info": info,
+                "error": task["error"],
+                "demo": bool(task.get("demo", False)),
+            })
+        return tasks
+
     def cleanup(self) -> None:
         if len(self._tasks) <= MAX_TASKS:
             return
@@ -333,6 +405,7 @@ class SqlRepository:
                 session.add(ComplianceRow(
                     task_id=task.id,
                     idx=idx,
+                    row_key=_row_key(row["item"], row["basis"]),
                     item=row["item"],
                     risk_level=row["risk_level"],
                     basis=row["basis"],
@@ -587,6 +660,88 @@ class SqlRepository:
             if overflow > 0:
                 for row in rows[:overflow]:
                     session.delete(row)
+
+    def get_compliance_rows(self, task_id: str) -> list:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceRow)
+                .where(ComplianceRow.task_id == task_id)
+                .order_by(ComplianceRow.idx)
+            ).all()
+            return [
+                {
+                    "item": row.item,
+                    "risk_level": row.risk_level,
+                    "basis": row.basis,
+                    "action": row.action,
+                    "need_verify": row.need_verify,
+                    "action_status": row.status,
+                    "row_key": row.row_key or _row_key(row.item, row.basis),
+                }
+                for row in rows
+            ]
+
+    def set_compliance_status(self, task_id: str, row_key: str, status: str) -> Optional[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceRow)
+                .where(ComplianceRow.task_id == task_id)
+                .order_by(ComplianceRow.idx)
+            ).all()
+            for row in rows:
+                if (row.row_key or _row_key(row.item, row.basis)) != row_key:
+                    continue
+                row.status = status
+                row.row_key = row_key
+                session.add(row)
+                return {
+                    "item": row.item,
+                    "risk_level": row.risk_level,
+                    "basis": row.basis,
+                    "action": row.action,
+                    "need_verify": row.need_verify,
+                    "action_status": status,
+                    "row_key": row_key,
+                }
+            return None
+
+    def pending_compliance_count(self, task_id: str) -> int:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceRow).where(ComplianceRow.task_id == task_id)
+            ).all()
+            return sum(
+                1 for row in rows
+                if row.risk_level in RISKY_LEVELS and row.status == PENDING_STATUS
+            )
+
+    def list_tasks(self, limit: int = 10) -> list:
+        count = _clamp_limit(limit)
+        with self._session() as session:
+            rows = session.exec(
+                select(Task).order_by(Task.created_at.desc()).limit(count)
+            ).all()
+            return [
+                {
+                    "id": task.id,
+                    "status": task.status,
+                    "stage": task.stage,
+                    "progress": task.progress,
+                    "created": task.created_at,
+                    "info": {
+                        "product": task.product,
+                        "selling_points": task.selling_points,
+                        "params": task.params,
+                        "category": task.category,
+                        "platform": task.platform,
+                        "market": task.market,
+                        "languages": list(task.languages or []),
+                    },
+                    "error": task.error,
+                    "demo": bool(task.demo),
+                }
+                for task in rows
+            ]
 
     def cleanup(self) -> None:
         with self._session() as session:
