@@ -19,11 +19,11 @@ var CATALOG = {
   ],
   markets: [
     { group: "北美", items: ["美国", "加拿大", "墨西哥"] },
-    { group: "欧洲", items: ["英国", "德国", "法国", "意大利", "西班牙", "荷兰", "波兰", "瑞典"] },
-    { group: "亚太", items: ["日本", "韩国", "新加坡", "马来西亚", "泰国", "越南", "菲律宾", "印度尼西亚", "澳大利亚", "新西兰", "印度"] },
-    { group: "中东", items: ["沙特阿拉伯", "阿联酋", "以色列"] },
-    { group: "拉美", items: ["巴西", "智利", "哥伦比亚"] },
-    { group: "非洲", items: ["南非", "尼日利亚"] },
+    { group: "欧洲", items: ["英国", "德国", "法国", "意大利", "西班牙", "荷兰", "波兰", "瑞典", "俄罗斯", "乌克兰"] },
+    { group: "亚太", items: ["日本", "韩国", "新加坡", "马来西亚", "泰国", "越南", "菲律宾", "印度尼西亚", "澳大利亚", "新西兰", "印度", "巴基斯坦", "孟加拉国"] },
+    { group: "中东", items: ["沙特阿拉伯", "阿联酋", "以色列", "土耳其"] },
+    { group: "拉美", items: ["巴西", "智利", "哥伦比亚", "秘鲁", "阿根廷"] },
+    { group: "非洲", items: ["南非", "尼日利亚", "埃及", "摩洛哥"] },
     { group: "其他", items: ["全球市场"] }
   ],
   languages: [
@@ -42,7 +42,23 @@ var CATALOG = {
     { value: "Bahasa Melayu", zh: "马来语" },
     { value: "Türkçe", zh: "土耳其语" },
     { value: "Nederlands", zh: "荷兰语" },
-    { value: "Polski", zh: "波兰语" }
+    { value: "Polski", zh: "波兰语" },
+    { value: "Русский", zh: "俄语" },
+    { value: "Українська", zh: "乌克兰语" },
+    { value: "Čeština", zh: "捷克语" },
+    { value: "Română", zh: "罗马尼亚语" },
+    { value: "Magyar", zh: "匈牙利语" },
+    { value: "Ελληνικά", zh: "希腊语" },
+    { value: "עברית", zh: "希伯来语" },
+    { value: "हिन्दी", zh: "印地语" },
+    { value: "বাংলা", zh: "孟加拉语" },
+    { value: "اردو", zh: "乌尔都语" },
+    { value: "فارسی", zh: "波斯语" },
+    { value: "Kiswahili", zh: "斯瓦希里语" },
+    { value: "Svenska", zh: "瑞典语" },
+    { value: "Dansk", zh: "丹麦语" },
+    { value: "Norsk", zh: "挪威语" },
+    { value: "Suomi", zh: "芬兰语" }
   ],
   defaultLanguages: ["English", "Español"]
 };

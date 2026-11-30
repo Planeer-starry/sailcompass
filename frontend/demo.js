@@ -80,7 +80,14 @@ function applyModeState(health) {
   window.demoMode = !!health.demo_mode;
   window.demoModeSource = health.mode_source || "auto";
   if (window.demoMode) { showDemoBanner(); }
+  syncAskDemoBanner();
   document.dispatchEvent(new CustomEvent("demo-mode-change", { detail: { demo: window.demoMode } }));
+}
+
+// 聆听您的声音：演示模式下显示同款黄色提示条，正常模式自动隐藏
+function syncAskDemoBanner() {
+  var banner = document.getElementById("ask-demo-banner");
+  if (banner) { banner.classList.toggle("hidden", !window.demoMode); }
 }
 
 // ---------- 删除旧的独立徽章：切换按钮成为唯一模式标识 ----------
@@ -225,6 +232,7 @@ function showSettingsDemoTip() {
 
 function onRouteChange() {
   if (location.hash === "#/settings" && window.demoMode) { showSettingsDemoTip(); }
+  syncAskDemoBanner();
 }
 
 function toast(msg) {

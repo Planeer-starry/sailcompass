@@ -4,10 +4,25 @@
 """
 import re
 
-LANGUAGES = ["English", "Deutsch", "Français", "Español", "日本語", "한국어", "العربية", "ไทย"]
+LANGUAGES = [
+    "English", "Español", "Deutsch", "Français", "Italiano", "Português",
+    "日本語", "한국어", "العربية", "ไทย", "Tiếng Việt", "Bahasa Indonesia",
+    "Bahasa Melayu", "Türkçe", "Nederlands", "Polski",
+    "Русский", "Українська", "Čeština", "Română", "Magyar", "Ελληνικά",
+    "עברית", "हिन्दी", "বাংলা", "اردو", "فارسی", "Kiswahili",
+    "Svenska", "Dansk", "Norsk", "Suomi",
+]
+# 术语表仅内置 8 种语言的译文列；其余语言术语缺译时输出中文对照 + 中性模板，不抛错
+TERM_LANGUAGES = list(LANGUAGES)
 LANG_LABEL = {
-    "English": "英语", "Deutsch": "德语", "Français": "法语", "Español": "西班牙语",
-    "日本語": "日语", "한국어": "韩语", "العربية": "阿拉伯语", "ไทย": "泰语",
+    "English": "英语", "Español": "西班牙语", "Deutsch": "德语", "Français": "法语",
+    "Italiano": "意大利语", "Português": "葡萄牙语", "日本語": "日语", "한국어": "韩语",
+    "العربية": "阿拉伯语", "ไทย": "泰语", "Tiếng Việt": "越南语", "Bahasa Indonesia": "印尼语",
+    "Bahasa Melayu": "马来语", "Türkçe": "土耳其语", "Nederlands": "荷兰语", "Polski": "波兰语",
+    "Русский": "俄语", "Українська": "乌克兰语", "Čeština": "捷克语", "Română": "罗马尼亚语",
+    "Magyar": "匈牙利语", "Ελληνικά": "希腊语", "עברית": "希伯来语", "हिन्दी": "印地语",
+    "বাংলা": "孟加拉语", "اردو": "乌尔都语", "فارسی": "波斯语", "Kiswahili": "斯瓦希里语",
+    "Svenska": "瑞典语", "Dansk": "丹麦语", "Norsk": "挪威语", "Suomi": "芬兰语",
 }
 
 # (中文, English, Deutsch, Français, Español, 日本語, 한국어, العربية, ไทย)
@@ -95,12 +110,18 @@ FIELD_LABELS = [
 ]
 
 
-def _index(lang):
-    return LANGUAGES.index(lang) + 1 if lang in LANGUAGES else 1
+_TERM_COLUMN = {
+    lang: index for index, lang in enumerate(
+        ("English", "Deutsch", "Français", "Español", "日本語", "한국어", "العربية", "ไทย"), start=1
+    )
+}
 
 
 def _translation(term, lang):
-    return term[_index(lang)]
+    index = _TERM_COLUMN.get(lang)
+    if index is None:
+        return f"（{LANG_LABEL.get(lang, lang)}缺译，以中文「{term[0]}」为准，配置模型后输出完整译文）"
+    return term[index]
 
 
 def _detected_terms(text):

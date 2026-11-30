@@ -25,9 +25,6 @@ function switchTab(name) {
   document.querySelectorAll(".tab-panel").forEach(function (panel) {
     panel.classList.toggle("active", panel.id === "panel-" + name);
   });
-  document.querySelectorAll(".tab-btn").forEach(function (btn) {
-    btn.classList.toggle("active", btn.dataset.tab === name);
-  });
   // 切 Tab 时从 window.lastResult 重新渲染目标面板；追问气泡从本地历史重绘
   var r = window.lastResult;
   if (!r) { return; }

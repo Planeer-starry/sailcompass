@@ -3,10 +3,6 @@
 /* 卡片阴影（视觉规格：0 1px 3px rgba(15,23,42,.08)） */
 .card-shadow { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
 
-/* Tab 按钮：未选中 #64748B，选中主色文字 + 2px 主色下划线 */
-.tab-btn { color: #64748B; border-bottom: 2px solid transparent; padding: 10px 4px; }
-.tab-btn.active { color: #1E3A8A; border-bottom-color: #1E3A8A; font-weight: 600; }
-
 /* Tab 面板切换：150ms 透明度过渡（display:none 无法做 transition，用 animation 实现） */
 .tab-panel { display: none; }
 .tab-panel.active { display: block; animation: panel-fade 150ms ease; }
@@ -206,10 +202,6 @@ details.evidence[open] summary::before { content: "▾"; }
 /* 视图容器：默认隐藏，仅当前路由的视图显示 */
 .view { display: none; }
 .view.view-active { display: block; }
-
-/* 非 work 视图：侧边栏 + 汉堡按钮整体隐藏（display 压过抽屉 translate，main 已随视图隐藏，页面自然全宽） */
-body:not(.route-work) #sidebar,
-body:not(.route-work) #btn-drawer { display: none; }
 
 
 /* ═══ 顶部导航条（home/settings 视图共用）：品牌字号/色值对齐工作台品牌栏（24px/700/#1E3A8A） ═══ */

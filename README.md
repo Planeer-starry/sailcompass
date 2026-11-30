@@ -1,4 +1,4 @@
-# 出海罗盘 SailCompass 4.9
+# 出海罗盘 SailCompass 6.0-dev
 
 面向跨境卖家的出海工作台：输入产品信息，四段流水线依次产出市场洞察、多语种 Listing、合规体检与交叉质检，并支持页面追问、产品识图、场景图生成与 Word 报告导出。
 
@@ -32,7 +32,7 @@
 ### 本地运行
 
 ```bash
-cd SailCompass-web-4.9
+cd SailCompass-web-6.0-dev
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
@@ -41,7 +41,7 @@ uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 
 打开 `http://127.0.0.1:8000`。也可以直接执行 `./run.sh` 一键启动；Windows 双击 `start-windows.bat`，macOS 双击 `start-mac.command`。脚本首次运行会自动创建 `.venv` 并安装依赖，默认源失败时自动改用清华镜像；端口优先使用 **8000**，被占用时自动顺延到 8001–8009，窗口里会打印实际地址。需要 **Python 3.10+（推荐 3.12；3.14 可运行，建议先实测）**；解压后约 1MB，首次安装依赖后约 130MB。
 
-> Windows 启动脚本会自动挑一个可用端口（优先 8000）并打开对应地址；页面顶部版本徽标应为 **v4.9**，若不是新界面，说明打开的是旧项目或旧端口。可双击 `诊断.bat` 自查环境。
+> Windows 启动脚本会自动挑一个可用端口（优先 8000）并打开对应地址；页面顶部版本徽标应为 **v6.0-dev**，若不是新界面，说明打开的是旧项目或旧端口。可双击 `诊断.bat` 自查环境。
 
 未配置模型时自动进入演示模式，页面右上角显示「演示模式」标记，全流程可直接体验。
 
@@ -127,9 +127,11 @@ IMAGE_MODEL=cogview-3-flash
 ## 目录结构
 
 ```
-SailCompass-web-4.9/
+SailCompass-web-6.0-dev/
   backend/
     requirements.txt
+    pyproject.toml  ruff 与 pytest 配置
+    tests/          健康检查与演示流水线 golden 测试
     app/
       main.py        应用入口、路由、静态资源挂载
       agents.py      四个 Agent、识图、追问

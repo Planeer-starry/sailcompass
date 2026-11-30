@@ -37,6 +37,15 @@ MARKETS = {
     "哥伦比亚": {"profile": "西语市场，价格敏感，本地支付要说明", "cert": "按品类确认", "local": "西班牙语、价格、支付"},
     "南非": {"profile": "英语市场，物流距离和售后是关键", "cert": "按品类确认", "local": "英语、物流、售后"},
     "尼日利亚": {"profile": "价格敏感，支付和物流要说明", "cert": "按品类确认", "local": "英语、价格、支付"},
+    "俄罗斯": {"profile": "价格敏感、物流与支付要提前确认，本地合规变化较多", "cert": "EAC（按品类）", "local": "俄语、价格力、本地支付与物流"},
+    "乌克兰": {"profile": "价格敏感，物流与本地合规要确认", "cert": "按品类确认", "local": "乌克兰语、价格力、物流"},
+    "土耳其": {"profile": "价格敏感，本地认证与税务要确认", "cert": "CE / 本地认证（按品类）", "local": "土耳其语、价格力、本地认证"},
+    "巴基斯坦": {"profile": "价格敏感，支付与物流要说明", "cert": "按品类确认", "local": "乌尔都语/英语、价格、支付"},
+    "孟加拉国": {"profile": "价格敏感，支付与物流要说明", "cert": "按品类确认", "local": "孟加拉语/英语、价格、物流"},
+    "埃及": {"profile": "认证与标签要求要确认，本地文化要注意", "cert": "按品类确认", "local": "阿拉伯语、本地认证、文化"},
+    "摩洛哥": {"profile": "价格敏感，本地语言与认证要适配", "cert": "按品类确认", "local": "阿拉伯语/法语、价格、认证"},
+    "秘鲁": {"profile": "西语市场，价格与物流时效重要", "cert": "按品类确认", "local": "西班牙语、价格、物流"},
+    "阿根廷": {"profile": "西语市场，关税与物流复杂，要提前确认", "cert": "按品类确认", "local": "西班牙语、关税、物流"},
     "全球市场": {"profile": "多市场并行，先选一个主站点再逐步扩展", "cert": "按目标国确认", "local": "先统一英文，再按站点补本地语言"},
 }
 
@@ -85,16 +94,20 @@ LANGUAGES = {
     "Italiano": "意大利语", "Português": "葡萄牙语", "日本語": "日语", "한국어": "韩语",
     "العربية": "阿拉伯语", "ไทย": "泰语", "Tiếng Việt": "越南语", "Bahasa Indonesia": "印尼语",
     "Bahasa Melayu": "马来语", "Türkçe": "土耳其语", "Nederlands": "荷兰语", "Polski": "波兰语",
+    "Русский": "俄语", "Українська": "乌克兰语", "Čeština": "捷克语", "Română": "罗马尼亚语",
+    "Magyar": "匈牙利语", "Ελληνικά": "希腊语", "עברית": "希伯来语", "हिन्दी": "印地语",
+    "বাংলা": "孟加拉语", "اردو": "乌尔都语", "فارسی": "波斯语", "Kiswahili": "斯瓦希里语",
+    "Svenska": "瑞典语", "Dansk": "丹麦语", "Norsk": "挪威语", "Suomi": "芬兰语",
 }
 
 
 def _pick(mapping, key, fallback="其他"):
+    """容错取字典值：精确命中 → 兜底键 → 首个值；任何情况下都不抛 KeyError"""
     if key in mapping:
         return mapping[key]
-    for name, value in mapping.items():
-        if name != fallback and (name in key or key in name):
-            return value
-    return mapping[fallback]
+    if fallback in mapping:
+        return mapping[fallback]
+    return next(iter(mapping.values()))
 
 
 def _points(info):
@@ -124,6 +137,7 @@ def build_demo_result(info):
     cert_text = "、".join(cert_list)
     points = _points(info)
     params = _params(info)
+    point_text = "、".join(points[:3])
 
     insight = "\n".join([
         "## 目标市场判断",
@@ -132,7 +146,7 @@ def build_demo_result(info):
         f"- 产品：{product}，属于「{category_name}」。下面的判断按你填写的信息组装，不调用模型。",
         "",
         "## 目标人群与场景",
-        "- 优先人群：有明确使用场景、会主动比较参数和评价的买家。",
+        f"- 优先人群：有明确使用场景、会主动比较参数和评价的买家。",
         f"- 典型场景：{points[0]}、{points[1] if len(points) > 1 else '日常使用'}、{points[2] if len(points) > 2 else '送礼/替换'}。",
         f"- 不建议一开始铺所有人群，先用「{points[0]}」打一个主场景。",
         "",
@@ -176,7 +190,7 @@ def build_demo_result(info):
         f"{product}、{category_name}、{market_name}、{points[0]}、{points[1] if len(points) > 1 else '使用场景'}",
         "",
         "### 翻译提示",
-        "当前为中文演示文案。需要外语，请到 05 多语翻译选择目标语言；演示模式不编造外语正文。",
+        f"当前为中文演示文案。需要外语，请到 05 多语翻译选择目标语言；演示模式不编造外语正文。",
     ])
 
     word_check = tools.check_text(listing, platform_name)
@@ -258,7 +272,7 @@ def build_demo_result(info):
         (f"- 违禁词库命中：{'、'.join(hit_words[:6])}；已写入合规表，请逐条确认。" if hit_words else f"- 违禁词库 {word_check.get('version')} 未命中。"),
         "",
         "## 改进建议",
-        "1. 先处理合规体检第一条红项，再导出交付。",
+        f"1. 先处理合规体检第一条红项，再导出交付。",
         f"2. 标题按 {platform_name} 规则压缩，保留「{points[0]}」主卖点。",
         "3. 所有数字、认证、型号以实际资料为准，没有的标「待确认」。",
     ])
