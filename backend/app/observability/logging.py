@@ -29,3 +29,15 @@ def get_logger(name: str) -> logging.Logger:
         setattr(logger, _CONFIGURED_FLAG, True)
 
     return logger
+
+def mask_secret(value: str, keep: int = 4) -> str:
+    """密钥掩码：只保留首尾各 keep 位，其余替换为 *。
+
+    用于 X-LLM-Key/api_key 等敏感值输出（日志、错误信息），
+    过短的值整体掩码，避免几乎完整泄露。
+    """
+    if not value:
+        return ""
+    if len(value) <= keep * 2:
+        return "*" * len(value)
+    return f"{value[:keep]}****{value[-keep:]}"

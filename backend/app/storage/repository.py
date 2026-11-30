@@ -1,5 +1,31 @@
-"""任务仓储协议：内存实现见 memory.py，后续 M1b 可替换为数据库实现。"""
+"""任务仓储：Protocol 接口 + 内存实现 + SQLModel 实现 + 单例工厂 + llm_call 记录。"""
+import copy
+import time
+from contextlib import contextmanager
 from typing import Optional, Protocol
+from uuid import uuid4
+
+from sqlmodel import Session, select
+
+from ..settings import get_settings
+from .db import build_engine, get_engine, init_db
+from .models import (
+    ChatMessage,
+    ComplianceRow,
+    ImageAsset,
+    LlmCall,
+    SectionRevision,
+    Task,
+    TaskSection,
+)
+
+MAX_TASKS = 100
+MAX_REVISIONS = 20
+MAX_CHAT_ROUNDS = 10
+
+INFO_FIELDS = ("product", "selling_points", "params", "category", "platform", "market", "languages")
+SECTION_FIELDS = ("insight", "listing", "quality")
+COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
 
 
 class TaskRepository(Protocol):
@@ -38,3 +64,599 @@ class TaskRepository(Protocol):
     def get_chat_history(self, task_id: str, tab: str) -> list: ...
 
     def append_chat(self, task_id: str, tab: str, question: str, answer: str) -> None: ...
+
+    def cleanup(self) -> None: ...
+
+    def record_llm_call(self, **kwargs) -> None: ...
+
+
+def _default_info() -> dict:
+    """契约六字段 + languages 的默认 info。"""
+    info = {field: "" for field in INFO_FIELDS}
+    info["languages"] = []
+    return info
+
+
+def _normalize_compliance(rows: list) -> list:
+    """把合规行统一成契约固定的 6 键 dict，缺省的 action_status 记为「待处理」。"""
+    normalized = []
+    for row in rows or []:
+        item = row or {}
+        normalized.append({
+            "item": str(item.get("item", "") or ""),
+            "risk_level": str(item.get("risk_level", "") or ""),
+            "basis": str(item.get("basis", "") or ""),
+            "action": str(item.get("action", "") or ""),
+            "need_verify": str(item.get("need_verify", "") or ""),
+            "action_status": str(item.get("action_status", "") or "待处理"),
+        })
+    return normalized
+
+
+def _compliance_row_to_dict(row: ComplianceRow) -> dict:
+    """合规表行 → 契约行 dict（status 列映射为 action_status）。"""
+    return {
+        "item": row.item,
+        "risk_level": row.risk_level,
+        "basis": row.basis,
+        "action": row.action,
+        "need_verify": row.need_verify,
+        "action_status": row.status,
+    }
+
+
+class MemoryRepository:
+    """纯内存实现：进程重启即清空。"""
+
+    def __init__(self) -> None:
+        self._tasks: dict[str, dict] = {}
+        self.llm_calls: list[dict] = []
+
+    def _new_task(self) -> dict:
+        return {
+            "status": "running",
+            "stage": "",
+            "progress": 0,
+            "error": "",
+            "created": time.time(),
+            "info": _default_info(),
+            "result": {},
+            "revisions": {},
+            "current_versions": {},
+            "section_times": {},
+            "chat": {},
+            "needs_review": [],
+        }
+
+    def create_task(self) -> str:
+        task_id = uuid4().hex
+        self._tasks[task_id] = self._new_task()
+        self.cleanup()
+        return task_id
+
+    def get_task(self, task_id: str) -> Optional[dict]:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return None
+        info = _default_info()
+        info.update(task["info"])
+        return {
+            "status": task["status"],
+            "stage": task["stage"],
+            "progress": task["progress"],
+            "error": task["error"],
+            "created": task["created"],
+            "info": info,
+            "result": copy.deepcopy(task["result"]),
+            "revisions": {
+                section: [dict(item) for item in items]
+                for section, items in task["revisions"].items()
+                if items
+            },
+            "current_versions": dict(task["current_versions"]),
+            "section_times": dict(task["section_times"]),
+        }
+
+    def _append_one(self, task: dict, key: str, value) -> None:
+        result = task["result"]
+        if key in SECTION_FIELDS:
+            result[key] = value
+        elif key == "compliance":
+            result["compliance"] = _normalize_compliance(value)
+        elif key == "compliance_raw":
+            result["compliance_raw"] = value
+            result.setdefault("compliance", [])
+        else:
+            result[key] = value
+
+    def update_task(self, task_id: str, **kwargs) -> None:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+        for key, value in kwargs.items():
+            if key == "info" and isinstance(value, dict):
+                for field in INFO_FIELDS:
+                    if field in value:
+                        task["info"][field] = list(value[field]) if field == "languages" else value[field]
+            elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
+                task[key] = value
+            elif key == "needs_review":
+                task["needs_review"] = list(value or [])
+            elif key == "result" and isinstance(value, dict):
+                task["result"] = {}
+                for result_key, result_value in value.items():
+                    self._append_one(task, result_key, result_value)
+            else:
+                task["result"][key] = value
+
+    def append_result(self, task_id: str, **kwargs) -> None:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+        for key, value in kwargs.items():
+            self._append_one(task, key, value)
+
+    def add_revision(
+        self,
+        task_id: str,
+        section: str,
+        content: str,
+        instruction: str = "",
+        time_value: Optional[float] = None,
+        version: Optional[int] = None,
+    ) -> Optional[int]:
+        task = self._tasks.get(task_id)
+        if task is None or not content:
+            return None
+        history = task["revisions"].setdefault(section, [])
+        if version is not None:
+            for item in history:
+                if item["version"] == version:
+                    return version
+        if version is None:
+            version = max((item["version"] for item in history), default=0) + 1
+        history.append({
+            "version": int(version),
+            "content": content,
+            "instruction": instruction,
+            "time": time_value or time.time(),
+        })
+        return int(version)
+
+    def set_current_version(self, task_id: str, section: str, version: int) -> None:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+        task["current_versions"][section] = max(int(version), 1)
+
+    def get_current_version(self, task_id: str, section: str) -> int:
+        task = self._tasks.get(task_id) or {}
+        recorded = (task.get("current_versions") or {}).get(section)
+        if recorded:
+            return max(int(recorded), 1)
+        history = self.get_revisions(task_id, section)
+        return max((item["version"] for item in history), default=0) + 1
+
+    def set_section_time(self, task_id: str, section: str, time_value: Optional[float] = None) -> None:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+        task["section_times"][section] = time_value or time.time()
+
+    def get_section_time(self, task_id: str, section: str) -> Optional[float]:
+        task = self._tasks.get(task_id) or {}
+        return (task.get("section_times") or {}).get(section)
+
+    def get_revisions(self, task_id: str, section: str) -> list:
+        task = self._tasks.get(task_id) or {}
+        items = (task.get("revisions") or {}).get(section, [])
+        return [dict(item) for item in sorted(items, key=lambda item: item["version"])]
+
+    def delete_revisions(self, task_id: str, section: str, versions: list) -> int:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return 0
+        history = (task.get("revisions") or {}).get(section, [])
+        wanted = {int(version) for version in versions}
+        kept = [item for item in history if item["version"] not in wanted]
+        removed = len(history) - len(kept)
+        task.setdefault("revisions", {})[section] = kept
+        return removed
+
+    def get_chat_history(self, task_id: str, tab: str) -> list:
+        task = self._tasks.get(task_id) or {}
+        return [{"role": msg["role"], "content": msg["content"]} for msg in task.get("chat", {}).get(tab, [])]
+
+    def append_chat(self, task_id: str, tab: str, question: str, answer: str) -> None:
+        task = self._tasks.get(task_id)
+        if task is None:
+            return
+        messages = task["chat"].setdefault(tab, [])
+        messages.append({"role": "user", "content": question})
+        messages.append({"role": "assistant", "content": answer})
+        overflow = len(messages) - MAX_CHAT_ROUNDS * 2
+        if overflow > 0:
+            del messages[:overflow]
+
+    def cleanup(self) -> None:
+        if len(self._tasks) <= MAX_TASKS:
+            return
+        overflow = len(self._tasks) - MAX_TASKS
+        oldest = sorted(self._tasks.items(), key=lambda item: item[1]["created"])[:overflow]
+        for task_id, _ in oldest:
+            del self._tasks[task_id]
+
+    def record_llm_call(self, **kwargs) -> None:
+        self.llm_calls.append({**kwargs, "created_at": time.time()})
+
+
+class SqlRepository:
+    """SQLModel 实现：每方法一个短事务会话。"""
+
+    def __init__(self, engine=None) -> None:
+        self._engine = engine or get_engine()
+        init_db(self._engine)
+
+    @contextmanager
+    def _session(self):
+        session = Session(self._engine)
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:
+        return session.exec(
+            select(TaskSection).where(TaskSection.task_id == task_id).where(TaskSection.section == section)
+        ).first()
+
+    def _ensure_section_row(self, session: Session, task_id: str, section: str) -> TaskSection:
+        row = self._section_row(session, task_id, section)
+        if row is None:
+            row = TaskSection(task_id=task_id, section=section)
+            session.add(row)
+        return row
+
+    def _apply_append(self, session: Session, task: Task, key: str, value) -> None:
+        if key in SECTION_FIELDS:
+            self._ensure_section_row(session, task.id, key).content = value
+        elif key == "compliance":
+            for row in session.exec(
+                select(ComplianceRow).where(ComplianceRow.task_id == task.id)
+            ).all():
+                session.delete(row)
+            for idx, row in enumerate(_normalize_compliance(value)):
+                session.add(ComplianceRow(
+                    task_id=task.id,
+                    idx=idx,
+                    item=row["item"],
+                    risk_level=row["risk_level"],
+                    basis=row["basis"],
+                    action=row["action"],
+                    need_verify=row["need_verify"],
+                    status=row["action_status"],
+                ))
+            self._ensure_section_row(session, task.id, "compliance")
+        elif key == "compliance_raw":
+            self._ensure_section_row(session, task.id, "compliance").raw = value
+        else:
+            meta = dict(task.meta_result or {})
+            meta[key] = value
+            task.meta_result = meta
+            session.add(task)
+
+    def create_task(self) -> str:
+        task_id = uuid4().hex
+        with self._session() as session:
+            session.add(Task(id=task_id, status="running", created_at=time.time()))
+        self.cleanup()
+        return task_id
+
+    def get_task(self, task_id: str) -> Optional[dict]:
+        with self._session() as session:
+            task = session.get(Task, task_id)
+            if task is None:
+                return None
+            section_rows = session.exec(
+                select(TaskSection).where(TaskSection.task_id == task_id)
+            ).all()
+            section_map = {row.section: row for row in section_rows}
+
+            result: dict = {}
+            for name in SECTION_FIELDS:
+                row = section_map.get(name)
+                if row is not None:
+                    result[name] = row.content
+
+            compliance_section = section_map.get("compliance")
+            compliance_rows = session.exec(
+                select(ComplianceRow)
+                .where(ComplianceRow.task_id == task_id)
+                .order_by(ComplianceRow.idx)
+            ).all()
+            if compliance_rows or (compliance_section is not None and compliance_section.raw):
+                result["compliance"] = [_compliance_row_to_dict(row) for row in compliance_rows]
+            if compliance_section is not None and compliance_section.raw:
+                result["compliance_raw"] = compliance_section.raw
+            result.update(task.meta_result or {})
+
+            revisions: dict = {}
+            revision_rows = session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .order_by(SectionRevision.section, SectionRevision.version)
+            ).all()
+            for row in revision_rows:
+                revisions.setdefault(row.section, []).append({
+                    "version": row.version,
+                    "content": row.content,
+                    "instruction": row.instruction,
+                    "time": row.content_time,
+                })
+
+            info = {
+                "product": task.product,
+                "selling_points": task.selling_points,
+                "params": task.params,
+                "category": task.category,
+                "platform": task.platform,
+                "market": task.market,
+                "languages": list(task.languages or []),
+            }
+            return {
+                "status": task.status,
+                "stage": task.stage,
+                "progress": task.progress,
+                "error": task.error,
+                "created": task.created_at,
+                "info": info,
+                "result": result,
+                "revisions": revisions,
+                "current_versions": {
+                    row.section: row.current_version for row in section_rows if row.current_version
+                },
+                "section_times": {
+                    row.section: row.updated_at for row in section_rows if row.updated_at
+                },
+            }
+
+    def _clear_result(self, session: Session, task: Task) -> None:
+        for row in session.exec(
+            select(TaskSection).where(TaskSection.task_id == task.id)
+        ).all():
+            session.delete(row)
+        for row in session.exec(
+            select(ComplianceRow).where(ComplianceRow.task_id == task.id)
+        ).all():
+            session.delete(row)
+        task.meta_result = {}
+        session.add(task)
+
+    def update_task(self, task_id: str, **kwargs) -> None:
+        with self._session() as session:
+            task = session.get(Task, task_id)
+            if task is None:
+                return
+            for key, value in kwargs.items():
+                if key == "info" and isinstance(value, dict):
+                    for field in INFO_FIELDS:
+                        if field in value:
+                            setattr(task, field, list(value[field]) if field == "languages" else value[field])
+                    session.add(task)
+                elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
+                    setattr(task, key, value)
+                    session.add(task)
+                elif key == "needs_review":
+                    task.needs_review = list(value or [])
+                    session.add(task)
+                elif key == "result" and isinstance(value, dict):
+                    self._clear_result(session, task)
+                    for result_key, result_value in value.items():
+                        self._apply_append(session, task, result_key, result_value)
+                else:
+                    self._apply_append(session, task, key, value)
+
+    def append_result(self, task_id: str, **kwargs) -> None:
+        with self._session() as session:
+            task = session.get(Task, task_id)
+            if task is None:
+                return
+            for key, value in kwargs.items():
+                self._apply_append(session, task, key, value)
+
+    def add_revision(
+        self,
+        task_id: str,
+        section: str,
+        content: str,
+        instruction: str = "",
+        time_value: Optional[float] = None,
+        version: Optional[int] = None,
+    ) -> Optional[int]:
+        if not content:
+            return None
+        with self._session() as session:
+            if session.get(Task, task_id) is None:
+                return None
+            existing = session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .where(SectionRevision.section == section)
+            ).all()
+            if version is not None and any(row.version == version for row in existing):
+                return version
+            if version is None:
+                version = max((row.version for row in existing), default=0) + 1
+            session.add(SectionRevision(
+                task_id=task_id,
+                section=section,
+                version=int(version),
+                content=content,
+                instruction=instruction,
+                content_time=time_value or time.time(),
+            ))
+            return int(version)
+
+    def set_current_version(self, task_id: str, section: str, version: int) -> None:
+        with self._session() as session:
+            if session.get(Task, task_id) is None:
+                return
+            self._ensure_section_row(session, task_id, section).current_version = max(int(version), 1)
+
+    def get_current_version(self, task_id: str, section: str) -> int:
+        with self._session() as session:
+            row = self._section_row(session, task_id, section)
+            if row is not None and row.current_version:
+                return max(int(row.current_version), 1)
+            history = session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .where(SectionRevision.section == section)
+            ).all()
+            return max((item.version for item in history), default=0) + 1
+
+    def set_section_time(self, task_id: str, section: str, time_value: Optional[float] = None) -> None:
+        with self._session() as session:
+            if session.get(Task, task_id) is None:
+                return
+            self._ensure_section_row(session, task_id, section).updated_at = time_value or time.time()
+
+    def get_section_time(self, task_id: str, section: str) -> Optional[float]:
+        with self._session() as session:
+            row = self._section_row(session, task_id, section)
+            return row.updated_at if row is not None and row.updated_at else None
+
+    def get_revisions(self, task_id: str, section: str) -> list:
+        with self._session() as session:
+            rows = session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .where(SectionRevision.section == section)
+                .order_by(SectionRevision.version)
+            ).all()
+            return [
+                {
+                    "version": row.version,
+                    "content": row.content,
+                    "instruction": row.instruction,
+                    "time": row.content_time,
+                }
+                for row in rows
+            ]
+
+    def delete_revisions(self, task_id: str, section: str, versions: list) -> int:
+        with self._session() as session:
+            wanted = {int(version) for version in versions}
+            removed = 0
+            for row in session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .where(SectionRevision.section == section)
+            ).all():
+                if row.version in wanted:
+                    session.delete(row)
+                    removed += 1
+            return removed
+
+    def get_chat_history(self, task_id: str, tab: str) -> list:
+        with self._session() as session:
+            rows = session.exec(
+                select(ChatMessage)
+                .where(ChatMessage.task_id == task_id)
+                .where(ChatMessage.section == tab)
+                .order_by(ChatMessage.id)
+            ).all()
+            return [{"role": row.role, "content": row.content} for row in rows]
+
+    def append_chat(self, task_id: str, tab: str, question: str, answer: str) -> None:
+        with self._session() as session:
+            now = time.time()
+            session.add(ChatMessage(task_id=task_id, section=tab, role="user", content=question, created_at=now))
+            session.add(ChatMessage(task_id=task_id, section=tab, role="assistant", content=answer, created_at=now))
+            rows = session.exec(
+                select(ChatMessage)
+                .where(ChatMessage.task_id == task_id)
+                .where(ChatMessage.section == tab)
+                .order_by(ChatMessage.id)
+            ).all()
+            overflow = len(rows) - MAX_CHAT_ROUNDS * 2
+            if overflow > 0:
+                for row in rows[:overflow]:
+                    session.delete(row)
+
+    def cleanup(self) -> None:
+        with self._session() as session:
+            tasks = session.exec(select(Task).order_by(Task.created_at)).all()
+            if len(tasks) <= MAX_TASKS:
+                return
+            overflow = len(tasks) - MAX_TASKS
+            for task in tasks[:overflow]:
+                for model in (TaskSection, SectionRevision, ComplianceRow, ChatMessage, ImageAsset, LlmCall):
+                    for row in session.exec(
+                        select(model).where(model.task_id == task.id)
+                    ).all():
+                        session.delete(row)
+                session.delete(task)
+
+    def record_llm_call(self, **kwargs) -> None:
+        with self._session() as session:
+            session.add(LlmCall(**kwargs, created_at=time.time()))
+
+
+_repository: Optional[TaskRepository] = None
+
+
+def get_repository() -> TaskRepository:
+    """按 settings.REPOSITORY_BACKEND 返回单例仓储；生产默认 sqlite。"""
+    global _repository
+    if _repository is None:
+        if (get_settings().repository_backend or "").lower() == "memory":
+            _repository = MemoryRepository()
+        else:
+            _repository = SqlRepository()
+    return _repository
+
+
+def set_repository(repository: TaskRepository) -> None:
+    """替换单例（测试隔离用）。"""
+    global _repository
+    _repository = repository
+
+
+def reset_repository() -> None:
+    """清空单例，下次 get_repository 重新按配置创建。"""
+    global _repository
+    _repository = None
+
+
+def record_llm_call(
+    task_id: str,
+    section: str,
+    capability: str = "text",
+    provider: str = "",
+    model: str = "",
+    prompt_version: str = "",
+    latency_ms: int = 0,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    status: str = "success",
+    error: str = "",
+) -> None:
+    """写一行 llm_call（委托当前 repository；密钥不入库）。"""
+    get_repository().record_llm_call(
+        task_id=task_id,
+        section=section,
+        capability=capability,
+        provider=provider,
+        model=model,
+        prompt_version=prompt_version,
+        latency_ms=latency_ms,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        status=status,
+        error=error,
+    )

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api.v1 import router as api_router
 from .config import FRONTEND_DIR
+from .storage.db import init_db
 
 app = FastAPI(title="出海罗盘 SailCompass")
 
@@ -42,6 +43,9 @@ app.mount("/static", NoCacheStaticFiles(directory=str(FRONTEND_DIR)), name="stat
 
 # 全部业务路由：前缀写在各路由路径字面里（/api/...）
 app.include_router(api_router)
+
+# 装配时建表（sqlite/pg 生效；memory backend 时 init_db 内部直接跳过）
+init_db()
 
 
 # 静态资源版本号：进程启动时刻（模块级常量）。重启即变 → 链接变 → 浏览器强制拉新文件；部署本来就要重启，等于"部署即生效"，零维护
