@@ -1,9 +1,26 @@
-import { ApiError } from '@/api/client'
+import { requestBlob, type BlobResult } from '@/api/client'
 
-/**
- * §2.6 导出相关端点空壳（M2 暂不实现）。
- * 后续里程碑在此补充：报告导出等。
- */
-export function notImplemented(): never {
-  throw new ApiError('NOT_IMPLEMENTED', '导出端点尚未实现（M2 空壳）', undefined, 501)
+export type ExportFormat = 'docx' | 'pdf' | 'md'
+
+export interface ExportOptions {
+  format: ExportFormat
+  sections?: string[]
+  contents?: Record<string, string>
+}
+
+/** POST /api/v1/tasks/{id}/export → 二进制报告（非 2xx 抛 ApiError；422 表示红黄未归零）。 */
+export function exportTask(
+  id: string,
+  options: ExportOptions,
+  signal?: AbortSignal,
+): Promise<BlobResult> {
+  return requestBlob(`/api/v1/tasks/${encodeURIComponent(id)}/export`, {
+    method: 'POST',
+    body: {
+      format: options.format,
+      sections: options.sections ?? [],
+      contents: options.contents ?? {},
+    },
+    signal,
+  })
 }

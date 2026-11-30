@@ -140,3 +140,61 @@ export function del<T>(path: string, options: Omit<RequestOptions, 'method' | 'b
 export function newAbort(): AbortController {
   return new AbortController()
 }
+export interface BlobResult {
+  blob: Blob
+  filename: string
+}
+
+const DEFAULT_DOWNLOAD_FILENAME = '出海罗盘报告'
+
+/** 从 Content-Disposition 解析文件名（优先 RFC5987 `filename*=UTF-8''...`，兼容普通 filename）。 */
+function parseDownloadFilename(header: string | null): string {
+  if (!header) return DEFAULT_DOWNLOAD_FILENAME
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i)
+  if (encoded) {
+    const value = encoded[1].trim()
+    try {
+      return decodeURIComponent(value)
+    } catch {
+      return value
+    }
+  }
+  const plain = header.match(/filename="?([^";]+)"?/i)
+  if (plain) return plain[1].trim()
+  return DEFAULT_DOWNLOAD_FILENAME
+}
+
+/** 二进制下载：返回文件 Blob 与解析出的文件名；非 2xx 仍按 `{error:{code,message}}` 归一为 ApiError。 */
+export async function requestBlob(path: string, options: RequestOptions = {}): Promise<BlobResult> {
+  const { method = 'GET', body, signal, headers = {} } = options
+
+  const finalHeaders: Record<string, string> = {
+    'X-Request-ID': newRequestId(),
+    ...headers,
+  }
+  const appKey = readAppKey()
+  if (appKey) finalHeaders['X-App-Key'] = appKey
+
+  const payload = buildBody(body, finalHeaders)
+
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers: finalHeaders,
+      body: payload,
+      signal,
+    })
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err
+    const message = err instanceof Error ? err.message : '网络请求失败'
+    throw new ApiError('NETWORK_ERROR', message, undefined, 0)
+  }
+
+  if (!response.ok) {
+    throw await parseError(response)
+  }
+
+  const blob = await response.blob()
+  return { blob, filename: parseDownloadFilename(response.headers.get('content-disposition')) }
+}
