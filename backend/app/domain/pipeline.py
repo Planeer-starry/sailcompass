@@ -4,6 +4,7 @@ import time
 from ..agents import compliance_check, localize_listing, market_insight, quality_check
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
+from ..storage.llm_trace import clear_llm_context, set_llm_context
 from . import tools
 from .compliance import compliance_markdown
 
@@ -43,9 +44,13 @@ def run_demo_pipeline(task_id: str) -> None:
 def run_pipeline(task_id: str, info: dict, cfg=None) -> None:
     """后台四段流水线：任一段失败即停并记 error，已完成结果保留"""
     try:
-        # 第 1 段：市场洞察
+        # 第 1 段：市场洞察（llm 上下文仅包住模型调用，finally 必清）
         task_manager.update_task(task_id, stage="insight", progress=1)
-        insight = market_insight(info, cfg=cfg)
+        set_llm_context(task_id, "insight")
+        try:
+            insight = market_insight(info, cfg=cfg)
+        finally:
+            clear_llm_context()
         task_manager.append_result(task_id, insight=insight)
         task_manager.set_section_time(task_id, "insight")
         task_manager.set_current_version(task_id, "insight", 1)
@@ -53,7 +58,11 @@ def run_pipeline(task_id: str, info: dict, cfg=None) -> None:
 
         # 第 2 段：上架文案（中文）
         task_manager.update_task(task_id, stage="listing", progress=2)
-        listing = localize_listing(info, insight, cfg=cfg)
+        set_llm_context(task_id, "listing")
+        try:
+            listing = localize_listing(info, insight, cfg=cfg)
+        finally:
+            clear_llm_context()
         word_result = tools.check_text(listing, info.get("platform", ""))
         task_manager.append_result(task_id, listing=listing, tool_trace={
             "word_check": word_result, "vision": False, "image": False, "export": False,
@@ -64,7 +73,11 @@ def run_pipeline(task_id: str, info: dict, cfg=None) -> None:
 
         # 第 3 段：合规体检（rows 结构化 + raw 原文留证）
         task_manager.update_task(task_id, stage="compliance", progress=3)
-        rows, raw = compliance_check(info, listing, cfg=cfg, word_result=word_result)
+        set_llm_context(task_id, "compliance")
+        try:
+            rows, raw = compliance_check(info, listing, cfg=cfg, word_result=word_result)
+        finally:
+            clear_llm_context()
         task_manager.append_result(task_id, compliance=rows, compliance_raw=raw)
         task_manager.set_section_time(task_id, "compliance")
         task_manager.set_current_version(task_id, "compliance", 1)
@@ -72,7 +85,11 @@ def run_pipeline(task_id: str, info: dict, cfg=None) -> None:
 
         # 第 4 段：交叉质检
         task_manager.update_task(task_id, stage="quality", progress=4)
-        quality = quality_check(info, insight, listing, rows, cfg=cfg)
+        set_llm_context(task_id, "quality")
+        try:
+            quality = quality_check(info, insight, listing, rows, cfg=cfg)
+        finally:
+            clear_llm_context()
         task_manager.append_result(task_id, quality=quality)
         task_manager.set_section_time(task_id, "quality")
         task_manager.set_current_version(task_id, "quality", 1)

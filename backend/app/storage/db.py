@@ -1,0 +1,92 @@
+"""数据库引擎 / 会话 / 建表：默认 SQLite + WAL，DATABASE_URL 可切其它 SQL 后端。"""
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, SQLModel
+
+from ..settings import get_settings
+from . import models as _models  # noqa: F401  确保建表前七张表已注册到 metadata
+
+_SQLITE_PREFIX = "sqlite:///"
+_engine: Optional[Engine] = None
+
+
+def _ensure_sqlite_dir(database_url: str) -> None:
+    """sqlite 文件路径：提前建好父目录，否则首次连接报 unable to open database file。"""
+    if not database_url.startswith(_SQLITE_PREFIX):
+        return
+    raw = database_url[len(_SQLITE_PREFIX):]
+    if not raw or raw.startswith(":memory:"):
+        return
+    parent = Path(raw).parent
+    if str(parent) not in ("", "."):
+        parent.mkdir(parents=True, exist_ok=True)
+
+
+def _install_wal(engine: Engine) -> None:
+    """每个 sqlite 连接打开后切 WAL：读写并发更友好。"""
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+
+def build_engine(database_url: str) -> Engine:
+    """按连接串创建引擎；sqlite 时建目录、关线程检查、开 WAL。"""
+    connect_args: dict = {}
+    if database_url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+        _ensure_sqlite_dir(database_url)
+    engine = create_engine(database_url, connect_args=connect_args, future=True)
+    if database_url.startswith("sqlite"):
+        _install_wal(engine)
+    return engine
+
+
+def get_engine() -> Engine:
+    """进程内单例引擎（按 settings.database_url 懒创建）。"""
+    global _engine
+    if _engine is None:
+        _engine = build_engine(get_settings().database_url)
+    return _engine
+
+
+def reset_engine() -> None:
+    """释放并清空单例引擎（测试切换数据库时使用）。"""
+    global _engine
+    if _engine is not None:
+        engine, _engine = _engine, None
+        engine.dispose()
+
+
+def init_db(engine: Optional[Engine] = None) -> None:
+    """建表（不用 Alembic）；memory backend 且未显式给引擎时跳过。"""
+    if engine is None:
+        if (get_settings().repository_backend or "").lower() == "memory":
+            return
+        engine = get_engine()
+    SQLModel.metadata.create_all(engine)
+
+
+def get_session() -> Session:
+    """基于默认引擎开一个新会话（调用方负责提交/关闭）。"""
+    return Session(get_engine())
+
+
+@contextmanager
+def session_scope():
+    """短事务上下文：正常退出提交，异常回滚。"""
+    session = Session(get_engine())
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()

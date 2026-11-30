@@ -12,3 +12,9 @@ __pycache__/
 *.pyc
 backend/app/static/generated/
 node_modules/
+# 本地数据库（M1b）
+data/
+backend/data/
+*.db
+*.db-wal
+*.db-shm
