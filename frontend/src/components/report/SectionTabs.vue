@@ -24,6 +24,7 @@
           @click="select(item.section)"
         >
           {{ item.label }}
+          <span v-if="item.review" class="tab-review">待复核</span>
         </button>
       </div>
     </div>
@@ -32,7 +33,7 @@
       <label class="tabs-mobile-label" for="section-select">当前段落</label>
       <select id="section-select" class="section-select" :value="activeSection" @change="onSelect">
         <option v-for="item in items" :key="item.section" :value="item.section">
-          {{ item.label }}
+          {{ item.review ? `${item.label}（待复核）` : item.label }}
         </option>
       </select>
     </div>
@@ -44,7 +45,14 @@ import { computed } from 'vue'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
 
-const props = defineProps<{ sections: TaskSections; activeSection: TaskSection }>()
+const props = withDefaults(
+  defineProps<{
+    sections: TaskSections
+    activeSection: TaskSection
+    needsReview?: string[]
+  }>(),
+  { needsReview: () => [] },
+)
 const emit = defineEmits<{ (e: 'change', section: TaskSection): void }>()
 
 const LISTING_LABEL = '上架文案（商品详情页内容）'
@@ -54,6 +62,7 @@ const items = computed(() =>
     section,
     label: section === 'listing' ? LISTING_LABEL : SECTION_LABELS[section],
     done: Boolean(props.sections[section]?.trim()),
+    review: props.needsReview.includes(section),
   })),
 )
 
@@ -188,6 +197,17 @@ function stepClass(item: { section: TaskSection; done: boolean }): string {
 
 .tab--active.tab--done {
   border-color: var(--c-primary);
+}
+
+.tab-review {
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  background: var(--c-yellow-bg);
+  color: var(--c-yellow);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: nowrap;
 }
 
 .tabs-mobile-label {

@@ -13,7 +13,7 @@ __pycache__/
 backend/app/static/generated/
 node_modules/
 # 本地数据库（M1b）
-data/
+/data/
 backend/data/
 *.db
 *.db-wal
