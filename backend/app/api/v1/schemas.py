@@ -1,4 +1,6 @@
 """全部 API 请求模型。"""
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -133,8 +135,46 @@ class CompetitorImportRequest(BaseModel):
     url: str = ""
 
 
+class ReportContext(BaseModel):
+    task_id: str
+
+
 class CompetitorCompareRequest(BaseModel):
     """M8a v1 竞品对比：自家产品 + 1–4 个竞品 + 是否追加 AI 分析"""
     own_product: ComparisonProductModel = ComparisonProductModel()
     competitors: list[ComparisonProductModel] = []
     analyze: bool = True
+    report_context: ReportContext | None = None
+
+
+class CostAmount(BaseModel):
+    currency: str
+    amount_micros: int
+
+
+class UsageTotals(BaseModel):
+    calls: int
+    input_tokens: int | None
+    output_tokens: int | None
+    unpriced_calls: int
+    costs: list[CostAmount]
+
+
+class SectionUsage(UsageTotals):
+    section: Literal["insight", "listing", "compliance", "quality"] | None
+
+
+class TaskUsageResponse(BaseModel):
+    demo: bool
+    totals: UsageTotals
+    breakdown: list[SectionUsage]
+
+class RuleWriteRequest(BaseModel):
+    """M10 规则库写入请求：字段宽松，业务校验与归一交给 domain.rules"""
+    kind: str | None = None
+    value: str | None = None
+    platform: str | None = None
+    market: str | None = None
+    category: str | None = None
+    enabled: bool | None = None
+    expected_revision: int | None = None

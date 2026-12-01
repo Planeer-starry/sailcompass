@@ -2,7 +2,9 @@
 
 流水线每段 set/clear 一次；演示流程不 set，故天然不写 llm_call。
 """
+from contextlib import contextmanager
 from contextvars import ContextVar
+from collections.abc import Callable
 from typing import Optional, Tuple
 
 DEFAULT_CONTEXT: Tuple[Optional[str], Optional[str]] = (None, None)
@@ -11,6 +13,7 @@ _context: ContextVar[Tuple[Optional[str], Optional[str]]] = ContextVar(
     "sailcompass_llm_context",
     default=DEFAULT_CONTEXT,
 )
+_preview: ContextVar[Callable[[str], None] | None] = ContextVar("report_preview", default=None)
 
 
 def set_llm_context(task_id: Optional[str], section: Optional[str]) -> None:
@@ -26,3 +29,18 @@ def clear_llm_context() -> None:
 def get_llm_context() -> Tuple[Optional[str], Optional[str]]:
     """返回 (task_id, section)；不在流水线上下文内时为 (None, None)。"""
     return _context.get()
+
+
+def get_llm_preview() -> Callable[[str], None] | None:
+    return _preview.get()
+
+
+@contextmanager
+def llm_scope(task_id: str, section: str | None = None, preview: Callable[[str], None] | None = None):
+    context_token = _context.set((task_id, section))
+    preview_token = _preview.set(preview)
+    try:
+        yield
+    finally:
+        _preview.reset(preview_token)
+        _context.reset(context_token)

@@ -122,7 +122,7 @@ def _params(info):
     return params or "以产品页实际参数为准"
 
 
-def build_demo_result(info):
+def build_demo_result(info, ruleset=None):
     info = info or {}
     product = (info.get("product") or "你的产品").strip()
     category_name = (info.get("category") or "其他").strip() or "其他"
@@ -133,7 +133,7 @@ def build_demo_result(info):
     category = _pick(CATEGORIES, category_name)
     platform = _pick(PLATFORMS, platform_name)
     market = _pick(MARKETS, market_name)
-    cert_list = tools.certifications_for(market_name, category_name)
+    cert_list = tools.certifications_for(market_name, category_name, ruleset)
     cert_text = "、".join(cert_list)
     points = _points(info)
     params = _params(info)
@@ -193,7 +193,7 @@ def build_demo_result(info):
         f"当前为中文演示文案。需要外语，请到 05 多语翻译选择目标语言；演示模式不编造外语正文。",
     ])
 
-    word_check = tools.check_text(listing, platform_name)
+    word_check = tools.check_text(listing, platform_name, ruleset)
     rows = [
         {
             "item": f"{market_name}认证与合规文件",

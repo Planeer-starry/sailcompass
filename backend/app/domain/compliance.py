@@ -4,6 +4,8 @@ import hashlib
 from ..agents import compliance_check
 from ..demo.builder import build_demo_result
 from ..storage.repository import get_repository
+from . import tools
+from .rules import active_ruleset
 
 SECTION_NAMES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
 
@@ -41,12 +43,15 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
         for row in repo.get_compliance_rows(task_id)
     }
     try:
+        # 先取出本次重算使用的规则集，词库查询与快照版本都取自这次读取
+        ruleset = active_ruleset()
         if demo:
-            data = build_demo_result(info)
+            data = build_demo_result(info, ruleset)
             rows = data.get("compliance") or []
             raw = data.get("compliance_raw", "")
         else:
-            rows, raw = compliance_check(info, result.get("listing", ""), cfg=cfg)
+            word_result = tools.check_text(result.get("listing", ""), info.get("platform", ""), ruleset)
+            rows, raw = compliance_check(info, result.get("listing", ""), cfg=cfg, word_result=word_result)
     except Exception as e:
         return {"status": 500, "ok": False, "error": f"重算合规失败：{e}"}
     preserved = []
@@ -69,7 +74,9 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
     repo.append_result(task_id, compliance=final_rows, compliance_raw=raw)
     repo.set_section_time(task_id, "compliance")
     section_versions = {section: repo.get_current_version(task_id, section) for section in SECTION_NAMES}
-    repo.add_compliance_snapshot(task_id, section_versions, repo.get_compliance_rows(task_id))
+    repo.add_compliance_snapshot(
+        task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=ruleset["version"]
+    )
     needs = [name for name in (task.get("needs_review") or []) if name != "compliance"]
     if needs != list(task.get("needs_review") or []):
         repo.update_task(task_id, needs_review=needs)
