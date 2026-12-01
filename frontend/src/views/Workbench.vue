@@ -1,40 +1,82 @@
 <template>
   <section class="workbench">
     <header class="page-head">
-      <p class="kicker">填一次 · 四段一起生成</p>
       <h1 class="title">出海四项报告</h1>
       <p class="desc">
-        平台是「在哪个渠道卖」，站点是「卖给哪个国家或地区」。两件事分开选，报告才不会泛泛而谈。
+        填好产品资料后生成报告，审阅内容并处理合规风险即可导出。
       </p>
     </header>
 
-    <div class="entry-cards" role="group" aria-label="填表方式">
-      <button
-        v-for="entry in ENTRIES"
-        :key="entry.key"
-        type="button"
-        class="entry-card"
-        :class="{ active: mode === entry.key }"
-        :aria-pressed="mode === entry.key"
-        @click="mode = entry.key"
-      >
-        <span class="entry-title">{{ entry.title }}</span>
-        <span class="entry-desc">{{ entry.desc }}</span>
-      </button>
-    </div>
+    <ol class="workbench-steps" aria-label="报告流程">
+      <li aria-current="step"><AppIcon name="edit" /> 填写资料</li>
+      <li><AppIcon name="spark" /> 生成报告</li>
+      <li><AppIcon name="shield" /> 审阅并导出</li>
+    </ol>
 
-    <IntentFill v-if="mode === 'intent'" :model-value="info" @apply="onIntentApply" />
-    <PhotoFill v-if="mode === 'photo'" :model-value="info" @apply="onPhotoApply" />
+    <div class="workbench-layout">
+      <div class="workbench-main">
+        <section aria-labelledby="fill-method-title">
+          <div class="method-head">
+            <h2 id="fill-method-title" class="card-title">选择填表方式</h2>
+            <button type="button" class="example-button" @click="applyExample">
+              <AppIcon name="spark" /> 填入示例
+            </button>
+          </div>
+          <p v-if="exampleNotice" class="example-note" role="status">{{ exampleNotice }}</p>
+          <div class="entry-cards" role="group" aria-labelledby="fill-method-title">
+            <button
+              v-for="entry in FILL_ENTRIES"
+              :key="entry.key"
+              type="button"
+              class="entry-card"
+              :class="{ active: mode === entry.key }"
+              :aria-pressed="mode === entry.key"
+              @click="mode = entry.key"
+            >
+              <AppIcon class="entry-icon" :name="entry.icon" />
+              <span class="entry-title">{{ entry.title }}</span>
+              <span class="entry-desc">{{ entry.description }}</span>
+            </button>
+          </div>
+        </section>
 
-    <div class="form-card">
-      <h2 class="card-title">产品资料</h2>
-      <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
-        <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
-          {{ label }} · AI 推测，请确认
-        </span>
+        <IntentFill v-if="mode === 'intent'" :model-value="info" @apply="onIntentApply" />
+        <PhotoFill v-if="mode === 'photo'" :model-value="info" @apply="onPhotoApply" />
+
+        <section class="form-card" aria-labelledby="product-form-title">
+          <div class="form-head">
+            <h2 id="product-form-title" class="card-title">产品资料</h2>
+            <span class="required-note">仅产品名称必填</span>
+          </div>
+          <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
+            <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
+              {{ label }} · AI 推测，请确认
+            </span>
+          </div>
+          <ProductForm v-model="info" :submitting="submitting" @submit="onSubmit" />
+          <p v-if="error" class="submit-error" role="alert">{{ error }}</p>
+        </section>
       </div>
-      <ProductForm v-model="info" :submitting="submitting" @submit="onSubmit" />
-      <p v-if="error" class="submit-error" role="alert">{{ error }}</p>
+
+      <aside class="guide" aria-labelledby="guide-title">
+        <div class="guide-status">
+          <AppIcon :name="productReady ? 'check' : 'report'" />
+          <h2 id="guide-title">资料检查</h2>
+          <p>{{ productReady ? '产品名称已填，可以生成报告。' : '填写产品名称后即可生成报告。' }}</p>
+        </div>
+        <div class="guide-body">
+          <div class="guide-progress">
+            <span>选填资料</span>
+            <strong>{{ optionalFilled }} / 6</strong>
+          </div>
+          <progress :value="optionalFilled" max="6" aria-label="已填写的选填资料"></progress>
+          <dl>
+            <div><dt>目标平台</dt><dd>{{ info.platform || '待选择' }}</dd></div>
+            <div><dt>目标市场</dt><dd>{{ info.market || '待选择' }}</dd></div>
+          </dl>
+          <p>补充规格、平台和市场，有助于生成更具体的上架文案和合规建议。</p>
+        </div>
+      </aside>
     </div>
   </section>
 </template>
@@ -44,20 +86,16 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { createTask, type TaskInfo } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
+import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
 import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
-type FillMode = 'manual' | 'intent' | 'photo'
 type FillField = keyof TaskInfo
-
-const ENTRIES: { key: FillMode; title: string; desc: string }[] = [
-  { key: 'manual', title: '手动填写', desc: '逐项填写产品资料' },
-  { key: 'intent', title: '一句话填表', desc: '说一句，自动识别填入' },
-  { key: 'photo', title: '拍照填表', desc: '上传产品图，对比确认后写入' },
-]
+const props = defineProps<{ initialMode?: unknown }>()
 
 const FIELD_LABELS: Record<FillField, string> = {
   product: '产品名称',
@@ -74,6 +112,11 @@ const taskStore = useTaskStore()
 const prefillStore = usePrefillStore()
 
 const mode = ref<FillMode>('manual')
+watch(
+  () => props.initialMode,
+  (value) => { mode.value = value === 'intent' || value === 'photo' ? value : 'manual' },
+  { immediate: true },
+)
 const info = ref<TaskInfo>({
   product: '',
   selling_points: '',
@@ -85,6 +128,32 @@ const info = ref<TaskInfo>({
 })
 const submitting = ref(false)
 const error = ref('')
+const exampleNotice = ref('')
+const productReady = computed(() => Boolean(info.value.product.trim()))
+const optionalFilled = computed(() => {
+  const { selling_points, params, category, platform, market, languages } = info.value
+  return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
+    + Number(languages.length > 0)
+})
+
+function applyExample(): void {
+  if (submitting.value) return
+  const current = info.value
+  if (productReady.value && optionalFilled.value === 6) {
+    exampleNotice.value = '七项资料已填写，无需补入示例。'
+    return
+  }
+  info.value = {
+    product: current.product.trim() ? current.product : '316 不锈钢保温杯',
+    selling_points: current.selling_points.trim() ? current.selling_points : '双层隔热、防漏杯盖、适合日常通勤',
+    params: current.params.trim() ? current.params : '容量 500 mL，重量 280 g，杯身 316 不锈钢',
+    category: current.category || '家居生活',
+    platform: current.platform || 'Amazon',
+    market: current.market || '美国',
+    languages: current.languages.length ? current.languages : ['English'],
+  }
+  exampleNotice.value = '已用保温杯示例补齐空项，请核对后再生成。'
+}
 
 /** AI 写入的字段及其写入值：值被改动即视为用户确认过，摘除黄标。 */
 const aiMarked = ref<Partial<Record<FillField, string>>>({})
@@ -176,20 +245,26 @@ watch(
   display: flex;
   flex-direction: column;
   gap: var(--sp-6);
-  max-width: 860px;
+  max-width: 1260px;
+}
+
+.workbench-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: var(--sp-6);
+}
+
+.workbench-main {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
 }
 
 .page-head {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-}
-
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
 }
 
 .title {
@@ -212,10 +287,38 @@ watch(
   gap: var(--sp-3);
 }
 
-.entry-card {
+.workbench-steps {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border-block: 1px solid var(--c-line);
+  list-style: none;
+  color: var(--c-ink-2);
+}
+
+.workbench-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+}
+
+.workbench-steps [aria-current] {
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-primary);
+  font-weight: 700;
+}
+
+.entry-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-height: var(--h-control);
   padding: var(--sp-3);
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
@@ -226,6 +329,7 @@ watch(
   line-height: var(--lh-body);
   text-align: left;
   cursor: pointer;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
 }
 
 .entry-card:hover {
@@ -235,6 +339,7 @@ watch(
 .entry-card.active {
   border-color: var(--c-primary);
   background: var(--c-selected);
+  color: var(--c-primary);
 }
 
 .entry-card:focus-visible {
@@ -243,10 +348,15 @@ watch(
 }
 
 .entry-title {
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.entry-icon {
+  color: var(--c-primary);
 }
 
 .entry-desc {
+  grid-column: 2;
   color: var(--c-ink-2);
 }
 
@@ -254,10 +364,24 @@ watch(
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  padding: var(--sp-4);
+  padding: var(--sp-6);
   background: var(--c-card);
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
+}
+
+.form-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--c-line);
+}
+
+.required-note {
+  color: var(--c-ink-2);
 }
 
 .card-title {
@@ -265,6 +389,79 @@ watch(
   color: var(--c-ink);
   font-size: var(--fs-section);
   line-height: var(--lh-section);
+}
+
+.method-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.example-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.example-button:hover { background: var(--c-selected); }
+.example-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.example-note {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-ink);
+}
+
+.guide {
+  position: sticky;
+  top: calc(var(--topbar-h) + 24px);
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-card);
+}
+
+.guide-status {
+  padding: 18px;
+  background: radial-gradient(ellipse at top right, #34478d, #172746 72%);
+  color: #fff;
+}
+
+.guide-status .app-icon { font-size: 24px; color: #b6c6ff; }
+.guide-status h2 { margin: 8px 0 4px; font-size: var(--fs-section); }
+.guide-status p { margin: 0; color: #d8e4ff; }
+.guide-body { padding: 16px; }
+.guide-progress { display: flex; justify-content: space-between; gap: 8px; }
+.guide-body progress { width: 100%; height: 9px; accent-color: var(--c-primary); }
+.guide-body dl { margin: 12px 0; }
+.guide-body dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-line);
+}
+.guide-body dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.guide-body dt { flex: none; }
+.guide-body p { margin: 0; color: var(--c-ink-2); }
+
+@media (max-width: 1023px) {
+  .workbench-layout { grid-template-columns: minmax(0, 1fr); }
+  .guide { position: static; }
 }
 
 .ai-banner {
@@ -293,8 +490,36 @@ watch(
 }
 
 @media (max-width: 767px) {
+  .workbench {
+    gap: var(--sp-4);
+  }
+
+  .workbench-steps {
+    gap: var(--sp-1);
+  }
+
+  .workbench-steps li {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-1);
+  }
+
   .entry-cards {
-    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+
+  .entry-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding-inline: var(--sp-1);
+    text-align: center;
+  }
+
+  .entry-desc {
+    display: none;
+  }
+
+  .form-card {
+    padding: var(--sp-4);
   }
 }
 </style>

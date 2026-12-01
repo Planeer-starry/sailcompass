@@ -12,10 +12,16 @@ import Settings from '@/views/Settings.vue'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'Home', component: Home },
-  { path: '/report', name: 'Workbench', component: Workbench },
+  {
+    path: '/report',
+    name: 'Workbench',
+    component: Workbench,
+    props: (route) => ({ initialMode: route.query.mode }),
+  },
   { path: '/report/:taskId', name: 'Report', component: Report },
   { path: '/report/:taskId/:section', name: 'ReportSection', component: Report },
   { path: '/ask', name: 'Ask', component: Ask },
+  { path: '/compare', name: 'CompetitorCompare', component: () => import('@/views/CompetitorCompare.vue') },
   { path: '/translate', name: 'Translate', component: Translate },
   { path: '/image', name: 'ImageStudio', component: ImageStudio },
   { path: '/help', name: 'Help', component: Help },

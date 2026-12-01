@@ -10,12 +10,14 @@
         v-model="product"
         class="control"
         type="text"
+        aria-required="true"
+        :aria-invalid="Boolean(error)"
         placeholder="例如：实木餐桌、蓝牙耳机、宠物饮水机"
       />
       <p class="field-help">写清是什么、有什么特点</p>
     </div>
 
-    <div class="field">
+    <div class="field product-detail">
       <label class="field-label" for="pf-selling-points">核心卖点</label>
       <textarea
         id="pf-selling-points"
@@ -27,13 +29,13 @@
       <p class="field-help">写功效、场景、人群等卖点；容量、尺寸、材质等规格请填参数框</p>
     </div>
 
-    <div class="field">
+    <div class="field product-detail">
       <label class="field-label" for="pf-params">产品参数</label>
       <textarea
         id="pf-params"
         v-model="params"
         class="control textarea"
-        rows="2"
+        rows="3"
         placeholder="例如：容量 500ml、高 22cm、重 280g"
       ></textarea>
       <p class="field-help">容量、尺寸、材质等关键参数</p>
@@ -59,7 +61,7 @@
             <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
           </optgroup>
         </select>
-        <p class="field-help">渠道，不写国家</p>
+        <p class="field-help">在哪个渠道卖，例如 Amazon</p>
       </div>
       <div class="field">
         <label class="field-label" for="pf-market">目标站点 / 市场</label>
@@ -69,7 +71,7 @@
             <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
           </optgroup>
         </select>
-        <p class="field-help">国别或地区</p>
+        <p class="field-help">卖给哪个国家或地区，例如美国</p>
       </div>
     </div>
 
@@ -93,12 +95,13 @@
     <div class="actions">
       <button type="submit" class="btn-primary" :disabled="submitting">
         {{ submitting ? '生成中…' : '生成出海报告' }}
+        <AppIcon v-if="!submitting" name="arrow" />
       </button>
       <button type="button" class="btn-ghost" @click="openClear">清空资料</button>
     </div>
 
     <div v-if="clearOpen" class="modal-backdrop" @click.self="closeClear">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
+      <div ref="clearModalEl" class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
         <h3 id="pf-clear-title" class="modal-title">清空产品资料？</h3>
         <p class="modal-text">将清空已填写的 7 项资料，清空后需要重新填写。</p>
         <div class="modal-actions">
@@ -113,6 +116,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useCatalogStore } from '@/stores/catalog'
 
 const MAX_LANGUAGES = 3
@@ -131,6 +136,9 @@ const catalog = useCatalogStore()
 const error = ref('')
 const clearOpen = ref(false)
 const productRef = ref<HTMLInputElement | null>(null)
+const clearModalEl = ref<HTMLElement | null>(null)
+
+useFocusTrap(clearModalEl, clearOpen, closeClear)
 
 onMounted(() => {
   void catalog.load()
@@ -217,9 +225,13 @@ function confirmClear(): void {
 
 <style scoped>
 .product-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-4);
+}
+
+.product-form > :not(.product-detail) {
+  grid-column: 1 / -1;
 }
 
 .form-error {
@@ -329,6 +341,8 @@ function confirmClear(): void {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--c-line);
 }
 
 .btn-primary,
@@ -343,9 +357,14 @@ function confirmClear(): void {
 }
 
 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   border: 1px solid var(--c-primary);
   background: var(--c-primary);
   color: var(--c-card);
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -424,6 +443,10 @@ function confirmClear(): void {
 }
 
 @media (max-width: 767px) {
+  .product-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .field-row {
     flex-direction: column;
   }

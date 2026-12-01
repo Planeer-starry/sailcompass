@@ -2,7 +2,7 @@
   <article class="compliance-card" :class="levelClass">
     <header class="card-head">
       <h3 class="risk-item">{{ row.item || '未命名风险项' }}</h3>
-      <span class="level-badge">{{ row.risk_level || '—' }}</span>
+      <span class="level-badge" :aria-label="`风险等级：${row.risk_level || '未标注'}`">{{ row.risk_level || '—' }}</span>
     </header>
 
     <details class="card-basis">

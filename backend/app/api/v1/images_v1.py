@@ -6,6 +6,8 @@ from fastapi import APIRouter, File, Request, UploadFile
 from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
 from ...observability import mask_secret
+from ...security import sniff_image_kind
+from ...storage.objects import storage_backend
 from ...storage.repository import get_repository
 from ._deps import agent_cfg, force_demo, load_demo_data
 from .errors import ApiError
@@ -31,6 +33,11 @@ def analyze_image_v1(request: Request, file: Optional[UploadFile] = File(None)):
     if file is None:
         raise ApiError("VALIDATION_ERROR", "请选择要识别的图片", 400)
     if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise ApiError("VALIDATION_ERROR", "只支持 JPG / PNG 图片", 400)
+    # 魔数校验先于 demo 分支：演示模式也不接受伪造扩展名/Content-Type 的字节
+    head = file.file.read(16)
+    file.file.seek(0)
+    if sniff_image_kind(head) is None:
         raise ApiError("VALIDATION_ERROR", "只支持 JPG / PNG 图片", 400)
     if demo:
         return {**load_demo_data()["image_result"], "demo": True}
@@ -78,12 +85,14 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         raise ApiError("VALIDATION_ERROR", "请先填写产品名称", 400)
     count = max(1, min(6, req.count))
     repo = get_repository()
+    # 记录实际可用后端（obs 缺凭据时已回落 local，并打印 WARN）
+    storage = storage_backend()
 
     if forced or not llm_config.image_ready(cfg):
         images = []
         for _ in range(count):
             item = demo_image.generate_demo_image(product, scene, kind, description)
-            repo.add_image(kind, scene, _item_url(item), True)
+            repo.add_image(kind, scene, _item_url(item), True, storage=storage)
             images.append(item)
         return {"images": images, "demo": True}
 
@@ -102,7 +111,7 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         raise ApiError("IMAGE_GENERATE_FAILED", f"生图失败：{_safe_message(e, cfg.get('image_api_key') or '')}", 400)
 
     for item in images:
-        repo.add_image(kind, scene, _item_url(item), False)
+        repo.add_image(kind, scene, _item_url(item), False, storage=storage)
     return {"images": images}
 
 

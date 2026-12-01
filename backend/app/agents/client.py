@@ -8,6 +8,7 @@ from openai import OpenAI
 from ..config import APP_DIR
 from ..domain import catalog
 from ..observability.logging import mask_secret
+from ..observability.metrics import observe_llm
 from ..storage.llm_trace import get_llm_context
 from ..storage.repository import record_llm_call
 
@@ -115,6 +116,9 @@ def call_llm_messages(messages: list, temperature: float = 0.3, cfg=None) -> str
     except Exception as e:
         _record_llm_call(provider, model, started, resp, "error", _safe_error(e, (cfg or {}).get("api_key", "")))
         raise
+    finally:
+        # 成功/失败都计入指标直方图，便于观察真实耗时与失败率
+        observe_llm("text", time.monotonic() - started)
     _record_llm_call(provider, model, started, resp, "success", "")
     return text.strip()
 

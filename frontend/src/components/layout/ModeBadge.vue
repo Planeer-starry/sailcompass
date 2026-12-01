@@ -25,11 +25,20 @@ onMounted(async () => {
 .mode-badge {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: var(--sp-1) var(--sp-3);
   border-radius: 999px;
   font-size: var(--fs-body);
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.mode-badge::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
 }
 
 .mode-badge--demo {

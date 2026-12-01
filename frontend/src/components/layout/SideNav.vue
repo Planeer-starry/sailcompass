@@ -1,74 +1,142 @@
 <template>
   <nav class="sidenav" aria-label="主导航">
+    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="compass" /></a>
     <ul class="nav-list">
-      <li v-for="link in links" :key="link.to">
-        <router-link class="nav-link" :to="link.to">{{ link.label }}</router-link>
+      <li v-for="link in primaryLinks" :key="link.to">
+        <RouterLink
+          class="nav-link"
+          :class="{ 'nav-link--active': isReportDetail(link.to, route?.path) }"
+          :to="link.to"
+        >
+          <AppIcon :name="link.icon" />
+          <span>{{ link.label }}</span>
+        </RouterLink>
       </li>
     </ul>
+    <RouterLink class="nav-link settings-link" :to="settingsLink.to">
+      <AppIcon :name="settingsLink.icon" />
+      <span>{{ settingsLink.label }}</span>
+    </RouterLink>
   </nav>
 </template>
 
 <script setup lang="ts">
-const links = [
-  { to: '/', label: '首页' },
-  { to: '/report', label: '报告工作台' },
-  { to: '/ask', label: '问答' },
-  { to: '/translate', label: '翻译' },
-  { to: '/image', label: '图像工坊' },
-  { to: '/help', label: '帮助' },
-  { to: '/about', label: '关于' },
-  { to: '/settings', label: '设置' },
-]
+import { inject } from 'vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { isReportDetail, navGroups, settingsLink } from './navLinks'
+
+const route = inject(routeLocationKey, null)
+const primaryLinks = [...navGroups[0].links, ...navGroups[1].links.filter((link) => link.to !== '/ask')]
 </script>
 
 <style scoped>
-/* <1200px 隐藏；≥1200px 固定宽度侧栏。 */
 .sidenav {
   display: none;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1024px) {
   .sidenav {
-    display: block;
-    flex: 0 0 var(--sidebar-w);
-    width: var(--sidebar-w);
-    align-self: flex-start;
     position: sticky;
-    top: var(--h-control);
-    height: calc(100vh - var(--h-control));
+    top: 0;
+    z-index: 23;
+    display: flex;
+    flex: 0 0 var(--sidebar-w);
+    flex-direction: column;
+    align-self: flex-start;
+    align-items: center;
+    gap: 24px;
+    height: 100dvh;
     overflow-y: auto;
-    padding: var(--sp-4) var(--sp-2);
-    background: var(--c-card);
-    border-right: 1px solid var(--c-line);
+    padding: 17px 7px 13px;
+    background: var(--c-rail);
+    color: #dbe4fa;
   }
 }
 
+.rail-brand {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border: 1px solid #6879fc;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #6e77ff, #3b46d2);
+  box-shadow: 0 7px 18px rgb(63 75 227 / 34%);
+  color: #fff;
+  font-size: 24px;
+}
+
 .nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
   list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.nav-list {
+  display: grid;
+  flex: none;
+  align-content: start;
+  gap: 5px;
+  width: 100%;
 }
 
 .nav-link {
-  display: block;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-control);
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 59px;
+  place-content: center;
+  place-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 12px;
+  color: #b9c6e0;
+  font-size: 11px;
+  line-height: 16px;
   text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-fast), background var(--motion-fast);
+}
+
+.nav-link .app-icon {
+  width: 21px;
+  height: 21px;
 }
 
 .nav-link:hover {
-  background: var(--c-selected);
-  color: var(--c-primary);
+  background: #263251;
+  color: #fff;
 }
 
-.nav-link.router-link-active {
-  background: var(--c-selected);
-  color: var(--c-primary);
-  font-weight: 600;
+.nav-link.router-link-active,
+.nav-link--active {
+  background: #33418a;
+  color: #fff;
 }
+
+.nav-link.router-link-active::before,
+.nav-link--active::before {
+  position: absolute;
+  inset-block: 13px;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: #a5c2ff;
+  content: '';
+}
+
+.settings-link {
+  flex: none;
+  margin-top: auto;
+}
+
+.rail-brand:focus-visible,
+.nav-link:focus-visible {
+  outline: 2px solid #b7caff;
+  outline-offset: 2px;
+}
+
 </style>

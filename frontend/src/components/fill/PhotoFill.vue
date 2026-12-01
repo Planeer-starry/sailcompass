@@ -13,10 +13,11 @@
         :disabled="busy"
         @change="onFileChange"
       />
+      <AppIcon name="camera" />
       <span class="upload-text">{{ busy ? '识别中…' : '选择产品图' }}</span>
     </label>
 
-    <p v-if="busy" class="progress" role="status">正在识别产品图，请稍候…</p>
+    <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
     <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
 
     <div v-if="diff.length" class="diff">
@@ -44,7 +45,7 @@
       </div>
     </div>
 
-    <p v-if="appliedAt" class="fill-note">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
+    <p v-if="appliedAt" class="fill-note" role="status" aria-live="polite">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
   </section>
 </template>
 
@@ -53,6 +54,7 @@ import { ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
 
 const MAX_SIZE = 20 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png']
@@ -216,6 +218,7 @@ function clear(): void {
 }
 
 .upload {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
@@ -225,19 +228,29 @@ function clear(): void {
   border: 1px dashed var(--c-input-line);
   border-radius: var(--r-control);
   background: var(--c-bg);
-  color: var(--c-ink);
+  color: var(--c-primary);
   font-size: var(--fs-body);
   cursor: pointer;
 }
 
 .upload input {
-  max-width: 220px;
-  font-family: var(--font-stack);
-  font-size: var(--fs-body);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.upload:hover {
+  border-color: var(--c-primary);
+  background: var(--c-selected);
+}
+
+.upload:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
 }
 
 .upload-text {
-  order: -1;
   font-weight: 600;
 }
 

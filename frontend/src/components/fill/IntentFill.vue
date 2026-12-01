@@ -8,6 +8,7 @@
         v-model="text"
         class="control"
         type="text"
+        aria-label="用一句话描述产品和目标市场"
         placeholder="例如：卖 12 小时保温的不锈钢杯到美国亚马逊"
         @keyup.enter="onParse"
       />
@@ -20,11 +21,11 @@
 
     <p v-if="result?.note" class="fill-note">{{ result.note }}</p>
 
-    <p v-if="inferredLabels.length" class="fill-inferred">
+    <p v-if="inferredLabels.length" class="fill-inferred" role="status" aria-live="polite">
       🤖 已按语义推断：{{ inferredLabels.join('、') }}
     </p>
 
-    <p v-if="missingLabels.length" class="fill-missing">
+    <p v-if="missingLabels.length" class="fill-missing" role="status" aria-live="polite">
       还需要补充：{{ missingLabels.join('、') }}
     </p>
 

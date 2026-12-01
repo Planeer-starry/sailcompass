@@ -20,7 +20,7 @@
         </div>
       </li>
       <li v-if="sending" class="cp-item cp-item--assistant">
-        <p class="cp-bubble cp-bubble--assistant cp-pending" role="status">正在思考…</p>
+        <p class="cp-bubble cp-bubble--assistant cp-pending" role="status" aria-live="polite">正在思考…</p>
       </li>
     </ol>
 

@@ -1,114 +1,256 @@
 <template>
   <div class="mobile-menu">
-    <button
-      class="hamburger"
-      type="button"
-      :aria-expanded="open"
-      aria-label="菜单"
-      @click="open = !open"
-    >
-      <span></span>
-      <span></span>
-      <span></span>
-    </button>
-
-    <nav v-if="open" class="drawer" aria-label="移动导航">
-      <ul class="nav-list">
-        <li v-for="link in links" :key="link.to">
-          <router-link class="nav-link" :to="link.to" @click="open = false">{{ link.label }}</router-link>
-        </li>
-      </ul>
+    <nav class="bottom-nav" aria-label="底部导航">
+      <RouterLink
+        v-for="link in primaryLinks"
+        :key="link.to"
+        class="bottom-link"
+        :class="{ 'bottom-link--active': isReportDetail(link.to, route?.path) }"
+        :to="link.to"
+        :aria-haspopup="link.to === '/ask' ? 'dialog' : undefined"
+        @click.capture="opensAssistant($event, link.to) && emit('open-assistant')"
+      >
+        <AppIcon :name="link.icon" />
+        <span>{{ link.short }}</span>
+      </RouterLink>
+      <button
+        class="bottom-link hamburger"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-expanded="open"
+        :aria-controls="open ? 'mobile-drawer' : undefined"
+        @click="open = true"
+      >
+        <AppIcon name="menu" />
+        <span>工具</span>
+      </button>
     </nav>
+
+    <Transition name="drawer">
+      <div v-if="open" class="drawer-backdrop" @click.self="close">
+        <section id="mobile-drawer" ref="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+          <header class="drawer-head">
+            <h2 id="drawer-title">工具与支持</h2>
+            <button type="button" class="close-button" aria-label="关闭工具抽屉" @click="close">
+              <AppIcon name="close" />
+            </button>
+          </header>
+          <nav aria-label="移动工具导航">
+            <ul class="tool-list">
+              <li v-for="link in extraLinks" :key="link.to">
+                <RouterLink class="tool-link" :to="link.to" @click="close">
+                  <span class="tool-icon"><AppIcon :name="link.icon" /></span>
+                  {{ link.label }}
+                  <AppIcon class="tool-arrow" name="chevron" />
+                </RouterLink>
+              </li>
+            </ul>
+          </nav>
+        </section>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref, watch } from 'vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
+import { isReportDetail, navGroups, opensAssistant } from './navLinks'
 
-const open = ref(false)
+const emit = defineEmits<{ 'open-assistant': [] }>()
 
-const links = [
-  { to: '/', label: '首页' },
-  { to: '/report', label: '报告工作台' },
-  { to: '/ask', label: '问答' },
-  { to: '/translate', label: '翻译' },
-  { to: '/image', label: '图像工坊' },
-  { to: '/help', label: '帮助' },
-  { to: '/about', label: '关于' },
-  { to: '/settings', label: '设置' },
+const primaryLinks = [
+  { ...navGroups[0].links[0], short: '首页' },
+  { ...navGroups[0].links[1], short: '工作台' },
+  { ...navGroups[1].links[0], short: '小罗盘' },
 ]
+const extraLinks = [...navGroups[1].links.slice(1), ...navGroups[2].links]
+const route = inject(routeLocationKey, null)
+const open = ref(false)
+const drawer = ref<HTMLElement | null>(null)
+
+useFocusTrap(drawer, open, close)
+watch(() => route?.fullPath, close)
+
+function close(): void {
+  open.value = false
+}
 </script>
 
 <style scoped>
-/* ≥768px 隐藏；<768px 显示汉堡与抽屉。 */
 .mobile-menu {
   display: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .mobile-menu {
-    display: block;
+    display: contents;
   }
 }
 
-.hamburger {
+.bottom-nav {
   position: fixed;
-  top: var(--sp-2);
-  left: var(--sp-2);
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--sp-1);
-  width: var(--h-control);
-  height: calc(var(--h-control) - var(--sp-2) * 2);
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
+  inset: auto 0 0;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  padding: 6px max(12px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgb(255 255 255 / 96%);
+  border-top: 1px solid var(--c-line);
+  box-shadow: 0 -5px 20px rgb(22 28 68 / 7%);
+  backdrop-filter: blur(12px);
+}
+
+.bottom-link {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  align-content: center;
+  gap: 3px;
+  width: min(100%, 78px);
+  min-height: 48px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.hamburger span {
-  display: block;
-  height: 2px;
-  background: var(--c-ink);
+.bottom-link .app-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.bottom-link:is(:hover, .router-link-active, .bottom-link--active, [aria-expanded='true']) {
+  color: var(--c-primary);
+  background: var(--c-selected);
+}
+
+.bottom-link:is(.router-link-active, .bottom-link--active) {
+  font-weight: 700;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(11 17 39 / 46%);
 }
 
 .drawer {
-  position: fixed;
-  top: var(--h-control);
-  left: 0;
-  z-index: 39;
-  width: 75vw;
-  max-width: var(--sidebar-w);
-  padding: var(--sp-4) var(--sp-2);
+  width: min(100%, 520px);
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
   background: var(--c-card);
-  border-right: 1px solid var(--c-line);
-  border-bottom: 1px solid var(--c-line);
+  box-shadow: var(--shadow-panel);
 }
 
-.nav-list {
+.drawer-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.drawer-head h2 {
+  margin: 0;
+  font-size: var(--fs-section);
+}
+
+.close-button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.tool-list {
+  display: grid;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.nav-link {
-  display: block;
-  padding: var(--sp-2) var(--sp-3);
+.tool-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 5px 8px;
   border-radius: var(--r-control);
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
+  color: var(--c-ink);
   text-decoration: none;
 }
 
-.nav-link.router-link-active {
+.tool-link:hover,
+.close-button:hover {
+  background: var(--c-selected);
+}
+
+.tool-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--c-selected);
   color: var(--c-primary);
-  font-weight: 600;
+}
+
+.tool-arrow {
+  margin-left: auto;
+  color: var(--c-ink-2);
+}
+
+.bottom-link:focus-visible,
+.tool-link:focus-visible,
+.close-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity var(--motion-fast);
+}
+
+.drawer-enter-active .drawer,
+.drawer-leave-active .drawer {
+  transition: transform var(--motion-fast);
+}
+
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-from .drawer,
+.drawer-leave-to .drawer {
+  transform: translateY(28px);
+}
+
+:global(body.chat-input-active) .bottom-nav {
+  visibility: hidden;
 }
 </style>

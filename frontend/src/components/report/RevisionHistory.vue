@@ -5,7 +5,7 @@
       <span v-if="state" class="rh-count">{{ state.history.length }} / {{ state.limit }} 版</span>
     </header>
 
-    <p v-if="loading" class="rh-hint" role="status">正在载入版本…</p>
+    <p v-if="loading" class="rh-hint" role="status" aria-live="polite">正在载入版本…</p>
     <p v-else-if="localError" class="rh-error" role="alert">{{ localError }}</p>
     <p v-else-if="!rows.length" class="rh-hint">暂无历史版本。</p>
 
@@ -60,7 +60,7 @@
     </p>
 
     <div v-if="deleteVersion !== null" class="rh-modal-backdrop" @click.self="cancelDelete">
-      <div class="rh-modal" role="dialog" aria-modal="true" aria-labelledby="rh-modal-title">
+      <div ref="rhModalEl" class="rh-modal" role="dialog" aria-modal="true" aria-labelledby="rh-modal-title">
         <h3 id="rh-modal-title" class="rh-modal-title">删除版本</h3>
         <p class="rh-modal-text">确认删除第 {{ deleteVersion }} 版？删除后不可恢复。</p>
         <div class="rh-modal-actions">
@@ -83,6 +83,7 @@
 import { computed, ref, watch } from 'vue'
 import type { TaskSection } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useTaskStore } from '@/stores/task'
 
 const props = defineProps<{ taskId: string; section: TaskSection }>()
@@ -102,6 +103,9 @@ const loading = ref(false)
 const deleting = ref(false)
 const deleteVersion = ref<number | null>(null)
 const localError = ref('')
+const rhModalEl = ref<HTMLElement | null>(null)
+
+useFocusTrap(rhModalEl, computed(() => deleteVersion.value !== null), cancelDelete)
 
 const revSection = computed(() => props.section as RevisionSection)
 const state = computed(() => store.revisions[props.section])
