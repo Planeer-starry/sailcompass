@@ -6,12 +6,12 @@
 import base64
 import logging
 import os
-import urllib.request
 import uuid
 
 from openai import OpenAI
 
 from ..config import FRONTEND_DIR
+from ..security_net import safe_download_image
 
 # 独立 logger：自带 handler 直接打 stderr，不依赖 uvicorn 日志配置，实测排查方便
 logger = logging.getLogger("image_gen")
@@ -104,8 +104,8 @@ def _sniff_image_ext(head: bytes) -> str:
 def _download_generated_image(url: str) -> str:
     """下载远程生成图到 static/generated/，文件名按真实内容嗅探；异常由调用方降级处理"""
     os.makedirs(GEN_DIR, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=60) as resp:
-        content = resp.read()
+    # 远程生成图一律经 SSRF 安全下载：https + 主机白名单 + 20MB/30s 上限
+    content = safe_download_image(url)
     fname = uuid.uuid4().hex + _sniff_image_ext(content[:8])
     with open(os.path.join(GEN_DIR, fname), "wb") as f:
         f.write(content)

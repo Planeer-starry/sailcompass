@@ -1,0 +1,59 @@
+# SailCompass 单机/ECS 部署编排。用法（在仓库根执行）：
+#   cp .env.example .env && 编辑 .env 填入模型/安全/存储配置
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# 使用已推送到 SWR 的镜像（不再本地构建）：
+#   SAILCOMPASS_IMAGE=<swr 地址>/<组织>/sailcompass:m6a \
+#     docker compose -f deploy/docker-compose.yml pull app
+#   SAILCOMPASS_IMAGE=... docker compose -f deploy/docker-compose.yml up -d
+#
+# 可选 PostgreSQL（默认关闭，仅 --profile postgres 时启动）：
+#   docker compose -f deploy/docker-compose.yml --profile postgres up -d
+#   然后在 .env 中把 DATABASE_URL 设为：
+#   DATABASE_URL=postgresql+psycopg://sailcompass:<密码>@postgres:5432/sailcompass
+#   注意：当前 backend/requirements.txt 未包含 psycopg 驱动，切 PostgreSQL 前需
+#   在镜像中补装 psycopg[binary]（M6b 处理，见 deploy/huaweicloud.md §5）。
+# 要求 Docker Compose >= 2.24（env_file 的 required: false 语法）。
+name: sailcompass
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${SAILCOMPASS_IMAGE:-sailcompass:latest}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    # required: false 让本地未准备 .env 时也能直接构建/启动（使用环境默认值）
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # 容器内 SQLite 固定落 /app/data，由 sailcompass-data 卷持久化
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/sailcompass.db}
+    volumes:
+      - sailcompass-data:/app/data
+      - sailcompass-generated:/app/frontend/generated
+    restart: unless-stopped
+
+  # 可选 profile：仅在显式 --profile postgres 时启动
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sailcompass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sailcompass}
+      POSTGRES_DB: ${POSTGRES_DB:-sailcompass}
+    volumes:
+      - sailcompass-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sailcompass} -d ${POSTGRES_DB:-sailcompass}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  sailcompass-data:
+  sailcompass-generated:
+  sailcompass-pgdata:

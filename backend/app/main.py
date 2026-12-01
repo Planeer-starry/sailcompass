@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api.v1 import router as api_router
 from .api.v1._reqid import RequestIdMiddleware
+from .api.v1.metrics import router as metrics_router
 from .api.v1.errors import (
     ApiError,
     api_error_handler,
@@ -20,25 +21,27 @@ from .api.v1.errors import (
     validation_exception_handler,
 )
 from .config import FRONTEND_DIR
-from .settings import get_settings
+from .observability.metrics import MetricsMiddleware
+from .security import AppKeyMiddleware, RateLimitMiddleware, resolve_cors_origins
 from .storage.db import init_db
 
 app = FastAPI(title="出海罗盘 SailCompass")
 
-_settings = get_settings()
-_cors_origins = [origin.strip() for origin in _settings.security_cors_origins.split(",") if origin.strip()] or ["*"]
-
-# CORS 来源由 SECURITY_CORS_ORIGINS 配置（逗号分隔，默认 *）
+# 安全中间件开关均由 env 动态读取（未配置即关闭），响应形状见 app/security.py
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(AppKeyMiddleware)
+app.add_middleware(RateLimitMiddleware)
+# X-Request-ID：覆盖全应用（含旧 /api/*、静态）
+app.add_middleware(RequestIdMiddleware)
+# 指标：位于安全中间件外层，401/429 等短路响应也会被计入
+app.add_middleware(MetricsMiddleware)
+# CORS 最后添加 = 最外层：短路响应（401/429）也能带上跨域头；只放行白名单，默认 [] 即仅同源
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
+    allow_origins=resolve_cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# 静态资源（尤其 400KB 的 Tailwind 运行时）启用 gzip：慢网络下页面样式不会加载一半而错位
-app.add_middleware(GZipMiddleware, minimum_size=1024)
-# X-Request-ID：覆盖全应用（含旧 /api/*、静态）
-app.add_middleware(RequestIdMiddleware)
 
 # 统一错误模型：仅 /api/v1/* 生效；旧 /api/* 由各处理器按 path 分流保持原形状
 app.add_exception_handler(ApiError, api_error_handler)
@@ -95,6 +98,8 @@ else:
 
 # 全部业务路由：前缀写在各路由路径字面里（/api/...）
 app.include_router(api_router)
+# M6a 可观测指标（Prometheus 文本）
+app.include_router(metrics_router)
 
 # 装配时建表（sqlite/pg 生效；memory backend 时 init_db 内部直接跳过）
 init_db()

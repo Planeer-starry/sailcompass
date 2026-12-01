@@ -31,6 +31,7 @@ def get_settings() -> Settings:
         app_version=os.getenv("APP_VERSION", "6.0-dev"),
         git_sha=os.getenv("GIT_SHA", ""),
         security_app_key=os.getenv("SECURITY_APP_KEY", ""),
-        security_cors_origins=os.getenv("SECURITY_CORS_ORIGINS", "*"),
+        # 默认空 = 仅同源（与 security.resolve_cors_origins 的判定保持一致，绝不放行 *）
+        security_cors_origins=os.getenv("SECURITY_CORS_ORIGINS", ""),
         security_allow_browser_llm_config=_env_flag("SECURITY_ALLOW_BROWSER_LLM_CONFIG"),
     )
