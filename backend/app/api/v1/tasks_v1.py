@@ -4,6 +4,7 @@
 请求校验、响应形状组装与错误模型转换。
 """
 import re
+import threading
 import time
 from urllib.parse import quote
 
@@ -12,7 +13,12 @@ from fastapi.responses import StreamingResponse
 
 from ...agents import llm_config
 from ...domain.compliance import compliance_markdown
-from ...domain.pipeline import run_demo_pipeline, run_pipeline
+from ...domain.pipeline import (
+    MissingPrerequisiteError,
+    check_prerequisites,
+    run_demo_pipeline,
+    run_pipeline,
+)
 from ...exporters import docx as docx_exporter
 from ...exporters import markdown as markdown_exporter
 from ...exporters import pdf as pdf_exporter
@@ -32,6 +38,38 @@ router = APIRouter()
 ALLOWED_SECTIONS = {"insight", "listing", "compliance", "quality", "translate"}
 ALLOWED_COMPLIANCE_STATUS = {"待处理", "已整改", "不适用", "已确认"}
 MD_MIME = "text/markdown; charset=utf-8"
+
+RETRY_STAGES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
+
+# 进程内重跑标记：同一任务任一时刻最多一个重跑，检查与占位原子完成
+_retry_guard = threading.Lock()
+_retry_inflight: set[str] = set()
+
+
+def try_begin_retry(task_id: str) -> bool:
+    """占位某任务的重跑标记；已存在返回 False，否则加入并返回 True。"""
+    with _retry_guard:
+        if task_id in _retry_inflight:
+            return False
+        _retry_inflight.add(task_id)
+        return True
+
+
+def end_retry(task_id: str) -> None:
+    """释放重跑标记，允许后续再次重试。"""
+    with _retry_guard:
+        _retry_inflight.discard(task_id)
+
+
+def _run_retry(task_id: str, info: dict, start: str, forced: bool, cfg: dict, cfg_for_agent) -> None:
+    """后台执行重跑：演示/真实分流，结束时务必释放重跑标记。"""
+    try:
+        if forced or not llm_config.text_ready(cfg):
+            run_demo_pipeline(task_id, from_stage=start)
+        else:
+            run_pipeline(task_id, info, cfg=cfg_for_agent, from_stage=start)
+    finally:
+        end_retry(task_id)
 
 
 def _task_brief(task_id: str, task: dict) -> dict:
@@ -173,17 +211,50 @@ def retry_task_v1(
     request: Request,
     req: RetryRequest = RetryRequest(),
 ):
-    """重试：沿用原资料重跑。M3a 从第 1 段重跑，from_stage 暂忽略。"""
+    """重试：按失败段/显式起始段恢复，前置段只读复用。"""
     repo = get_repository()
     task = repo.get_task(task_id)
     if task is None:
         raise ApiError("NOT_FOUND", "任务不存在", 404)
+
+    requested = (req.from_stage or "").strip()
+    if requested and requested not in RETRY_STAGES:
+        raise ApiError(
+            "VALIDATION_ERROR",
+            f"不支持的起始段：{requested}",
+            400,
+            {"field": "from_stage"},
+        )
+
+    start = (
+        requested
+        or str((task.get("result") or {}).get("failed_stage") or "").strip()
+        or str(task.get("stage") or "").strip()
+        or "insight"
+    )
+    if start not in RETRY_STAGES:
+        start = "insight"
+
+    if not try_begin_retry(task_id):
+        raise ApiError("RETRY_IN_PROGRESS", "该任务正在重跑，请稍后再试", 409)
+
+    try:
+        check_prerequisites(task, start)
+    except MissingPrerequisiteError as exc:
+        end_retry(task_id)
+        raise ApiError(
+            "MISSING_PREREQUISITE",
+            str(exc),
+            409,
+            {"stage": exc.stage, "missing": list(exc.missing)},
+        )
+
+    repo.update_task(task_id, status="running", error="", failed_stage="")
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
-    repo.update_task(task_id, status="running", error="")
     info = task.get("info") or {}
-    _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
-    return {"task": _task_brief(task_id, repo.get_task(task_id))}
+    background_tasks.add_task(_run_retry, task_id, info, start, forced, cfg, agent_cfg(cfg))
+    return {"task": _task_brief(task_id, repo.get_task(task_id)), "from_stage": start}
 
 
 @router.patch("/api/v1/tasks/{task_id}/compliance/{row_key}")

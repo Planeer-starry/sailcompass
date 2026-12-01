@@ -87,7 +87,7 @@ class TaskCreateRequest(GenerateRequest):
 
 
 class RetryRequest(BaseModel):
-    """M3a v1 重试请求：from_stage 可选，M3a 暂时从第 1 段重跑"""
+    """M8b v1 重试请求：from_stage 可选，缺省时按失败段或任务当前 stage 恢复"""
     from_stage: str | None = None
 
 
