@@ -4,18 +4,24 @@
       <a class="return-link" href="#/report">
         <AppIcon name="chevron" /> 报告工作台
       </a>
-      <h1 class="title">{{ task?.info.product || '出海四项报告' }}</h1>
+      <div class="report-heading">
+        <h1 class="title">{{ task?.info.product || '出海四项报告' }}</h1>
+        <a v-if="task?.info.product.trim()" class="btn compare-link" :href="'#/compare?report=' + encodeURIComponent(task.id)">
+          <AppIcon name="compare" /> 导入竞品对比
+        </a>
+      </div>
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>
 
     <p v-if="showLoading" class="report-state" role="status">正在载入任务…</p>
-    <p v-else-if="store.error && !task" class="report-state report-state--error" role="alert">{{ store.error }}</p>
+    <p v-else-if="loadError" class="report-state report-state--error" role="alert">{{ loadError }}</p>
 
     <div v-else class="report-layout" :class="{ 'report-layout--review': store.ready }">
       <div class="report-content">
         <StageProgress :task="task" @retry="onRetry" />
 
         <ProductSummary v-if="store.ready && task?.info" :info="task.info" />
+        <TaskUsagePanel v-if="task" :key="task.id" :task-id="task.id" :task-status="task.status" />
 
         <section v-if="store.ready" class="glossary-strip" aria-label="关键术语">
           <h2 class="glossary-strip-title">关键术语</h2>
@@ -36,7 +42,11 @@
             <span>预览第 {{ preview.version }} 版</span>
             <button type="button" class="link-btn" @click="store.clearPreview()">退出预览</button>
           </div>
-          <MarkdownView v-if="displayContent" :content="displayContent" />
+          <div v-if="streamText && !preview" class="stream-preview">
+            <p role="status">{{ streamLabel }}</p>
+            <pre>{{ streamText }}</pre>
+          </div>
+          <MarkdownView v-else-if="displayContent" :content="displayContent" />
           <p v-else class="section-empty">{{ stateHint }}</p>
         </div>
 
@@ -50,6 +60,7 @@
             >
               {{ recheckingCompliance ? '体检中…' : '重新体检' }}
             </button>
+            <a class="btn compare-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
             <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
           </div>
           <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
@@ -155,11 +166,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import type { Task, TaskSection, TaskSections } from '@/api/endpoints/tasks'
+import { getTask, type Task, type TaskSection, type TaskSections } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
 import AppIcon from '@/components/common/AppIcon.vue'
 import StageProgress from '@/components/workbench/StageProgress.vue'
 import ProductSummary from '@/components/report/ProductSummary.vue'
+import TaskUsagePanel from '@/components/report/TaskUsagePanel.vue'
 import SectionTabs from '@/components/report/SectionTabs.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import RevisionHistory from '@/components/report/RevisionHistory.vue'
@@ -177,18 +189,32 @@ const route = useRoute()
 const store = useTaskStore()
 
 const loaded = ref(false)
+const loadError = ref('')
+const streamTaskId = ref<string | null>(null)
+const streamDrafts = ref<Partial<TaskSections>>({})
+const streamInterrupted = ref(false)
 
 const taskId = computed<string | null>(() => {
   const id = route.params.taskId
   return typeof id === 'string' && id ? id : null
 })
 
-const task = computed<Task | null>(() => store.current)
+const task = computed<Task | null>(() => store.current?.id === taskId.value ? store.current : null)
 const sections = computed<TaskSections>(() => store.sections)
 const activeSection = computed<TaskSection>(() => store.section)
 const activeContent = computed(() => store.sections[activeSection.value] ?? '')
 const sectionStates = computed(() => deriveSectionStates(task.value))
 const showLoading = computed(() => !loaded.value || store.loading)
+const streamText = computed(() => {
+  if (task.value?.status === 'done') return ''
+  const state = sectionStates.value[activeSection.value]
+  if (state === 'done') return ''
+  return streamDrafts.value[activeSection.value] ?? ''
+})
+const streamLabel = computed(() => {
+  if (task.value?.status === 'failed') return '生成中断 · 以下为未完成片段'
+  return streamInterrupted.value ? '连接中断 · 等待完整段落' : '正在生成 · 实时预览'
+})
 
 const stateHint = computed(() => {
   const state = sectionStates.value[activeSection.value]
@@ -210,33 +236,57 @@ watch(
   { immediate: true },
 )
 
-async function boot(id: string): Promise<void> {
-  const switched = store.current?.id !== id
-  loaded.value = false
-  await store.loadTask(id)
-  // 切到新任务且 URL 未指定段落时回到首段；显式段落参数优先。
-  if (switched && !isSection(route.params.section)) store.section = 'insight'
-  loaded.value = true
-}
-
 watch(
   taskId,
-  (id) => {
-    if (id) void boot(id)
+  async (id, previousId, onCleanup) => {
+    const request = new AbortController()
+    onCleanup(() => request.abort())
+    streamTaskId.value = null
+    streamDrafts.value = {}
+    streamInterrupted.value = false
+    loadError.value = ''
+    loaded.value = false
+    if (!id) return
+    if (previousId !== id) {
+      store.clearPreview()
+      if (!isSection(route.params.section)) store.section = 'insight'
+    }
+    try {
+      const { task: current } = await getTask(id, request.signal)
+      if (request.signal.aborted) return
+      store.setTask(current)
+      if (!['done', 'failed'].includes(current.status)) streamTaskId.value = id
+    } catch (error) {
+      if (!request.signal.aborted) loadError.value = error instanceof Error ? error.message : '报告读取失败。'
+    } finally {
+      if (!request.signal.aborted) loaded.value = true
+    }
   },
   { immediate: true },
 )
 
-const stream = useTaskStream(taskId, {
+const stream = useTaskStream(streamTaskId, {
+  onFallback: () => { streamInterrupted.value = true },
+  onPreview: (section, offset, text) => {
+    const current = streamDrafts.value[section] ?? ''
+    if (offset === 0) streamDrafts.value[section] = text
+    else if (offset === current.length) streamDrafts.value[section] = current + text
+  },
   onUpdate: (updated) => {
     store.setTask(updated)
+    if (updated.status === 'done') streamDrafts.value = {}
     loaded.value = true
   },
 })
 
 async function onRetry(fromStage?: string): Promise<void> {
-  await store.retry(fromStage)
-  stream.restart()
+  const id = taskId.value
+  const updated = await store.retry(fromStage)
+  if (!updated || !id || taskId.value !== id) return
+  streamDrafts.value = {}
+  streamInterrupted.value = false
+  if (streamTaskId.value === id) stream.restart()
+  else streamTaskId.value = id
 }
 
 function onSectionChange(section: TaskSection): void {
@@ -434,6 +484,22 @@ watch(activeSection, () => {
   flex-direction: column;
   gap: var(--sp-2);
 }
+
+.report-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.report-heading h1 { flex: 1 1 220px; min-width: 0; }
+.compare-link { display: inline-flex; align-items: center; gap: var(--sp-2); text-decoration: none; }
+.compare-link .app-icon { color: var(--c-primary); }
+
+.stream-preview {
+  min-width: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-card);
+}
+
+.stream-preview p { margin: 0 0 var(--sp-3); color: var(--c-primary); font-weight: 700; }
+.stream-preview pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .return-link {
   display: inline-flex;

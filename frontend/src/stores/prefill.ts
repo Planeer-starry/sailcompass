@@ -3,6 +3,7 @@ import type { TaskInfo } from '@/api/endpoints/tasks'
 
 interface PrefillState {
   info: TaskInfo | null
+  comparisonDraft: TaskInfo | null
 }
 
 /**
@@ -10,7 +11,7 @@ interface PrefillState {
  * Ask 解析出 generate 意图后 set，Workbench 消费后 clear。
  */
 export const usePrefillStore = defineStore('prefill', {
-  state: (): PrefillState => ({ info: null }),
+  state: (): PrefillState => ({ info: null, comparisonDraft: null }),
   getters: {
     active: (state): boolean => state.info !== null,
   },

@@ -8,6 +8,30 @@
       <div class="hero-art" aria-hidden="true"><AppIcon name="compare" /></div>
     </header>
 
+    <div v-if="importing" class="import-context" role="status">正在读取报告资料…</div>
+    <div v-else-if="importError" class="import-context" role="alert">{{ importError }}</div>
+    <section v-else-if="importedInfo" class="import-context" aria-labelledby="import-context-title">
+      <header>
+        <AppIcon name="report" />
+        <h2 id="import-context-title">已导入{{ sourceReport ? '报告' : '工作台' }}资料</h2>
+        <a v-if="sourceReport" :href="'#/report/' + encodeURIComponent(sourceReport.id)">查看原报告</a>
+      </header>
+      <p>{{ [importedInfo.category, importedInfo.platform, importedInfo.market, ...importedInfo.languages].filter(Boolean).join(' · ') || importedInfo.product }}</p>
+      <details v-if="overflowFields.length">
+        <summary>查看超出对比表字数限制的原始商品资料</summary>
+        <dl class="context-section context-fields">
+          <div v-for="{ label, value } in overflowFields" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        </dl>
+      </details>
+      <details v-if="importedSections.length">
+        <summary>查看导入的报告正文</summary>
+        <details v-for="{ key, content } in importedSections" :key="key" class="context-section">
+          <summary>{{ SECTION_LABELS[key] }}</summary>
+          <MarkdownView :content="content" />
+        </details>
+      </details>
+    </section>
+
     <section class="workspace-section" aria-labelledby="compare-input-title">
       <header class="section-head">
         <div>
@@ -19,7 +43,7 @@
         </button>
       </header>
 
-      <form ref="form" novalidate @submit.prevent="compareProducts">
+      <form v-if="!importing" ref="form" novalidate @submit.prevent="compareProducts">
         <div class="product-grid">
           <fieldset
             v-for="(product, index) in products"
@@ -145,7 +169,11 @@
         </span>
       </header>
 
-      <CompetitorAnalysis :comparison="result.comparison" :example="result.kind === 'example'" />
+      <CompetitorAnalysis
+        :comparison="result.comparison"
+        :example="result.kind === 'example'"
+        :source-report-id="result.kind === 'manual' ? sourceReport?.id : undefined"
+      />
 
       <div class="table-scroll">
         <table class="comparison-table" aria-label="商品对比表">
@@ -207,11 +235,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { COMPETITOR_CURRENCIES, type ComparisonProduct, type ComparisonRequest } from '@/api/endpoints/competitors'
+import { getTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import MarkdownView from '@/components/report/MarkdownView.vue'
 import CompetitorAnalysis from '@/components/workbench/CompetitorAnalysis.vue'
 import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
 import { formatPrice, priceInMinorUnits, sourceUrl, type ProductDraft } from '@/data/competitorProducts'
+import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
+import { usePrefillStore } from '@/stores/prefill'
+import { useTaskStore } from '@/stores/task'
 
 const MAX_COMPETITORS = 4
 
@@ -251,6 +285,65 @@ const submitted = ref(false)
 const result = ref<{ kind: 'manual' | 'example'; items: ComparisonItem[]; comparison: ComparisonRequest } | null>(null)
 const form = ref<HTMLFormElement | null>(null)
 const resultHeading = ref<HTMLElement | null>(null)
+const route = useRoute()
+const taskStore = useTaskStore()
+const prefillStore = usePrefillStore()
+const importedInfo = ref<TaskInfo | null>(null)
+const sourceReport = ref<Task | null>(null)
+const importing = ref(false)
+const importError = ref('')
+const overflowFields = computed(() => {
+  const info = importedInfo.value
+  if (!info) return []
+  return [
+    { label: '商品名称', value: info.product, limit: 100 },
+    { label: '核心规格', value: info.params, limit: 240 },
+    { label: '主要卖点', value: info.selling_points, limit: 240 },
+  ].filter(({ value, limit }) => value.trim().length > limit)
+})
+const importedSections = computed(() => {
+  const sections = sourceReport.value?.sections
+  return sections ? SECTION_ORDER.map((key) => ({ key, content: sections[key] })).filter(({ content }) => content) : []
+})
+
+function applyImport(info: TaskInfo): void {
+  const own = blankProduct()
+  own.name = info.product.trim().slice(0, 100)
+  own.specs = info.params.trim().slice(0, 240)
+  own.sellingPoints = info.selling_points.trim().slice(0, 240)
+  products.value[0] = own
+  importedInfo.value = info
+  result.value = null
+  submitted.value = false
+}
+
+watch([() => route.query.report, () => route.query.draft], async ([reportId, draft], _, onCleanup) => {
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  importing.value = false
+  importError.value = ''
+  sourceReport.value = null
+  importedInfo.value = null
+  result.value = null
+  if (typeof reportId === 'string' && reportId) {
+    importing.value = true
+    try {
+      const task = taskStore.current?.id === reportId ? taskStore.current : (await getTask(reportId, request.signal)).task
+      if (request.signal.aborted) return
+      if (!task.info.product.trim()) throw new Error('Missing product')
+      sourceReport.value = task
+      applyImport(task.info)
+    } catch {
+      if (!request.signal.aborted) importError.value = '报告资料读取失败，可返回原报告重试或手动录入。'
+    } finally {
+      if (!request.signal.aborted) importing.value = false
+    }
+  } else if (draft === '1') {
+    const info = prefillStore.comparisonDraft
+    if (info) applyImport(info)
+    else importError.value = '此页面已失去工作台草稿，可返回工作台重新导入或手动录入。'
+  }
+}, { immediate: true })
 
 const fieldErrors = computed<Record<number, ProductErrors>>(() => {
   if (!submitted.value) return {}
@@ -361,6 +454,33 @@ function showExample(): void {
   gap: var(--sp-6);
   padding-bottom: 60px;
 }
+
+.import-context {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-card);
+  overflow-wrap: anywhere;
+}
+
+.import-context header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  color: var(--c-primary);
+}
+
+.import-context h2 { margin: 0; font-size: 16px; }
+.import-context p { margin: 0; color: var(--c-ink-2); }
+.import-context a { margin-inline-start: auto; color: var(--c-primary); line-height: var(--h-control); }
+.import-context summary { line-height: var(--h-control); cursor: pointer; }
+.context-section { margin-inline-start: var(--sp-3); }
+.context-fields dt { font-weight: 700; }
+.context-fields dd { margin: 0 0 var(--sp-2); white-space: pre-wrap; }
 
 .compare-hero {
   position: relative;

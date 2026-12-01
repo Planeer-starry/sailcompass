@@ -1,5 +1,6 @@
 import { getCurrentInstance, onUnmounted, watch, type Ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { ApiError, get } from '@/api/client'
+import { readSse } from '@/api/sse'
 import { getTask, type Task, type TaskSection } from '@/api/endpoints/tasks'
 
 /** 四段固定顺序：进度展示与段落切换共用这一份。 */
@@ -40,6 +41,8 @@ export function deriveSectionStates(task: Task | null): Record<TaskSection, Sect
 
 export interface TaskStreamOptions {
   onUpdate?: (task: Task) => void
+  onPreview?: (section: TaskSection, offset: number, text: string) => void
+  onFallback?: () => void
 }
 
 export interface TaskStream {
@@ -48,21 +51,21 @@ export interface TaskStream {
 }
 
 /**
- * 任务实时进度：优先 SSE（status/section/done 事件），连接失败降级为 1.5s 轮询 getTask。
+ * 任务实时进度：优先 SSE，连接中断后降级为 1.5s 轮询 getTask。
  * taskId 变化或组件卸载时关闭连接并中断在途请求；done/failed 后停止。
  */
 export function useTaskStream(
   taskId: Ref<string | null>,
   options: TaskStreamOptions = {},
 ): TaskStream {
-  let source: EventSource | null = null
+  let connection: AbortController | null = null
   let timer: ReturnType<typeof setInterval> | null = null
   let controller: AbortController | null = null
   let activeId: string | null = null
 
   function teardown(): void {
-    source?.close()
-    source = null
+    connection?.abort()
+    connection = null
     if (timer !== null) {
       clearInterval(timer)
       timer = null
@@ -72,9 +75,9 @@ export function useTaskStream(
     activeId = null
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(force = false): Promise<void> {
     const id = activeId
-    if (!id) return
+    if (!id || (controller && !force)) return
     controller?.abort()
     const current = new AbortController()
     controller = current
@@ -83,43 +86,56 @@ export function useTaskStream(
       result = await getTask(id, current.signal)
     } catch (err) {
       // 任务已不可见时停止；其余网络错误留给 SSE 事件或下一次轮询重试。
-      if (err instanceof ApiError && err.status === 404) teardown()
+      if (controller === current && err instanceof ApiError && err.status === 404) teardown()
       return
+    } finally {
+      if (controller === current) controller = null
     }
-    if (activeId !== id) return
+    if (activeId !== id || current.signal.aborted) return
     options.onUpdate?.(result.task)
     if (result.task.status === 'done' || result.task.status === 'failed') teardown()
   }
 
   function startPolling(): void {
-    if (timer !== null) return
-    void refresh()
+    if (timer !== null || !activeId) return
+    void refresh(true)
     timer = setInterval(() => {
       void refresh()
     }, POLL_INTERVAL_MS)
   }
 
-  function connect(id: string): void {
-    if (typeof EventSource === 'undefined') {
-      startPolling()
-      return
-    }
+  async function connect(id: string): Promise<void> {
+    const current = new AbortController()
+    connection = current
+    let terminal = false
     try {
-      source = new EventSource(`/api/v1/tasks/${encodeURIComponent(id)}/stream`)
+      const body = await get<ReadableStream<Uint8Array>>(`/api/v1/tasks/${encodeURIComponent(id)}/stream`, {
+        signal: current.signal, headers: { Accept: 'text/event-stream' },
+      })
+      if (connection !== current) return
+      await readSse(body, (type, data) => {
+        if (connection !== current) return false
+        if (type === 'done') {
+          terminal = true
+          return false
+        }
+        if (type === 'status' || type === 'section') void refresh(true)
+        if (type === 'section_delta' && data && typeof data === 'object') {
+          const { section, offset, text } = data as Record<string, unknown>
+          if (SECTION_ORDER.includes(section as TaskSection) && typeof offset === 'number'
+            && Number.isSafeInteger(offset) && offset >= 0 && typeof text === 'string') {
+            options.onPreview?.(section as TaskSection, offset, text)
+          }
+        }
+      })
     } catch {
-      startPolling()
-      return
-    }
-    const onEvent = (): void => {
-      void refresh()
-    }
-    source.addEventListener('status', onEvent)
-    source.addEventListener('section', onEvent)
-    source.addEventListener('done', onEvent)
-    source.onerror = (): void => {
-      source?.close()
-      source = null
-      startPolling()
+      // A missing or interrupted stream still allows the task snapshot to be polled.
+    } finally {
+      if (connection === current) {
+        connection = null
+        if (!terminal) options.onFallback?.()
+        startPolling()
+      }
     }
   }
 
@@ -128,7 +144,7 @@ export function useTaskStream(
     const id = taskId.value
     if (!id) return
     activeId = id
-    connect(id)
+    void connect(id)
   }
 
   watch(taskId, () => start(), { immediate: true })

@@ -19,6 +19,7 @@ export interface ComparisonProduct {
 export interface ComparisonRequest {
   own_product: ComparisonProduct
   competitors: ComparisonProduct[]
+  report_context?: { task_id: string }
 }
 
 export interface ImportedCompetitor {
@@ -55,8 +56,10 @@ export function importCompetitor(url: string, signal: AbortSignal): Promise<Impo
 export function requestCompetitorAnalysis(
   request: ComparisonRequest,
   signal: AbortSignal,
-): Promise<AnalysisResponse> {
-  return post('/api/v1/competitors/compare', { ...request, analyze: true }, { signal })
+): Promise<AnalysisResponse | ReadableStream<Uint8Array>> {
+  return post('/api/v1/competitors/compare', { ...request, analyze: true }, {
+    signal, headers: { Accept: 'text/event-stream, application/json' },
+  })
 }
 
 export function competitorRequestError(error: unknown, feature: string, fallback: string): string {

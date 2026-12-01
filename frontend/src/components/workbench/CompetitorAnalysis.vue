@@ -13,8 +13,18 @@
       </button>
     </header>
 
+    <label v-if="sourceReportId" class="report-option">
+      <input v-model="includeReport" type="checkbox" :disabled="pending" />
+      将来源报告内容纳入本次 AI 分析
+    </label>
     <p v-if="pending" class="analysis-message" role="status">正在根据本次对比资料归纳差异…</p>
     <p v-else-if="error" class="analysis-message analysis-error" role="alert">{{ error }}</p>
+    <p v-else-if="stopped" class="analysis-message" role="status">已停止接收，可重新生成分析。</p>
+
+    <div v-if="summaryDraft" class="analysis-content">
+      <strong>{{ pending ? '总览 · 实时预览' : '总览 · 未完成' }}</strong>
+      <p class="analysis-summary analysis-preview">{{ summaryDraft }}</p>
+    </div>
 
     <div v-if="analysis" class="analysis-content" aria-live="polite">
       <span v-if="example || demo" class="analysis-demo">{{ example ? '示例分析' : '演示模式' }}</span>
@@ -38,26 +48,33 @@
         <ul><li v-for="(item, index) in analysis.caveats" :key="index">{{ item }}</li></ul>
       </section>
     </div>
+    <button v-if="pending" type="button" class="stop-analysis" @click="stop">停止接收</button>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { ApiError } from '@/api/client'
+import { readSse } from '@/api/sse'
 import AppIcon from '@/components/common/AppIcon.vue'
 import {
   competitorRequestError,
   requestCompetitorAnalysis,
   type AnalysisEvidence,
   type AnalysisFinding,
+  type AnalysisResponse,
   type ComparisonRequest,
   type CompetitorAnalysis,
 } from '@/api/endpoints/competitors'
 
-const props = defineProps<{ comparison: ComparisonRequest; example: boolean }>()
+const props = defineProps<{ comparison: ComparisonRequest; example: boolean; sourceReportId?: string }>()
 const analysis = ref<CompetitorAnalysis | null>(null)
 const error = ref('')
 const pending = ref(false)
 const demo = ref(false)
+const includeReport = ref(false)
+const summaryDraft = ref('')
+const stopped = ref(false)
 let controller: AbortController | undefined
 
 const exampleAnalysis: CompetitorAnalysis = {
@@ -110,6 +127,38 @@ function reset(): void {
   analysis.value = null
   error.value = ''
   demo.value = false
+  summaryDraft.value = ''
+  stopped.value = false
+}
+
+function stop(): void {
+  controller?.abort()
+  controller = undefined
+  pending.value = false
+  stopped.value = true
+}
+
+async function readAnalysis(
+  response: AnalysisResponse | ReadableStream<Uint8Array>,
+  request: AbortController,
+): Promise<AnalysisResponse> {
+  if (!response || !('getReader' in response)) return response
+  let final: AnalysisResponse | undefined
+  await readSse(response, (type, data) => {
+    if (controller !== request) return false
+    if (!data || typeof data !== 'object') return
+    if (type === 'summary_delta' && 'text' in data && typeof data.text === 'string') {
+      summaryDraft.value += data.text
+    } else if (type === 'done') {
+      final = data as AnalysisResponse
+      return false
+    } else if (type === 'error' && 'error' in data) {
+      const failure = data.error as { code?: string; message?: string } | null
+      throw new ApiError(failure?.code || 'ANALYSIS_FAILED', failure?.message || '分析中断，请重试。', undefined, 0)
+    }
+  })
+  if (!final) throw new Error('Incomplete analysis')
+  return final
 }
 
 async function analyze(): Promise<void> {
@@ -120,11 +169,17 @@ async function analyze(): Promise<void> {
     return
   }
 
+  reset()
   const request = new AbortController()
   controller = request
   pending.value = true
   try {
-    const response = await requestCompetitorAnalysis(props.comparison, request.signal)
+    const comparison = includeReport.value && props.sourceReportId
+      ? { ...props.comparison, report_context: { task_id: props.sourceReportId } }
+      : props.comparison
+    const pendingResponse = await requestCompetitorAnalysis(comparison, request.signal)
+    if (controller !== request) return
+    const response = await readAnalysis(pendingResponse, request)
     if (controller !== request) return
     const report = response?.analysis
     if (!report || typeof report.summary !== 'string' || !report.summary.trim()
@@ -132,6 +187,7 @@ async function analyze(): Promise<void> {
         || !Array.isArray(report.caveats) || !report.caveats.every((item) => typeof item === 'string')) {
       throw new Error('Invalid analysis')
     }
+    summaryDraft.value = ''
     analysis.value = report
     demo.value = response.demo === true
   } catch (cause) {
@@ -144,11 +200,19 @@ async function analyze(): Promise<void> {
   }
 }
 
-watch(() => props.comparison, reset, { flush: 'sync' })
+watch([() => props.comparison, () => props.sourceReportId], () => {
+  includeReport.value = false
+  reset()
+}, { flush: 'sync' })
 onUnmounted(reset)
 </script>
 
 <style scoped>
+.report-option { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); cursor: pointer; }
+.report-option input { margin: 0; accent-color: var(--c-primary); }
+.analysis-preview { white-space: pre-wrap; }
+.stop-analysis { justify-self: start; }
+
 .analysis-panel {
   display: grid;
   gap: var(--sp-3);
