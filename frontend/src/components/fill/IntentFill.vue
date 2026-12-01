@@ -20,11 +20,11 @@
 
     <p v-if="result?.note" class="fill-note">{{ result.note }}</p>
 
-    <p v-if="inferredLabels.length" class="fill-inferred">
+    <p v-if="inferredLabels.length" class="fill-inferred" role="status" aria-live="polite">
       🤖 已按语义推断：{{ inferredLabels.join('、') }}
     </p>
 
-    <p v-if="missingLabels.length" class="fill-missing">
+    <p v-if="missingLabels.length" class="fill-missing" role="status" aria-live="polite">
       还需要补充：{{ missingLabels.join('、') }}
     </p>
 

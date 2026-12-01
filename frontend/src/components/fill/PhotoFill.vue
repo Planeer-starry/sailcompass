@@ -16,7 +16,7 @@
       <span class="upload-text">{{ busy ? '识别中…' : '选择产品图' }}</span>
     </label>
 
-    <p v-if="busy" class="progress" role="status">正在识别产品图，请稍候…</p>
+    <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
     <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
 
     <div v-if="diff.length" class="diff">
@@ -44,7 +44,7 @@
       </div>
     </div>
 
-    <p v-if="appliedAt" class="fill-note">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
+    <p v-if="appliedAt" class="fill-note" role="status" aria-live="polite">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
   </section>
 </template>
 

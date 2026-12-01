@@ -3,7 +3,7 @@
     <div class="export-summary">
       <div class="export-copy">
         <p class="export-hint">导出完整报告：Word / PDF / Markdown，可勾选要包含的段落。</p>
-        <p v-if="!gate.canExport.value" class="export-gate-hint" role="status">
+        <p v-if="!gate.canExport.value" class="export-gate-hint" role="status" aria-live="polite">
           {{ gate.reason.value }}，处理后才能导出。
         </p>
       </div>
@@ -11,7 +11,7 @@
     </div>
 
     <div v-if="open" class="dialog-backdrop" @click.self="close">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div ref="dialogEl" class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
         <header class="dialog-head">
           <h2 id="export-title" class="dialog-title">导出报告</h2>
           <button type="button" class="dialog-close" aria-label="关闭导出窗口" @click="close">×</button>
@@ -49,13 +49,21 @@
       </div>
     </div>
 
-    <p v-if="toastMessage" class="toast" role="alert">{{ toastMessage }}</p>
+    <p
+      v-if="toastMessage"
+      class="toast"
+      :role="toastKind === 'error' ? 'alert' : 'status'"
+      :aria-live="toastKind === 'error' ? 'assertive' : 'polite'"
+    >
+      {{ toastMessage }}
+    </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { exportTask, type ExportFormat } from '@/api/endpoints/export'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
@@ -95,7 +103,9 @@ const exporting = ref(false)
 const format = ref<ExportFormat>('docx')
 const selected = ref<TaskSection[]>([...SECTION_ORDER])
 const toastMessage = ref('')
+const toastKind = ref<'success' | 'error'>('success')
 const localPreset = ref<PresetContent | null>(null)
+const dialogEl = ref<HTMLElement | null>(null)
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -140,7 +150,10 @@ function close(): void {
 
 defineExpose({ openWithPreset })
 
-function showToast(message: string): void {
+useFocusTrap(dialogEl, open, close)
+
+function showToast(message: string, kind: 'success' | 'error' = 'success'): void {
+  toastKind.value = kind
   toastMessage.value = message
   if (toastTimer !== null) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => {
@@ -174,7 +187,7 @@ async function doExport(): Promise<void> {
     showToast(`已导出 ${filename}`)
   } catch (err) {
     // 422 等后端拒绝对话框保持打开，直接展示后端 message（如「还有 N 项红黄风险待处理」）。
-    showToast(err instanceof ApiError ? err.message : '导出失败，请稍后重试')
+    showToast(err instanceof ApiError ? err.message : '导出失败，请稍后重试', 'error')
   } finally {
     exporting.value = false
   }

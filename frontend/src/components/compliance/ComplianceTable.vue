@@ -1,6 +1,6 @@
 <template>
   <section ref="rootEl" class="compliance" aria-label="合规体检">
-    <div v-if="pendingCount > 0" class="pending-bar" role="status">
+    <div v-if="pendingCount > 0" class="pending-bar" role="status" aria-live="polite">
       <span class="pending-text">还有 {{ pendingCount }} 项红黄风险待处理</span>
       <span class="pending-sep" aria-hidden="true">·</span>
       <button type="button" class="locate-btn" @click="locateFirst">定位首项</button>
@@ -24,7 +24,7 @@
         <tbody>
           <tr v-for="row in rows" :key="row.row_key" :class="rowClass(row)">
             <th scope="row" class="col-item">{{ row.item || '未命名风险项' }}</th>
-            <td><span class="level-badge">{{ row.risk_level || '—' }}</span></td>
+            <td><span class="level-badge" :aria-label="`风险等级：${row.risk_level || '未标注'}`">{{ row.risk_level || '—' }}</span></td>
             <td>
               <details class="basis">
                 <summary class="basis-toggle">查看依据</summary>

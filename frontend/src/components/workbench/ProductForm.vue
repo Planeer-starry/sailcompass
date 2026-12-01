@@ -98,7 +98,7 @@
     </div>
 
     <div v-if="clearOpen" class="modal-backdrop" @click.self="closeClear">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
+      <div ref="clearModalEl" class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
         <h3 id="pf-clear-title" class="modal-title">清空产品资料？</h3>
         <p class="modal-text">将清空已填写的 7 项资料，清空后需要重新填写。</p>
         <div class="modal-actions">
@@ -113,6 +113,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useCatalogStore } from '@/stores/catalog'
 
 const MAX_LANGUAGES = 3
@@ -131,6 +132,9 @@ const catalog = useCatalogStore()
 const error = ref('')
 const clearOpen = ref(false)
 const productRef = ref<HTMLInputElement | null>(null)
+const clearModalEl = ref<HTMLElement | null>(null)
+
+useFocusTrap(clearModalEl, clearOpen, closeClear)
 
 onMounted(() => {
   void catalog.load()
