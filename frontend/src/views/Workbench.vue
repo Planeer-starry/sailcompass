@@ -41,7 +41,7 @@
         </section>
 
         <IntentFill v-if="mode === 'intent'" :model-value="info" @apply="onIntentApply" />
-        <PhotoFill v-if="mode === 'photo'" :model-value="info" @apply="onPhotoApply" />
+        <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table" @apply="onPhotoApply" />
 
         <section class="form-card" aria-labelledby="product-form-title">
           <div class="form-head">

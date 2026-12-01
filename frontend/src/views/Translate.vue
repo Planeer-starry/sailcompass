@@ -3,12 +3,13 @@
     <header class="page-head">
       <p class="kicker">多语翻译 · 保留型号与认证编号</p>
       <h1 class="title">翻译</h1>
-      <p class="desc">左侧填写材料与目标语言，右侧按语言查看译文与中文对照。</p>
+      <p class="desc">粘贴原文或拍摄文档，选择目标语言后查看译文与中文对照。</p>
     </header>
 
     <div class="layout">
       <form class="panel" @submit.prevent="onSubmit">
         <h2 class="panel-title">原文</h2>
+        <DocumentPhotoImport :original="text" :disabled="phase === 'loading'" @apply="applyPhotoText" />
 
         <div class="field">
           <label class="label" for="tr-doctype">材料类型</label>
@@ -28,12 +29,13 @@
           <label class="label" for="tr-text">原文</label>
           <textarea
             id="tr-text"
+            ref="sourceInput"
             v-model="text"
             class="control textarea"
             rows="10"
             placeholder="粘贴要翻译的说明书、上架文案或合同原文"
           />
-          <p class="hint">{{ text.length }} 字</p>
+          <p class="hint">{{ sourceLength }} / {{ MAX_TRANSLATION_SOURCE.toLocaleString() }} 字</p>
         </div>
 
         <div class="field">
@@ -84,7 +86,7 @@
         <EmptyState
           v-if="phase === 'idle'"
           title="译文会显示在这里"
-          desc="粘贴原文并选择目标语言，点「开始翻译」。"
+          desc="粘贴或拍照识别原文，选择目标语言后开始翻译。"
         />
         <LoadingState v-else-if="phase === 'loading'" text="翻译中…" />
         <ErrorState v-else-if="phase === 'error'" :message="error" @retry="onSubmit" />
@@ -138,14 +140,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { MAX_TRANSLATION_SOURCE } from '@/api/endpoints/photoIntake'
 import { translate, type TranslateResult } from '@/api/endpoints/translate'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
+import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
 type Phase = 'idle' | 'loading' | 'done' | 'error'
@@ -165,6 +169,8 @@ const catalog = useCatalogStore()
 const docType = ref(DOC_TYPES[0])
 const customType = ref('')
 const text = ref('')
+const sourceInput = ref<HTMLTextAreaElement>()
+const sourceLength = computed(() => Array.from(text.value.trim()).length)
 const terms = ref('')
 const selected = ref<string[]>([])
 
@@ -249,6 +255,14 @@ function reloadCatalog(): void {
   void catalog.load(true)
 }
 
+function applyPhotoText(source: string): void {
+  text.value = source
+  error.value = ''
+  result.value = null
+  phase.value = 'idle'
+  void nextTick(() => sourceInput.value?.focus())
+}
+
 async function copyText(value: string): Promise<void> {
   if (!value.trim()) {
     copyHint.value = '没有可复制的内容'
@@ -287,7 +301,12 @@ async function onSubmit(): Promise<void> {
   error.value = ''
   if (!text.value.trim()) {
     phase.value = 'error'
-    error.value = '请先粘贴要翻译的原文'
+    error.value = '请先输入要翻译的原文'
+    return
+  }
+  if (sourceLength.value > MAX_TRANSLATION_SOURCE) {
+    phase.value = 'error'
+    error.value = '原文太长，请控制在 12,000 字以内'
     return
   }
   if (!selected.value.length) {
