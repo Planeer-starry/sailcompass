@@ -14,6 +14,12 @@ class Settings:
     git_sha: str
     security_app_key: str
     security_cors_origins: str
+    security_allow_browser_llm_config: bool
+
+
+def _env_flag(name: str, default: str = "1") -> bool:
+    """布尔开关：仅 "0"/"false"/"no"（忽略大小写与空白）视为关闭。"""
+    return os.getenv(name, default).strip().lower() not in ("0", "false", "no")
 
 
 @lru_cache(maxsize=1)
@@ -26,4 +32,5 @@ def get_settings() -> Settings:
         git_sha=os.getenv("GIT_SHA", ""),
         security_app_key=os.getenv("SECURITY_APP_KEY", ""),
         security_cors_origins=os.getenv("SECURITY_CORS_ORIGINS", "*"),
+        security_allow_browser_llm_config=_env_flag("SECURITY_ALLOW_BROWSER_LLM_CONFIG"),
     )

@@ -17,10 +17,12 @@ from . import (
     revisions,
     sections_v1,
     settings,
+    settings_v1,
     stream,
     tasks,
     tasks_v1,
     translate,
+    translate_v1,
 )
 
 router = APIRouter()
@@ -46,5 +48,8 @@ router.include_router(images_v1.router)
 router.include_router(sections_v1.router)
 router.include_router(chat_v1.router)
 router.include_router(compliance_v1.router)
+# M5a：翻译 / 设置（images generate+list 已并入 images_v1）
+router.include_router(translate_v1.router)
+router.include_router(settings_v1.router)
 
 __all__ = ["router"]
