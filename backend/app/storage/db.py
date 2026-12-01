@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel
 
@@ -71,6 +71,13 @@ def init_db(engine: Optional[Engine] = None) -> None:
             return
         engine = get_engine()
     SQLModel.metadata.create_all(engine)
+    # create_all does not add columns to existing installations.
+    with engine.begin() as connection:
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        if "usage_details" not in {column["name"] for column in inspect(connection).get_columns("llm_call")}:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE llm_call ADD COLUMN {optional}usage_details JSON")
 
 
 def get_session() -> Session:

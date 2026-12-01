@@ -13,6 +13,8 @@ from .db import build_engine, get_engine, init_db
 from .models import (
     ChatMessage,
     ComplianceRow,
+    ComplianceRule,
+    ComplianceRuleVersion,
     ComplianceSnapshot,
     ImageAsset,
     LlmCall,
@@ -77,11 +79,23 @@ class TaskRepository(Protocol):
 
     def pending_compliance_count(self, task_id: str) -> int: ...
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int: ...
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int: ...
 
     def list_compliance_snapshots(self, task_id: str) -> list[dict]: ...
 
     def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]: ...
+
+    def list_compliance_rules(self) -> list[dict]: ...
+
+    def get_compliance_rule(self, rule_id: str) -> Optional[dict]: ...
+
+    def create_compliance_rule(self, rule: dict) -> dict: ...
+
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]: ...
+
+    def get_rules_version(self) -> int: ...
+
+    def bump_rules_version(self) -> int: ...
 
     def get_section_content_by_version(
         self, task_id: str, section: str, version: int
@@ -160,7 +174,29 @@ def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
         "task_id": snapshot.task_id,
         "section_versions": _normalize_versions(snapshot.section_versions),
         "rows": copy.deepcopy(snapshot.rows or []),
+        "rules_version": int(snapshot.rules_version or 0),
         "created_at": snapshot.created_at,
+    }
+
+
+def _rule_to_dict(row: ComplianceRule) -> dict:
+    """规则表行 → 契约 dict（键名英文、值为原始值）。"""
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "value": row.value,
+        "platform": row.platform,
+        "market": row.market,
+        "category": row.category,
+        "enabled": row.enabled,
+        "revision": row.revision,
+        "source": row.source,
+        "source_url": row.source_url,
+        "verified": row.verified,
+        "verified_at": row.verified_at,
+        "note": row.note,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
     }
 
 
@@ -186,6 +222,7 @@ LLM_CALL_FIELDS = (
     "latency_ms",
     "tokens_in",
     "tokens_out",
+    "usage_details",
     "status",
     "error",
     "created_at",
@@ -193,7 +230,7 @@ LLM_CALL_FIELDS = (
 
 
 def _llm_call_snapshot(row: dict) -> dict:
-    """llm_call 行投影为契约固定 12 键，缺省键补 None。"""
+    """投影调用记录，缺省键补 None。"""
     return {field: row.get(field) for field in LLM_CALL_FIELDS}
 
 
@@ -207,6 +244,8 @@ class MemoryRepository:
         self._next_image_id = 1
         self._snapshots: list[dict] = []
         self._snapshot_seq = 0
+        self._rules: dict[str, dict] = {}
+        self._rules_version = 0
 
     def _new_task(self) -> dict:
         return {
@@ -404,7 +443,67 @@ class MemoryRepository:
             if row["risk_level"] in RISKY_LEVELS and row["action_status"] == PENDING_STATUS
         )
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int:
+    def list_compliance_rules(self) -> list[dict]:
+        items = [copy.deepcopy(rule) for rule in self._rules.values()]
+        items.sort(key=lambda rule: (
+            rule["kind"] or "",
+            rule["platform"] or "",
+            rule["market"] or "",
+            rule["category"] or "",
+            rule["value"] or "",
+        ))
+        return items
+
+    def get_compliance_rule(self, rule_id: str) -> Optional[dict]:
+        rule = self._rules.get(rule_id)
+        return copy.deepcopy(rule) if rule is not None else None
+
+    def create_compliance_rule(self, rule: dict) -> dict:
+        rule_id = rule["id"]
+        if rule_id in self._rules:
+            raise ValueError("RULE_DUPLICATE")
+        now = time.time()
+        record = {
+            "id": rule_id,
+            "kind": rule.get("kind", ""),
+            "value": rule.get("value", ""),
+            "platform": rule.get("platform"),
+            "market": rule.get("market"),
+            "category": rule.get("category"),
+            "enabled": bool(rule.get("enabled", True)),
+            "revision": 1,
+            "source": rule.get("source", ""),
+            "source_url": rule.get("source_url", ""),
+            "verified": bool(rule.get("verified", False)),
+            "verified_at": rule.get("verified_at", 0.0),
+            "note": rule.get("note", ""),
+            "created_at": now,
+            "updated_at": now,
+        }
+        self._rules[rule_id] = record
+        self.bump_rules_version()
+        return copy.deepcopy(record)
+
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]:
+        record = self._rules.get(rule_id)
+        if record is None or int(record["revision"]) != int(expected_revision):
+            return None
+        for field in ("kind", "value", "platform", "market", "category", "enabled"):
+            if field in patch:
+                record[field] = bool(patch[field]) if field == "enabled" else patch[field]
+        record["revision"] = int(record["revision"]) + 1
+        record["updated_at"] = time.time()
+        self.bump_rules_version()
+        return copy.deepcopy(record)
+
+    def get_rules_version(self) -> int:
+        return int(self._rules_version)
+
+    def bump_rules_version(self) -> int:
+        self._rules_version += 1
+        return self._rules_version
+
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int:
         """追加一条快照（只增不改），返回自增 id。"""
         self._snapshot_seq += 1
         self._snapshots.append({
@@ -412,6 +511,7 @@ class MemoryRepository:
             "task_id": task_id,
             "section_versions": _normalize_versions(section_versions),
             "rows": copy.deepcopy(rows or []),
+            "rules_version": int(rules_version),
             "created_at": time.time(),
         })
         return self._snapshot_seq
@@ -867,12 +967,97 @@ class SqlRepository:
                 if row.risk_level in RISKY_LEVELS and row.status == PENDING_STATUS
             )
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int:
+    def list_compliance_rules(self) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(select(ComplianceRule)).all()
+            items = [_rule_to_dict(row) for row in rows]
+        items.sort(key=lambda rule: (
+            rule["kind"] or "",
+            rule["platform"] or "",
+            rule["market"] or "",
+            rule["category"] or "",
+            rule["value"] or "",
+        ))
+        return items
+
+    def get_compliance_rule(self, rule_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(ComplianceRule, rule_id)
+            return _rule_to_dict(row) if row is not None else None
+
+    def create_compliance_rule(self, rule: dict) -> dict:
+        rule_id = rule["id"]
+        now = time.time()
+        with self._session() as session:
+            if session.get(ComplianceRule, rule_id) is not None:
+                raise ValueError("RULE_DUPLICATE")
+            row = ComplianceRule(
+                id=rule_id,
+                kind=rule.get("kind", ""),
+                value=rule.get("value", ""),
+                platform=rule.get("platform"),
+                market=rule.get("market"),
+                category=rule.get("category"),
+                enabled=bool(rule.get("enabled", True)),
+                revision=1,
+                source=rule.get("source", ""),
+                source_url=rule.get("source_url", ""),
+                verified=bool(rule.get("verified", False)),
+                verified_at=rule.get("verified_at", 0.0),
+                note=rule.get("note", ""),
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(row)
+            result = _rule_to_dict(row)
+            self._bump_version(session)
+        return result
+
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(ComplianceRule, rule_id)
+            if row is None or int(row.revision) != int(expected_revision):
+                return None
+            for field in ("kind", "value", "platform", "market", "category", "enabled"):
+                if field in patch:
+                    setattr(row, field, bool(patch[field]) if field == "enabled" else patch[field])
+            row.revision = int(row.revision) + 1
+            row.updated_at = time.time()
+            session.add(row)
+            result = _rule_to_dict(row)
+            self._bump_version(session)
+        return result
+
+    def get_rules_version(self) -> int:
+        with self._session() as session:
+            row = session.get(ComplianceRuleVersion, 1)
+            return int(row.version) if row is not None else 0
+
+    def bump_rules_version(self) -> int:
+        with self._session() as session:
+            return self._bump_version(session)
+
+    def _bump_version(self, session: Session) -> int:
+        row = session.get(ComplianceRuleVersion, 1)
+        if row is None:
+            row = ComplianceRuleVersion(id=1, version=1, updated_at=time.time())
+            session.add(row)
+            new_version = 1
+        else:
+            row.version = int(row.version) + 1
+            row.updated_at = time.time()
+            session.add(row)
+            new_version = int(row.version)
+        session.flush()
+        return new_version
+
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int:
         """追加一条快照（只增不改），返回自增主键。"""
         snapshot = ComplianceSnapshot(
             task_id=task_id,
             section_versions=_normalize_versions(section_versions),
             rows=copy.deepcopy(rows or []),
+            rules_version=int(rules_version),
             created_at=time.time(),
         )
         with self._session() as session:
@@ -982,6 +1167,7 @@ class SqlRepository:
                     "latency_ms": row.latency_ms,
                     "tokens_in": row.tokens_in,
                     "tokens_out": row.tokens_out,
+                    "usage_details": row.usage_details,
                     "status": row.status,
                     "error": row.error,
                     "created_at": row.created_at,
@@ -1080,6 +1266,7 @@ def record_llm_call(
     tokens_out: int = 0,
     status: str = "success",
     error: str = "",
+    usage_details: Optional[dict] = None,
 ) -> None:
     """写一行 llm_call（委托当前 repository；密钥不入库）。"""
     get_repository().record_llm_call(
@@ -1094,4 +1281,5 @@ def record_llm_call(
         tokens_out=tokens_out,
         status=status,
         error=error,
+        usage_details=usage_details,
     )

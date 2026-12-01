@@ -1,4 +1,4 @@
-"""八张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call。"""
+"""十张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version。"""
 from typing import Optional
 
 from sqlalchemy import JSON, Column, Text, UniqueConstraint
@@ -85,7 +85,40 @@ class ComplianceSnapshot(SQLModel, table=True):
     task_id: str = Field(index=True)
     section_versions: dict = Field(default_factory=dict, sa_column=Column(JSON))
     rows: list = Field(default_factory=list, sa_column=Column(JSON))
+    rules_version: int = 0
     created_at: float = 0.0
+
+
+class ComplianceRule(SQLModel, table=True):
+    """合规规则表（M10 规则库）：四种 kind，带可追溯依据字段。"""
+
+    __tablename__ = "compliance_rule"
+
+    id: str = Field(primary_key=True)  # 由 domain 生成，形如 "rule-<sha1[:16]>"
+    kind: str = ""
+    value: str = ""
+    platform: Optional[str] = None
+    market: Optional[str] = None
+    category: Optional[str] = None
+    enabled: bool = True
+    revision: int = 1
+    source: str = ""
+    source_url: str = ""
+    verified: bool = False
+    verified_at: float = 0.0
+    note: str = ""
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+
+class ComplianceRuleVersion(SQLModel, table=True):
+    """规则集版本表：全局单行递增（id=1）。"""
+
+    __tablename__ = "compliance_rule_version"
+
+    id: int = Field(default=1, primary_key=True)  # 单行表
+    version: int = 0
+    updated_at: float = 0.0
 
 
 class ChatMessage(SQLModel, table=True):
@@ -131,6 +164,7 @@ class LlmCall(SQLModel, table=True):
     latency_ms: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
+    usage_details: Optional[dict] = Field(default=None, sa_column=Column(JSON, nullable=True))
     status: str = "success"
     error: str = ""
     created_at: float = 0.0

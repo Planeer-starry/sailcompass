@@ -1,5 +1,6 @@
 """协商改写业务：只改当前段，版本号与质检联动规则与重构前保持一致。"""
 from ..agents import quality_check, revise_section
+from ..storage.llm_trace import llm_scope
 from ..storage import memory as task_manager
 
 # 演示模式质检占位结论：不调模型，只给结构占位（旧 /api 路由与 v1 共用）
@@ -114,12 +115,14 @@ def revise(
             if demo:
                 new_content = current + "\n\n> \U0001F527 演示改写（未调用模型）：已收到你的要求「" + instruction + "」。配置文本模型后会真实重写；这里保留原文便于对比。"
             else:
-                new_content = revise_section(section, current, instruction, task.get("info", {}), cfg=cfg)
+                with llm_scope(task_id, section):
+                    new_content = revise_section(section, current, instruction, task.get("info", {}), cfg=cfg)
             quality = new_content if section == "quality" else old_quality
             if section in ("insight", "listing") and not demo:
                 insight = new_content if section == "insight" else result.get("insight", "")
                 listing = new_content if section == "listing" else result.get("listing", "")
-                quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
+                with llm_scope(task_id, "quality"):
+                    quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
                 quality_history_full = _bump_quality(
                     task_id, task, old_quality, quality, f"随「{section}」改写自动重算",
                 )
@@ -133,7 +136,8 @@ def revise(
                 else:
                     insight = new_content if section == "insight" else result.get("insight", "")
                     listing = new_content if section == "listing" else result.get("listing", "")
-                    quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
+                    with llm_scope(task_id, "quality"):
+                        quality = quality_check(task.get("info", {}), insight, listing, result.get("compliance", []), cfg=cfg)
                 quality_history_full = _bump_quality(
                     task_id, task, old_quality, quality, f"随「{section}」改写自动重算",
                 )
@@ -182,7 +186,11 @@ def recheck_quality_business(task_id: str, demo: bool, cfg=None) -> dict:
         quality = DEMO_QUALITY
     else:
         try:
-            quality = quality_check(task.get("info", {}), result.get("insight", ""), result.get("listing", ""), result.get("compliance", []), cfg=cfg)
+            with llm_scope(task_id, "quality"):
+                quality = quality_check(
+                    task.get("info", {}), result.get("insight", ""), result.get("listing", ""),
+                    result.get("compliance", []), cfg=cfg,
+                )
         except Exception as e:
             return {"status": 500, "ok": False, "error": f"重算质检失败：{e}"}
     history_full = False

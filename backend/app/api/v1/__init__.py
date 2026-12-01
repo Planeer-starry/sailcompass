@@ -8,6 +8,7 @@ from . import (
     chat,
     chat_v1,
     compat,
+    compliance_rules_v1,
     compliance_v1,
     competitors,
     exports,
@@ -56,5 +57,7 @@ router.include_router(settings_v1.router)
 # M8a：竞品导入/对比、问答 v1
 router.include_router(competitors.router)
 router.include_router(ask_v1.router)
+# M10：合规规则库读取 / 新建 / 修改
+router.include_router(compliance_rules_v1.router)
 
 __all__ = ["router"]
