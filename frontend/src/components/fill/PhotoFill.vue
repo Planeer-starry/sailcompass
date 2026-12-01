@@ -1,6 +1,16 @@
 <template>
   <section class="photo-fill" :class="{ 'is-busy': busy }">
     <h3 class="fill-title">拍照填表</h3>
+    <div class="photo-sources" role="group" aria-label="照片类型">
+      <button type="button" class="source-button" :aria-pressed="source === 'table'" :disabled="busy" @click="source = 'table'">
+        <AppIcon name="report" /> 商品资料表
+      </button>
+      <button type="button" class="source-button" :aria-pressed="source === 'product'" :disabled="busy" @click="source = 'product'">
+        <AppIcon name="image" /> 商品照片
+      </button>
+    </div>
+    <ProductTableFill v-if="source === 'table'" :model-value="modelValue" @apply="(fields, uncertain) => emit('apply', fields, uncertain)" />
+    <template v-else>
     <p class="fill-hint">
       上传产品图（JPG/PNG，≤20MB），识别结果会先和当前表单逐项对比，勾选后才写入。
     </p>
@@ -46,15 +56,17 @@
     </div>
 
     <p v-if="appliedAt" class="fill-note" role="status" aria-live="polite">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
+    </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import ProductTableFill from './ProductTableFill.vue'
 
 const MAX_SIZE = 20 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png']
@@ -78,7 +90,9 @@ interface DiffItem {
   uncertain: boolean
 }
 
-const props = defineProps<{ modelValue: TaskInfo }>()
+const props = withDefaults(defineProps<{ modelValue: TaskInfo; initialSource?: 'product' | 'table' }>(), {
+  initialSource: 'product',
+})
 const emit = defineEmits<{
   (e: 'apply', fields: Partial<TaskInfo>, aiFields: FillField[]): void
 }>()
@@ -91,6 +105,10 @@ const selected = ref<PhotoField[]>([])
 const demo = ref(false)
 const appliedAt = ref(0)
 const appliedCount = ref(0)
+const source = ref(props.initialSource)
+let active: AbortController | undefined
+
+onBeforeUnmount(() => active?.abort())
 
 function matches(name: string, key: PhotoField): boolean {
   return name === key || name === FIELD_LABELS[key]
@@ -135,6 +153,8 @@ async function onFileChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  if (busy.value) return
+  clear()
   error.value = ''
   appliedAt.value = 0
   if (!ALLOWED_TYPES.includes(file.type)) {
@@ -148,15 +168,19 @@ async function onFileChange(event: Event): Promise<void> {
     return
   }
   busy.value = true
+  const request = new AbortController()
+  active = request
   try {
-    const result = await analyzeImage(file)
+    const result = await analyzeImage(file, request.signal)
+    if (request.signal.aborted) return
     diff.value = buildDiff(result, props.modelValue)
     selected.value = []
     demo.value = result.demo
     if (!diff.value.length) error.value = '没有识别到可填入的资料，换一张更清晰的产品图试试'
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : '识别失败，请稍后重试'
+    if (!request.signal.aborted) error.value = err instanceof ApiError ? err.message : '识别失败，请稍后重试'
   } finally {
+    active = undefined
     busy.value = false
     input.value = ''
   }
@@ -200,6 +224,11 @@ function clear(): void {
   pointer-events: none;
   opacity: 0.7;
 }
+
+.photo-sources { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.source-button { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink-2); font: inherit; cursor: pointer; }
+.source-button[aria-pressed="true"] { background: var(--c-selected); color: var(--c-primary); border-color: var(--c-primary); font-weight: 700; }
+.source-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .fill-title {
   margin: 0;
