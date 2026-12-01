@@ -29,6 +29,7 @@ RATE_WINDOW_SECONDS = 60.0
 
 _V1_LLM_RE = re.compile(
     r"^/api/v1/(?:translate|images/generate|images/analyze|intent/parse|settings/test|ask"
+    r"|competitors/import|competitors/compare"
     r"|tasks/[^/]+/chat|tasks/[^/]+/quality/recheck)$"
 )
 _LEGACY_LLM_PATHS = frozenset(

@@ -117,3 +117,23 @@ class ChatV1Request(BaseModel):
     """M4a v1 追问请求：section 缺省 insight"""
     section: str | None = "insight"
     question: str = ""
+
+class ComparisonProductModel(BaseModel):
+    """M8a v1 竞品产品：字段类型宽松，业务校验交给 domain"""
+    name: str = ""
+    quote: dict | None = None
+    specs: str | None = None
+    selling_points: str | None = None
+    source_url: str | None = None
+
+
+class CompetitorImportRequest(BaseModel):
+    """M8a v1 竞品链接导入：只收 url"""
+    url: str = ""
+
+
+class CompetitorCompareRequest(BaseModel):
+    """M8a v1 竞品对比：自家产品 + 1–4 个竞品 + 是否追加 AI 分析"""
+    own_product: ComparisonProductModel = ComparisonProductModel()
+    competitors: list[ComparisonProductModel] = []
+    analyze: bool = True

@@ -3,11 +3,13 @@ from fastapi import APIRouter
 
 from . import (
     ask,
+    ask_v1,
     catalog,
     chat,
     chat_v1,
     compat,
     compliance_v1,
+    competitors,
     exports,
     health,
     images,
@@ -51,5 +53,8 @@ router.include_router(compliance_v1.router)
 # M5a：翻译 / 设置（images generate+list 已并入 images_v1）
 router.include_router(translate_v1.router)
 router.include_router(settings_v1.router)
+# M8a：竞品导入/对比、问答 v1
+router.include_router(competitors.router)
+router.include_router(ask_v1.router)
 
 __all__ = ["router"]
