@@ -22,7 +22,7 @@ from ...domain.pipeline import (
 from ...exporters import docx as docx_exporter
 from ...exporters import markdown as markdown_exporter
 from ...exporters import pdf as pdf_exporter
-from ...storage.repository import get_repository
+from ...storage.repository import PENDING_STATUS, RISKY_LEVELS, get_repository
 from ._deps import agent_cfg, force_demo
 from .errors import ApiError
 from .schemas import (
@@ -38,6 +38,9 @@ router = APIRouter()
 ALLOWED_SECTIONS = {"insight", "listing", "compliance", "quality", "translate"}
 ALLOWED_COMPLIANCE_STATUS = {"待处理", "已整改", "不适用", "已确认"}
 MD_MIME = "text/markdown; charset=utf-8"
+
+# 红黄待处理判定复用仓储常量，保证与 pending_compliance_count 同规则
+PENDING_STATUSES = PENDING_STATUS
 
 RETRY_STAGES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
 
@@ -100,6 +103,16 @@ def _file_response(data: bytes, info: dict, suffix: str, media_type: str, limit=
     )
     headers = {"Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(filename)}
     return StreamingResponse(iter([data]), media_type=media_type, headers=headers)
+
+
+def _pending_from_rows(rows: list) -> int:
+    """按快照合规行计算红黄待处理数，规则与 pending_compliance_count 一致。"""
+    return sum(
+        1
+        for r in rows
+        if r.get("risk_level") in RISKY_LEVELS
+        and (r.get("action_status") or PENDING_STATUSES) == PENDING_STATUSES
+    )
 
 
 def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
@@ -273,25 +286,80 @@ def patch_compliance_v1(task_id: str, row_key: str, req: ComplianceStatusRequest
 
 @router.post("/api/v1/tasks/{task_id}/export")
 def export_task_v1(task_id: str, req: ExportRequest):
-    """导出报告：红黄未归零时 422 拦截，否则按 format 生成文件流。"""
+    """导出报告：不传 versions 走当前版旧行为，传 versions 按历史正文 + 匹配快照校验。"""
     repo = get_repository()
     task = repo.get_task(task_id)
     if task is None:
         raise ApiError("NOT_FOUND", "任务不存在", 404)
 
-    pending = repo.pending_compliance_count(task_id)
-    if pending > 0:
-        raise ApiError(
-            "COMPLIANCE_PENDING",
-            f"还有 {pending} 项红黄风险待处理",
-            422,
-            {"pending": pending},
-        )
+    versions_req = dict(req.versions or {})
+    for sec, ver in versions_req.items():
+        if sec not in ALLOWED_SECTIONS:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                f"不支持的段落：{sec}",
+                400,
+                {"field": f"versions.{sec}"},
+            )
+        if not isinstance(ver, int) or isinstance(ver, bool) or ver < 1:
+            raise ApiError(
+                "VALIDATION_ERROR",
+                f"段落 {sec} 的版本号非法",
+                400,
+                {"field": f"versions.{sec}"},
+            )
 
-    result = dict(task.get("result") or {})
-    for key, value in (req.contents or {}).items():
-        if key in ALLOWED_SECTIONS and value:
-            result[key] = value
+    if versions_req:
+        # 指定版本时以历史正文与匹配快照为准，忽略 contents 以避免正文与快照脱节
+        historic: dict[str, str] = {}
+        for sec, ver in versions_req.items():
+            content = repo.get_section_content_by_version(task_id, sec, ver)
+            if content is None:
+                raise ApiError(
+                    "VERSION_NOT_FOUND",
+                    f"段落 {sec} 的版本 {ver} 不属于该任务或不存在",
+                    422,
+                    {"section": sec, "version": ver},
+                )
+            historic[sec] = content
+
+        effective = {
+            sec: int(versions_req.get(sec) or repo.get_current_version(task_id, sec))
+            for sec in ("insight", "listing", "compliance", "quality")
+        }
+        snap = repo.get_compliance_snapshot(task_id, effective)
+        if snap is None:
+            raise ApiError(
+                "MISSING_COMPLIANCE_SNAPSHOT",
+                "该版本缺少合规快照，请恢复该版本并重跑合规",
+                422,
+                {"versions": effective},
+            )
+        pending = _pending_from_rows(snap.get("rows") or [])
+        if pending > 0:
+            raise ApiError(
+                "COMPLIANCE_PENDING",
+                f"还有 {pending} 项红黄风险待处理",
+                422,
+                {"pending": pending},
+            )
+
+        result = dict(task.get("result") or {})
+        result.update(historic)
+    else:
+        pending = repo.pending_compliance_count(task_id)
+        if pending > 0:
+            raise ApiError(
+                "COMPLIANCE_PENDING",
+                f"还有 {pending} 项红黄风险待处理",
+                422,
+                {"pending": pending},
+            )
+
+        result = dict(task.get("result") or {})
+        for key, value in (req.contents or {}).items():
+            if key in ALLOWED_SECTIONS and value:
+                result[key] = value
     picked = [x for x in (req.sections or []) if x in ALLOWED_SECTIONS]
 
     info = dict(task.get("info") or {})
