@@ -1,5 +1,696 @@
 <template>
-  <section>
-    <h1>生图</h1>
+  <section class="image-studio">
+    <header class="page-head">
+      <p class="kicker">主图 · 详情图 · 场景图</p>
+      <h1 class="title">生图</h1>
+      <p class="desc">填写产品与场景后生成，结果写入图集，可勾选批量保存或从当前图集移除。</p>
+    </header>
+
+    <div class="layout">
+      <form class="panel" @submit.prevent="onGenerate">
+        <h2 class="panel-title">生成参数</h2>
+
+        <div class="field">
+          <label class="label" for="im-product">产品名 <span class="required">必填</span></label>
+          <input id="im-product" v-model="product" class="control" placeholder="如 不锈钢保温杯 500ml" />
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label class="label" for="im-kind">输出类型</label>
+            <select id="im-kind" v-model="kind" class="control">
+              <option v-for="opt in KIND_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="im-count">张数</label>
+            <select id="im-count" v-model.number="count" class="control">
+              <option v-for="n in 6" :key="n" :value="n">{{ n }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="im-scene">场景</label>
+          <select id="im-scene" v-model="scene" class="control">
+            <option v-for="opt in SCENE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="im-desc">描述（可选）</label>
+          <textarea
+            id="im-desc"
+            v-model="description"
+            class="control textarea"
+            rows="3"
+            placeholder="卖点、材质、配色、构图等"
+          />
+        </div>
+
+        <div class="field">
+          <label class="label" for="im-ref">参考图（可选，JPG/PNG，≤8MB）</label>
+          <input
+            id="im-ref"
+            ref="fileInput"
+            type="file"
+            accept="image/jpeg,image/png"
+            class="file"
+            @change="onReferenceChange"
+          />
+          <p v-if="refError" class="form-error" role="alert">{{ refError }}</p>
+          <figure v-if="reference" class="ref-preview">
+            <img :src="reference" alt="参考图预览" />
+            <button type="button" class="ghost-btn" @click="clearReference">移除参考图</button>
+          </figure>
+        </div>
+
+        <button type="submit" class="primary-btn" :disabled="genPhase === 'loading'">
+          {{ genPhase === 'loading' ? '生成中…' : '开始生成' }}
+        </button>
+        <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+      </form>
+
+      <section class="panel" aria-label="生成结果">
+        <h2 class="panel-title">结果</h2>
+
+        <EmptyState
+          v-if="genPhase === 'idle'"
+          title="生成结果会显示在这里"
+          desc="填写产品名后点「开始生成」。"
+        />
+        <LoadingState v-else-if="genPhase === 'loading'" text="生成中，通常需要几十秒…" />
+        <ErrorState v-else-if="genPhase === 'error'" :message="genError" @retry="onGenerate" />
+
+        <template v-else>
+          <SuccessState :text="genNotice" />
+          <figure v-if="current" class="hero">
+            <img :src="current.url" :alt="`${product || '产品'}生成图`" />
+            <figcaption class="hero-meta">
+              <span class="ai-badge">AI 生成</span>
+              <span v-if="current.demo" class="demo-badge">演示</span>
+            </figcaption>
+          </figure>
+        </template>
+
+        <section class="gallery" aria-label="图集">
+          <div class="gallery-head">
+            <h3 class="gallery-title">图集（最近 60 张）</h3>
+            <div class="gallery-actions">
+              <button type="button" class="ghost-btn" :disabled="!selectedIds.size" @click="saveSelected">
+                保存（{{ selectedIds.size }}）
+              </button>
+              <button type="button" class="ghost-btn danger" :disabled="!selectedIds.size" @click="deleteSelected">
+                删除（{{ selectedIds.size }}）
+              </button>
+            </div>
+          </div>
+
+          <EmptyState
+            v-if="galleryPhase === 'idle'"
+            title="图集还是空的"
+            desc="生成一次后，图片会写入图集并在这里显示。"
+          />
+          <LoadingState v-else-if="galleryPhase === 'loading'" text="读取图集…" />
+          <ErrorState v-else-if="galleryPhase === 'error'" :message="galleryError" @retry="loadGallery" />
+
+          <template v-else>
+            <SuccessState :text="`图集共 ${images.length} 张`" />
+            <p v-if="images.length >= LIMIT" class="limit-note">
+              已达上限 60 张，请先移除不需要的图再生成。
+            </p>
+            <ul class="gallery-grid">
+              <li v-for="asset in images" :key="asset.id" class="gallery-item">
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    :checked="selectedIds.has(asset.id)"
+                    @change="toggleSelect(asset.id)"
+                  />
+                  <span class="check-text">选择</span>
+                </label>
+                <a class="thumb" :href="asset.url" target="_blank" rel="noopener">
+                  <img :src="asset.url" :alt="`${KIND_LABELS[asset.kind] ?? asset.kind} 图`" loading="lazy" />
+                </a>
+                <p class="badges">
+                  <span class="ai-badge">AI 生成</span>
+                  <span v-if="asset.demo" class="demo-badge">演示</span>
+                </p>
+                <p class="asset-meta">
+                  {{ KIND_LABELS[asset.kind] ?? asset.kind }} · {{ SCENE_LABELS[asset.scene] ?? asset.scene }}
+                </p>
+              </li>
+            </ul>
+          </template>
+
+          <p v-if="batchNotice" class="batch-notice" role="status">{{ batchNotice }}</p>
+        </section>
+      </section>
+    </div>
   </section>
 </template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import {
+  generateImages,
+  listImages,
+  type ImageAsset,
+  type ImageKind,
+  type ImageScene,
+} from '@/api/endpoints/images'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
+import LoadingState from '@/components/common/LoadingState.vue'
+import SuccessState from '@/components/common/SuccessState.vue'
+
+type GenPhase = 'idle' | 'loading' | 'done' | 'error'
+type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
+
+const LIMIT = 60
+const MAX_REF_BYTES = 8 * 1024 * 1024
+const REF_TYPES = ['image/jpeg', 'image/png']
+
+const KIND_OPTIONS: { value: ImageKind; label: string }[] = [
+  { value: 'main', label: '主图' },
+  { value: 'detail', label: '详情图' },
+  { value: 'detail_square', label: '详情方图' },
+  { value: 'scene', label: '场景图' },
+  { value: 'other', label: '其他' },
+]
+const KIND_LABELS: Record<string, string> = {
+  main: '主图',
+  detail: '详情图',
+  detail_square: '详情方图',
+  scene: '场景图',
+  other: '其他',
+}
+const SCENE_OPTIONS: { value: ImageScene; label: string }[] = [
+  { value: 'outdoor', label: '户外' },
+  { value: 'home', label: '家居' },
+  { value: 'gift', label: '礼品' },
+]
+const SCENE_LABELS: Record<string, string> = { outdoor: '户外', home: '家居', gift: '礼品' }
+
+const product = ref('')
+const kind = ref<ImageKind>('main')
+const count = ref(1)
+const scene = ref<ImageScene>('outdoor')
+const description = ref('')
+const reference = ref('')
+const refError = ref('')
+const fileInput = ref<HTMLInputElement | null>(null)
+
+const formError = ref('')
+const genPhase = ref<GenPhase>('idle')
+const genError = ref('')
+const genNotice = ref('已完成')
+const current = ref<{ url: string; demo: boolean } | null>(null)
+
+const images = ref<ImageAsset[]>([])
+const galleryPhase = ref<GalleryPhase>('idle')
+const galleryError = ref('')
+const selectedIds = ref<Set<number>>(new Set())
+const batchNotice = ref('')
+
+async function loadGallery(): Promise<void> {
+  galleryPhase.value = 'loading'
+  galleryError.value = ''
+  try {
+    const res = await listImages(LIMIT)
+    images.value = res.images.slice(0, LIMIT)
+    galleryPhase.value = images.value.length ? 'done' : 'idle'
+  } catch (err) {
+    galleryPhase.value = 'error'
+    galleryError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+async function onGenerate(): Promise<void> {
+  formError.value = ''
+  batchNotice.value = ''
+  if (!product.value.trim()) {
+    formError.value = '请填写产品名'
+    return
+  }
+
+  genPhase.value = 'loading'
+  genError.value = ''
+  current.value = null
+  try {
+    const res = await generateImages({
+      product: product.value.trim(),
+      image_kind: kind.value,
+      scene: scene.value,
+      description: description.value.trim() || undefined,
+      reference_image: reference.value || undefined,
+      count: count.value,
+    })
+    const first = res.images.find((item) => typeof item.url === 'string' && item.url)
+    if (first?.url) {
+      current.value = { url: String(first.url), demo: Boolean(res.demo) }
+      genNotice.value = `已生成 ${res.images.length} 张${res.demo ? '（演示）' : ''}`
+      genPhase.value = 'done'
+    } else {
+      genPhase.value = 'error'
+      genError.value = '生成结果没有可显示的图片'
+    }
+    await loadGallery()
+  } catch (err) {
+    genPhase.value = 'error'
+    genError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+function onReferenceChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  refError.value = ''
+  if (!file) return
+  if (!REF_TYPES.includes(file.type)) {
+    refError.value = '参考图只支持 JPG / PNG'
+    input.value = ''
+    return
+  }
+  if (file.size > MAX_REF_BYTES) {
+    refError.value = '参考图不能超过 8MB'
+    input.value = ''
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    reference.value = typeof reader.result === 'string' ? reader.result : ''
+  }
+  reader.onerror = () => {
+    refError.value = '参考图读取失败，请重试'
+  }
+  reader.readAsDataURL(file)
+}
+
+function clearReference(): void {
+  reference.value = ''
+  refError.value = ''
+  if (fileInput.value) fileInput.value.value = ''
+}
+
+function toggleSelect(id: number): void {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+function saveSelected(): void {
+  const targets = images.value.filter((asset) => selectedIds.value.has(asset.id) && asset.url)
+  if (!targets.length) {
+    batchNotice.value = '选中的图片没有可下载地址'
+    return
+  }
+  targets.forEach(downloadImage)
+  batchNotice.value = `已开始保存 ${targets.length} 张图`
+}
+
+function downloadImage(asset: ImageAsset): void {
+  const link = document.createElement('a')
+  link.href = asset.url
+  link.download = `image-${asset.id}.${extensionOf(asset.url)}`
+  link.rel = 'noopener'
+  document.body.append(link)
+  link.click()
+  link.remove()
+}
+
+function extensionOf(url: string): string {
+  const clean = url.split('?')[0]
+  const dot = clean.lastIndexOf('.')
+  const ext = dot >= 0 ? clean.slice(dot + 1) : ''
+  return /^[a-z0-9]{1,5}$/i.test(ext) ? ext : 'png'
+}
+
+function deleteSelected(): void {
+  const removed = images.value.filter((asset) => selectedIds.value.has(asset.id)).length
+  if (!removed) return
+  images.value = images.value.filter((asset) => !selectedIds.value.has(asset.id))
+  selectedIds.value = new Set()
+  // 后端没有删除图集的端点，这里只移除当前页面的显示，刷新后会重新从库中读到。
+  batchNotice.value = `已从当前图集移除 ${removed} 张（刷新后会恢复）`
+  if (!images.value.length) galleryPhase.value = 'idle'
+}
+
+onMounted(() => {
+  void loadGallery()
+})
+</script>
+
+<style scoped>
+.image-studio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.kicker,
+.desc {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  overflow-wrap: anywhere;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-4);
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+}
+
+.panel-title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.label {
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+}
+
+.required {
+  color: var(--c-red);
+  font-weight: 400;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+}
+
+.control {
+  width: 100%;
+  min-height: var(--h-control);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.textarea {
+  resize: vertical;
+}
+
+.control:focus-visible,
+.file:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.file {
+  min-height: var(--h-control);
+  padding: var(--sp-2) 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+}
+
+.form-error {
+  margin: 0;
+  color: var(--c-red);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ref-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.ref-preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+}
+
+.primary-btn {
+  min-height: var(--h-control);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--c-primary);
+  border-radius: var(--r-control);
+  background: var(--c-primary);
+  color: var(--c-card);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--c-primary-hover);
+  border-color: var(--c-primary-hover);
+}
+
+.primary-btn:disabled {
+  background: var(--c-disabled);
+  border-color: var(--c-line);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.primary-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-bg);
+}
+
+.hero img {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: var(--r-control);
+  background: var(--c-card);
+}
+
+.hero-meta,
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.ai-badge,
+.demo-badge {
+  display: inline-block;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ai-badge {
+  background: var(--c-selected);
+  color: var(--c-primary);
+  border: 1px solid var(--c-primary);
+}
+
+.demo-badge {
+  background: var(--c-yellow-bg);
+  color: var(--c-yellow);
+  border: 1px solid var(--c-yellow);
+}
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--c-line);
+}
+
+.gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.gallery-title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-section-m);
+  line-height: var(--lh-section-m);
+}
+
+.gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.ghost-btn {
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.ghost-btn.danger {
+  color: var(--c-red);
+  border-color: var(--c-red);
+  background: var(--c-red-bg);
+}
+
+.ghost-btn:disabled {
+  background: var(--c-disabled);
+  border-color: var(--c-line);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.ghost-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.limit-note {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--c-yellow);
+  background: var(--c-yellow-bg);
+  border: 1px solid var(--c-yellow);
+  border-radius: var(--r-card);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-bg);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--c-primary);
+}
+
+.thumb {
+  display: block;
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--r-control);
+  background: var(--c-card);
+}
+
+.asset-meta {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.batch-notice {
+  margin: 0;
+  color: var(--c-green);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+@media (max-width: 767px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

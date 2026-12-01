@@ -12,7 +12,10 @@ import {
 import { chat } from '@/api/endpoints/chat'
 import { exportTask } from '@/api/endpoints/export'
 import { parseIntent } from '@/api/endpoints/intent'
-import { analyzeImage } from '@/api/endpoints/images'
+import { analyzeImage, generateImages, listImages } from '@/api/endpoints/images'
+import { ask } from '@/api/endpoints/ask'
+import { getSettings, testSettings } from '@/api/endpoints/settings'
+import { translate } from '@/api/endpoints/translate'
 
 interface MockOptions {
   status?: number
@@ -352,5 +355,175 @@ describe('api endpoints', () => {
     const { url, init } = callOf(fetchMock)
     expect(url).toBe('/api/v1/tasks/t16/compliance/recheck')
     expect(init.method).toBe('POST')
+  })
+
+  it('translate 以 POST 提交原文、材料类型、语言与术语', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ translation: '# English\nCup', demo: true }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await translate('杯子', '商品上架文案', ['English'], 'cup=杯子')
+
+    expect(res.translation).toContain('Cup')
+    expect(res.demo).toBe(true)
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/v1/translate')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(
+      JSON.stringify({
+        text: '杯子',
+        doc_type: '商品上架文案',
+        languages: ['English'],
+        terms: 'cup=杯子',
+      }),
+    )
+  })
+
+  it('translate 缺省术语时提交空串', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ translation: 'Cup' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await translate('杯子', '说明书', ['English'])
+
+    expect(callOf(fetchMock).init.body).toBe(
+      JSON.stringify({ text: '杯子', doc_type: '说明书', languages: ['English'], terms: '' }),
+    )
+  })
+
+  it('translate 遇 500 归一为 TRANSLATE_FAILED ApiError', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ error: { code: 'TRANSLATE_FAILED', message: '翻译失败：超时' } }, 500),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const error = (await translate('杯子', '合同', ['English']).catch((e) => e)) as ApiError
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.code).toBe('TRANSLATE_FAILED')
+    expect(error.status).toBe(500)
+  })
+
+  it('ask 以 POST 提交问题与历史到旧 /api/ask', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ answer: '先做认证再上架', demo: true }))
+    vi.stubGlobal('fetch', fetchMock)
+    const history = [{ role: 'user' as const, content: '亚马逊怎么开店？' }]
+
+    const res = await ask('日本站要什么认证？', history)
+
+    expect(res.answer).toBe('先做认证再上架')
+    expect(res.demo).toBe(true)
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/ask')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(JSON.stringify({ question: '日本站要什么认证？', history }))
+  })
+
+  it('ask 遇 400 仍归一为 ApiError', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ error: '请先输入问题' }, 400))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const error = (await ask('').catch((e) => e)) as ApiError
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.code).toBe('HTTP_400')
+    expect(error.status).toBe(400)
+  })
+
+  it('generateImages 以 POST 提交生图参数', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ images: [{ url: '/a.png' }], demo: true }))
+    vi.stubGlobal('fetch', fetchMock)
+    const body = {
+      product: '保温杯',
+      image_kind: 'main' as const,
+      scene: 'outdoor' as const,
+      description: '露营场景',
+      reference_image: '',
+      count: 2,
+    }
+
+    const res = await generateImages(body)
+
+    expect(res.images[0].url).toBe('/a.png')
+    expect(res.demo).toBe(true)
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/v1/images/generate')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(JSON.stringify(body))
+  })
+
+  it('listImages 默认 limit=60 并 GET 图集', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        images: [
+          { id: 1, kind: 'main', scene: 'outdoor', url: '/a.png', demo: false, created_at: 1 },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await listImages()
+
+    expect(res.images).toHaveLength(1)
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/v1/images?limit=60')
+    expect(init.method).toBe('GET')
+  })
+
+  it('listImages 支持自定义 limit', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ images: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await listImages(10)
+
+    expect(callOf(fetchMock).url).toBe('/api/v1/images?limit=10')
+  })
+
+  it('getSettings 以 GET 读取托管配置概览', async () => {
+    const payload = {
+      managed: true,
+      providers: {
+        text: { base_url_host: 'api.example.com', model: 'gpt-4o-mini', configured: true },
+        vision: { base_url_host: 'api.example.com', model: 'qwen-vl', configured: true },
+        image: { base_url_host: '', model: '', configured: false },
+      },
+    }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(payload))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await getSettings()
+
+    expect(res.managed).toBe(true)
+    expect(res.providers.text.configured).toBe(true)
+    expect(res.providers.image.configured).toBe(false)
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/v1/settings')
+    expect(init.method).toBe('GET')
+  })
+
+  it('testSettings 以 POST 提交表单值并透传失败原因', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ok: false, error: '连接超时' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await testSettings('https://api.example.com', 'sk-test', 'gpt-4o-mini')
+
+    expect(res.ok).toBe(false)
+    expect(res.error).toBe('连接超时')
+    const { url, init } = callOf(fetchMock)
+    expect(url).toBe('/api/v1/settings/test')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(
+      JSON.stringify({
+        base_url: 'https://api.example.com',
+        api_key: 'sk-test',
+        model: 'gpt-4o-mini',
+      }),
+    )
   })
 })

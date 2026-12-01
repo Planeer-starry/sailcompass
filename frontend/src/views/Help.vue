@@ -130,7 +130,8 @@ import { GLOSSARY } from '@/data/glossary'
   max-width: 100%;
 }
 
-@media (max-width: 480px) {
+/* ≤767px（含 375）术语单列，避免横向滚动。 */
+@media (max-width: 767px) {
   .glossary-item {
     width: 100%;
   }

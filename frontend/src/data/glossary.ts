@@ -3,7 +3,7 @@ export interface GlossaryEntry {
   tip: string
 }
 
-/** 名词解释｜逐字迁自 frontend-legacy/glossary.js，报告术语行与帮助页共用。 */
+/** 名词解释｜报告术语行与帮助页共用（M2 起自旧站 glossary.js 逐字迁移，文案不改）。 */
 export const GLOSSARY: GlossaryEntry[] = [
   { term: 'Listing', tip: '商品详情页，包括标题、五点描述、详情和关键词' },
   { term: '五点描述', tip: '详情页最显眼的五条卖点，也叫 Bullet Points' },
