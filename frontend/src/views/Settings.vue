@@ -4,6 +4,7 @@
       <p class="kicker">设置</p>
       <h1 class="title">模型与运行模式</h1>
       <p class="lead">分别配置文本、识图、生图模型，并选择演示或真实运行模式。</p>
+      <a class="rules-link" href="#/settings/compliance-rules">管理合规规则库</a>
     </header>
 
     <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
@@ -249,6 +250,14 @@ onMounted(load)
 </script>
 
 <style scoped>
+.rules-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-control);
+  color: var(--c-primary);
+}
+
 .settings {
   display: flex;
   flex-direction: column;

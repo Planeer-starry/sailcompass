@@ -46,7 +46,10 @@
         <section class="form-card" aria-labelledby="product-form-title">
           <div class="form-head">
             <h2 id="product-form-title" class="card-title">产品资料</h2>
-            <span class="required-note">仅产品名称必填</span>
+            <button v-if="productReady" type="button" class="example-button" @click="importIntoComparison">
+              <AppIcon name="compare" /> 导入竞品对比
+            </button>
+            <span v-else class="required-note">仅产品名称必填</span>
           </div>
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
             <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
@@ -135,6 +138,11 @@ const optionalFilled = computed(() => {
   return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
     + Number(languages.length > 0)
 })
+
+function importIntoComparison(): void {
+  prefillStore.comparisonDraft = { ...info.value, languages: [...info.value.languages] }
+  void router.push({ name: 'CompetitorCompare', query: { draft: '1' } })
+}
 
 function applyExample(): void {
   if (submitting.value) return
