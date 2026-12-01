@@ -5,6 +5,7 @@ from ..agents import compliance_check, localize_listing, market_insight, quality
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
 from ..storage.llm_trace import clear_llm_context, set_llm_context
+from ..storage.repository import get_repository
 from . import tools
 from .compliance import compliance_markdown
 
@@ -39,6 +40,13 @@ def has_result(task: dict, section: str) -> bool:
     if isinstance(value, (list, dict)):
         return len(value) > 0
     return value is not None
+
+
+def write_compliance_snapshot(task_id: str) -> None:
+    """合规结果落库后追加一条不可变快照，记录当时的四段版本与合规行。"""
+    repo = get_repository()
+    section_versions = {section: repo.get_current_version(task_id, section) for section in PIPELINE_STAGES}
+    repo.add_compliance_snapshot(task_id, section_versions, repo.get_compliance_rows(task_id))
 
 
 def check_prerequisites(task: dict, start_stage: str) -> None:
@@ -91,6 +99,8 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
             if stage == "compliance":
                 first_content = compliance_markdown(first_content)
             task_manager.add_revision(task_id, stage, first_content, "首次直出", version=1)
+            if stage == "compliance":
+                write_compliance_snapshot(task_id)
         task_manager.update_task(task_id, status="done", stage="", progress=4)
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
@@ -163,6 +173,7 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
                 task_manager.set_section_time(task_id, "compliance")
                 task_manager.set_current_version(task_id, "compliance", 1)
                 task_manager.add_revision(task_id, "compliance", compliance_markdown(rows), "首次直出", version=1)
+                write_compliance_snapshot(task_id)
 
             elif stage == "quality":
                 # 交叉质检（rows 复用合规段结果）

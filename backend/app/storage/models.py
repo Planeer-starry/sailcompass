@@ -1,4 +1,4 @@
-"""七张 SQLModel 表：task / task_section / section_revision / compliance_row / chat_message / image_asset / llm_call。"""
+"""八张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call。"""
 from typing import Optional
 
 from sqlalchemy import JSON, Column, Text, UniqueConstraint
@@ -74,6 +74,18 @@ class ComplianceRow(SQLModel, table=True):
     need_verify: str = ""
     status: str = "待处理"
     source_ok: bool = True
+
+
+class ComplianceSnapshot(SQLModel, table=True):
+    """合规结果不可变快照：一次合规落库对应一行，版本组合 + 当时合规行。"""
+
+    __tablename__ = "compliance_snapshot"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    task_id: str = Field(index=True)
+    section_versions: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    rows: list = Field(default_factory=list, sa_column=Column(JSON))
+    created_at: float = 0.0
 
 
 class ChatMessage(SQLModel, table=True):

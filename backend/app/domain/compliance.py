@@ -5,6 +5,8 @@ from ..agents import compliance_check
 from ..demo.builder import build_demo_result
 from ..storage.repository import get_repository
 
+SECTION_NAMES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
+
 
 def compliance_markdown(rows: list) -> str:
     """把合规风险清单转成 Markdown 表格：直出存档与历史查看共用（不依赖前端）"""
@@ -66,6 +68,8 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
             preserved.append(key)
     repo.append_result(task_id, compliance=final_rows, compliance_raw=raw)
     repo.set_section_time(task_id, "compliance")
+    section_versions = {section: repo.get_current_version(task_id, section) for section in SECTION_NAMES}
+    repo.add_compliance_snapshot(task_id, section_versions, repo.get_compliance_rows(task_id))
     needs = [name for name in (task.get("needs_review") or []) if name != "compliance"]
     if needs != list(task.get("needs_review") or []):
         repo.update_task(task_id, needs_review=needs)

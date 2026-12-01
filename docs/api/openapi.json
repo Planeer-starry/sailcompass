@@ -950,7 +950,7 @@
     "/api/v1/tasks/{task_id}/retry": {
       "post": {
         "summary": "Retry Task V1",
-        "description": "重试：沿用原资料重跑。M3a 从第 1 段重跑，from_stage 暂忽略。",
+        "description": "重试：按失败段/显式起始段恢复，前置段只读复用。",
         "operationId": "retry_task_v1_api_v1_tasks__task_id__retry_post",
         "parameters": [
           {
@@ -1055,7 +1055,7 @@
     "/api/v1/tasks/{task_id}/export": {
       "post": {
         "summary": "Export Task V1",
-        "description": "导出报告：红黄未归零时 422 拦截，否则按 format 生成文件流。",
+        "description": "导出报告：不传 versions 走当前版旧行为，传 versions 按历史正文 + 匹配快照校验。",
         "operationId": "export_task_v1_api_v1_tasks__task_id__export_post",
         "parameters": [
           {
@@ -2063,11 +2063,19 @@
             "type": "object",
             "title": "Contents",
             "default": {}
+          },
+          "versions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Versions",
+            "default": {}
           }
         },
         "type": "object",
         "title": "ExportRequest",
-        "description": "M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖"
+        "description": "M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖 + 可选段落版本"
       },
       "GenerateImageRequest": {
         "properties": {
@@ -2209,7 +2217,7 @@
         },
         "type": "object",
         "title": "RetryRequest",
-        "description": "M3a v1 重试请求：from_stage 可选，M3a 暂时从第 1 段重跑"
+        "description": "M8b v1 重试请求：from_stage 可选，缺省时按失败段或任务当前 stage 恢复"
       },
       "ReviseRequest": {
         "properties": {

@@ -97,10 +97,11 @@ class ComplianceStatusRequest(BaseModel):
 
 
 class ExportRequest(BaseModel):
-    """M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖"""
+    """M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖 + 可选段落版本"""
     format: str = "docx"
     sections: list[str] = []
     contents: dict = {}
+    versions: dict[str, int] = {}
 
 class SectionPatchRequest(BaseModel):
     """M4a v1 段落改写：优先 instruction（模型改写），仅 content 时直接替换"""

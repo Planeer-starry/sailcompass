@@ -13,6 +13,7 @@ from .db import build_engine, get_engine, init_db
 from .models import (
     ChatMessage,
     ComplianceRow,
+    ComplianceSnapshot,
     ImageAsset,
     LlmCall,
     SectionRevision,
@@ -76,6 +77,16 @@ class TaskRepository(Protocol):
 
     def pending_compliance_count(self, task_id: str) -> int: ...
 
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int: ...
+
+    def list_compliance_snapshots(self, task_id: str) -> list[dict]: ...
+
+    def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]: ...
+
+    def get_section_content_by_version(
+        self, task_id: str, section: str, version: int
+    ) -> Optional[str]: ...
+
     def list_tasks(self, limit: int = 10) -> list: ...
 
     def cleanup(self) -> None: ...
@@ -137,6 +148,22 @@ def _row_key(item: str, basis: str) -> str:
     return hashlib.sha1(f"{item}|{basis}".encode()).hexdigest()
 
 
+def _normalize_versions(versions: dict) -> dict:
+    """快照版本组合统一成 {str 段名: int 版本}，便于跨仓储按字典相等匹配。"""
+    return {str(key): int(value) for key, value in (versions or {}).items()}
+
+
+def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
+    """快照表行 → 契约 dict（rows 原样返回，保留 row_key / action_status）。"""
+    return {
+        "id": int(snapshot.id or 0),
+        "task_id": snapshot.task_id,
+        "section_versions": _normalize_versions(snapshot.section_versions),
+        "rows": copy.deepcopy(snapshot.rows or []),
+        "created_at": snapshot.created_at,
+    }
+
+
 def _clamp_limit(limit: Optional[int]) -> int:
     """任务列表条数夹到 1..MAX_TASKS，None 视为默认 10。"""
     value = 10 if limit is None else int(limit)
@@ -178,6 +205,8 @@ class MemoryRepository:
         self.llm_calls: list[dict] = []
         self._images: list[dict] = []
         self._next_image_id = 1
+        self._snapshots: list[dict] = []
+        self._snapshot_seq = 0
 
     def _new_task(self) -> dict:
         return {
@@ -374,6 +403,39 @@ class MemoryRepository:
             1 for row in rows
             if row["risk_level"] in RISKY_LEVELS and row["action_status"] == PENDING_STATUS
         )
+
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int:
+        """追加一条快照（只增不改），返回自增 id。"""
+        self._snapshot_seq += 1
+        self._snapshots.append({
+            "id": self._snapshot_seq,
+            "task_id": task_id,
+            "section_versions": _normalize_versions(section_versions),
+            "rows": copy.deepcopy(rows or []),
+            "created_at": time.time(),
+        })
+        return self._snapshot_seq
+
+    def list_compliance_snapshots(self, task_id: str) -> list[dict]:
+        items = [copy.deepcopy(snap) for snap in self._snapshots if snap["task_id"] == task_id]
+        items.sort(key=lambda snap: (snap["created_at"], snap["id"]))
+        return items
+
+    def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]:
+        wanted = _normalize_versions(versions)
+        candidates = [
+            snap for snap in self.list_compliance_snapshots(task_id)
+            if snap["section_versions"] == wanted
+        ]
+        if not candidates:
+            return None
+        return max(candidates, key=lambda snap: (snap["created_at"], snap["id"]))
+
+    def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
+        for item in self.get_revisions(task_id, section):
+            if int(item["version"]) == int(version):
+                return item["content"]
+        return None
 
     def list_tasks(self, limit: int = 10) -> list:
         count = _clamp_limit(limit)
@@ -805,6 +867,49 @@ class SqlRepository:
                 if row.risk_level in RISKY_LEVELS and row.status == PENDING_STATUS
             )
 
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list) -> int:
+        """追加一条快照（只增不改），返回自增主键。"""
+        snapshot = ComplianceSnapshot(
+            task_id=task_id,
+            section_versions=_normalize_versions(section_versions),
+            rows=copy.deepcopy(rows or []),
+            created_at=time.time(),
+        )
+        with self._session() as session:
+            session.add(snapshot)
+            session.flush()
+            snapshot_id = int(snapshot.id or 0)
+        return snapshot_id
+
+    def list_compliance_snapshots(self, task_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceSnapshot)
+                .where(ComplianceSnapshot.task_id == task_id)
+                .order_by(ComplianceSnapshot.created_at, ComplianceSnapshot.id)
+            ).all()
+            return [_snapshot_to_dict(row) for row in rows]
+
+    def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]:
+        wanted = _normalize_versions(versions)
+        candidates = [
+            snap for snap in self.list_compliance_snapshots(task_id)
+            if snap["section_versions"] == wanted
+        ]
+        if not candidates:
+            return None
+        return max(candidates, key=lambda snap: (snap["created_at"], snap["id"]))
+
+    def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
+        with self._session() as session:
+            row = session.exec(
+                select(SectionRevision)
+                .where(SectionRevision.task_id == task_id)
+                .where(SectionRevision.section == section)
+                .where(SectionRevision.version == int(version))
+            ).first()
+            return row.content if row is not None else None
+
     def list_tasks(self, limit: int = 10) -> list:
         count = _clamp_limit(limit)
         with self._session() as session:
@@ -840,7 +945,15 @@ class SqlRepository:
                 return
             overflow = len(tasks) - MAX_TASKS
             for task in tasks[:overflow]:
-                for model in (TaskSection, SectionRevision, ComplianceRow, ChatMessage, ImageAsset, LlmCall):
+                for model in (
+                    TaskSection,
+                    SectionRevision,
+                    ComplianceRow,
+                    ComplianceSnapshot,
+                    ChatMessage,
+                    ImageAsset,
+                    LlmCall,
+                ):
                     for row in session.exec(
                         select(model).where(model.task_id == task.id)
                     ).all():
