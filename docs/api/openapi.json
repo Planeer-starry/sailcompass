@@ -909,6 +909,44 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/trace": {
+      "get": {
+        "summary": "Get Task Trace V1",
+        "description": "任务 LLM 调用证据：按任务读取 llm_call 记录 + result.tool_trace（只读）。",
+        "operationId": "get_task_trace_v1_api_v1_tasks__task_id__trace_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/retry": {
       "post": {
         "summary": "Retry Task V1",
@@ -1641,6 +1679,134 @@
         }
       }
     },
+    "/api/v1/competitors/import": {
+      "post": {
+        "summary": "Import Competitor",
+        "description": "按链接抓取公开商品页并抽取结构化资料；演示模式不访问外网。",
+        "operationId": "import_competitor_api_v1_competitors_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitorImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/competitors/compare": {
+      "post": {
+        "summary": "Compare Competitors",
+        "description": "自家产品与 1–4 个竞品对比，按需追加 AI 分析。",
+        "operationId": "compare_competitors_api_v1_competitors_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitorCompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ask": {
+      "post": {
+        "summary": "Ask V1",
+        "description": "小罗盘问答 v1：校验通过后按演示模式或真实模型返回 {answer, demo}。",
+        "operationId": "ask_v1_api_v1_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "summary": "Metrics",
+        "description": "返回 Prometheus 抓取格式：请求数、LLM 调用与耗时、任务状态。",
+        "operationId": "metrics_api_v1_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/": {
       "get": {
         "summary": "Index",
@@ -1767,6 +1933,101 @@
         "type": "object",
         "title": "ChatV1Request",
         "description": "M4a v1 追问请求：section 缺省 insight"
+      },
+      "ComparisonProductModel": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "specs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specs"
+          },
+          "selling_points": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Points"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "type": "object",
+        "title": "ComparisonProductModel",
+        "description": "M8a v1 竞品产品：字段类型宽松，业务校验交给 domain"
+      },
+      "CompetitorCompareRequest": {
+        "properties": {
+          "own_product": {
+            "$ref": "#/components/schemas/ComparisonProductModel",
+            "default": {
+              "name": ""
+            }
+          },
+          "competitors": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonProductModel"
+            },
+            "type": "array",
+            "title": "Competitors",
+            "default": []
+          },
+          "analyze": {
+            "type": "boolean",
+            "title": "Analyze",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "CompetitorCompareRequest",
+        "description": "M8a v1 竞品对比：自家产品 + 1–4 个竞品 + 是否追加 AI 分析"
+      },
+      "CompetitorImportRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CompetitorImportRequest",
+        "description": "M8a v1 竞品链接导入：只收 url"
       },
       "ComplianceStatusRequest": {
         "properties": {

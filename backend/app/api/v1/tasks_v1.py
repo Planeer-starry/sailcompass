@@ -66,6 +66,7 @@ def _file_response(data: bytes, info: dict, suffix: str, media_type: str, limit=
 
 def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
     """复用生成逻辑：强制/无文本配置走示例流水线，否则跑真实四段流水线。"""
+
     if forced or not llm_config.text_ready(cfg):
         background_tasks.add_task(run_demo_pipeline, task_id)
     else:
@@ -124,6 +125,44 @@ def get_task_v1(task_id: str):
             "demo": bool(result.get("demo", False)),
             "demo_notice": result.get("demo_notice", ""),
         }
+    }
+
+
+def _trace_call(row: dict) -> dict:
+    """单条 llm_call → trace 视图：数值 0 与空字符串归一为 None。"""
+
+    def _clean(value):
+        if value is None or value == "" or value == 0:
+            return None
+        return value
+
+    return {
+        "section": _clean(row.get("section")),
+        "capability": _clean(row.get("capability")),
+        "provider": _clean(row.get("provider")),
+        "model": _clean(row.get("model")),
+        "prompt_version": _clean(row.get("prompt_version")),
+        "latency_ms": _clean(row.get("latency_ms")),
+        "tokens_in": _clean(row.get("tokens_in")),
+        "tokens_out": _clean(row.get("tokens_out")),
+        "status": _clean(row.get("status")),
+        "error": _clean(row.get("error")),
+        "created_at": _clean(row.get("created_at")),
+    }
+
+
+@router.get("/api/v1/tasks/{task_id}/trace")
+def get_task_trace_v1(task_id: str):
+    """任务 LLM 调用证据：按任务读取 llm_call 记录 + result.tool_trace（只读）。"""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    tool_trace = (task.get("result") or {}).get("tool_trace")
+    tools = tool_trace if isinstance(tool_trace, dict) else {}
+    return {
+        "calls": [_trace_call(row) for row in repo.list_llm_calls(task_id)],
+        "tools": tools,
     }
 
 

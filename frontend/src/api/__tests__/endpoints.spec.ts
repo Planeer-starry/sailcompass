@@ -404,7 +404,7 @@ describe('api endpoints', () => {
     expect(error.status).toBe(500)
   })
 
-  it('ask 以 POST 提交问题与历史到旧 /api/ask', async () => {
+  it('ask 以 POST 提交问题与历史到 /api/v1/ask', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(jsonResponse({ answer: '先做认证再上架', demo: true }))
@@ -416,21 +416,23 @@ describe('api endpoints', () => {
     expect(res.answer).toBe('先做认证再上架')
     expect(res.demo).toBe(true)
     const { url, init } = callOf(fetchMock)
-    expect(url).toBe('/api/ask')
+    expect(url).toBe('/api/v1/ask')
     expect(init.method).toBe('POST')
     expect(init.body).toBe(JSON.stringify({ question: '日本站要什么认证？', history }))
   })
 
-  it('ask 遇 400 仍归一为 ApiError', async () => {
+  it('ask 遇 400 归一为 VALIDATION_ERROR ApiError', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(jsonResponse({ error: '请先输入问题' }, 400))
+      .mockResolvedValue(
+        jsonResponse({ error: { code: 'VALIDATION_ERROR', message: '请先输入问题' } }, 400),
+      )
     vi.stubGlobal('fetch', fetchMock)
 
     const error = (await ask('').catch((e) => e)) as ApiError
 
     expect(error).toBeInstanceOf(ApiError)
-    expect(error.code).toBe('HTTP_400')
+    expect(error.code).toBe('VALIDATION_ERROR')
     expect(error.status).toBe(400)
   })
 

@@ -82,6 +82,8 @@ class TaskRepository(Protocol):
 
     def record_llm_call(self, **kwargs) -> None: ...
 
+    def list_llm_calls(self, task_id: str) -> list[dict]: ...
+
     def add_image(
         self,
         kind: str,
@@ -145,6 +147,27 @@ def _clamp_image_limit(limit: Optional[int]) -> int:
     """图片列表条数夹到 1..MAX_IMAGES，None 视为默认 60。"""
     value = DEFAULT_IMAGES if limit is None else int(limit)
     return max(1, min(value, MAX_IMAGES))
+
+
+LLM_CALL_FIELDS = (
+    "task_id",
+    "section",
+    "capability",
+    "provider",
+    "model",
+    "prompt_version",
+    "latency_ms",
+    "tokens_in",
+    "tokens_out",
+    "status",
+    "error",
+    "created_at",
+)
+
+
+def _llm_call_snapshot(row: dict) -> dict:
+    """llm_call 行投影为契约固定 12 键，缺省键补 None。"""
+    return {field: row.get(field) for field in LLM_CALL_FIELDS}
 
 
 class MemoryRepository:
@@ -383,6 +406,11 @@ class MemoryRepository:
 
     def record_llm_call(self, **kwargs) -> None:
         self.llm_calls.append({**kwargs, "created_at": time.time()})
+
+    def list_llm_calls(self, task_id: str) -> list[dict]:
+        rows = [row for row in self.llm_calls if row.get("task_id") == task_id]
+        rows.sort(key=lambda row: row.get("created_at") or 0.0)
+        return [_llm_call_snapshot(row) for row in rows]
 
     def add_image(
         self,
@@ -822,6 +850,31 @@ class SqlRepository:
     def record_llm_call(self, **kwargs) -> None:
         with self._session() as session:
             session.add(LlmCall(**kwargs, created_at=time.time()))
+
+    def list_llm_calls(self, task_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(LlmCall)
+                .where(LlmCall.task_id == task_id)
+                .order_by(LlmCall.created_at)
+            ).all()
+            return [
+                {
+                    "task_id": row.task_id,
+                    "section": row.section,
+                    "capability": row.capability,
+                    "provider": row.provider,
+                    "model": row.model,
+                    "prompt_version": row.prompt_version,
+                    "latency_ms": row.latency_ms,
+                    "tokens_in": row.tokens_in,
+                    "tokens_out": row.tokens_out,
+                    "status": row.status,
+                    "error": row.error,
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ]
 
     def add_image(
         self,
