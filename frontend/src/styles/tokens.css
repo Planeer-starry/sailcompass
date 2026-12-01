@@ -1,15 +1,16 @@
 :root {
   /* 颜色 */
-  --c-ink: #102238;          /* 正文／侧栏 */
-  --c-ink-2: #516278;        /* 辅助文字 */
-  --c-bg: #F5F7FA;           /* 应用底色 */
+  --c-ink: #141e38;
+  --c-ink-2: #53617d;
+  --c-bg: #f0f3fa;
   --c-card: #FFFFFF;
-  --c-primary: #2459D3;      /* 主操作／焦点 */
-  --c-primary-hover: #1C47AC;
-  --c-line: #DCE3EC;         /* 容器边线 */
+  --c-rail: #111a32;
+  --c-primary: #3c4bc9;
+  --c-primary-hover: #2c38aa;
+  --c-line: #d9e1ee;
   --c-input-line: #7B8A9E;   /* 输入边线 */
   --c-disabled: #E7ECF3;
-  --c-selected: #EBF1FF;
+  --c-selected: #edf0ff;
   --c-red: #AB252D;  --c-red-bg: #FFF0F1;
   --c-yellow: #925300; --c-yellow-bg: #FFF4DD;
   --c-green: #216547; --c-green-bg: #E9F6EF;
@@ -23,10 +24,14 @@
   --fs-body-m: 15px;  --lh-body-m: 24px;
   /* 间距 / 圆角 / 触控 */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
-  --r-control: 8px; --r-card: 10px;
+  --r-control: 10px; --r-card: 16px;
   --h-control: 44px;         /* 按钮及输入目标高 */
   --focus-ring: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--c-primary); /* 2px 外描边 + 2px 间隔 */
   --font-stack: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   /* 布局断点 */
-  --sidebar-w: 212px;        /* ≥1200px */
+  --sidebar-w: 86px;
+  --topbar-h: 62px;
+  --shadow-panel: 0 12px 28px rgb(24 38 83 / 10%);
+  --motion-fast: 160ms ease-out;
+  --motion-enter: 260ms cubic-bezier(.2, .65, .3, 1);
 }

@@ -76,13 +76,16 @@ describe('TopBar', () => {
 })
 
 describe('SideNav', () => {
-  it('渲染主导航链接', () => {
+  it('渲染主导航，桌面侧栏不重复显示小罗盘', () => {
     const wrapper = mount(SideNav, routerStub)
     const text = wrapper.text()
     expect(text).toContain('首页')
     expect(text).toContain('报告工作台')
     expect(text).toContain('设置')
-    expect(wrapper.findAllComponents(RouterLinkStub).length).toBe(8)
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
+      '/', '/report', '/compare', '/translate', '/image', '/settings',
+    ])
+    expect(wrapper.get('.settings-link').text()).toBe('设置')
   })
 })
 
@@ -95,6 +98,6 @@ describe('MobileMenu', () => {
     await wrapper.find('.hamburger').trigger('click')
     expect(wrapper.find('.drawer').exists()).toBe(true)
     expect(wrapper.text()).toContain('首页')
-    expect(wrapper.findAllComponents(RouterLinkStub).length).toBe(8)
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toContain('/compare')
   })
 })

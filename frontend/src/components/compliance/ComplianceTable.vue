@@ -36,6 +36,7 @@
             <td>
               <select
                 class="status-select"
+                :aria-label="`处理状态：${row.item || '未命名风险项'}`"
                 :data-row-key="row.row_key"
                 :value="row.action_status"
                 :disabled="updatingKey === row.row_key"
@@ -119,10 +120,13 @@ function locateFirst(): void {
   const target = candidates.find((select) => select.getClientRects().length > 0) ?? candidates[0]
   if (!target) return
   if (typeof target.scrollIntoView === 'function') {
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' })
   }
-  target.focus()
+  target.focus({ preventScroll: true })
 }
+
+defineExpose({ locateFirst })
 </script>
 
 <style scoped>

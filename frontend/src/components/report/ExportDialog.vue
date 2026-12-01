@@ -6,8 +6,18 @@
         <p v-if="!gate.canExport.value" class="export-gate-hint" role="status" aria-live="polite">
           {{ gate.reason.value }}，处理后才能导出。
         </p>
+        <button v-if="locatePending" type="button" class="export-locate" @click="emit('locate-pending')">
+          查看待处理项 <AppIcon name="arrow" />
+        </button>
       </div>
-      <button type="button" class="export-open" @click="openDialog">导出报告</button>
+      <button
+        type="button"
+        class="export-open"
+        :class="{ 'export-open--pending': !gate.canExport.value }"
+        @click="openDialog"
+      >
+        <AppIcon name="download" /> 导出报告
+      </button>
     </div>
 
     <div v-if="open" class="dialog-backdrop" @click.self="close">
@@ -63,6 +73,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
+import AppIcon from '@/components/common/AppIcon.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { exportTask, type ExportFormat } from '@/api/endpoints/export'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
@@ -73,11 +84,12 @@ import { useTaskStore } from '@/stores/task'
 const props = defineProps<{
   taskId: string
   sections: TaskSections
+  locatePending?: boolean
   /** 「导出本版」预选内容：键为段落，值为待导出正文。 */
   presetContents?: Record<string, string>
   presetSection?: TaskSection
 }>()
-const emit = defineEmits<{ (e: 'close'): void }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'locate-pending'): void }>()
 
 const store = useTaskStore()
 const gate = useComplianceGate(store)
@@ -238,6 +250,10 @@ onUnmounted(() => {
 }
 
 .export-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
   flex: 0 0 auto;
   min-height: var(--h-control);
   padding: 0 var(--sp-4);
@@ -246,6 +262,7 @@ onUnmounted(() => {
   background: var(--c-primary);
   color: var(--c-card);
   font-size: var(--fs-body);
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -253,7 +270,39 @@ onUnmounted(() => {
   background: var(--c-primary-hover);
 }
 
+.export-open--pending {
+  border-color: var(--c-line);
+  background: var(--c-disabled);
+  color: var(--c-ink);
+}
+
+.export-open--pending:hover {
+  border-color: var(--c-input-line);
+  background: var(--c-bg);
+}
+
+.export-locate {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--sp-1);
+  min-height: var(--h-control);
+  padding: 0 var(--sp-2);
+  margin-left: calc(-1 * var(--sp-2));
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--c-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.export-locate:hover {
+  background: var(--c-selected);
+}
+
 .export-open:focus-visible,
+.export-locate:focus-visible,
 .dialog-close:focus-visible,
 .btn-primary:focus-visible,
 .btn-ghost:focus-visible {

@@ -1,7 +1,9 @@
 <template>
   <section class="report">
     <header class="report-head">
-      <p class="kicker">生成结果</p>
+      <a class="return-link" href="#/report">
+        <AppIcon name="chevron" /> 报告工作台
+      </a>
       <h1 class="title">{{ task?.info.product || '出海四项报告' }}</h1>
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>
@@ -9,129 +11,144 @@
     <p v-if="showLoading" class="report-state" role="status">正在载入任务…</p>
     <p v-else-if="store.error && !task" class="report-state report-state--error" role="alert">{{ store.error }}</p>
 
-    <template v-else>
-      <StageProgress :task="task" @retry="onRetry" />
+    <div v-else class="report-layout" :class="{ 'report-layout--review': store.ready }">
+      <div class="report-content">
+        <StageProgress :task="task" @retry="onRetry" />
 
-      <ProductSummary v-if="store.ready && task?.info" :info="task.info" />
+        <ProductSummary v-if="store.ready && task?.info" :info="task.info" />
 
-      <section class="glossary-strip" aria-label="关键术语">
-        <h2 class="glossary-strip-title">关键术语</h2>
-        <div class="glossary-strip-items">
-          <GlossaryTip v-for="term in REPORT_KEY_TERMS" :key="term" :term="term" />
-        </div>
-      </section>
-
-      <SectionTabs
-        :sections="sections"
-        :active-section="activeSection"
-        :needs-review="store.needsReview"
-        @change="onSectionChange"
-      />
-
-      <div class="section-body">
-        <div v-if="preview" class="preview-banner" role="status">
-          <span>预览第 {{ preview.version }} 版</span>
-          <button type="button" class="link-btn" @click="store.clearPreview()">退出预览</button>
-        </div>
-        <MarkdownView v-if="displayContent" :content="displayContent" />
-        <p v-else class="section-empty">{{ stateHint }}</p>
-      </div>
-
-      <div v-if="canRevise && store.ready" class="section-actions">
-        <div class="action-row">
-          <button
-            type="button"
-            class="btn"
-            :aria-expanded="rewriteOpen"
-            :disabled="revising || limitReached || Boolean(preview)"
-            @click="toggleRewrite"
-          >
-            {{ rewriteOpen ? '收起改写' : '改写本段' }}
-          </button>
-          <button
-            v-if="activeSection === 'quality'"
-            type="button"
-            class="btn"
-            :disabled="rechecking"
-            @click="onRecheckQuality"
-          >
-            {{ rechecking ? '质检中…' : '重新质检' }}
-          </button>
-          <span v-if="actionError" class="action-error" role="alert">{{ actionError }}</span>
-        </div>
-
-        <p v-if="limitReached" class="limit-hint" role="status">
-          已达 {{ revisionLimit }} 版上限，请先删除历史
-        </p>
-
-        <form v-if="rewriteOpen && !preview" class="rewrite-form" @submit.prevent="onRevise">
-          <label class="rewrite-label" for="rewrite-instruction">改写要求</label>
-          <textarea
-            id="rewrite-instruction"
-            v-model="instruction"
-            class="rewrite-input"
-            rows="3"
-            placeholder="例如：更简洁，突出 12 小时保温"
-            :disabled="revising"
-          ></textarea>
-          <div class="rewrite-actions">
-            <button
-              type="submit"
-              class="btn btn--primary"
-              :disabled="revising || !instruction.trim() || limitReached"
-            >
-              {{ revising ? '改写中…' : '提交改写' }}
-            </button>
-            <button type="button" class="btn" :disabled="revising" @click="rewriteOpen = false">
-              取消
-            </button>
+        <section v-if="store.ready" class="glossary-strip" aria-label="关键术语">
+          <h2 class="glossary-strip-title">关键术语</h2>
+          <div class="glossary-strip-items">
+            <GlossaryTip v-for="term in REPORT_KEY_TERMS" :key="term" :term="term" />
           </div>
-        </form>
-      </div>
+        </section>
 
-      <RevisionHistory
-        v-if="canRevise && store.ready && task"
-        :task-id="task.id"
-        :section="activeSection"
-        @export-version="onExportVersion"
-      />
-
-      <div id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
-        <div v-if="store.ready" class="compliance-actions">
-          <button
-            type="button"
-            class="btn recheck-btn"
-            :disabled="recheckingCompliance"
-            @click="onRecheckCompliance"
-          >
-            {{ recheckingCompliance ? '体检中…' : '重新体检' }}
-          </button>
-          <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
-        </div>
-        <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
-        <ComplianceTable
-          v-if="complianceRows.length"
-          :rows="complianceRows"
-          :pending="store.pendingCount"
-          :updating-key="complianceUpdating"
-          @change-status="onComplianceChange"
+        <SectionTabs
+          :sections="sections"
+          :active-section="activeSection"
+          :needs-review="store.needsReview"
+          @change="onSectionChange"
         />
+
+        <div class="section-body">
+          <div v-if="preview" class="preview-banner" role="status">
+            <span>预览第 {{ preview.version }} 版</span>
+            <button type="button" class="link-btn" @click="store.clearPreview()">退出预览</button>
+          </div>
+          <MarkdownView v-if="displayContent" :content="displayContent" />
+          <p v-else class="section-empty">{{ stateHint }}</p>
+        </div>
+
+        <div id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
+          <div v-if="store.ready" class="compliance-actions">
+            <button
+              type="button"
+              class="btn recheck-btn"
+              :disabled="recheckingCompliance"
+              @click="onRecheckCompliance"
+            >
+              {{ recheckingCompliance ? '体检中…' : '重新体检' }}
+            </button>
+            <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
+          </div>
+          <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
+          <ComplianceTable
+            v-if="complianceRows.length"
+            ref="complianceTable"
+            :rows="complianceRows"
+            :pending="store.pendingCount"
+            :updating-key="complianceUpdating"
+            @change-status="onComplianceChange"
+          />
+        </div>
       </div>
 
-      <ChatPanel v-if="task && store.ready" :task-id="task.id" :section="activeSection" />
-    </template>
+      <aside v-if="store.ready" class="review-panel" aria-labelledby="review-panel-title">
+        <header class="review-head">
+          <span class="review-icon"><AppIcon name="shield" /></span>
+          <div>
+            <h2 id="review-panel-title">审阅与导出</h2>
+            <p>{{ store.pendingCount ? '先处理红黄风险，再导出报告。' : '红黄风险已无待处理项。' }}</p>
+          </div>
+        </header>
 
-    <footer id="export-region" class="region-slot export-region" data-slot="export">
-      <ExportDialog
-        v-if="task"
-        ref="exportDialog"
-        :task-id="task.id"
-        :sections="sections"
-        :preset-contents="presetContents"
-        :preset-section="presetSection"
-        @close="onExportClose"
-      />
-    </footer>
+        <div v-if="canRevise && store.ready" class="section-actions">
+          <div class="action-row">
+            <button
+              type="button"
+              class="btn"
+              :aria-expanded="rewriteOpen"
+              :disabled="revising || limitReached || Boolean(preview)"
+              @click="toggleRewrite"
+            >
+              {{ rewriteOpen ? '收起改写' : '改写本段' }}
+            </button>
+            <button
+              v-if="activeSection === 'quality'"
+              type="button"
+              class="btn"
+              :disabled="rechecking"
+              @click="onRecheckQuality"
+            >
+              {{ rechecking ? '质检中…' : '重新质检' }}
+            </button>
+            <span v-if="actionError" class="action-error" role="alert">{{ actionError }}</span>
+          </div>
+
+          <p v-if="limitReached" class="limit-hint" role="status">
+            已达 {{ revisionLimit }} 版上限，请先删除历史
+          </p>
+
+          <form v-if="rewriteOpen && !preview" class="rewrite-form" @submit.prevent="onRevise">
+            <label class="rewrite-label" for="rewrite-instruction">改写要求</label>
+            <textarea
+              id="rewrite-instruction"
+              v-model="instruction"
+              class="rewrite-input"
+              rows="3"
+              placeholder="例如：更简洁，突出 12 小时保温"
+              :disabled="revising"
+            ></textarea>
+            <div class="rewrite-actions">
+              <button
+                type="submit"
+                class="btn btn--primary"
+                :disabled="revising || !instruction.trim() || limitReached"
+              >
+                {{ revising ? '改写中…' : '提交改写' }}
+              </button>
+              <button type="button" class="btn" :disabled="revising" @click="rewriteOpen = false">
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <RevisionHistory
+          v-if="canRevise && store.ready && task"
+          :task-id="task.id"
+          :section="activeSection"
+          @export-version="onExportVersion"
+        />
+
+        <ChatPanel v-if="task" :task-id="task.id" :section="activeSection" />
+
+        <footer id="export-region" class="region-slot export-region" data-slot="export">
+          <ExportDialog
+            v-if="task"
+            ref="exportDialog"
+            :task-id="task.id"
+            :sections="sections"
+            :locate-pending="store.pendingCount > 0"
+            :preset-contents="presetContents"
+            :preset-section="presetSection"
+            @close="onExportClose"
+            @locate-pending="complianceTable?.locateFirst()"
+          />
+        </footer>
+      </aside>
+    </div>
   </section>
 </template>
 
@@ -140,6 +157,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { Task, TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
+import AppIcon from '@/components/common/AppIcon.vue'
 import StageProgress from '@/components/workbench/StageProgress.vue'
 import ProductSummary from '@/components/report/ProductSummary.vue'
 import SectionTabs from '@/components/report/SectionTabs.vue'
@@ -226,6 +244,7 @@ function onSectionChange(section: TaskSection): void {
 }
 
 const complianceRows = computed<ComplianceRow[]>(() => store.current?.compliance_rows ?? [])
+const complianceTable = ref<InstanceType<typeof ComplianceTable> | null>(null)
 const complianceUpdating = ref<string | null>(null)
 const complianceError = ref('')
 const recheckingCompliance = ref(false)
@@ -350,7 +369,64 @@ watch(activeSection, () => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-6);
-  max-width: 860px;
+  max-width: 1440px;
+}
+
+.report-layout {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-6);
+}
+
+.report-content,
+.review-panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--sp-4);
+}
+
+@media (min-width: 1180px) {
+  .report-layout--review {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 25%);
+  }
+
+  .review-panel :deep(.export-summary) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: radial-gradient(ellipse at top right, #30477d, #192745 70%);
+  color: #fff;
+}
+
+.review-head h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.review-head p { margin: 2px 0 0; color: #dae4fb; }
+
+.review-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+  background: #344884;
+  color: #d2dfff;
+  font-size: 18px;
 }
 
 .report-head {
@@ -359,11 +435,28 @@ watch(activeSection, () => {
   gap: var(--sp-2);
 }
 
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
+.return-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--sp-1);
+  min-height: var(--h-control);
+  border-radius: var(--r-control);
+  color: var(--c-primary);
+  text-decoration: none;
+}
+
+.return-link .app-icon {
+  transform: rotate(180deg);
+}
+
+.return-link:hover {
+  text-decoration: underline;
+}
+
+.return-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .title {
@@ -570,6 +663,15 @@ watch(activeSection, () => {
 
 /* 手机端键盘聚焦追问时折叠导出区，避免输入被推挤。 */
 @media (max-width: 767px) {
+  .report,
+  .report-layout {
+    gap: var(--sp-4);
+  }
+
+  .export-region {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   :global(body.chat-input-active) .export-region {
     display: none;
   }

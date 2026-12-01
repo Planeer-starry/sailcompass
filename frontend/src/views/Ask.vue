@@ -10,7 +10,7 @@
       <p class="examples-title">不会问？点一个例子填入输入框：</p>
       <div class="example-grid">
         <button
-          v-for="example in EXAMPLES"
+          v-for="example in ASK_EXAMPLES"
           :key="example.key"
           type="button"
           class="example-card"
@@ -26,7 +26,7 @@
       <h2 class="panel-title">对话记录</h2>
       <div class="bubbles" aria-live="polite">
         <EmptyState
-          v-if="!messages.length && !thinking"
+          v-if="!messages.length && !pending"
           title="还没有提问"
           desc="点上面的示例，或直接输入你的问题。"
         />
@@ -36,13 +36,14 @@
             <MarkdownView :content="message.content" />
           </div>
           <ErrorState
-            v-else
+            v-else-if="message.id === messages[messages.length - 1]?.id"
             class="bubble bubble--error"
             :message="message.content"
             @retry="retry"
           />
+          <p v-else class="bubble bubble--error">{{ message.content }}</p>
         </template>
-        <LoadingState v-if="thinking" text="罗盘正在思考…" />
+        <LoadingState v-if="pending" text="罗盘正在思考…" />
       </div>
 
       <form class="input-row" @submit.prevent="submit">
@@ -51,7 +52,7 @@
           v-model="question"
           class="input"
           type="text"
-          maxlength="500"
+          :maxlength="ASK_QUESTION_LIMIT"
           aria-label="问题"
           placeholder="例如：CE 认证一定要做吗？"
         />
@@ -65,135 +66,50 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError } from '@/api/client'
-import { ask, type AskMessage } from '@/api/endpoints/ask'
 import { parseIntent } from '@/api/endpoints/intent'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composables/useAskConversation'
 import { usePrefillStore } from '@/stores/prefill'
-
-type BubbleRole = 'user' | 'assistant' | 'error'
-
-interface Bubble {
-  id: number
-  role: BubbleRole
-  content: string
-}
-
-const EXAMPLES: { key: string; question: string }[] = [
-  { key: '认证', question: 'CE 认证一定要做吗？' },
-  { key: '平台', question: 'TikTok 美国站现在还能做吗？' },
-  { key: '物流', question: '跨境物流怎么选？' },
-  { key: '选品', question: '新手做跨境，怎么选第一个产品？' },
-]
 
 const router = useRouter()
 const prefillStore = usePrefillStore()
-
 const inputRef = ref<HTMLInputElement | null>(null)
-const question = ref('')
-const messages = ref<Bubble[]>([])
-const history = ref<AskMessage[]>([])
-const pending = ref(false)
-const thinking = ref(false)
-const lastQuestion = ref('')
-
-let seq = 0
-/** 组件已卸载：丢弃在途请求的回包，避免对已清空的对话再次写入。 */
-let disposed = false
+const { question, messages, history, pending, submit, retry } = useAskConversation(prepareReport)
 
 function fillExample(text: string): void {
   question.value = text
   void nextTick(() => inputRef.value?.focus())
 }
 
-function submit(): void {
-  void send(question.value)
-}
-
-async function send(text: string): Promise<void> {
-  const content = text.trim()
-  if (!content || pending.value) return
-  pending.value = true
-  thinking.value = true
-  question.value = ''
-  lastQuestion.value = content
-  messages.value.push({ id: ++seq, role: 'user', content })
-
+async function prepareReport(content: string): Promise<(() => Promise<unknown>) | undefined> {
+  let parsed: Awaited<ReturnType<typeof parseIntent>>
   try {
-    let parsed: Awaited<ReturnType<typeof parseIntent>> | null = null
-    try {
-      parsed = await parseIntent(content)
-    } catch {
-      // 意图接口不可用时不阻断提问：退回旧版咨询路径。
-      parsed = null
-    }
-    if (disposed) return
+    parsed = await parseIntent(content)
+  } catch {
+    return
+  }
+  if (parsed.intent !== 'generate' || !parsed.product.trim()) return
 
-    if (parsed?.intent === 'generate' && parsed.product.trim()) {
-      const info: TaskInfo = {
-        product: parsed.product,
-        selling_points: parsed.selling_points || '',
-        params: parsed.params || '',
-        category: parsed.category || '',
-        platform: parsed.platform || '',
-        market: parsed.market || '',
-        languages: parsed.languages ?? [],
-      }
-      prefillStore.set(info)
-      await router.push('/report')
-      return
-    }
-
-    await requestAnswer(content)
-  } finally {
-    if (!disposed) {
-      thinking.value = false
-      pending.value = false
-    }
+  const info: TaskInfo = {
+    product: parsed.product,
+    selling_points: parsed.selling_points || '',
+    params: parsed.params || '',
+    category: parsed.category || '',
+    platform: parsed.platform || '',
+    market: parsed.market || '',
+    languages: parsed.languages ?? [],
+  }
+  return () => {
+    prefillStore.set(info)
+    return router.push('/report')
   }
 }
-
-async function requestAnswer(content: string): Promise<void> {
-  try {
-    const result = await ask(content, history.value.slice(-6))
-    if (disposed) return
-    messages.value.push({ id: ++seq, role: 'assistant', content: result.answer })
-    history.value.push(
-      { role: 'user', content },
-      { role: 'assistant', content: result.answer },
-    )
-  } catch (err) {
-    if (disposed) return
-    messages.value.push({
-      id: ++seq,
-      role: 'error',
-      content: err instanceof ApiError ? err.message : '罗盘现在有点忙，稍后再试',
-    })
-  }
-}
-
-function retry(): void {
-  if (pending.value || !lastQuestion.value) return
-  if (messages.value[messages.value.length - 1]?.role === 'error') messages.value.pop()
-  const previous = messages.value[messages.value.length - 1]
-  if (previous?.role === 'user' && previous.content === lastQuestion.value) messages.value.pop()
-  void send(lastQuestion.value)
-}
-
-onUnmounted(() => {
-  disposed = true
-  thinking.value = false
-  pending.value = false
-  messages.value.length = 0
-  history.value.length = 0
-  lastQuestion.value = ''
-})
 
 defineExpose({ messages, history })
 </script>

@@ -1,5 +1,5 @@
 <template>
-  <section class="markdown-view">
+  <section class="markdown-view" :class="{ 'markdown-view--compact': compact }">
     <nav v-if="toc.length" class="md-toc" aria-label="内容目录">
       <p class="md-toc-title">目录</p>
       <ul class="md-toc-list">
@@ -26,7 +26,7 @@ interface TocItem {
   level: 2 | 3
 }
 
-const props = defineProps<{ content: string }>()
+const props = defineProps<{ content: string; compact?: boolean }>()
 
 const bodyRef = ref<HTMLElement | null>(null)
 
@@ -42,6 +42,7 @@ function slugify(text: string, index: number): string {
 const rendered = computed<{ html: string; toc: TocItem[] }>(() => {
   const raw = marked.parse(props.content ?? '', { async: false })
   const clean = DOMPurify.sanitize(raw)
+  if (props.compact) return { html: clean, toc: [] }
   const doc = new DOMParser().parseFromString(clean, 'text/html')
   const headings = Array.from(doc.body.querySelectorAll('h2, h3'))
   const toc: TocItem[] = []
@@ -136,6 +137,15 @@ function scrollTo(id: string): void {
   line-height: var(--lh-body);
   overflow-wrap: anywhere;
 }
+
+.markdown-view--compact .md-body {
+  padding: var(--sp-3);
+  border-radius: 14px 14px 14px 3px;
+  overflow-x: auto;
+}
+
+.markdown-view--compact .md-body :deep(:last-child) { margin-bottom: 0; }
+.markdown-view--compact .md-body :deep(img) { max-width: 100%; height: auto; }
 
 .md-body :deep(h2) {
   margin: var(--sp-6) 0 var(--sp-3);

@@ -1,0 +1,830 @@
+<template>
+  <div
+    ref="dock"
+    class="assistant-dock"
+    @pointerenter="onDockEnter"
+    @pointerleave="onDockLeave"
+    @focusout="onDockFocusOut"
+  >
+    <button
+      ref="shortcutsButton"
+      type="button"
+      class="shortcuts-toggle"
+      aria-label="快捷入口"
+      :aria-expanded="showShortcuts"
+      aria-controls="compass-shortcuts"
+      @click="toggleShortcuts"
+    >
+      <AppIcon name="more" />
+    </button>
+
+    <Transition name="shortcuts">
+      <nav
+        v-show="showShortcuts"
+        id="compass-shortcuts"
+        ref="shortcutsNav"
+        class="assistant-shortcuts"
+        aria-label="小罗盘快捷入口"
+        :inert="!showShortcuts"
+      >
+        <ul>
+          <li v-for="link in shortcuts" :key="link.to">
+            <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="openPanel(link.to)">
+              <span>{{ link.label }}</span>
+              <span class="shortcut-icon"><AppIcon :name="link.icon" /></span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+    </Transition>
+
+    <button
+      type="button"
+      class="assistant-launcher"
+      aria-label="打开小罗盘"
+      aria-haspopup="dialog"
+      :aria-expanded="isOpen"
+      aria-controls="compass-assistant"
+      @click="open"
+    >
+      <span class="launcher-orb"><AppIcon name="compass" /></span>
+      <span class="launcher-label">小罗盘</span>
+    </button>
+  </div>
+
+  <dialog
+    id="compass-assistant"
+    ref="dialog"
+    class="assistant-dialog"
+    :class="{ 'assistant-dialog--compact': currentShortcut }"
+    aria-labelledby="assistant-title"
+    :style="viewportStyle"
+    @click.self="close"
+    @close="onClose"
+  >
+    <div class="assistant-panel">
+      <header class="assistant-head">
+        <span class="assistant-avatar"><AppIcon :name="currentShortcut?.icon || 'compass'" /></span>
+        <div class="assistant-identity">
+          <h2 id="assistant-title">{{ currentShortcut?.label || '小罗盘' }}</h2>
+          <p v-if="!currentShortcut">出海 AI 助手</p>
+        </div>
+        <button type="button" class="assistant-close" :aria-label="`关闭${currentShortcut?.label || '小罗盘'}`" autofocus @click="close">
+          <AppIcon name="close" />
+        </button>
+      </header>
+
+      <section v-if="currentShortcut" class="shortcut-detail" aria-labelledby="assistant-title">
+        <ol v-if="currentShortcut.to === '/help'">
+          <li>选手动填写、一句话填表或拍照填表，补齐产品资料。</li>
+          <li>生成报告后，检查四个段落和合规风险。</li>
+          <li>处理红黄风险后，选择需要的段落与格式导出。</li>
+        </ol>
+        <p v-else>出海罗盘帮跨境卖家分析市场、起草上架文案、检查合规与内容一致性。</p>
+        <RouterLink :to="currentShortcut.to" class="shortcut-detail-link" @click="close">
+          {{ currentShortcut.to === '/help' ? '查看完整帮助' : '查看完整介绍' }}
+          <AppIcon name="arrow" />
+        </RouterLink>
+      </section>
+
+      <template v-else>
+        <div ref="transcript" class="assistant-scroll" role="region" aria-label="小罗盘对话" tabindex="0">
+          <section v-if="!messages.length" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
+            <h3 id="assistant-welcome-title">你想了解什么？</h3>
+            <p>从选品、平台规则到认证和物流，都可以问我。</p>
+            <div class="assistant-examples">
+              <button
+                v-for="example in ASK_EXAMPLES"
+                :key="example.key"
+                type="button"
+                class="assistant-example"
+                @click="chooseExample(example.question)"
+              >
+                <span>
+                  <strong>{{ example.key }}</strong>
+                  <span>{{ example.question }}</span>
+                </span>
+                <AppIcon name="chevron" />
+              </button>
+            </div>
+          </section>
+
+          <div v-else class="assistant-conversation" role="log" aria-label="对话记录" aria-relevant="additions">
+            <template v-for="message in messages" :key="message.id">
+              <p v-if="message.role === 'user'" class="assistant-user-message">{{ message.content }}</p>
+              <div v-else-if="message.role === 'assistant'" class="assistant-response">
+                <span v-if="message.demo" class="assistant-demo">演示回复</span>
+                <MarkdownView :content="message.content" compact />
+              </div>
+              <div v-else class="assistant-error" role="alert">
+                <p>{{ message.content }}</p>
+                <button v-if="message.id === messages[messages.length - 1]?.id" type="button" @click="retry">
+                  重试
+                </button>
+              </div>
+            </template>
+          </div>
+          <p v-if="pending" class="assistant-pending" role="status">
+            <span class="pending-dot" aria-hidden="true"></span>
+            小罗盘正在回复…
+          </p>
+        </div>
+
+        <div class="assistant-composer">
+          <form class="assistant-form" @submit.prevent="submit">
+            <textarea
+              ref="input"
+              v-model="question"
+              rows="2"
+              :maxlength="ASK_QUESTION_LIMIT"
+              aria-label="给小罗盘的问题"
+              placeholder="输入你的出海问题…"
+              @keydown.enter="sendOnEnter"
+            ></textarea>
+            <button type="submit" class="assistant-send" :disabled="pending || !question.trim()">
+              <AppIcon name="arrow" />
+              发送
+            </button>
+          </form>
+          <p>回答仅供参考，平台规则和法规请核实。</p>
+        </div>
+      </template>
+    </div>
+  </dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/common/AppIcon.vue'
+import MarkdownView from '@/components/report/MarkdownView.vue'
+import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composables/useAskConversation'
+import { navGroups } from './navLinks'
+
+const shortcuts = navGroups[2].links.filter((link) => link.to === '/help' || link.to === '/about')
+type ShortcutRoute = (typeof shortcuts)[number]['to']
+const dock = ref<HTMLElement | null>(null)
+const shortcutsNav = ref<HTMLElement | null>(null)
+const shortcutsButton = ref<HTMLButtonElement | null>(null)
+const shortcutMode = ref<'closed' | 'hover' | 'manual'>('closed')
+const activePanel = ref<'chat' | ShortcutRoute>('chat')
+const currentShortcut = computed(() => shortcuts.find((link) => link.to === activePanel.value))
+const dialog = ref<HTMLDialogElement | null>(null)
+const input = ref<HTMLTextAreaElement | null>(null)
+const transcript = ref<HTMLElement | null>(null)
+const isOpen = ref(false)
+const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
+const viewportHeight = ref(0)
+const keyboardOffset = ref(0)
+const { question, messages, pending, submit, retry } = useAskConversation()
+
+let opener: HTMLElement | null = null
+
+const viewportStyle = computed(() => ({
+  '--assistant-visible-height': viewportHeight.value ? `${viewportHeight.value}px` : undefined,
+  '--assistant-keyboard-offset': `${keyboardOffset.value}px`,
+}))
+
+function onDockEnter(event: PointerEvent): void {
+  if (event.pointerType === 'mouse' && !isOpen.value && shortcutMode.value === 'closed') {
+    shortcutMode.value = 'hover'
+  }
+}
+
+function onDockLeave(event: PointerEvent): void {
+  if (event.pointerType === 'mouse' && shortcutMode.value === 'hover'
+      && !shortcutsNav.value?.contains(document.activeElement)) dismissShortcuts()
+}
+
+function onDockFocusOut(event: FocusEvent): void {
+  if (!(event.relatedTarget instanceof Node) || !dock.value?.contains(event.relatedTarget)) {
+    dismissShortcuts()
+  }
+}
+
+function toggleShortcuts(): void {
+  shortcutMode.value = showShortcuts.value ? 'closed' : 'manual'
+}
+
+function dismissShortcuts(): void {
+  shortcutMode.value = 'closed'
+}
+
+function onOutsidePointer(event: PointerEvent): void {
+  if (showShortcuts.value && event.target instanceof Node && !dock.value?.contains(event.target)) {
+    dismissShortcuts()
+  }
+}
+
+function onEscape(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !showShortcuts.value || event.defaultPrevented) return
+  event.preventDefault()
+  if (shortcutsNav.value?.contains(document.activeElement)) shortcutsButton.value?.focus()
+  dismissShortcuts()
+}
+
+function syncViewport(): void {
+  const viewport = window.visualViewport
+  if (!viewport) return
+  viewportHeight.value = viewport.height
+  keyboardOffset.value = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+}
+
+function open(): void {
+  openPanel('chat')
+}
+
+function openPanel(panel: 'chat' | ShortcutRoute): void {
+  if (!dialog.value || dialog.value.open) return
+  activePanel.value = panel
+  const activeElement = document.activeElement
+  opener = panel === 'chat' && activeElement instanceof HTMLElement ? activeElement : shortcutsButton.value
+  dismissShortcuts()
+  syncViewport()
+  dialog.value.showModal()
+  isOpen.value = true
+  window.visualViewport?.addEventListener('resize', syncViewport)
+  window.visualViewport?.addEventListener('scroll', syncViewport)
+}
+
+function close(): void {
+  dialog.value?.close()
+}
+
+function stopViewportSync(): void {
+  window.visualViewport?.removeEventListener('resize', syncViewport)
+  window.visualViewport?.removeEventListener('scroll', syncViewport)
+}
+
+function onClose(): void {
+  if (dialog.value?.open) return
+  isOpen.value = false
+  stopViewportSync()
+  if (opener?.isConnected) opener.focus({ preventScroll: true })
+  opener = null
+}
+
+function chooseExample(example: string): void {
+  question.value = example
+  void nextTick(() => input.value?.focus({ preventScroll: true }))
+}
+
+function sendOnEnter(event: KeyboardEvent): void {
+  if (event.shiftKey || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  submit()
+}
+
+watch([isOpen, () => messages.value.length, pending], () => {
+  if (isOpen.value && transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+}, { flush: 'post' })
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onOutsidePointer)
+  document.addEventListener('keydown', onEscape)
+})
+
+onUnmounted(() => {
+  stopViewportSync()
+  document.removeEventListener('pointerdown', onOutsidePointer)
+  document.removeEventListener('keydown', onEscape)
+})
+defineExpose({ open })
+</script>
+
+<style scoped>
+.assistant-dock {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-launcher {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shortcuts-toggle {
+  display: grid;
+  align-self: flex-start;
+  width: var(--h-control);
+  height: var(--h-control);
+  place-items: center;
+  margin-top: 7px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 50%;
+  background: var(--c-card);
+  color: var(--c-primary);
+  box-shadow: 0 4px 16px rgb(24 38 83 / 12%);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.shortcuts-toggle:hover,
+.shortcuts-toggle[aria-expanded='true'] {
+  background: var(--c-selected);
+}
+
+.shortcuts-toggle .app-icon { stroke-width: 2.8; }
+
+.shortcuts-toggle,
+.shortcut-link,
+.assistant-launcher {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.assistant-shortcuts {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max(100%, 168px);
+  padding-bottom: var(--sp-3);
+}
+
+.assistant-shortcuts ul {
+  display: grid;
+  justify-items: end;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-control);
+  padding: 3px 4px 3px var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: var(--c-card);
+  font: inherit;
+  color: var(--c-ink);
+  box-shadow: 0 6px 20px rgb(24 38 83 / 13%);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.shortcut-link:hover {
+  border-color: var(--c-primary);
+  color: var(--c-primary);
+}
+
+.shortcut-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c-selected);
+  color: var(--c-primary);
+  font-size: 16px;
+}
+
+.shortcuts-enter-active,
+.shortcuts-leave-active {
+  transition: opacity 210ms ease-out;
+}
+
+.shortcuts-enter-active li,
+.shortcuts-leave-active li {
+  transition: transform var(--motion-fast), opacity var(--motion-fast);
+}
+
+.shortcuts-enter-active li:first-child {
+  transition-delay: 35ms;
+}
+
+.shortcuts-enter-from,
+.shortcuts-leave-to {
+  opacity: 0;
+}
+
+.shortcuts-leave-active {
+  pointer-events: none;
+}
+
+.shortcuts-enter-from li,
+.shortcuts-leave-to li {
+  transform: translateY(9px) scale(.96);
+  opacity: 0;
+}
+
+.launcher-label {
+  padding: 1px 8px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: var(--c-card);
+  box-shadow: 0 4px 16px rgb(24 38 83 / 12%);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.launcher-orb,
+.assistant-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: white;
+  background: radial-gradient(circle at 31% 21%, #7d8dff, #4658de 50%, #3041b2 100%);
+}
+
+.launcher-orb {
+  width: 58px;
+  height: 58px;
+  border: 1px solid #6777ec;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 8px rgb(227 235 255 / 42%), 0 7px 21px rgb(54 70 183 / 38%);
+  font-size: 28px;
+  transition: transform var(--motion-fast), box-shadow var(--motion-fast);
+}
+
+.assistant-launcher:hover .launcher-orb {
+  transform: translateY(-3px) rotate(-7deg);
+  box-shadow: inset 0 2px 8px rgb(227 235 255 / 45%), 0 10px 25px rgb(54 70 183 / 45%);
+}
+
+.assistant-dialog {
+  position: fixed;
+  inset: auto 24px calc(24px + var(--assistant-keyboard-offset, 0px)) auto;
+  width: min(420px, calc(100vw - 48px));
+  height: min(612px, calc(var(--assistant-visible-height, 100dvh) - 48px));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 22px;
+  background: var(--c-card);
+  color: var(--c-ink);
+  box-shadow: 0 18px 50px rgb(12 23 56 / 30%);
+}
+
+.assistant-dialog[open] {
+  animation: assistant-in var(--motion-enter) both;
+}
+
+.assistant-dialog--compact {
+  height: auto;
+  max-height: calc(var(--assistant-visible-height, 100dvh) - 48px);
+  overflow-y: auto;
+}
+
+.assistant-dialog::backdrop {
+  background: rgb(14 23 49 / 23%);
+}
+
+.assistant-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.assistant-dialog--compact .assistant-panel {
+  display: block;
+  height: auto;
+}
+
+.shortcut-detail {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+
+.shortcut-detail ol,
+.shortcut-detail p { margin: 0; }
+.shortcut-detail ol { padding-left: var(--sp-6); }
+.shortcut-detail li + li { margin-top: var(--sp-2); }
+
+.shortcut-detail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--sp-2);
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.shortcut-detail-link:hover { text-decoration: underline; }
+
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  background: radial-gradient(ellipse at top right, #354aa0, #182647 74%);
+  color: white;
+}
+
+.assistant-avatar {
+  width: 42px;
+  height: 42px;
+  border: 1px solid #8999fd;
+  border-radius: 13px;
+  font-size: 20px;
+}
+
+.assistant-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-identity h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 24px;
+}
+
+.assistant-identity p {
+  margin: 0;
+  color: #dae4fc;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.assistant-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #697aa9;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 7%);
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.assistant-close:hover { background: rgb(255 255 255 / 17%); }
+.assistant-close:focus-visible { outline: 2px solid #d3e0ff; outline-offset: 2px; }
+
+.assistant-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  padding: 17px;
+  background: #f5f7fc;
+}
+
+.assistant-welcome h3 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 28px;
+  color: var(--c-ink);
+}
+
+.assistant-welcome p {
+  margin: 5px 0 14px;
+  color: var(--c-ink-2);
+}
+
+.assistant-examples,
+.assistant-conversation {
+  display: grid;
+  gap: 8px;
+}
+
+.assistant-example {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 7px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 11px;
+  background: var(--c-card);
+  color: var(--c-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-example > span {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.assistant-example strong {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--c-selected);
+  color: var(--c-primary);
+  font-size: 12px;
+}
+
+.assistant-example:hover { background: var(--c-selected); }
+.assistant-example > .app-icon { color: var(--c-primary); }
+
+.assistant-user-message,
+.assistant-response,
+.assistant-error,
+.assistant-pending {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.assistant-user-message {
+  justify-self: end;
+  max-width: 86%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px 14px 3px 14px;
+  background: #e8edff;
+  white-space: pre-wrap;
+}
+
+.assistant-demo {
+  display: inline-block;
+  margin: 0 0 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--c-yellow-bg);
+  color: var(--c-yellow);
+  font-size: 12px;
+}
+
+.assistant-error {
+  padding: 8px 11px;
+  border-radius: 11px;
+  background: var(--c-red-bg);
+  color: var(--c-red);
+}
+
+.assistant-error p { margin: 0; }
+
+.assistant-error button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--c-red);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.assistant-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--c-ink-2);
+}
+
+.pending-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  animation: assistant-pulse 1.05s ease-in-out infinite alternate;
+}
+
+.assistant-composer {
+  padding: 11px 14px 10px;
+  border-top: 1px solid var(--c-line);
+}
+
+.assistant-form {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.assistant-form textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 104px;
+  resize: vertical;
+  padding: 7px 9px;
+  border: 1px solid var(--c-input-line);
+  border-radius: 10px;
+  background: var(--c-card);
+  color: var(--c-ink);
+  font: inherit;
+}
+
+.assistant-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--c-primary);
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assistant-send:hover:not(:disabled) { background: var(--c-primary-hover); }
+.assistant-send:disabled { background: var(--c-disabled); color: var(--c-ink-2); cursor: default; }
+
+.assistant-composer p {
+  margin: 5px 0 0;
+  color: var(--c-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.assistant-launcher:focus-visible,
+.shortcuts-toggle:focus-visible,
+.shortcut-link:focus-visible,
+.shortcut-detail-link:focus-visible,
+.assistant-example:focus-visible,
+.assistant-error button:focus-visible,
+.assistant-form textarea:focus-visible,
+.assistant-send:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.assistant-scroll:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+:global(body:has(.assistant-dialog[open])) { overflow: hidden; }
+
+@keyframes assistant-in {
+  from { opacity: 0; transform: translateY(10px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes assistant-pulse {
+  from { opacity: .38; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 1023px) {
+  .assistant-dock {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+
+  :global(body.chat-input-active) .assistant-dock { visibility: hidden; }
+}
+
+@media (max-width: 550px) {
+  .assistant-dialog {
+    inset: auto 10px calc(max(10px, env(safe-area-inset-bottom)) + var(--assistant-keyboard-offset, 0px)) 10px;
+    width: auto;
+    height: min(570px, calc(var(--assistant-visible-height, 100dvh) - 24px));
+    border-radius: 19px;
+  }
+
+  .assistant-dialog--compact {
+    height: auto;
+    max-height: calc(var(--assistant-visible-height, 100dvh) - 24px);
+  }
+
+  .launcher-orb {
+    width: 52px;
+    height: 52px;
+    font-size: 25px;
+  }
+
+  .shortcuts-toggle { margin-top: 4px; }
+
+  .assistant-scroll { padding: 13px; }
+  .assistant-form textarea { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shortcuts-enter-active li:first-child { transition-delay: 0ms; }
+  .shortcuts-enter-from li,
+  .shortcuts-leave-to li { transform: none; }
+}
+</style>

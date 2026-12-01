@@ -8,6 +8,7 @@
         v-model="text"
         class="control"
         type="text"
+        aria-label="用一句话描述产品和目标市场"
         placeholder="例如：卖 12 小时保温的不锈钢杯到美国亚马逊"
         @keyup.enter="onParse"
       />
