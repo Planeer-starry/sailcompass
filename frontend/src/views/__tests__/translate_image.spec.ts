@@ -1,0 +1,227 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+
+vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
+vi.mock('@/api/endpoints/translate', () => ({ translate: vi.fn() }))
+vi.mock('@/api/endpoints/images', () => ({
+  generateImages: vi.fn(),
+  listImages: vi.fn(),
+  analyzeImage: vi.fn(),
+}))
+
+import { getCatalog } from '@/api/endpoints/catalog'
+import type { CatalogResponse } from '@/api/endpoints/catalog'
+import { translate } from '@/api/endpoints/translate'
+import { generateImages, listImages } from '@/api/endpoints/images'
+import type { ImageAsset } from '@/api/endpoints/images'
+import Translate from '@/views/Translate.vue'
+import ImageStudio from '@/views/ImageStudio.vue'
+
+const mockedCatalog = vi.mocked(getCatalog)
+const mockedTranslate = vi.mocked(translate)
+const mockedGenerate = vi.mocked(generateImages)
+const mockedList = vi.mocked(listImages)
+
+const CATALOG: CatalogResponse = {
+  version: 'testsuite',
+  categories: ['3C电子'],
+  platforms: [{ group: '主流平台', items: ['Amazon'] }],
+  markets: [{ group: '北美', items: ['美国'] }],
+  languages: [
+    { value: 'English', zh: '英语' },
+    { value: 'Deutsch', zh: '德语' },
+    { value: 'Français', zh: '法语' },
+    { value: 'Español', zh: '西班牙语' },
+  ],
+  defaults: { 美国: 'English' },
+}
+
+const TRANSLATION = `## English
+
+Vacuum bottle 500ml keeps drinks hot for 12 hours.
+
+### 中文对照
+
+保温杯 500ml，保温 12 小时。
+
+## Deutsch
+
+Thermosflasche 500ml hält Getränke 12 Stunden warm.
+
+### 中文对照
+
+德语中文对照：保温杯 500ml，保温 12 小时。
+`
+
+const ASSETS: ImageAsset[] = [
+  {
+    id: 1,
+    kind: 'main',
+    scene: 'outdoor',
+    url: 'https://cdn.example.com/a.png',
+    demo: true,
+    created_at: 2,
+  },
+  {
+    id: 2,
+    kind: 'detail',
+    scene: 'home',
+    url: 'https://cdn.example.com/b.png',
+    demo: false,
+    created_at: 1,
+  },
+]
+
+function mountTranslate(): VueWrapper {
+  return mount(Translate, { global: { plugins: [createPinia()] } })
+}
+
+async function pickLanguages(wrapper: VueWrapper, labels: string[]): Promise<void> {
+  for (const label of labels) {
+    const chip = wrapper.findAll('button.lang-chip').find((item) => item.text() === label)
+    expect(chip, `语言 ${label} 应可选`).toBeTruthy()
+    await chip!.trigger('click')
+  }
+}
+
+describe('Translate.vue', () => {
+  beforeEach(() => {
+    mockedCatalog.mockResolvedValue(CATALOG)
+    mockedTranslate.mockReset()
+    mockedList.mockResolvedValue({ images: [] })
+    mockedGenerate.mockReset()
+  })
+
+  it('从 catalog 渲染 32 语言多选并限制最多 3 种', async () => {
+    const wrapper = mountTranslate()
+    await flushPromises()
+
+    expect(wrapper.findAll('button.lang-chip')).toHaveLength(4)
+
+    await pickLanguages(wrapper, ['英语', '德语', '法语'])
+    expect(wrapper.text()).toContain('已选 3/3')
+
+    const blocked = wrapper.findAll('button.lang-chip').find((item) => item.text() === '西班牙语')
+    expect(blocked).toBeTruthy()
+    expect(blocked!.attributes('disabled')).toBeDefined()
+
+    // 即使禁用按钮被脚本触发，也不得越过 3 种上限。
+    await blocked!.trigger('click')
+    expect(blocked!.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.text()).toContain('已选 3/3')
+  })
+
+  it('提交后按语言分节切换并显示每节中文对照', async () => {
+    mockedTranslate.mockResolvedValue({ translation: TRANSLATION })
+    const wrapper = mountTranslate()
+    await flushPromises()
+
+    await wrapper.find('#tr-text').setValue('保温杯 500ml 保冷 12 小时。')
+    await pickLanguages(wrapper, ['英语', '德语'])
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockedTranslate).toHaveBeenCalledWith(
+      '保温杯 500ml 保冷 12 小时。',
+      '商品上架文案',
+      ['English', 'Deutsch'],
+      '',
+    )
+    expect(wrapper.text()).toContain('翻译完成 · 2 种语言')
+    expect(wrapper.text()).toContain('保温杯 500ml，保温 12 小时。')
+    expect(wrapper.text()).toContain('中文对照')
+
+    const germanTab = wrapper.findAll('button.tab').find((item) => item.text() === '德语')
+    expect(germanTab).toBeTruthy()
+    await germanTab!.trigger('click')
+    expect(wrapper.text()).toContain('德语中文对照：保温杯 500ml，保温 12 小时。')
+    expect(wrapper.text()).toContain('Thermosflasche 500ml')
+    expect(wrapper.text()).not.toContain('Vacuum bottle 500ml')
+  })
+
+  it('初始为空态，失败时展示错误并可重试', async () => {
+    mockedTranslate.mockRejectedValue(new Error('翻译失败：模型不可用'))
+    const wrapper = mountTranslate()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('译文会显示在这里')
+
+    await wrapper.find('#tr-text').setValue('保温杯 500ml 保冷 12 小时。')
+    await pickLanguages(wrapper, ['英语'])
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('翻译失败：模型不可用')
+    expect(wrapper.find('#tr-text').element).toHaveProperty('value', '保温杯 500ml 保冷 12 小时。')
+  })
+})
+
+describe('ImageStudio.vue', () => {
+  beforeEach(() => {
+    mockedList.mockResolvedValue({ images: ASSETS })
+    mockedGenerate.mockReset()
+    mockedCatalog.mockResolvedValue(CATALOG)
+    mockedTranslate.mockReset()
+  })
+
+  it('图集来自 listImages(60)，每条含 AI 角标（demo 标演示）', async () => {
+    const wrapper = mount(ImageStudio)
+    await flushPromises()
+
+    expect(mockedList).toHaveBeenCalledWith(60)
+    expect(wrapper.text()).toContain('图集共 2 张')
+
+    const items = wrapper.findAll('.gallery-item')
+    expect(items).toHaveLength(2)
+    expect(wrapper.findAll('.gallery-grid img').map((img) => img.attributes('src'))).toEqual([
+      'https://cdn.example.com/a.png',
+      'https://cdn.example.com/b.png',
+    ])
+    items.forEach((item) => expect(item.text()).toContain('AI 生成'))
+    expect(items[0].text()).toContain('演示')
+    expect(items[1].text()).not.toContain('演示')
+  })
+
+  it('勾选批量删除只从当前图集移除（刷新后恢复）', async () => {
+    const wrapper = mount(ImageStudio)
+    await flushPromises()
+
+    await wrapper.findAll('.gallery-item input[type="checkbox"]')[0].setValue(true)
+    const remove = wrapper.findAll('button').find((item) => item.text().startsWith('删除'))
+    expect(remove).toBeTruthy()
+    expect(remove!.attributes('disabled')).toBeUndefined()
+
+    await remove!.trigger('click')
+    expect(wrapper.findAll('.gallery-item')).toHaveLength(1)
+    expect(wrapper.findAll('.gallery-grid img').map((img) => img.attributes('src'))).toEqual([
+      'https://cdn.example.com/b.png',
+    ])
+    expect(wrapper.text()).toContain('刷新后会恢复')
+  })
+
+  it('生成后展示当前大图与演示角标', async () => {
+    mockedGenerate.mockResolvedValue({
+      images: [{ url: 'https://cdn.example.com/gen.png' }],
+      demo: true,
+    })
+    const wrapper = mount(ImageStudio)
+    await flushPromises()
+
+    await wrapper.find('#im-product').setValue('保温杯')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(mockedGenerate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        product: '保温杯',
+        image_kind: 'main',
+        scene: 'outdoor',
+        count: 1,
+      }),
+    )
+    expect(wrapper.find('.hero img').attributes('src')).toBe('https://cdn.example.com/gen.png')
+    expect(wrapper.find('.hero').text()).toContain('AI 生成')
+    expect(wrapper.find('.hero').text()).toContain('演示')
+  })
+})

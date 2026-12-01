@@ -47,6 +47,7 @@ import { createTask, type TaskInfo } from '@/api/endpoints/tasks'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
+import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 type FillMode = 'manual' | 'intent' | 'photo'
@@ -70,6 +71,7 @@ const FIELD_LABELS: Record<FillField, string> = {
 
 const router = useRouter()
 const taskStore = useTaskStore()
+const prefillStore = usePrefillStore()
 
 const mode = ref<FillMode>('manual')
 const info = ref<TaskInfo>({
@@ -143,6 +145,30 @@ async function onSubmit(values: TaskInfo): Promise<void> {
     submitting.value = false
   }
 }
+
+/**
+ * Ask 预填：合并到表单、标记为 AI 推测并自动生成；消费后立即清空，避免切回本页时重复生成。
+ */
+function applyPrefill(): void {
+  if (!prefillStore.active) return
+  const prefill = prefillStore.get()
+  prefillStore.clear()
+  if (!prefill || !prefill.product.trim()) return
+  const fields = (Object.keys(FIELD_LABELS) as FillField[]).filter((key) => {
+    const value = prefill[key]
+    return Array.isArray(value) ? value.length > 0 : Boolean(value.trim())
+  })
+  markAi(prefill, fields)
+  void onSubmit(info.value)
+}
+
+watch(
+  () => prefillStore.active,
+  (active) => {
+    if (active) applyPrefill()
+  },
+  { immediate: true },
+)
 </script>
 
 <style scoped>

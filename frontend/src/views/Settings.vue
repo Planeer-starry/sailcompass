@@ -1,5 +1,534 @@
 <template>
-  <section>
-    <h1>设置</h1>
+  <section class="settings">
+    <header class="head">
+      <p class="kicker">设置</p>
+      <h1 class="title">模型与运行模式</h1>
+      <p class="lead">分别配置文本、识图、生图模型，并选择演示或真实运行模式。</p>
+    </header>
+
+    <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
+
+    <LoadingState v-if="bootstrapping" text="正在读取模型配置…" />
+    <ErrorState
+      v-else-if="!store.loaded && store.error"
+      :message="store.error"
+      @retry="load"
+    />
+    <template v-else>
+      <section class="mode" aria-labelledby="mode-title">
+        <div class="mode-head">
+          <h2 id="mode-title" class="section-title">运行模式</h2>
+          <p class="section-hint">演示模式使用内置示例数据；正常模式调用下方配置的真实模型。</p>
+        </div>
+        <div class="mode-switch" role="group" aria-label="运行模式">
+          <button
+            v-for="option in MODE_OPTIONS"
+            :key="option.value"
+            type="button"
+            class="mode-option"
+            :class="{ 'mode-option--active': store.mode === option.value }"
+            :aria-pressed="store.mode === option.value"
+            @click="switchMode(option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <p v-if="modeNotice" class="mode-notice" role="status">{{ modeNotice }}</p>
+      </section>
+
+      <section
+        v-for="provider in PROVIDERS"
+        :key="provider.key"
+        class="provider"
+        :data-provider="provider.key"
+      >
+        <header class="provider-head">
+          <h2 class="provider-title">{{ provider.label }}</h2>
+          <p class="provider-desc">{{ provider.desc }}</p>
+        </header>
+
+        <dl class="provider-meta">
+          <div class="meta-row">
+            <dt>服务端地址</dt>
+            <dd class="provider-host">{{ store.providers[provider.key].base_url_host || '未配置' }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>服务端模型</dt>
+            <dd class="provider-server-model">{{ store.providers[provider.key].model || '未配置' }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>状态</dt>
+            <dd>{{ store.providers[provider.key].configured ? '已配置' : '未配置' }}</dd>
+          </div>
+        </dl>
+
+        <div class="fields">
+          <label class="field">
+            <span class="field-label">接口地址</span>
+            <input
+              v-model="forms[provider.key].baseUrl"
+              class="provider-base-url"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              placeholder="https://api.example.com/v1"
+              :disabled="store.managed"
+            />
+          </label>
+
+          <div class="field">
+            <label class="field-label" :for="`api-key-${provider.key}`">API 密钥</label>
+            <span class="key-row">
+              <input
+                :id="`api-key-${provider.key}`"
+                :value="store.apiKeys[provider.key]"
+                class="provider-api-key"
+                :type="showKeys[provider.key] ? 'text' : 'password'"
+                autocomplete="off"
+                placeholder="仅存当前浏览器会话"
+                :disabled="store.managed"
+                @input="onKeyInput(provider.key, $event)"
+              />
+              <button
+                type="button"
+                class="key-toggle"
+                :disabled="store.managed"
+                :aria-label="showKeys[provider.key] ? '隐藏密钥' : '显示密钥'"
+                @click="showKeys[provider.key] = !showKeys[provider.key]"
+              >
+                {{ showKeys[provider.key] ? '隐藏' : '显示' }}
+              </button>
+            </span>
+          </div>
+
+          <label class="field">
+            <span class="field-label">模型名称</span>
+            <input
+              v-model="forms[provider.key].model"
+              class="provider-model-input"
+              type="text"
+              autocomplete="off"
+              placeholder="例如 gpt-4o-mini"
+              :disabled="store.managed"
+            />
+          </label>
+        </div>
+
+        <button
+          type="button"
+          class="test-btn"
+          :disabled="store.managed || testState[provider.key].phase === 'loading'"
+          @click="runTest(provider.key)"
+        >
+          测试连通
+        </button>
+
+        <div class="test-state" :data-phase="testState[provider.key].phase">
+          <LoadingState v-if="testState[provider.key].phase === 'loading'" text="检测中…" />
+          <SuccessState
+            v-else-if="testState[provider.key].phase === 'success'"
+            :text="successText(testState[provider.key])"
+          />
+          <ErrorState
+            v-else-if="testState[provider.key].phase === 'error'"
+            :message="testState[provider.key].error || '连通失败'"
+            @retry="runTest(provider.key)"
+          />
+          <EmptyState
+            v-else
+            title="未测试"
+            :desc="
+              store.managed
+                ? '托管模式下由服务端统一验证连通性'
+                : '填写表单后点「测试连通」验证配置可用'
+            "
+          />
+        </div>
+      </section>
+    </template>
   </section>
 </template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
+import LoadingState from '@/components/common/LoadingState.vue'
+import SuccessState from '@/components/common/SuccessState.vue'
+import type { ProviderKey } from '@/api/endpoints/settings'
+import { useSettingsStore, type SettingsMode } from '@/stores/settings'
+
+interface ProviderMeta {
+  key: ProviderKey
+  label: string
+  desc: string
+}
+
+interface TestState {
+  phase: 'idle' | 'loading' | 'success' | 'error'
+  latency?: number
+  error?: string
+}
+
+const PROVIDERS: ProviderMeta[] = [
+  { key: 'text', label: '文本模型', desc: '市场洞察、上架文案、合规体检、交叉质检与问答' },
+  { key: 'vision', label: '识图模型', desc: '拍照识别产品名称、卖点与规格' },
+  { key: 'image', label: '生图模型', desc: '商品主图、细节图与场景图' },
+]
+
+const MODE_OPTIONS: { value: SettingsMode; label: string }[] = [
+  { value: 'demo', label: '演示模式' },
+  { value: 'normal', label: '正常模式' },
+]
+
+const store = useSettingsStore()
+
+const bootstrapping = ref(true)
+const modeNotice = ref('')
+
+function emptyForms(): Record<ProviderKey, { baseUrl: string; model: string }> {
+  return {
+    text: { baseUrl: '', model: '' },
+    vision: { baseUrl: '', model: '' },
+    image: { baseUrl: '', model: '' },
+  }
+}
+
+function emptyTests(): Record<ProviderKey, TestState> {
+  return {
+    text: { phase: 'idle' },
+    vision: { phase: 'idle' },
+    image: { phase: 'idle' },
+  }
+}
+
+const forms = reactive(emptyForms())
+const showKeys = reactive<Record<ProviderKey, boolean>>({ text: false, vision: false, image: false })
+const testState = reactive(emptyTests())
+
+function onKeyInput(key: ProviderKey, event: Event): void {
+  store.setApiKey(key, (event.target as HTMLInputElement).value)
+}
+
+function successText(state: TestState): string {
+  return state.latency === undefined ? '连通成功' : `延迟 ${state.latency}ms`
+}
+
+async function load(): Promise<void> {
+  bootstrapping.value = true
+  await store.load(true)
+  if (store.loaded) {
+    for (const { key } of PROVIDERS) forms[key].model = store.providers[key].model
+  }
+  bootstrapping.value = false
+}
+
+async function runTest(key: ProviderKey): Promise<void> {
+  if (store.managed) return
+  const state = testState[key]
+  state.phase = 'loading'
+  state.latency = undefined
+  state.error = undefined
+  const result = await store.test(forms[key].baseUrl, store.apiKeys[key], forms[key].model)
+  if (result.ok) {
+    state.phase = 'success'
+    state.latency = result.latency_ms
+  } else {
+    state.phase = 'error'
+    state.error = result.error || '连通失败'
+  }
+}
+
+function switchMode(mode: SettingsMode): void {
+  if (store.mode === mode) return
+  store.setMode(mode)
+  modeNotice.value = '已切换，刷新页面生效'
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  max-width: 860px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.kicker {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.managed-note {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-line);
+  border-left: 3px solid var(--c-primary);
+  border-radius: var(--r-card);
+  background: var(--c-selected);
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.mode,
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  min-width: 0;
+}
+
+.section-title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+}
+
+.section-hint {
+  margin: var(--sp-1) 0 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+
+.mode-option {
+  min-height: var(--h-control);
+  padding: 0 var(--sp-4);
+  border: none;
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.mode-option:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.mode-option--active {
+  background: var(--c-primary);
+  color: var(--c-card);
+  font-weight: 600;
+}
+
+.mode-notice {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.provider-title {
+  margin: 0;
+  color: var(--c-ink);
+  font-size: var(--fs-section-m);
+  line-height: var(--lh-section-m);
+}
+
+.provider-desc {
+  margin: var(--sp-1) 0 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.provider-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--c-bg);
+  border-radius: var(--r-control);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.meta-row {
+  display: flex;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.meta-row dt {
+  color: var(--c-ink-2);
+}
+
+.meta-row dd {
+  margin: 0;
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.field-label {
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.provider-base-url,
+.provider-api-key,
+.provider-model-input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+}
+
+.provider-base-url:focus-visible,
+.provider-api-key:focus-visible,
+.provider-model-input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.provider-base-url:disabled,
+.provider-api-key:disabled,
+.provider-model-input:disabled {
+  background: var(--c-disabled);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.key-row {
+  display: flex;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.key-row .provider-api-key {
+  flex: 1 1 auto;
+}
+
+.key-toggle {
+  flex: 0 0 auto;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.key-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.key-toggle:disabled {
+  background: var(--c-disabled);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.test-btn {
+  align-self: flex-start;
+  min-height: var(--h-control);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--c-primary);
+  border-radius: var(--r-control);
+  background: var(--c-primary);
+  color: var(--c-card);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.test-btn:hover:enabled {
+  background: var(--c-primary-hover);
+}
+
+.test-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.test-btn:disabled {
+  border-color: var(--c-line);
+  background: var(--c-disabled);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.test-state {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-switch {
+    align-self: stretch;
+    flex-direction: column;
+  }
+}
+</style>

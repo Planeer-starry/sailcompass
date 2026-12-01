@@ -60,9 +60,8 @@ class NoCacheStaticFiles(StaticFiles):
         return resp
 
 
-# 前端静态根：优先 Vite 构建产物 frontend/dist；未构建（开发/测试环境）时回退旧站 frontend-legacy
+# 前端静态根：Vite 构建产物 frontend/dist（M5b 已删除旧的 frontend-legacy，不再回退）
 FRONTEND_DIST_DIR = FRONTEND_DIR / "dist"
-FRONTEND_LEGACY_DIR = FRONTEND_DIR.parent / "frontend-legacy"
 # 生图固定落盘 frontend/generated（见 app/demo/image.py），单独映射以免切到 dist 根后 /static/generated 404
 FRONTEND_GENERATED_DIR = FRONTEND_DIR / "generated"
 
@@ -91,12 +90,8 @@ if _has_dist():
         name="assets",
     )
 else:
-    # 未构建：回退旧站，保持既有 /static/* 引用可用
-    app.mount(
-        "/static",
-        NoCacheStaticFiles(directory=str(FRONTEND_LEGACY_DIR), check_dir=False),
-        name="static",
-    )
+    # 前端未构建：不挂 /static（API 照常可用），首页会提示先 npm run build
+    pass
 
 # 全部业务路由：前缀写在各路由路径字面里（/api/...）
 app.include_router(api_router)
@@ -123,10 +118,9 @@ def _render_frontend(frontend_dir):
 
 
 def _active_frontend_dir():
-    """dist 优先，其次 legacy；两者都不存在（测试/未构建）时返回 None，不抛错"""
-    for candidate in (FRONTEND_DIST_DIR, FRONTEND_LEGACY_DIR):
-        if (candidate / "index.html").is_file():
-            return candidate
+    """dist 存在则返回；未构建（测试/开发环境）时返回 None，不抛错"""
+    if (FRONTEND_DIST_DIR / "index.html").is_file():
+        return FRONTEND_DIST_DIR
     return None
 
 
