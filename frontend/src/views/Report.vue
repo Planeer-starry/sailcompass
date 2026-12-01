@@ -7,25 +7,107 @@
     </header>
 
     <p v-if="showLoading" class="report-state" role="status">正在载入任务…</p>
-    <p v-else-if="store.error" class="report-state report-state--error" role="alert">{{ store.error }}</p>
+    <p v-else-if="store.error && !task" class="report-state report-state--error" role="alert">{{ store.error }}</p>
 
     <template v-else>
       <StageProgress :task="task" @retry="onRetry" />
 
       <ProductSummary v-if="store.ready && task?.info" :info="task.info" />
 
+      <section class="glossary-strip" aria-label="关键术语">
+        <h2 class="glossary-strip-title">关键术语</h2>
+        <div class="glossary-strip-items">
+          <GlossaryTip v-for="term in REPORT_KEY_TERMS" :key="term" :term="term" />
+        </div>
+      </section>
+
       <SectionTabs
         :sections="sections"
         :active-section="activeSection"
+        :needs-review="store.needsReview"
         @change="onSectionChange"
       />
 
       <div class="section-body">
-        <MarkdownView v-if="activeContent" :content="activeContent" />
+        <div v-if="preview" class="preview-banner" role="status">
+          <span>预览第 {{ preview.version }} 版</span>
+          <button type="button" class="link-btn" @click="store.clearPreview()">退出预览</button>
+        </div>
+        <MarkdownView v-if="displayContent" :content="displayContent" />
         <p v-else class="section-empty">{{ stateHint }}</p>
       </div>
 
+      <div v-if="canRevise && store.ready" class="section-actions">
+        <div class="action-row">
+          <button
+            type="button"
+            class="btn"
+            :aria-expanded="rewriteOpen"
+            :disabled="revising || limitReached || Boolean(preview)"
+            @click="toggleRewrite"
+          >
+            {{ rewriteOpen ? '收起改写' : '改写本段' }}
+          </button>
+          <button
+            v-if="activeSection === 'quality'"
+            type="button"
+            class="btn"
+            :disabled="rechecking"
+            @click="onRecheckQuality"
+          >
+            {{ rechecking ? '质检中…' : '重新质检' }}
+          </button>
+          <span v-if="actionError" class="action-error" role="alert">{{ actionError }}</span>
+        </div>
+
+        <p v-if="limitReached" class="limit-hint" role="status">
+          已达 {{ revisionLimit }} 版上限，请先删除历史
+        </p>
+
+        <form v-if="rewriteOpen && !preview" class="rewrite-form" @submit.prevent="onRevise">
+          <label class="rewrite-label" for="rewrite-instruction">改写要求</label>
+          <textarea
+            id="rewrite-instruction"
+            v-model="instruction"
+            class="rewrite-input"
+            rows="3"
+            placeholder="例如：更简洁，突出 12 小时保温"
+            :disabled="revising"
+          ></textarea>
+          <div class="rewrite-actions">
+            <button
+              type="submit"
+              class="btn btn--primary"
+              :disabled="revising || !instruction.trim() || limitReached"
+            >
+              {{ revising ? '改写中…' : '提交改写' }}
+            </button>
+            <button type="button" class="btn" :disabled="revising" @click="rewriteOpen = false">
+              取消
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <RevisionHistory
+        v-if="canRevise && store.ready && task"
+        :task-id="task.id"
+        :section="activeSection"
+        @export-version="onExportVersion"
+      />
+
       <div id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
+        <div v-if="store.ready" class="compliance-actions">
+          <button
+            type="button"
+            class="btn recheck-btn"
+            :disabled="recheckingCompliance"
+            @click="onRecheckCompliance"
+          >
+            {{ recheckingCompliance ? '体检中…' : '重新体检' }}
+          </button>
+          <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
+        </div>
         <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
         <ComplianceTable
           v-if="complianceRows.length"
@@ -35,10 +117,20 @@
           @change-status="onComplianceChange"
         />
       </div>
+
+      <ChatPanel v-if="task && store.ready" :task-id="task.id" :section="activeSection" />
     </template>
 
     <footer id="export-region" class="region-slot export-region" data-slot="export">
-      <ExportDialog v-if="task" :task-id="task.id" :sections="sections" />
+      <ExportDialog
+        v-if="task"
+        ref="exportDialog"
+        :task-id="task.id"
+        :sections="sections"
+        :preset-contents="presetContents"
+        :preset-section="presetSection"
+        @close="onExportClose"
+      />
     </footer>
   </section>
 </template>
@@ -47,10 +139,15 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { Task, TaskSection, TaskSections } from '@/api/endpoints/tasks'
+import type { RevisionSection } from '@/api/endpoints/sections'
 import StageProgress from '@/components/workbench/StageProgress.vue'
 import ProductSummary from '@/components/report/ProductSummary.vue'
 import SectionTabs from '@/components/report/SectionTabs.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import RevisionHistory from '@/components/report/RevisionHistory.vue'
+import ChatPanel from '@/components/report/ChatPanel.vue'
+import GlossaryTip from '@/components/report/GlossaryTip.vue'
+import { REPORT_KEY_TERMS } from '@/data/glossary'
 import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
 import ExportDialog from '@/components/report/ExportDialog.vue'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
@@ -131,6 +228,25 @@ function onSectionChange(section: TaskSection): void {
 const complianceRows = computed<ComplianceRow[]>(() => store.current?.compliance_rows ?? [])
 const complianceUpdating = ref<string | null>(null)
 const complianceError = ref('')
+const recheckingCompliance = ref(false)
+const complianceNotice = ref('')
+
+/** 重跑合规体检：按前后待处理数对比提示新增项，<=0 提示无新增。 */
+async function onRecheckCompliance(): Promise<void> {
+  if (recheckingCompliance.value) return
+  complianceError.value = ''
+  complianceNotice.value = ''
+  recheckingCompliance.value = true
+  const result = await store.recheckCompliance()
+  recheckingCompliance.value = false
+  if (result === null) {
+    complianceError.value = store.error || '合规重新体检失败，请重试。'
+    return
+  }
+  const added = Math.max(0, result.pendingDelta)
+  complianceNotice.value =
+    added > 0 ? `合规重跑完成，新增 ${added} 项需处理` : '合规重跑完成，无新增待处理项'
+}
 
 /** 状态变更即落库并回填 pending；失败保留原值并提示。 */
 async function onComplianceChange(rowKey: string, status: ComplianceStatus): Promise<void> {
@@ -145,6 +261,88 @@ async function onComplianceChange(rowKey: string, status: ComplianceStatus): Pro
   }
 }
 
+const canRevise = computed(() => activeSection.value !== 'compliance')
+
+const preview = computed(() => {
+  const current = store.previewVersion
+  return current && current.section === activeSection.value ? current : null
+})
+const displayContent = computed(() => preview.value?.content ?? activeContent.value)
+
+const revisionState = computed(() => store.revisions[activeSection.value])
+const revisionLimit = computed(() => revisionState.value?.limit ?? 0)
+const limitReached = computed(() => {
+  const state = revisionState.value
+  return state ? state.history.length >= state.limit : false
+})
+
+const actionError = ref('')
+const rewriteOpen = ref(false)
+const instruction = ref('')
+const revising = ref(false)
+const rechecking = ref(false)
+
+const exportDialog = ref<InstanceType<typeof ExportDialog> | null>(null)
+const exportPreset = ref<{ section: TaskSection; content: string } | null>(null)
+const presetContents = computed<Record<string, string>>(() =>
+  exportPreset.value ? { [exportPreset.value.section]: exportPreset.value.content } : {},
+)
+const presetSection = computed(() => exportPreset.value?.section)
+
+function toggleRewrite(): void {
+  actionError.value = ''
+  rewriteOpen.value = !rewriteOpen.value
+}
+
+/** 改写当前段；响应带 quality 时 store 已同步第 4 段内容。 */
+async function onRevise(): Promise<void> {
+  const text = instruction.value.trim()
+  if (!text || revising.value) return
+  actionError.value = ''
+  revising.value = true
+  const result = await store.reviseSection(activeSection.value as RevisionSection, {
+    instruction: text,
+  })
+  revising.value = false
+  if (result === null) {
+    actionError.value = store.error || '改写失败，请重试。'
+    return
+  }
+  store.clearPreview()
+  rewriteOpen.value = false
+  instruction.value = ''
+}
+
+/** 重新质检：store 完成替换并拉取任务详情，needs_review 徽标随之清除。 */
+async function onRecheckQuality(): Promise<void> {
+  if (rechecking.value) return
+  actionError.value = ''
+  rechecking.value = true
+  const quality = await store.recheckQuality()
+  rechecking.value = false
+  if (quality === null) {
+    actionError.value = store.error || '重新质检失败，请重试。'
+    return
+  }
+  store.clearPreview()
+}
+
+/** 导出本版：用该历史版本内容预选导出对话框。 */
+function onExportVersion(content: string): void {
+  const section = activeSection.value
+  exportPreset.value = { section, content }
+  exportDialog.value?.openWithPreset(section, content)
+}
+
+function onExportClose(): void {
+  exportPreset.value = null
+}
+
+watch(activeSection, () => {
+  rewriteOpen.value = false
+  instruction.value = ''
+  actionError.value = ''
+})
 </script>
 
 <style scoped>
@@ -203,6 +401,12 @@ async function onComplianceChange(rowKey: string, status: ComplianceStatus): Pro
   color: var(--c-red);
 }
 
+.section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
 .section-empty {
   margin: 0;
   padding: var(--sp-4);
@@ -214,8 +418,161 @@ async function onComplianceChange(rowKey: string, status: ComplianceStatus): Pro
   line-height: var(--lh-body);
 }
 
+.preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-primary);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-primary);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.link-btn {
+  min-height: var(--h-control);
+  padding: 0 var(--sp-2);
+  border: none;
+  background: transparent;
+  color: var(--c-primary);
+  font-size: var(--fs-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.section-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.btn {
+  min-height: var(--h-control);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--c-selected);
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.btn:disabled {
+  border-color: var(--c-disabled);
+  background: var(--c-disabled);
+  color: var(--c-ink-2);
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-card);
+}
+
+.btn--primary:hover {
+  background: var(--c-primary-hover);
+}
+
+.btn--primary:disabled {
+  border-color: var(--c-disabled);
+  background: var(--c-disabled);
+  color: var(--c-ink-2);
+}
+
+.action-error {
+  color: var(--c-red);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.limit-hint {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--c-yellow-bg);
+  color: var(--c-yellow);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.rewrite-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rewrite-label {
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.rewrite-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-input-line);
+  border-radius: var(--r-control);
+  background: var(--c-card);
+  color: var(--c-ink);
+  font-family: var(--font-stack);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  resize: vertical;
+}
+
+.rewrite-input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.rewrite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
 .region-slot:empty {
   display: none;
+}
+
+/* 手机端键盘聚焦追问时折叠导出区，避免输入被推挤。 */
+@media (max-width: 767px) {
+  :global(body.chat-input-active) .export-region {
+    display: none;
+  }
 }
 
 .compliance-error {
@@ -224,6 +581,43 @@ async function onComplianceChange(rowKey: string, status: ComplianceStatus): Pro
   border-radius: var(--r-control);
   background: var(--c-red-bg);
   color: var(--c-red);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.glossary-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.glossary-strip-title {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.glossary-strip-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.compliance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.recheck-notice {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-ink);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }

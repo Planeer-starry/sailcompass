@@ -7,7 +7,7 @@
           {{ gate.reason.value }}，处理后才能导出。
         </p>
       </div>
-      <button type="button" class="export-open" @click="open = true">导出报告</button>
+      <button type="button" class="export-open" @click="openDialog">导出报告</button>
     </div>
 
     <div v-if="open" class="dialog-backdrop" @click.self="close">
@@ -62,7 +62,14 @@ import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
 import { useComplianceGate } from '@/composables/useComplianceGate'
 import { useTaskStore } from '@/stores/task'
 
-const props = defineProps<{ taskId: string; sections: TaskSections }>()
+const props = defineProps<{
+  taskId: string
+  sections: TaskSections
+  /** 「导出本版」预选内容：键为段落，值为待导出正文。 */
+  presetContents?: Record<string, string>
+  presetSection?: TaskSection
+}>()
+const emit = defineEmits<{ (e: 'close'): void }>()
 
 const store = useTaskStore()
 const gate = useComplianceGate(store)
@@ -78,11 +85,17 @@ const sectionChoices: { section: TaskSection; label: string }[] = SECTION_ORDER.
   label: section === 'listing' ? '上架文案' : SECTION_LABELS[section],
 }))
 
+interface PresetContent {
+  section: TaskSection
+  content: string
+}
+
 const open = ref(false)
 const exporting = ref(false)
 const format = ref<ExportFormat>('docx')
 const selected = ref<TaskSection[]>([...SECTION_ORDER])
 const toastMessage = ref('')
+const localPreset = ref<PresetContent | null>(null)
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -94,15 +107,38 @@ const blockReason = computed(() => {
 
 const canSubmit = computed(() => gate.canExport.value && selected.value.length > 0)
 
+/** 导出本版：本地预选优先，其次使用父组件传入的预选内容。 */
+function presetFor(section: TaskSection): string | null {
+  if (localPreset.value?.section === section) return localPreset.value.content
+  if (props.presetSection === section) return props.presetContents?.[section] ?? null
+  return null
+}
+
 const contents = computed<Record<string, string>>(() => {
   const picked: Record<string, string> = {}
-  for (const section of selected.value) picked[section] = props.sections[section] ?? ''
+  for (const section of selected.value) {
+    picked[section] = presetFor(section) ?? props.sections[section] ?? ''
+  }
   return picked
 })
 
+function openDialog(): void {
+  open.value = true
+}
+
+function openWithPreset(section: TaskSection, content: string): void {
+  localPreset.value = { section, content }
+  selected.value = [section]
+  open.value = true
+}
+
 function close(): void {
   open.value = false
+  localPreset.value = null
+  emit('close')
 }
+
+defineExpose({ openWithPreset })
 
 function showToast(message: string): void {
   toastMessage.value = message

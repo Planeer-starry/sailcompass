@@ -23,6 +23,8 @@ from .models import (
 MAX_TASKS = 100
 MAX_REVISIONS = 20
 MAX_CHAT_ROUNDS = 10
+MAX_IMAGES = 60
+DEFAULT_IMAGES = 60
 
 INFO_FIELDS = ("product", "selling_points", "params", "category", "platform", "market", "languages")
 SECTION_FIELDS = ("insight", "listing", "quality")
@@ -80,6 +82,18 @@ class TaskRepository(Protocol):
 
     def record_llm_call(self, **kwargs) -> None: ...
 
+    def add_image(
+        self,
+        kind: str,
+        scene: str,
+        url: str,
+        demo: bool,
+        task_id: str = "",
+        storage: str = "local",
+    ) -> dict: ...
+
+    def list_images(self, limit: int = DEFAULT_IMAGES) -> list: ...
+
 
 def _default_info() -> dict:
     """契约六字段 + languages 的默认 info。"""
@@ -127,12 +141,20 @@ def _clamp_limit(limit: Optional[int]) -> int:
     return max(1, min(value, MAX_TASKS))
 
 
+def _clamp_image_limit(limit: Optional[int]) -> int:
+    """图片列表条数夹到 1..MAX_IMAGES，None 视为默认 60。"""
+    value = DEFAULT_IMAGES if limit is None else int(limit)
+    return max(1, min(value, MAX_IMAGES))
+
+
 class MemoryRepository:
     """纯内存实现：进程重启即清空。"""
 
     def __init__(self) -> None:
         self._tasks: dict[str, dict] = {}
         self.llm_calls: list[dict] = []
+        self._images: list[dict] = []
+        self._next_image_id = 1
 
     def _new_task(self) -> dict:
         return {
@@ -361,6 +383,44 @@ class MemoryRepository:
 
     def record_llm_call(self, **kwargs) -> None:
         self.llm_calls.append({**kwargs, "created_at": time.time()})
+
+    def add_image(
+        self,
+        kind: str,
+        scene: str,
+        url: str,
+        demo: bool,
+        task_id: str = "",
+        storage: str = "local",
+    ) -> dict:
+        image = {
+            "id": self._next_image_id,
+            "kind": kind,
+            "scene": scene,
+            "url": url,
+            "demo": bool(demo),
+            "created_at": time.time(),
+        }
+        self._next_image_id += 1
+        self._images.append({**image, "task_id": task_id, "storage": storage})
+        return image
+
+    def list_images(self, limit: int = DEFAULT_IMAGES) -> list:
+        count = _clamp_image_limit(limit)
+        ordered = sorted(
+            self._images, key=lambda item: (item["created_at"], item["id"]), reverse=True
+        )[:count]
+        return [
+            {
+                "id": image["id"],
+                "kind": image["kind"],
+                "scene": image["scene"],
+                "url": image["url"],
+                "demo": bool(image["demo"]),
+                "created_at": image["created_at"],
+            }
+            for image in ordered
+        ]
 
 
 class SqlRepository:
@@ -762,6 +822,58 @@ class SqlRepository:
     def record_llm_call(self, **kwargs) -> None:
         with self._session() as session:
             session.add(LlmCall(**kwargs, created_at=time.time()))
+
+    def add_image(
+        self,
+        kind: str,
+        scene: str,
+        url: str,
+        demo: bool,
+        task_id: str = "",
+        storage: str = "local",
+    ) -> dict:
+        created_at = time.time()
+        with self._session() as session:
+            row = ImageAsset(
+                task_id=task_id,
+                kind=kind,
+                scene=scene,
+                storage=storage,
+                key=url,
+                demo=bool(demo),
+                created_at=created_at,
+            )
+            session.add(row)
+            session.flush()
+            image_id = row.id
+        return {
+            "id": image_id,
+            "kind": kind,
+            "scene": scene,
+            "url": url,
+            "demo": bool(demo),
+            "created_at": created_at,
+        }
+
+    def list_images(self, limit: int = DEFAULT_IMAGES) -> list:
+        count = _clamp_image_limit(limit)
+        with self._session() as session:
+            rows = session.exec(
+                select(ImageAsset)
+                .order_by(ImageAsset.created_at.desc(), ImageAsset.id.desc())
+                .limit(count)
+            ).all()
+            return [
+                {
+                    "id": row.id,
+                    "kind": row.kind,
+                    "scene": row.scene,
+                    "url": row.key,
+                    "demo": bool(row.demo),
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ]
 
 
 _repository: Optional[TaskRepository] = None
