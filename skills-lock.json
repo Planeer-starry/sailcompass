@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "skills": {
+    "commercial": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/commercial/SKILL.md",
+      "computedHash": "c5021c452108a636b36193846b489d5a68af66a32ad625d689fcd0d5e7d10430",
+      "installMode": "copy"
+    },
+    "fal-models-catalog": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/fal-models-catalog/SKILL.md",
+      "computedHash": "f072cb42cb7a0a4967d7fce5fc868a3d8ad5fb938a8ff9887d48f740b4feff28",
+      "installMode": "copy"
+    },
+    "fal-prompting": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/fal-prompting/SKILL.md",
+      "computedHash": "578b92d4a48defb17ebf974b71690ad0c13114e0aa330467d30fa5c7df4bfed6",
+      "installMode": "copy"
+    },
+    "model-routing": {
+      "source": "fal-ai-community/skills",
+      "commit": "ca79376d624d244e601f9182fa80b5bf66efec9c",
+      "sourceType": "github",
+      "skillPath": "skills/model-routing/SKILL.md",
+      "computedHash": "4f280a89b83173bf48139cdd2a0ad6ce2951953131c116c24a97a041a2fcf117",
+      "installMode": "copy"
+    }
+  }
+}

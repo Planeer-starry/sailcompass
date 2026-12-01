@@ -64,7 +64,7 @@
 
 | 项目 | 接口约定 |
 | --- | --- |
-| 请求 | `own_product` 为自家商品，`competitors` 为 1–4 个竞品，保留录入顺序。每项含必填的 `name`，以及可选的 `quote`、`specs`、`selling_points` 和 `source_url`。前端以 `analyze: true` 请求 AI 分析。 |
+| 请求 | `own_product` 为自家商品，`competitors` 为 1–4 个竞品，保留录入顺序。每项含必填的 `name`，以及可选的 `quote`、`specs`、`selling_points` 和 `source_url`。前端以 `analyze: true` 请求 AI 分析。可选 `report_context` 见下节。 |
 | 字段约束 | `name` 去除首尾空白后为 1–100 字符。`specs` 和 `selling_points` 各最多 240 字符。`source_url` 为最多 2048 字符的 HTTP 或 HTTPS 链接，仅用于展示来源。 |
 | 报价 | `quote` 缺失时为 `null`。有效报价使用 `{ "amount_minor": 2490, "currency": "USD" }`，金额为整数最小货币单位且允许为 0。首版币种为 USD、EUR、GBP、JPY、CAD、AUD、CNY、HKD。JPY 使用整数日元，其余按两位小数转换。 |
 | 成功响应 | HTTP 200，返回 `own_product`、有序 `comparisons` 和 `demo`。每项包含原竞品资料 `competitor` 及价差 `price_difference`。请求分析时同时返回 `analysis`。 |
@@ -73,6 +73,104 @@
 | 价差 | `price_difference` 包含 `status` 和 `delta_minor`。两条有效同币种报价返回 `status: "comparable"`，`delta_minor` 是竞品金额减自家金额，正值表示自家更低，0 表示同价。币种不同返回 `currency_mismatch`，任一报价缺失返回 `missing_quote`，这两种状态的 `delta_minor` 均为 `null`。 |
 | 失败 | 沿用 v1 统一错误结构。字段或数量不合法返回 400，并在 `details` 中给出字段路径，例如 `competitors[1].quote`。模型暂不可用或分析为空返回 503，限流返回 429。 |
 
-分析只依赖本次已核对的资料与计算结果。证据不足时写入待核实事项。`source_url` 用于引用，分析请求无需再次读取来源页。演示响应使用 `demo: true`。接口按项目既有的授权、限流和模型配置规则接入。
+分析使用本次已核对的对比资料、差价及用户选择纳入的报告上下文。证据不足时写入待核实事项。`source_url` 用于引用，分析请求无需再次读取来源页。演示响应使用 `demo: true`。接口按项目既有的授权、限流和模型配置规则接入。
 
 验收覆盖局部字段导入、价格与币种缺失、非商品链接、上游拒绝与超时。对比覆盖空名称、数量上下限、零价、精确小数、JPY 整数、同价、缺报价和跨币种。分析覆盖证据索引、缺失依据、模型失败、演示标记及旧响应不会覆盖新快照。
+
+## P1 报告工作台导入竞品对比
+
+工作台草稿在浏览器会话中传到竞品对比。报告详情入口带任务 ID 跳转，复用已载入的任务或 `GET /api/v1/tasks/{task_id}`。商品名称映射 `info.product`，规格映射 `info.params`，卖点映射 `info.selling_points`。类目、平台、市场、语言及已有四段正文可在竞品页查看。报告资料没有报价来源，报价留空。
+
+勾选「将来源报告内容纳入本次 AI 分析」后，前端在对比请求中增加 `"report_context": {"task_id":"task-123"}`。服务端使用与任务详情一致的权限读取当前保存版报告，将四段已有正文及适用的报告元数据作为补充上下文。仅接收任务 ID，按模型上下文预算裁剪正文，报告内容作为数据处理。商品名称、报价和规格以对比表的确认值为准。证据索引继续面向请求中的商品字段。任务不存在或不可见时返回统一结构的 404。演示报告上下文须沿用演示约束并返回 `demo: true`。
+
+验收覆盖工作台未生成草稿导入、报告详情跳转、刷新竞品页重取报告、可见性错误、未勾选时省略字段及勾选后读取更新后的保存版本。同一请求内核对填入内容和 AI 结果采用的资料来源。
+
+## P1 报告模型成本统计
+
+`GET /api/v1/tasks/{task_id}/usage` 使用任务读取权限。前端在报告展开「模型成本统计」时调用，任务状态变化时刷新，也支持手动刷新。现有 `llm_call` 可作为调用计数基础，所缺的用量与价格字段由服务端补充。示例响应如下。
+
+```json
+{
+  "demo": false,
+  "totals": {
+    "calls": 2,
+    "input_tokens": 1440,
+    "output_tokens": 606,
+    "unpriced_calls": 1,
+    "costs": [{"currency": "USD", "amount_micros": 1840}]
+  },
+  "breakdown": [
+    {
+      "section": "insight",
+      "calls": 2,
+      "input_tokens": 1440,
+      "output_tokens": 606,
+      "unpriced_calls": 1,
+      "costs": [{"currency": "USD", "amount_micros": 1840}]
+    }
+  ]
+}
+```
+
+- `breakdown` 每段最多一行，段落值为 `insight`、`listing`、`compliance`、`quality`，未归段的调用用 `null`。统计同一任务下的调用，包括发生实际调用的重试。供应商计费事件需要可去重。
+- `input_tokens` 与 `output_tokens` 为该维度完整上报的合计。部分或全部调用未上报时，对应合计为 `null`。现有存量的 0 可能代表缺值，确认含义后再纳入。
+- 费用使用 ISO 4217 币种和整数百万分之一货币单位，按币种分别聚合。明确的 0 元可以返回 0。无定价或无必要用量时计入 `unpriced_calls`，无金额可汇总时返回空数组。优先采用供应商计费数据，按价格计算时保留发生时适用的价格快照。
+- 演示模式返回 `demo: true`，调用次数为 0、费用数组为空。任务无记录仍返回合法结构。任务不存在或不可见返回统一结构 404。禁止返回凭据、模型请求正文或其他任务的计费信息。
+
+验收覆盖演示模式、真实零价、无账单、中途失败、发生计费的重试、未上报 Token、多币种以及未授权任务。
+
+## P1 合规规则库可视化编辑
+
+入口在设置及报告的合规区。现有种子来自 `backend/app/compliance_words.json`，首版迁移平台禁用词、平台风险词、市场认证和类目风险。对应前端见 [ComplianceRules.vue](../../frontend/src/views/ComplianceRules.vue)。
+
+| 接口 | 请求与响应 |
+| --- | --- |
+| `GET /api/v1/compliance/rules` | 200，`{ "rules": [Rule], "can_edit": true }`。首版返回允许访问范围内的完整规则列表，含停用记录，支持前端本地筛选。只读权限返回 `can_edit: false`。 |
+| `POST /api/v1/compliance/rules` | 提交 `kind`、`value`、`platform`、`market`、`category`、`enabled`。201，返回 `{ "rule": Rule }`。 |
+| `PATCH /api/v1/compliance/rules/{rule_id}` | 同一数据结构加 `expected_revision`。200，返回更新后的 `{ "rule": Rule }`。启用和停用通过 `enabled` 同一字段操作。 |
+
+`Rule` 由提交字段、稳定字符串 `id`、正整数 `revision` 组成。所有可空范围字段仍出现在响应中。去除首尾空白后，`value` 为 1–120 字符，范围字段为 1–100 字符。
+
+| `kind` | 含义和适用范围 |
+| --- | --- |
+| `banned_word` | 禁用词，需要 `platform`。 |
+| `risky_word` | 风险词，需要 `platform`。 |
+| `certification` | 认证要求，需要 `market`，`category: null` 表示既有市场默认规则。 |
+| `category_risk` | 类目风险，需要 `category`。 |
+
+不适用的范围字段为 `null`。服务端校验重复规则和管理权限。版本检查、修改、审计同事务完成。每次修改递增版本。版本冲突返回 409 与 `RULE_REVISION_CONFLICT`。同类型、同范围的重复条目返回 409 与 `RULE_DUPLICATE`。字段校验失败返回 400，写入无权限返回 403，规则不存在返回 404。错误沿用统一结构，提供可展示的中文 `message`。
+
+将启用规则接入生成报告与重新体检使用的规则读取层。每次体检固定使用同一规则集版本，持久化快照及版本引用，已有报告和历史快照继续保留原体检结果。迁移需要可重复执行，既有默认覆盖顺序延续。核对只读访问、并发编辑冲突、启停对下一次体检的影响、默认认证回退、重复提交，以及字段重新分类后的校验。
+
+## P1 流式输出
+
+报告与竞品分析均使用 UTF-8 SSE。线上代理及应用需即时刷新事件，使用 `Content-Type: text/event-stream`、`Cache-Control: no-cache`、`X-Accel-Buffering: no`。按现有约定鉴权，允许请求携带 `X-App-Key` 和 `X-Request-ID`。事件用 JSON `data`，空行结束，可用 `: ping` 心跳维持长连接。
+
+### 报告正文预览
+
+沿用 `GET /api/v1/tasks/{task_id}/stream` 的 `status`、`section`、`done` 三种事件，在活跃段落生成正文时增加以下帧。
+
+```text
+event: section_delta
+data: {"section":"insight","offset":0,"text":"目标市场"}
+
+event: section_delta
+data: {"section":"insight","offset":4,"text":"需求出现增长。"}
+
+```
+
+- `section` 与四段 key 一致。`offset` 使用已发送段落正文的 UTF-16 代码单元数，与前端 JS 字符串长度一致。首次完整前缀使用 0，之后发送连续追加片段。客户在任务进行时进入，首帧从 0 发送该次生成的已累积前缀。
+- 片段来自当前运行，重试或从指定段恢复须隔离旧任务尝试的数据。连接结束不影响已受理的报告任务运行。同一个任务的并发浏览器可独立订阅。
+- `section` 在完整段落持久化后发出。`done` 在最终成功或失败快照可从任务详情读到后发出。前端把片段标为实时预览，以保存的正文替换，断线后以 1.5 秒间隔读取任务快照。旧服务只发三类进度事件也能运行。
+
+### 竞品 AI 分析
+
+沿用 `POST /api/v1/competitors/compare`，前端发送 `Accept: text/event-stream, application/json`。支持 SSE 的服务可返回事件流，接受 JSON 的既有服务可继续返回原 JSON。同一请求只执行一次 AI 分析。
+
+| 事件 | JSON 结构和时序 |
+| --- | --- |
+| `summary_delta` | `{"text":"本次自家报价…"}`，顺序追加简短总览。 |
+| `done` | 完整的现有对比 JSON 响应，含 `analysis` 和 `demo`。前端用最终总览和结构化分析替换片段。 |
+| `error` | `{"error":{"code":"ANALYSIS_FAILED","message":"分析中断，请重试。"}}`，用于响应头已发出后的失败，之后结束流。响应头发送前的校验错误继续返回 HTTP 错误。 |
+
+客户端主动停止或离开页面时关闭请求。服务端应停止可取消的上游生成并保留实际计费记录。前端不会自动重发分析请求。验收覆盖中文和表情跨网络分片、心跳、前缀补发、终态持久化时序、断线后轮询、旧 JSON 模式、终态前断流、主动停止及切换任务后的数据隔离。服务端落地后同步更新 `docs/api/openapi.json`。
