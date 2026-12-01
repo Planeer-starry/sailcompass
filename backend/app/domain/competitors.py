@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Optional
 
 from ..agents import call_llm_messages, load_prompt
@@ -19,6 +20,9 @@ MAX_COMPETITORS = 4
 EXTRACT_HTML_LIMIT = 60000
 MAX_CAVEATS = 8
 EVIDENCE_FIELDS = ("quote", "specs", "selling_points")
+_SUMMARY_PREFIX = re.compile(r'\s*(?:```(?:json)?\s*)?\{\s*"summary"\s*:\s*"', re.IGNORECASE)
+_JSON_STRING_PART = re.compile(r'(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*')
+_HIGH_SURROGATE = re.compile(r'(?:\\u[dD][89aAbB][0-9a-fA-F]{2})$')
 
 
 class FieldValidationError(ValueError):
@@ -299,14 +303,31 @@ def extract_product(html: str, url: str, cfg=None) -> dict:
     return normalize_extracted(parse_model_json(text), url)
 
 
-def analyze_products(own: dict, competitors: list[dict], cfg=None) -> dict:
+def analysis_messages(own: dict, competitors: list[dict], report_context: dict | None = None):
     products = [
         own if isinstance(own, dict) else {},
         *[item if isinstance(item, dict) else {} for item in (competitors or [])],
     ]
+    data = products if report_context is None else {"products": products, "report_context": report_context}
     messages = [
         {"role": "system", "content": load_prompt("competitor_analysis")},
-        {"role": "user", "content": json.dumps(products, ensure_ascii=False)},
+        {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
     ]
+    return messages, products
+
+
+def summary_preview(text: str) -> str:
+    """Decode complete JSON string units from the first field of a partial model response."""
+    prefix = _SUMMARY_PREFIX.match(text)
+    if prefix is None:
+        return ""
+    span = _JSON_STRING_PART.match(text, prefix.end())
+    raw = _HIGH_SURROGATE.sub("", span.group())
+    value = json.loads('"' + raw + '"')
+    return value.encode("utf-8", errors="replace").decode("utf-8").lstrip()
+
+
+def analyze_products(own: dict, competitors: list[dict], cfg=None, report_context: dict | None = None) -> dict:
+    messages, products = analysis_messages(own, competitors, report_context)
     text = call_llm_messages(messages, temperature=0.3, cfg=cfg)
     return normalize_analysis(parse_model_json(text), products)

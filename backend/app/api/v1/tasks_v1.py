@@ -19,6 +19,8 @@ from ...domain.pipeline import (
     run_demo_pipeline,
     run_pipeline,
 )
+from ...domain.report_stream import PREVIEW_KEY
+from ...domain.usage import summarize_usage
 from ...exporters import docx as docx_exporter
 from ...exporters import markdown as markdown_exporter
 from ...exporters import pdf as pdf_exporter
@@ -30,6 +32,7 @@ from .schemas import (
     ExportRequest,
     RetryRequest,
     TaskCreateRequest,
+    TaskUsageResponse,
     generate_to_info,
 )
 
@@ -217,6 +220,19 @@ def get_task_trace_v1(task_id: str):
     }
 
 
+@router.get("/api/v1/tasks/{task_id}/usage", response_model=TaskUsageResponse)
+def get_task_usage_v1(task_id: str):
+    """Return only report-linked aggregate billing data."""
+    repo = get_repository()
+    task = repo.get_task(task_id)
+    if task is None:
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    rows = repo.list_llm_calls(task_id)
+    # A report retried in demo mode can still have charges from prior real runs.
+    demo = bool((task.get("result") or {}).get("demo")) and not rows
+    return summarize_usage(rows, demo)
+
+
 @router.post("/api/v1/tasks/{task_id}/retry")
 def retry_task_v1(
     task_id: str,
@@ -262,7 +278,7 @@ def retry_task_v1(
             {"stage": exc.stage, "missing": list(exc.missing)},
         )
 
-    repo.update_task(task_id, status="running", error="", failed_stage="")
+    repo.update_task(task_id, status="running", error="", failed_stage="", **{PREVIEW_KEY: None})
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
     info = task.get("info") or {}

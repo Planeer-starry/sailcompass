@@ -1,15 +1,19 @@
 """LLM 网关基础：OpenAI 客户端、消息调用、提示词加载与产品信息拼装。"""
+import asyncio
 import os
 import time
+from contextlib import aclosing, suppress
 from urllib.parse import urlsplit
 
-from openai import OpenAI
+import anyio
+from openai import AsyncOpenAI, BadRequestError, OpenAI
 
 from ..config import APP_DIR
 from ..domain import catalog
+from ..domain.usage import call_usage
 from ..observability.logging import mask_secret
 from ..observability.metrics import observe_llm
-from ..storage.llm_trace import get_llm_context
+from ..storage.llm_trace import get_llm_context, get_llm_preview
 from ..storage.repository import record_llm_call
 
 # 提示词目录：backend/app/agents/prompts/
@@ -66,9 +70,9 @@ def _provider_host(cfg=None) -> str:
         return ""
 
 
-def _record_llm_call(provider: str, model: str, started: float, resp, status: str, error: str) -> None:
-    """写一行 llm_call：token 缺失记 0，密钥不进入任何字段"""
-    usage = getattr(resp, "usage", None) if resp is not None else None
+def _record_llm_call(provider: str, model: str, started: float, usage, status: str, error: str) -> None:
+    """写入用量和金额快照，保留 trace 旧字段的缺值语义。"""
+    details = call_usage(usage, provider, model)
     task_id, section = get_llm_context()
     record_llm_call(
         task_id=task_id or "",
@@ -78,8 +82,9 @@ def _record_llm_call(provider: str, model: str, started: float, resp, status: st
         model=model,
         prompt_version=PROMPT_VERSION,
         latency_ms=max(0, int((time.monotonic() - started) * 1000)),
-        tokens_in=int(getattr(usage, "prompt_tokens", 0) or 0),
-        tokens_out=int(getattr(usage, "completion_tokens", 0) or 0),
+        tokens_in=details["input_tokens"] or 0,
+        tokens_out=details["output_tokens"] or 0,
+        usage_details=details,
         status=status,
         error=error,
     )
@@ -98,6 +103,10 @@ def call_llm_messages(messages: list, temperature: float = 0.3, cfg=None) -> str
 
     成功与失败各写一行 llm_call（失败先记录再抛出）。
     """
+    preview = get_llm_preview()
+    if preview is not None:
+        return asyncio.run(_collect_stream(messages, temperature, cfg, preview))
+
     model = (cfg or {}).get("text_model") or os.getenv("MODEL")
     if not model:
         raise RuntimeError("缺少 MODEL，请检查 .env 文件")
@@ -114,13 +123,89 @@ def call_llm_messages(messages: list, temperature: float = 0.3, cfg=None) -> str
         if not text or not text.strip():
             raise RuntimeError("模型返回了空内容，请重试")
     except Exception as e:
-        _record_llm_call(provider, model, started, resp, "error", _safe_error(e, (cfg or {}).get("api_key", "")))
+        _record_llm_call(
+            provider, model, started, getattr(resp, "usage", None), "error",
+            _safe_error(e, (cfg or {}).get("api_key") or os.getenv("API_KEY", "")),
+        )
         raise
     finally:
         # 成功/失败都计入指标直方图，便于观察真实耗时与失败率
         observe_llm("text", time.monotonic() - started)
-    _record_llm_call(provider, model, started, resp, "success", "")
+    _record_llm_call(provider, model, started, getattr(resp, "usage", None), "success", "")
     return text.strip()
+
+
+def _new_stream_client(cfg=None) -> AsyncOpenAI:
+    base_url = (cfg or {}).get("base_url") or os.getenv("API_BASE_URL")
+    api_key = (cfg or {}).get("api_key") or os.getenv("API_KEY")
+    if not base_url or not api_key:
+        raise RuntimeError("缺少 API_BASE_URL 或 API_KEY，请检查 .env 文件")
+    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=180, max_retries=0)
+
+
+async def _open_text_stream(client, options, **request):
+    try:
+        return await client.chat.completions.create(**request, **options)
+    except BadRequestError as error:
+        parameter = getattr(error, "param", None)
+        if not options or parameter not in ("stream_options", "stream_options.include_usage"):
+            raise
+        # The provider rejected the parameter before accepting the generation.
+        return await client.chat.completions.create(**request)
+
+
+async def stream_llm_messages(messages: list, temperature: float = 0.3, cfg=None):
+    """Yield upstream text deltas and record one call, including cancelled streams."""
+    model = (cfg or {}).get("text_model") or os.getenv("MODEL")
+    if not model:
+        raise RuntimeError("缺少 MODEL，请检查 .env 文件")
+    client = _new_stream_client(cfg)
+    provider = _provider_host(cfg)
+    started = time.monotonic()
+    options = {}
+    if os.getenv("LLM_STREAM_INCLUDE_USAGE", "1").strip().lower() not in ("0", "false", "no"):
+        options["stream_options"] = {"include_usage": True}
+    upstream = None
+    usage = None
+    status, error = "cancelled", ""
+    has_text = False
+    try:
+        upstream = await _open_text_stream(
+            client, options, model=model, messages=messages, temperature=temperature, stream=True
+        )
+        async for chunk in upstream:
+            usage = getattr(chunk, "usage", None) or usage
+            if not chunk.choices:
+                continue
+            text = chunk.choices[0].delta.content
+            if text:
+                has_text = has_text or bool(text.strip())
+                yield text
+        if not has_text:
+            raise RuntimeError("模型返回了空内容，请重试")
+        status = "success"
+    except Exception as exc:
+        status = "error"
+        error = _safe_error(exc, (cfg or {}).get("api_key") or os.getenv("API_KEY", ""))
+        raise
+    finally:
+        with anyio.CancelScope(shield=True):
+            if upstream is not None:
+                with suppress(Exception):
+                    await upstream.close()
+            with suppress(Exception):
+                await client.close()
+            observe_llm("text", time.monotonic() - started)
+            await anyio.to_thread.run_sync(_record_llm_call, provider, model, started, usage, status, error)
+
+
+async def _collect_stream(messages, temperature, cfg, preview) -> str:
+    parts = []
+    async with aclosing(stream_llm_messages(messages, temperature, cfg)) as output:
+        async for text in output:
+            parts.append(text)
+            preview(text)
+    return "".join(parts).strip()
 
 
 def load_prompt(name: str) -> str:

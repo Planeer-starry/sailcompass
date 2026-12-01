@@ -1,13 +1,15 @@
 """四段流水线（后台任务体）：纯函数，去掉了 Request/HTTP 关注点。"""
 import time
+from uuid import uuid4
 
 from ..agents import compliance_check, localize_listing, market_insight, quality_check
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
-from ..storage.llm_trace import clear_llm_context, set_llm_context
 from ..storage.repository import get_repository
 from . import tools
 from .compliance import compliance_markdown
+from .report_stream import PREVIEW_KEY, ReportPreview
+from .rules import active_ruleset
 
 DEMO_STEP_SECONDS = 0.6      # 每段模拟耗时：四段 2.4 秒，配合前端 1.5 秒轮询可在 3 秒内出结果
 
@@ -42,11 +44,13 @@ def has_result(task: dict, section: str) -> bool:
     return value is not None
 
 
-def write_compliance_snapshot(task_id: str) -> None:
-    """合规结果落库后追加一条不可变快照，记录当时的四段版本与合规行。"""
+def write_compliance_snapshot(task_id: str, rules_version: int = 0) -> None:
+    """合规结果落库后追加一条不可变快照，记录当时的四段版本、合规行与该次体检使用的规则集版本。"""
     repo = get_repository()
     section_versions = {section: repo.get_current_version(task_id, section) for section in PIPELINE_STAGES}
-    repo.add_compliance_snapshot(task_id, section_versions, repo.get_compliance_rows(task_id))
+    repo.add_compliance_snapshot(
+        task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=rules_version
+    )
 
 
 def check_prerequisites(task: dict, start_stage: str) -> None:
@@ -72,13 +76,18 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
         return
 
     current_stage = start
+    run_id = uuid4().hex
     try:
         info = task.get("info", {}) or {}
-        data = build_demo_result(info)
+        # 一次体检只读一次规则集，演示结果的词库查询与快照版本都来自这次读取
+        ruleset = active_ruleset()
+        data = build_demo_result(info, ruleset)
         if start_idx == 0:
             task_manager.append_result(
                 task_id, demo=True, demo_notice=data.get("demo_notice", ""), tool_trace=data.get("tool_trace", {})
             )
+        else:
+            task_manager.append_result(task_id, demo=True, demo_notice=data.get("demo_notice", ""))
         rows = [dict(row, action_status="待处理") for row in data.get("compliance", [])]
         steps = [
             ("insight", {"insight": data.get("insight", "")}),
@@ -90,18 +99,23 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
             if index < start_idx:
                 continue
             current_stage = stage
-            task_manager.update_task(task_id, stage=stage, progress=index + 1)
-            time.sleep(DEMO_STEP_SECONDS)
-            task_manager.append_result(task_id, **patch)
-            task_manager.set_section_time(task_id, stage)
-            task_manager.set_current_version(task_id, stage, 1)
+            task_manager.update_task(task_id, stage=stage, progress=index + 1, **{PREVIEW_KEY: None})
             first_content = patch.get(stage, "")
             if stage == "compliance":
                 first_content = compliance_markdown(first_content)
+            if DEMO_STEP_SECONDS and first_content:
+                for part in (first_content[:len(first_content) // 2], first_content):
+                    task_manager.append_result(task_id, **{PREVIEW_KEY: {
+                        "run_id": run_id, "section": stage, "text": part,
+                    }})
+                    time.sleep(DEMO_STEP_SECONDS / 2)
+            task_manager.append_result(task_id, **patch)
+            task_manager.set_section_time(task_id, stage)
+            task_manager.set_current_version(task_id, stage, 1)
             task_manager.add_revision(task_id, stage, first_content, "首次直出", version=1)
             if stage == "compliance":
-                write_compliance_snapshot(task_id)
-        task_manager.update_task(task_id, status="done", stage="", progress=4)
+                write_compliance_snapshot(task_id, rules_version=ruleset["version"])
+        task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
         task_manager.update_task(
@@ -125,21 +139,22 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
     listing = result.get("listing")
     rows = result.get("compliance")
     word_result = None
+    ruleset = None
     current_stage = start
+    run_id = uuid4().hex
     try:
+        task_manager.append_result(task_id, demo=False, demo_notice="")
         for index, stage in enumerate(PIPELINE_STAGES):
             if index < start_idx:
                 continue
             current_stage = stage
-            task_manager.update_task(task_id, stage=stage, progress=index + 1)
+            task_manager.update_task(task_id, stage=stage, progress=index + 1, **{PREVIEW_KEY: None})
+            preview = ReportPreview(task_manager, task_id, run_id, stage)
 
             if stage == "insight":
                 # 市场洞察（llm 上下文仅包住模型调用，finally 必清）
-                set_llm_context(task_id, "insight")
-                try:
+                with preview.capture():
                     insight = market_insight(info, cfg=cfg)
-                finally:
-                    clear_llm_context()
                 task_manager.append_result(task_id, insight=insight)
                 task_manager.set_section_time(task_id, "insight")
                 task_manager.set_current_version(task_id, "insight", 1)
@@ -147,12 +162,11 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
 
             elif stage == "listing":
                 # 上架文案（中文）
-                set_llm_context(task_id, "listing")
-                try:
+                with preview.capture():
                     listing = localize_listing(info, insight, cfg=cfg)
-                finally:
-                    clear_llm_context()
-                word_result = tools.check_text(listing, info.get("platform", ""))
+                # 本次体检的规则集在此固定，合规段复用同一版本
+                ruleset = active_ruleset()
+                word_result = tools.check_text(listing, info.get("platform", ""), ruleset)
                 task_manager.append_result(task_id, listing=listing, tool_trace={
                     "word_check": word_result, "vision": False, "image": False, "export": False,
                 })
@@ -162,31 +176,27 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
 
             elif stage == "compliance":
                 # 合规体检（rows 结构化 + raw 原文留证）；复用 listing 时现算 word_result
+                if ruleset is None:
+                    ruleset = active_ruleset()
                 if word_result is None:
-                    word_result = tools.check_text(listing, info.get("platform", ""))
-                set_llm_context(task_id, "compliance")
-                try:
+                    word_result = tools.check_text(listing, info.get("platform", ""), ruleset)
+                with preview.capture():
                     rows, raw = compliance_check(info, listing, cfg=cfg, word_result=word_result)
-                finally:
-                    clear_llm_context()
                 task_manager.append_result(task_id, compliance=rows, compliance_raw=raw)
                 task_manager.set_section_time(task_id, "compliance")
                 task_manager.set_current_version(task_id, "compliance", 1)
                 task_manager.add_revision(task_id, "compliance", compliance_markdown(rows), "首次直出", version=1)
-                write_compliance_snapshot(task_id)
+                write_compliance_snapshot(task_id, rules_version=ruleset["version"])
 
             elif stage == "quality":
                 # 交叉质检（rows 复用合规段结果）
-                set_llm_context(task_id, "quality")
-                try:
+                with preview.capture():
                     quality = quality_check(info, insight, listing, rows, cfg=cfg)
-                finally:
-                    clear_llm_context()
                 task_manager.append_result(task_id, quality=quality)
                 task_manager.set_section_time(task_id, "quality")
                 task_manager.set_current_version(task_id, "quality", 1)
                 task_manager.add_revision(task_id, "quality", quality, "首次直出", version=1)
 
-        task_manager.update_task(task_id, status="done", stage="", progress=4)
+        task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
         task_manager.update_task(task_id, status="failed", error=str(e), failed_stage=current_stage)

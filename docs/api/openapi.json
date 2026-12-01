@@ -149,10 +149,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "JSON SSE events: status, section_delta, section, done",
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -931,6 +936,46 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/usage": {
+      "get": {
+        "summary": "Get Task Usage V1",
+        "description": "Return only report-linked aggregate billing data.",
+        "operationId": "get_task_usage_v1_api_v1_tasks__task_id__usage_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskUsageResponse"
+                }
               }
             }
           },
@@ -1733,10 +1778,15 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Comparison JSON or analysis SSE: summary_delta, done, error",
             "content": {
               "application/json": {
                 "schema": {}
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -1767,6 +1817,104 @@
             }
           },
           "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/rules": {
+      "get": {
+        "summary": "List Compliance Rules V1",
+        "description": "返回含停用记录在内的完整规则列表与当前是否可写。",
+        "operationId": "list_compliance_rules_v1_api_v1_compliance_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Compliance Rule V1",
+        "operationId": "create_compliance_rule_v1_api_v1_compliance_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/rules/{rule_id}": {
+      "patch": {
+        "summary": "Update Compliance Rule V1",
+        "operationId": "update_compliance_rule_v1_api_v1_compliance_rules__rule_id__patch",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleWriteRequest"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -2011,6 +2159,16 @@
             "type": "boolean",
             "title": "Analyze",
             "default": true
+          },
+          "report_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2042,6 +2200,24 @@
         ],
         "title": "ComplianceStatusRequest",
         "description": "M3a v1 合规处理状态：待处理 / 已整改 / 不适用 / 已确认"
+      },
+      "CostAmount": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount_micros": {
+            "type": "integer",
+            "title": "Amount Micros"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "amount_micros"
+        ],
+        "title": "CostAmount"
       },
       "ExportRequest": {
         "properties": {
@@ -2201,6 +2377,19 @@
         ],
         "title": "RecheckRequest"
       },
+      "ReportContext": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id"
+        ],
+        "title": "ReportContext"
+      },
       "RetryRequest": {
         "properties": {
           "from_stage": {
@@ -2271,6 +2460,90 @@
         "title": "RevisionVersionsRequest",
         "description": "M4a v1 删除历史版本：要删除的版本号列表"
       },
+      "RuleWriteRequest": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "market": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          }
+        },
+        "type": "object",
+        "title": "RuleWriteRequest",
+        "description": "M10 规则库写入请求：字段宽松，业务校验与归一交给 domain.rules"
+      },
       "SectionPatchRequest": {
         "properties": {
           "instruction": {
@@ -2293,6 +2566,74 @@
         "type": "object",
         "title": "SectionPatchRequest",
         "description": "M4a v1 段落改写：优先 instruction（模型改写），仅 content 时直接替换"
+      },
+      "SectionUsage": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "unpriced_calls": {
+            "type": "integer",
+            "title": "Unpriced Calls"
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/CostAmount"
+            },
+            "type": "array",
+            "title": "Costs"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "insight",
+                  "listing",
+                  "compliance",
+                  "quality"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "input_tokens",
+          "output_tokens",
+          "unpriced_calls",
+          "costs",
+          "section"
+        ],
+        "title": "SectionUsage"
       },
       "TaskCreateRequest": {
         "properties": {
@@ -2340,6 +2681,31 @@
         ],
         "title": "TaskCreateRequest",
         "description": "M3a v1 创建任务请求：字段与旧 GenerateRequest 一致，product 必填"
+      },
+      "TaskUsageResponse": {
+        "properties": {
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/SectionUsage"
+            },
+            "type": "array",
+            "title": "Breakdown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "demo",
+          "totals",
+          "breakdown"
+        ],
+        "title": "TaskUsageResponse"
       },
       "TestConfigRequest": {
         "properties": {
@@ -2392,6 +2758,56 @@
         "type": "object",
         "title": "TranslateRequest",
         "description": "05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语"
+      },
+      "UsageTotals": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "unpriced_calls": {
+            "type": "integer",
+            "title": "Unpriced Calls"
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/CostAmount"
+            },
+            "type": "array",
+            "title": "Costs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "input_tokens",
+          "output_tokens",
+          "unpriced_calls",
+          "costs"
+        ],
+        "title": "UsageTotals"
       },
       "ValidationError": {
         "properties": {

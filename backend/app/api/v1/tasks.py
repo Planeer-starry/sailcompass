@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from ...agents import llm_config
 from ...domain.pipeline import run_demo_pipeline, run_pipeline
+from ...domain.report_stream import PREVIEW_KEY
 from ...storage import memory as task_manager
 from ._deps import agent_cfg, force_demo
 from .schemas import GenerateRequest, generate_to_info
@@ -39,6 +40,6 @@ def get_task_status(task_id: str):
         "status": task["status"],
         "stage": task["stage"],
         "progress": task["progress"],
-        "result": task["result"],
+        "result": {key: value for key, value in task["result"].items() if key != PREVIEW_KEY},
         "error": task["error"],
     }

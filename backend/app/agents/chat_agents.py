@@ -1,5 +1,6 @@
 """对话类 Agent：协商改写 / Tab 追问 / 首页自由问答 / 多语翻译。"""
 from ..storage import memory as task_manager
+from ..storage.llm_trace import llm_scope
 from .client import build_info_text, call_llm, call_llm_messages, load_prompt
 
 
@@ -25,7 +26,8 @@ def answer_question(task_id: str, tab: str, context: str, question: str, cfg=Non
     messages = [{"role": "system", "content": system}]
     messages += task_manager.get_chat_history(task_id, tab)
     messages.append({"role": "user", "content": question})
-    answer = call_llm_messages(messages, temperature=0.3, cfg=cfg)
+    with llm_scope(task_id, tab):
+        answer = call_llm_messages(messages, temperature=0.3, cfg=cfg)
     task_manager.append_chat(task_id, tab, question, answer)
     return answer
 

@@ -1,0 +1,425 @@
+{
+  "by_platform": {
+    "Amazon": {
+      "source": "Amazon 商品发布与销售政策",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家后台，未取得可公开核验的官方原文链接。"
+    },
+    "TikTok Shop": {
+      "source": "TikTok Shop 卖家商品与广告政策",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家后台，未取得可公开核验的官方原文链接。"
+    },
+    "Shopee": {
+      "source": "Shopee 卖家中心商品发布规范",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家中心，未取得可公开核验的官方原文链接。"
+    },
+    "Temu": {
+      "source": "Temu 商家入驻与商品规范",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录商家后台，未取得可公开核验的官方原文链接。"
+    },
+    "AliExpress": {
+      "source": "AliExpress 商品发布规则",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家后台，未取得可公开核验的官方原文链接。"
+    },
+    "eBay": {
+      "source": "eBay 商品销售与刊登政策",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家中心，未取得可公开核验的官方原文链接。"
+    },
+    "Walmart": {
+      "source": "Walmart 卖家商品政策",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家中心，未取得可公开核验的官方原文链接。"
+    },
+    "Lazada": {
+      "source": "Lazada 卖家商品发布规范",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家中心，未取得可公开核验的官方原文链接。"
+    },
+    "Mercado Libre": {
+      "source": "Mercado Libre 商品刊登政策",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台政策页需登录卖家后台，未取得可公开核验的官方原文链接。"
+    },
+    "独立站": {
+      "source": "跨境电商独立站广告与商品合规通用参考",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：独立站无统一平台政策，需按目标市场广告法规逐项核对，未取得可核验的官方原文链接。"
+    },
+    "其他": {
+      "source": "跨境电商通用广告与商品合规参考",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：通用参考无对应平台官方政策，需按实际平台核对，未取得可核验的官方原文链接。"
+    }
+  },
+  "by_value": {},
+  "by_certification": {
+    "CE": {
+      "source": "欧盟 CE 标志",
+      "source_url": "https://single-market-economy.ec.europa.eu/single-market/ce-marking_en",
+      "verified": true,
+      "note": ""
+    },
+    "REACH": {
+      "source": "欧盟 REACH 法规",
+      "source_url": "https://environment.ec.europa.eu/topics/chemicals/reach-regulation_en",
+      "verified": true,
+      "note": ""
+    },
+    "RoHS": {
+      "source": "欧盟 RoHS 指令",
+      "source_url": "https://environment.ec.europa.eu/topics/waste-and-recycling/rohs-directive_en",
+      "verified": true,
+      "note": ""
+    },
+    "UKCA": {
+      "source": "英国 UKCA 标志",
+      "source_url": "https://www.gov.uk/guidance/using-the-ukca-marking",
+      "verified": true,
+      "note": ""
+    },
+    "PSE": {
+      "source": "日本电气用品安全法（PSE）",
+      "source_url": "https://www.meti.go.jp/english/policy/economy/consumer/pse/index.html",
+      "verified": true,
+      "note": ""
+    },
+    "LFGB": {
+      "source": "德国食品与日用品法（LFGB）",
+      "source_url": "https://www.gesetze-im-internet.de/lfgb/",
+      "verified": true,
+      "note": ""
+    },
+    "FCC": {
+      "source": "美国 FCC 第 47 编第 15 部分",
+      "source_url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15",
+      "verified": true,
+      "note": ""
+    },
+    "ANATEL": {
+      "source": "巴西国家电信局（ANATEL）认证要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "ASTM F963": {
+      "source": "美国 ASTM F963 玩具安全标准",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "CARB": {
+      "source": "美国加州空气资源委员会（CARB）甲醛排放法规",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "CE MDR": {
+      "source": "欧盟医疗器械法规（MDR 2017/745）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "CPC": {
+      "source": "美国儿童产品证书（CPC）要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "CSA": {
+      "source": "加拿大 CSA 认证标准",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：认证机构原文需订阅，未取得可核验的官方原文链接。"
+    },
+    "ECAS": {
+      "source": "阿联酋 ECAS 合格评定",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "EN71": {
+      "source": "欧盟 EN 71 玩具安全标准",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "ESMA": {
+      "source": "阿联酋标准化与计量局（ESMA）认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "FDA": {
+      "source": "美国食品药品监督管理局（FDA）相关要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "FDA 510(k)": {
+      "source": "美国 FDA 510(k) 上市前通知",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "FSC": {
+      "source": "森林管理委员会（FSC）认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：认证机构原文需订阅，未取得可核验的官方原文链接。"
+    },
+    "INMETRO": {
+      "source": "巴西 INMETRO 认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "ISED": {
+      "source": "加拿大 ISED 认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "JAS": {
+      "source": "日本农林规格（JAS）认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "KC": {
+      "source": "韩国 KC 认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "MHRA": {
+      "source": "英国药品和健康产品管理局（MHRA）注册",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "NOM": {
+      "source": "墨西哥 NOM 认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "PMDA": {
+      "source": "日本医药品医疗器械综合机构（PMDA）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "RCM": {
+      "source": "澳大利亚 RCM 合规标志",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "SABER": {
+      "source": "沙特 SABER 平台认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：平台页需登录，未取得可核验的官方原文链接。"
+    },
+    "SASO": {
+      "source": "沙特标准、计量和质量组织（SASO）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "ST": {
+      "source": "日本玩具安全标准（ST）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "TELEC": {
+      "source": "日本无线电设备（TELEC）认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "UL": {
+      "source": "美国 UL 安全认证",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：认证机构原文需订阅，未取得可核验的官方原文链接。"
+    },
+    "WEEE": {
+      "source": "欧盟废弃电子电气设备（WEEE）指令",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "按目标国确认": {
+      "source": "按目标市场准入监管要求确认",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：需按具体目标国确认认证要求，未取得可核验的官方原文链接。"
+    },
+    "电池运输": {
+      "source": "联合国危险品运输电池要求（UN38.3 等）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "食品接触材料": {
+      "source": "食品接触材料安全法规",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    }
+  },
+  "by_category_risk": {
+    "3C电子::无线认证": {
+      "source": "美国 FCC 第 47 编第 15 部分",
+      "source_url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15",
+      "verified": true,
+      "note": ""
+    },
+    "3C电子::电池运输": {
+      "source": "电池运输相关法规（UN38.3 等）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "3C电子::电压标识": {
+      "source": "目标市场电压与标识要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "家具家居::甲醛释放": {
+      "source": "甲醛释放限量法规（如 CARB）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点不可公开访问，未取得可核验的官方原文链接。"
+    },
+    "家具家居::承重标注": {
+      "source": "家具承重与安全标注要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "家具家居::木材检疫": {
+      "source": "木材及木制品检疫要求（如 ISPM 15）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "服装鞋帽::纤维成分": {
+      "source": "纺织品纤维成分标注要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "服装鞋帽::阻燃要求": {
+      "source": "纺织品阻燃性能要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "服装鞋帽::偶氮染料": {
+      "source": "禁用偶氮染料法规",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "母婴玩具::CPC 认证": {
+      "source": "美国儿童产品证书（CPC）要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "母婴玩具::小零件": {
+      "source": "玩具小零件安全要求（如 ASTM F963）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：标准原文为付费标准，未取得可公开核验的官方原文链接。"
+    },
+    "母婴玩具::邻苯二甲酸盐": {
+      "source": "邻苯二甲酸盐限制法规",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "医疗器械::FDA 510(k)/CE MDR": {
+      "source": "医疗器械上市前审批要求（FDA 510(k)/CE MDR）",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：监管机构站点未提供可核验的官方原文链接。"
+    },
+    "医疗器械::临床证据": {
+      "source": "医疗器械临床评价要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "医疗器械::标签与说明书": {
+      "source": "医疗器械标签与说明书要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "食品饮料::食品接触材料": {
+      "source": "食品接触材料安全法规",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "食品饮料::保质期标签": {
+      "source": "食品保质期与标签要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "食品饮料::成分标注": {
+      "source": "食品成分标注要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    }
+  },
+  "defaults": {
+    "banned_word": {
+      "source": "跨境电商平台通用广告禁用词参考",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：各平台政策页需登录，未取得可公开核验的官方原文链接。"
+    },
+    "risky_word": {
+      "source": "跨境电商平台通用广告风险词参考",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：各平台政策页需登录，未取得可公开核验的官方原文链接。"
+    },
+    "certification": {
+      "source": "目标市场准入认证通用要求",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    },
+    "category_risk": {
+      "source": "品类合规风险通用参考",
+      "source_url": "",
+      "verified": false,
+      "note": "待核实：未取得可核验的官方原文链接。"
+    }
+  }
+}
