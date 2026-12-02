@@ -101,16 +101,18 @@
       <button type="button" class="btn-ghost" @click="openClear">清空资料</button>
     </div>
 
-    <div v-if="clearOpen" class="modal-backdrop" @click.self="closeClear">
-      <div ref="clearModalEl" class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
-        <h3 id="pf-clear-title" class="modal-title">清空产品资料？</h3>
-        <p class="modal-text">将清空表单中的 7 项资料。已保存的资料可从草稿箱继续编辑。</p>
-        <div class="modal-actions">
-          <button type="button" class="btn-ghost" @click="closeClear">取消</button>
-          <button type="button" class="btn-danger" @click="confirmClear">确认清空</button>
+    <Transition name="dialog-layer">
+      <div v-if="clearOpen" class="modal-backdrop" @click.self="closeClear">
+        <div ref="clearModalEl" class="modal dialog-layer-panel" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
+          <h3 id="pf-clear-title" class="modal-title">清空产品资料？</h3>
+          <p class="modal-text">将清空表单中的 7 项资料。已保存的资料可从草稿箱继续编辑。</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-ghost" @click="closeClear">取消</button>
+            <button type="button" class="btn-danger" @click="confirmClear">确认清空</button>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
   </form>
 </template>
 
@@ -412,7 +414,7 @@ function confirmClear(): void {
   align-items: center;
   justify-content: center;
   padding: var(--sp-4);
-  background: rgb(16 38 48 / 40%);
+  background: rgb(18 45 82 / 34%);
 }
 
 .modal {
@@ -421,8 +423,10 @@ function confirmClear(): void {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-6);
-  background: var(--c-card);
+  border: 1px solid #fff;
+  background: var(--surface-day);
   border-radius: var(--r-card);
+  box-shadow: 0 24px 64px #173e7440;
 }
 
 .modal-title {

@@ -1,14 +1,17 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { ApiError } from '@/api/client'
+import { useRecognitionNotice } from './useRecognitionNotice'
 
 export function usePhotoRecognition<Result>(
   recognize: (file: File, signal: AbortSignal) => Promise<Result>,
   unavailable: string,
+  subject: string,
 ) {
   const photo = shallowRef<File | null>(null)
   const result = shallowRef<Result | null>(null)
   const busy = ref(false)
   const error = ref('')
+  useRecognitionNotice(busy, subject)
   let active: AbortController | undefined
 
   function cancel(): void {

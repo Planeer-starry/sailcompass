@@ -48,7 +48,7 @@ const review = ref('')
 const notice = ref('')
 const reviewInput = ref<HTMLTextAreaElement>()
 const { photo, result, busy, error, run, cancel } = usePhotoRecognition(
-  recognizeDocument, '当前服务尚未开通文档识别。可在下方手动输入原文。',
+  recognizeDocument, '当前服务尚未开通文档识别。可在下方手动输入原文。', '文档',
 )
 const recognized = computed(() => typeof result.value?.text === 'string' ? result.value.text.trim() : '')
 const warnings = computed(() => Array.isArray(result.value?.warnings) ? result.value.warnings.filter((item) => typeof item === 'string' && item.trim()) : [])

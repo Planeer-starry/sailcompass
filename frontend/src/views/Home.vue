@@ -43,7 +43,8 @@ import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
   inset: calc(-1 * var(--sp-6)) calc(-1 * var(--workspace-gutter)) auto;
   height: 700px;
   background: url('../assets/sail-harbor.webp') right bottom / cover no-repeat;
-  mask-image: linear-gradient(#0007, #000 15% 78%, transparent);
+  mask-image: linear-gradient(#0007, #000 15% 78%, transparent), linear-gradient(90deg, transparent, #000 48px);
+  mask-composite: intersect;
   content: '';
   pointer-events: none;
 }

@@ -71,7 +71,11 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 }
 
 @media (min-width: 1024px) {
-  .topbar { top: 24px; border-radius: 24px 24px 0 0; }
+  .topbar {
+    border-radius: var(--join-radius) calc(var(--frame-radius) - 1px) 0 0;
+    background: linear-gradient(90deg, var(--workspace-edge), transparent 48px), #edf6ffed;
+    border-bottom-color: #f8fbff9e;
+  }
   .brand { display: none; }
 }
 

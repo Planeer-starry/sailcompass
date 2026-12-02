@@ -6,7 +6,9 @@ from . import (
     ask,
     ask_v1,
     auth,
+    brand_operations_v1,
     catalog,
+    certificates_v1,
     chat,
     chat_v1,
     compat,
@@ -69,5 +71,8 @@ router.include_router(photo_intake_v1.router)
 # M15：个人 API 配置 + 首页运营面板与全局搜索
 router.include_router(account_models.router)
 router.include_router(dashboard.router)
+# M15 第2轮：品牌运营 Agent + 证书核验
+router.include_router(brand_operations_v1.router)
+router.include_router(certificates_v1.router)
 
 __all__ = ["router"]

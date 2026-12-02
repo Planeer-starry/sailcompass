@@ -3,6 +3,7 @@ import json
 
 from fastapi.responses import JSONResponse
 
+from ...agents import llm_config
 from ...auth import principal
 from ...config import APP_DIR
 
@@ -25,8 +26,25 @@ def force_demo(request) -> bool:
 
 
 def agent_cfg(cfg: dict):
-    """请求头触发的配置才透传给 Agent；.env 路径返回 None，沿用原全局单例"""
+    """请求头触发的配置才透传给 Agent；.env / 个人配置返回 None，沿用按 cfg 构造的临时客户端"""
     return cfg if cfg.get("from_header") else None
+
+
+def demo_for(request, cfg: dict, capability: str) -> bool:
+    """按身份与能力配置判定是否演示。
+
+    - visitor：一律演示；
+    - admin / user：对应能力未配置即演示；
+    - legacy / machine：沿用旧 X-Force-Mode: demo，且能力未配置时演示。
+    """
+    identity = principal(request)
+    if identity == "visitor":
+        return True
+    ready = llm_config.capability_ready(cfg, capability)
+    if identity in ("admin", "user"):
+        return not ready
+    forced = request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
+    return forced or not ready
 
 
 def load_demo_data() -> dict:

@@ -67,6 +67,7 @@ import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ProductTableFill from './ProductTableFill.vue'
+import { useRecognitionNotice } from '@/composables/useRecognitionNotice'
 
 const MAX_SIZE = 20 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png']
@@ -99,6 +100,7 @@ const emit = defineEmits<{
 
 const fileRef = ref<HTMLInputElement | null>(null)
 const busy = ref(false)
+useRecognitionNotice(busy, '商品照片')
 const error = ref('')
 const diff = ref<DiffItem[]>([])
 const selected = ref<PhotoField[]>([])

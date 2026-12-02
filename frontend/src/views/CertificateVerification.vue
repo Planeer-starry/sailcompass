@@ -145,7 +145,7 @@ const review = reactive<Pick<CertificateReview, 'outcome' | 'checked_fields' | '
   outcome: 'inconclusive', checked_fields: [], source_url: '', note: '',
 })
 const { photo, result: recognition, busy: recognizing, error: recognitionError, run: recognize, cancel: cancelRecognition } =
-  usePhotoRecognition(recognizeCertificate, '当前服务尚未接通证书识别。请手动填入证书资料。')
+  usePhotoRecognition(recognizeCertificate, '当前服务尚未接通证书识别。请手动填入证书资料。', '证书')
 const cameraOpen = ref(false)
 const pdfInput = ref<HTMLInputElement>()
 const fileError = ref('')

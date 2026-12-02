@@ -397,18 +397,16 @@ defineExpose({ open })
   font-size: 16px;
 }
 
-.shortcuts-enter-active,
-.shortcuts-leave-active {
-  transition: opacity 210ms ease-out;
-}
+.shortcuts-enter-active { transition: opacity 235ms var(--ease-arrive); }
+.shortcuts-leave-active { transition: opacity var(--motion-exit); }
 
 .shortcuts-enter-active li,
 .shortcuts-leave-active li {
   transition: transform var(--motion-fast), opacity var(--motion-fast);
 }
 
-.shortcuts-enter-active li:first-child {
-  transition-delay: 35ms;
+.shortcuts-enter-active li:nth-child(2) {
+  transition-delay: 45ms;
 }
 
 .shortcuts-enter-from,
@@ -481,6 +479,8 @@ defineExpose({ open })
 .assistant-dialog[open] {
   animation: assistant-in var(--motion-enter) both;
 }
+
+.assistant-dialog[open]::backdrop { animation: backdrop-arrival var(--motion-enter); }
 
 .assistant-dialog--compact {
   height: auto;

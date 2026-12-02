@@ -7,7 +7,7 @@ import time
 
 from openai import OpenAI
 
-from ..auth import principal
+from ..auth import current_user_id, principal
 
 
 def _header(request, name: str) -> str:
@@ -120,3 +120,73 @@ def test_llm_config(base_url: str, api_key: str, model: str) -> dict:
     except Exception as e:
         return {"ok": False, "error": (f"{type(e).__name__}: {e}")[:300]}
     return {"ok": True, "latency_ms": int((time.time() - started) * 1000)}
+
+def _empty_config() -> dict:
+    """三类能力全空的配置骨架，供个人未配置与访客使用。"""
+    return {
+        "base_url": "",
+        "api_key": "",
+        "text_model": "",
+        "vision_model": "",
+        "image_model": "",
+        "vision_base_url": "",
+        "vision_api_key": "",
+        "image_base_url": "",
+        "image_api_key": "",
+        "from_header": False,
+    }
+
+
+def _personal_config(user_id: str) -> dict:
+    """普通账号：只读本人加密配置并解密，不使用平台 .env 配置。"""
+    if not user_id:
+        return _empty_config()
+    from ..secure_store import decrypt_secret
+    from ..storage.repository import get_repository
+
+    cfg = _empty_config()
+    for row in get_repository().list_personal_models(user_id):
+        kind = row.get("kind")
+        base_url = row.get("base_url", "")
+        model = row.get("model", "")
+        api_key = decrypt_secret(row.get("api_key_enc", "")) or ""
+        if kind == "text":
+            cfg["base_url"], cfg["api_key"], cfg["text_model"] = base_url, api_key, model
+        elif kind == "vision":
+            cfg["vision_base_url"] = base_url
+            cfg["vision_api_key"] = api_key
+            cfg["vision_model"] = model
+        elif kind == "image":
+            cfg["image_base_url"] = base_url
+            cfg["image_api_key"] = api_key
+            cfg["image_model"] = model
+    return cfg
+
+
+def resolve_capability_config(request) -> dict:
+    """按会话身份解析能力配置（M15 第2轮）。
+
+    - admin：平台 .env 配置；
+    - user：本人个人配置（不回落平台，防止越权）；
+    - legacy / machine：沿用 header > .env 旧语义；
+    - visitor：全空（只能走演示）。
+    """
+    identity = principal(request)
+    if identity == "admin":
+        return _env_config()
+    if identity == "user":
+        return _personal_config(current_user_id(request))
+    if identity in ("legacy", "machine"):
+        return _header_config(request)
+    return _empty_config()
+
+
+def capability_ready(cfg: dict, capability: str) -> bool:
+    """指定能力三件套是否齐全。"""
+    if capability == "text":
+        return text_ready(cfg)
+    if capability == "vision":
+        return vision_ready(cfg)
+    if capability == "image":
+        return image_ready(cfg)
+    return False

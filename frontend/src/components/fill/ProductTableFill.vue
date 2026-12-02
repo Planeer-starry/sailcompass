@@ -76,7 +76,7 @@ const props = defineProps<{ modelValue: TaskInfo }>()
 const emit = defineEmits<{ apply: [patch: Partial<TaskInfo>, uncertain: Field[]] }>()
 const catalog = useCatalogStore()
 const { photo, result, busy, error, run, cancel } = usePhotoRecognition(
-  recognizeProductTable, '当前服务尚未开通表格识别。可在下方手动填写产品资料。',
+  recognizeProductTable, '当前服务尚未开通表格识别。可在下方手动填写产品资料。', '商品资料表',
 )
 const notice = ref('')
 const activeIndex = ref('')

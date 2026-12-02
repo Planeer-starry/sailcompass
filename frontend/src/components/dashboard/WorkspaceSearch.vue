@@ -97,6 +97,7 @@ summary .app-icon { color: var(--c-primary); }
 summary::-webkit-details-marker { display: none; }
 .search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: var(--shadow-panel); }
 label { font-weight: 650; }
+details[open] .search-panel { transform-origin: top left; animation: panel-arrival var(--motion-enter); }
 input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
 ul { margin: 0; padding: 0; list-style: none; }
 p { margin: 0; color: var(--c-ink-2); }
