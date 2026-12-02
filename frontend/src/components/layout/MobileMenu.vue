@@ -57,6 +57,7 @@ import { inject, ref, watch } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, opensAssistant } from './navLinks'
 
 const emit = defineEmits<{ 'open-assistant': [] }>()
@@ -66,7 +67,7 @@ const primaryLinks = [
   { ...navGroups[0].links[1], short: '工作台' },
   { ...navGroups[1].links[0], short: '小罗盘' },
 ]
-const extraLinks = [...navGroups[1].links.slice(1), ...navGroups[2].links]
+const extraLinks = [reportEntries[0], ...reportHubLinks, ...navGroups[1].links.slice(1), ...navGroups[2].links]
 const route = inject(routeLocationKey, null)
 const open = ref(false)
 const drawer = ref<HTMLElement | null>(null)

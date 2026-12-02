@@ -25,11 +25,13 @@ import { reportEntries } from '@/data/dashboard'
 
 const shortcuts = [
   ...reportEntries,
+  { label: '报告工作台', to: '/report', keywords: '新建报告 生成资料 表单' },
   { label: '小罗盘问答', to: '/ask', keywords: '智能 问答' },
   { label: '多语翻译', to: '/translate', keywords: '文档 OCR' },
   { label: '智能生图', to: '/image', keywords: '图片 生成' },
   { label: '选品策略', to: '/strategies', keywords: '选品 验证' },
   { label: '销量预测与选品', to: '/sales-forecast', keywords: '市场 趋势 上架 试卖 热卖 预测 选品' },
+  { label: '草稿箱', to: '/drafts', keywords: '报告草稿 自动保存 继续编辑' },
   { label: '近期运营动态', to: '/activity', keywords: '通知 报告 活动' },
   { label: '专业版', to: '/plans', keywords: '套餐 升级' },
   { label: '设置', to: '/settings', keywords: '账号 模型 API' },
@@ -90,7 +92,8 @@ watch([open, query], ([visible, value], _, onCleanup) => {
 </script>
 
 <style scoped>
-summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
+summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); width: clamp(240px, 24vw, 360px); padding-inline: var(--sp-4); border: 1px solid #f7fbff; border-radius: 999px; background: linear-gradient(110deg, #dcecff, #f8fbff); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
+summary .app-icon { color: var(--c-primary); }
 summary::-webkit-details-marker { display: none; }
 .search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: var(--shadow-panel); }
 label { font-weight: 650; }

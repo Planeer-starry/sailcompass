@@ -29,8 +29,12 @@ export const navGroups = [
   },
 ] as const
 
-export function isReportDetail(link: string, path?: string): boolean {
-  return link === '/report' && Boolean(path?.startsWith('/report/'))
+export function isReportDetail(link: string, path?: string, section?: unknown): boolean {
+  if (path === '/report' || path === '/drafts') return link === '/products'
+  if (!path?.startsWith('/report/')) return false
+  const destination = section === 'insight' ? '/insights' : section === 'listing' ? '/listing'
+    : section === 'compliance' ? '/compliance' : '/products'
+  return link === destination || link === '/report'
 }
 
 export function opensAssistant(event: MouseEvent, destination: string): boolean {

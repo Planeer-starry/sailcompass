@@ -97,13 +97,14 @@
         {{ submitting ? '生成中…' : '生成出海报告' }}
         <AppIcon v-if="!submitting" name="arrow" />
       </button>
+      <slot name="actions-extra" />
       <button type="button" class="btn-ghost" @click="openClear">清空资料</button>
     </div>
 
     <div v-if="clearOpen" class="modal-backdrop" @click.self="closeClear">
       <div ref="clearModalEl" class="modal" role="dialog" aria-modal="true" aria-labelledby="pf-clear-title">
         <h3 id="pf-clear-title" class="modal-title">清空产品资料？</h3>
-        <p class="modal-text">将清空已填写的 7 项资料，清空后需要重新填写。</p>
+        <p class="modal-text">将清空表单中的 7 项资料。已保存的资料可从草稿箱继续编辑。</p>
         <div class="modal-actions">
           <button type="button" class="btn-ghost" @click="closeClear">取消</button>
           <button type="button" class="btn-danger" @click="confirmClear">确认清空</button>
@@ -130,6 +131,7 @@ const props = withDefaults(defineProps<{ modelValue: TaskInfo; submitting?: bool
 const emit = defineEmits<{
   (e: 'update:modelValue', value: TaskInfo): void
   (e: 'submit', value: TaskInfo): void
+  (e: 'clear'): void
 }>()
 
 const catalog = useCatalogStore()
@@ -211,6 +213,7 @@ function closeClear(): void {
 function confirmClear(): void {
   error.value = ''
   clearOpen.value = false
+  emit('clear')
   emit('update:modelValue', {
     product: '',
     selling_points: '',

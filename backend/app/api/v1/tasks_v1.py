@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 
 from ...agents import llm_config
+from ... import auth
 from ...domain.compliance import compliance_markdown
 from ...domain.pipeline import (
     MissingPrerequisiteError,
@@ -138,7 +139,7 @@ def create_task_v1(
     cfg = llm_config.resolve_llm_config(request)
     info = generate_to_info(req)
     repo = get_repository()
-    task_id = repo.create_task()
+    task_id = repo.create_task(owner_id=auth.current_user_id(request))
     repo.update_task(task_id, info=info)
     _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
     return {"task": _task_brief(task_id, repo.get_task(task_id))}

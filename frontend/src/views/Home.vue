@@ -2,36 +2,18 @@
   <section class="home">
     <header class="hero">
       <div class="hero-copy">
-        <h1>出海运营工作台</h1>
-        <p>查看市场趋势、审阅报告，或从一份产品资料开始分析。</p>
-        <RouterLink class="hero-action" to="/report">新建出海报告 <AppIcon name="arrow" /></RouterLink>
+        <h1>您好，欢迎使用 SailCompass</h1>
+        <p>查看市场趋势，分析商品并生成出海报告。</p>
       </div>
+      <RouterLink class="hero-action" to="/report"><AppIcon name="plus" /> 新建出海报告</RouterLink>
     </header>
-
-    <nav class="report-entries" aria-label="产品报告工具">
-      <RouterLink v-for="item in reportEntries" :key="item.to" :to="item.to">
-        <AppIcon :name="item.icon" /><strong>{{ item.label }}</strong>
-      </RouterLink>
-    </nav>
 
     <DashboardOverview />
 
-    <div class="home-grid">
-      <ActivityFeed />
-      <aside class="next-actions" aria-label="策略和专业版">
-        <section class="strategy">
-          <AppIcon name="insight" />
-          <h2>下一阶段选品</h2>
-          <p>查看各市场的候选商品、销量区间和试卖建议。</p>
-          <RouterLink to="/sales-forecast">查看销量预测 <AppIcon name="arrow" /></RouterLink>
-        </section>
-        <section class="plans">
-          <AppIcon name="spark" />
-          <div><h2>专业版</h2><p>查看套餐能力和升级方式。</p></div>
-          <RouterLink to="/plans">查看专业版 <AppIcon name="arrow" /></RouterLink>
-        </section>
-      </aside>
-    </div>
+    <aside class="quick-links" aria-label="选品和专业版">
+      <RouterLink to="/sales-forecast"><AppIcon name="insight" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
+    </aside>
 
     <section class="fill-section" aria-labelledby="home-fill-title">
       <h2 id="home-fill-title">选择填表方式</h2>
@@ -50,64 +32,46 @@
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
-import ActivityFeed from '@/components/dashboard/ActivityFeed.vue'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
-import { reportEntries } from '@/data/dashboard'
 </script>
 
 <style scoped>
-.home { display: grid; gap: var(--sp-6); min-width: 0; }
+.home { position: relative; isolation: isolate; display: grid; gap: var(--sp-4); min-width: 0; }
+.home::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--sp-6)) calc(-1 * var(--workspace-gutter)) auto;
+  height: 700px;
+  background: url('../assets/sail-harbor.webp') right bottom / cover no-repeat;
+  mask-image: linear-gradient(#0007, #000 15% 78%, transparent);
+  content: '';
+  pointer-events: none;
+}
 .hero {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  min-height: clamp(190px, 24vw, 286px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
-  padding: clamp(20px, 4vw, 52px);
-  overflow: hidden;
-  border-radius: 22px;
-  background: var(--c-rail);
-  box-shadow: var(--shadow-panel);
-}
-.hero::before, .hero::after { position: absolute; inset: 0; z-index: -1; content: ''; }
-.hero::before {
-  background: url('../assets/compass-hero.webp') center / cover no-repeat;
-  filter: saturate(.48) hue-rotate(-22deg);
-}
-.hero::after {
-  background: linear-gradient(90deg, var(--c-rail) 12%, color-mix(in srgb, var(--c-rail) 88%, transparent) 42%, color-mix(in srgb, var(--c-rail) 18%, transparent) 82%);
+  gap: var(--sp-3);
+  min-height: 64px;
 }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-.hero h1 { color: var(--c-card); font-size: clamp(29px, 4vw, 56px); font-weight: 800; line-height: 1.2; }
-.hero p { max-width: 36rem; margin: var(--sp-2) 0 var(--sp-4); color: var(--c-night-muted); }
-.hero-action { display: inline-flex; min-height: var(--h-control); align-items: center; gap: var(--sp-2); padding-inline: var(--sp-3); border-radius: var(--r-control); background: var(--c-brass); color: var(--c-rail); font-weight: 750; text-decoration: none; }
-.hero-action:hover { background: var(--c-brass-hover); }
-.report-entries { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.report-entries a { display: inline-flex; align-items: center; min-height: var(--h-control); gap: var(--sp-2); padding: 0 var(--sp-3); }
-.report-entries a, .fill-links a { color: var(--c-ink); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-control); text-decoration: none; }
-.report-entries a:hover, .fill-links a:hover { background: var(--c-selected); }
-.report-entries .app-icon, .fill-links .app-icon { color: var(--c-primary); }
-.home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
-.next-actions, .fill-section { display: grid; min-width: 0; gap: var(--sp-3); }
-.strategy, .plans { display: grid; min-width: 0; align-items: start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); }
-.strategy { background: var(--c-selected); }
-.strategy > .app-icon { font-size: 24px; color: var(--c-primary); }
-.plans { grid-template-columns: auto minmax(0,1fr); background: var(--c-card); }
-.plans > .app-icon { margin-top: 4px; color: var(--c-primary); }
-.plans a { grid-column: 2; }
+.hero h1 { color: var(--c-ink); font-size: clamp(25px, 2.45vw, 38px); font-weight: 760; line-height: 1.23; }
+.hero p { margin-top: var(--sp-1); color: var(--c-ink-2); }
+.hero-action { display: inline-flex; min-height: var(--h-control); align-items: center; gap: var(--sp-2); padding-inline: var(--sp-4); border-radius: 999px; background: var(--surface-action); color: #fff; box-shadow: 0 6px 16px #226bcc26; font-weight: 700; text-decoration: none; }
+.hero-action:hover { background: var(--c-primary-hover); }
+.fill-section { display: grid; min-width: 0; gap: var(--sp-3); }
+.quick-links, .fill-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
+.quick-links a, .fill-links a { display: grid; min-width: 0; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); color: var(--c-ink); background: var(--surface-glass); border: 1px solid #f8fcff; border-radius: var(--r-card); text-decoration: none; box-shadow: var(--shadow-card); }
+.quick-links a:hover, .fill-links a:hover { background: var(--c-selected); }
+.quick-links .app-icon, .fill-links .app-icon { color: var(--c-primary); }
+.quick-links small { display: block; color: var(--c-ink-2); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
-:is(.strategy, .plans, .fill-links) p { color: var(--c-ink-2); }
-:is(.strategy, .plans) a { display: inline-flex; justify-self: start; align-items: center; gap: var(--sp-2); min-height: var(--h-control); color: var(--c-primary); font-weight: 650; }
-.fill-links { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--sp-3); }
-.fill-links a { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); padding: var(--sp-3); }
+.fill-links p { color: var(--c-ink-2); }
+.fill-links { grid-template-columns: repeat(3,minmax(0,1fr)); }
 a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.hero-action:focus-visible { outline: 2px solid var(--c-brass-hover); outline-offset: 3px; box-shadow: none; }
 @media (max-width: 770px) {
-  .home { gap: var(--sp-4); }
-  .home-grid, .fill-links { grid-template-columns: minmax(0,1fr); }
-  .hero::before { background-position: 82% center; }
-  .hero::after {
-    background: linear-gradient(90deg, var(--c-rail), color-mix(in srgb, var(--c-rail) 78%, transparent));
-  }
+  .quick-links, .fill-links { grid-template-columns: minmax(0,1fr); }
+  .home::before { display: none; }
 }
 </style>

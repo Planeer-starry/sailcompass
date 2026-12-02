@@ -464,8 +464,8 @@ watch(activeSection, () => {
   min-width: 0;
   padding: 16px;
   border-radius: var(--r-card);
-  background: var(--surface-night);
-  color: var(--c-card);
+  background: linear-gradient(132deg, #e0edff, #eaeaff);
+  color: var(--c-ink);
 }
 
 .review-head h2 {
@@ -474,7 +474,7 @@ watch(activeSection, () => {
   line-height: 23px;
 }
 
-.review-head p { margin: 2px 0 0; color: var(--c-night-muted); }
+.review-head p { margin: 2px 0 0; color: var(--c-ink-2); }
 
 .review-icon {
   display: grid;
@@ -483,8 +483,8 @@ watch(activeSection, () => {
   height: 40px;
   flex: none;
   border-radius: 12px;
-  background: var(--c-night-lift);
-  color: var(--c-brass);
+  background: linear-gradient(140deg, #d8f0ff, #b9d8fb);
+  color: var(--c-primary);
   font-size: 18px;
 }
 
@@ -492,6 +492,11 @@ watch(activeSection, () => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  padding: clamp(14px, 2.2vw, 26px);
+  border: 1px solid #f9fcff;
+  border-radius: var(--r-card);
+  background: linear-gradient(110deg, #fafcff, #dceeff);
+  box-shadow: var(--shadow-card);
 }
 
 .report-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }

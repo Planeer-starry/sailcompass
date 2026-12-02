@@ -1,10 +1,14 @@
 <template>
   <section class="workbench">
     <header class="page-head">
-      <h1 class="title">出海四项报告</h1>
-      <p class="desc">
-        填好产品资料后生成报告，审阅内容并处理合规风险即可导出。
-      </p>
+      <div class="page-intro">
+        <span class="page-icon"><AppIcon name="box" /></span>
+        <div>
+          <h1 class="title">出海四项报告</h1>
+          <p class="desc">填写产品资料，生成并审阅报告。</p>
+        </div>
+      </div>
+      <a class="example-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
     </header>
 
     <ol class="workbench-steps" aria-label="报告流程">
@@ -56,7 +60,17 @@
               {{ label }} · AI 推测，请确认
             </span>
           </div>
-          <ProductForm v-model="info" :submitting="submitting" @submit="onSubmit" />
+          <ProductForm v-model="info" :submitting="submitting" @submit="onSubmit" @clear="detachDraft">
+            <template #actions-extra>
+              <button class="example-button" type="button" :disabled="!canSaveDraft || submitting" @click="saveManually">
+                <AppIcon name="draft" /> 保存草稿
+              </button>
+            </template>
+          </ProductForm>
+          <p v-if="draftError" class="submit-error" role="alert">{{ draftError }}</p>
+          <p v-else-if="draftNotice" class="desc" role="status">{{ draftNotice }}</p>
+          <p v-else-if="checkingDraftScope" class="desc" role="status">正在确认草稿归属…</p>
+          <p v-else class="desc">编辑内容会自动保存到当前浏览器的草稿箱。</p>
           <p v-if="error" class="submit-error" role="alert">{{ error }}</p>
         </section>
       </div>
@@ -85,7 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { createTask, type TaskInfo } from '@/api/endpoints/tasks'
@@ -94,13 +108,17 @@ import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
+import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { reportSection } from '@/data/dashboard'
+import {
+  emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
+} from '@/data/reportDrafts'
 import { useCatalogStore } from '@/stores/catalog'
 import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 type FillField = keyof TaskInfo
-const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown }>()
+const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown; initialDraft?: unknown }>()
 
 const FIELD_LABELS: Record<FillField, string> = {
   product: '产品名称',
@@ -116,6 +134,14 @@ const router = useRouter()
 const taskStore = useTaskStore()
 const prefillStore = usePrefillStore()
 const catalog = useCatalogStore()
+const { scope: draftScope, checking: checkingDraftScope } = useReportDraftScope()
+const draftNotice = ref('')
+const draftError = ref('')
+let currentDraft: ReportDraft | null = null
+let activeScope: string | null = null
+let savedContent = ''
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+let disposed = false
 
 const mode = ref<FillMode>('manual')
 watch(
@@ -123,17 +149,9 @@ watch(
   (value) => { mode.value = value === 'intent' || value === 'photo' ? value : 'manual' },
   { immediate: true },
 )
-const info = ref<TaskInfo>({
-  product: '',
-  selling_points: '',
-  params: '',
-  category: '',
-  platform: '',
-  market: '',
-  languages: [],
-})
+const info = ref<TaskInfo>(emptyReportInfo())
 watch([() => props.initialCategory, () => catalog.categories], ([category, available]) => {
-  if (typeof category === 'string' && available.includes(category) && !info.value.category) {
+  if (!props.initialDraft && typeof category === 'string' && available.includes(category) && !info.value.category) {
     info.value.category = category
   }
 }, { immediate: true })
@@ -141,6 +159,7 @@ const submitting = ref(false)
 const error = ref('')
 const exampleNotice = ref('')
 const productReady = computed(() => Boolean(info.value.product.trim()))
+const canSaveDraft = computed(() => Boolean(draftScope.value && hasDraftContent(info.value)))
 const optionalFilled = computed(() => {
   const { selling_points, params, category, platform, market, languages } = info.value
   return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
@@ -200,6 +219,96 @@ watch(info, (next) => {
   aiMarked.value = marked
 })
 
+function snapshotDraft(): DraftContent {
+  const aiFields = (Object.keys(FIELD_LABELS) as FillField[])
+    .filter((field) => aiMarked.value[field] !== undefined && aiMarked.value[field] === serialize(info.value[field]))
+  return { info: { ...info.value, languages: [...info.value.languages] }, aiFields }
+}
+
+function persistDraft(): void {
+  clearTimeout(saveTimer)
+  if (!activeScope || !hasDraftContent(info.value)) return
+  const content = snapshotDraft()
+  const fingerprint = JSON.stringify(content)
+  if (savedContent === fingerprint) return
+  try {
+    const previous = currentDraft
+    currentDraft = writeReportDraft(activeScope, content, previous)
+    savedContent = fingerprint
+    draftError.value = ''
+    draftNotice.value = previous && previous.id !== currentDraft.id
+      ? '草稿在其他页面更新过，当前内容已另存。'
+      : '已自动保存到草稿箱。'
+  } catch {
+    draftError.value = '浏览器暂时无法保存草稿，当前内容仍可编辑。'
+  }
+}
+
+function saveManually(): void {
+  if (!canSaveDraft.value) return
+  persistDraft()
+  if (!draftError.value && !draftNotice.value) draftNotice.value = '已保存到草稿箱。'
+}
+
+function detachDraft(): void {
+  persistDraft()
+  const kept = currentDraft !== null
+  currentDraft = null
+  savedContent = ''
+  if (!draftError.value) draftNotice.value = kept ? '资料已清空。可在草稿箱继续编辑原稿。' : '资料已清空。'
+}
+
+watch([draftScope, () => props.initialDraft], ([scope, id], previous) => {
+  persistDraft()
+  const [, previousId] = previous ?? []
+  const accountChanged = activeScope !== null && activeScope !== scope
+  activeScope = scope
+  currentDraft = null
+  savedContent = ''
+  draftError.value = draftNotice.value = ''
+  if (accountChanged) {
+    info.value = emptyReportInfo()
+    aiMarked.value = {}
+  }
+  if (!scope) return
+  if (typeof id !== 'string' || !id) {
+    if (previousId) {
+      info.value = emptyReportInfo()
+      aiMarked.value = {}
+    }
+    persistDraft()
+    return
+  }
+  try {
+    const draft = readReportDraft(scope, id)
+    if (!draft) {
+      info.value = emptyReportInfo()
+      aiMarked.value = {}
+      draftError.value = '找不到这份草稿，请返回草稿箱查看。'
+      return
+    }
+    currentDraft = draft
+    info.value = draft.info
+    aiMarked.value = Object.fromEntries(draft.aiFields.map((field) => [field, serialize(draft.info[field])]))
+    savedContent = JSON.stringify(snapshotDraft())
+    draftNotice.value = '已打开本地草稿，修改会自动保存。'
+  } catch {
+    draftError.value = '浏览器暂时无法读取草稿。'
+  }
+}, { immediate: true })
+
+watch([info, aiMarked], () => {
+  clearTimeout(saveTimer)
+  if (activeScope && hasDraftContent(info.value)) saveTimer = setTimeout(persistDraft, 450)
+}, { deep: true })
+
+window.addEventListener('pagehide', persistDraft)
+onBeforeUnmount(() => {
+  disposed = true
+  persistDraft()
+  window.removeEventListener('pagehide', persistDraft)
+})
+
 function onIntentApply(value: TaskInfo, aiFields: FillField[]): void {
   markAi(value, aiFields)
 }
@@ -212,6 +321,10 @@ async function onSubmit(values: TaskInfo): Promise<void> {
   if (submitting.value) return
   error.value = ''
   submitting.value = true
+  persistDraft()
+  const submittedContent = JSON.stringify(snapshotDraft())
+  const submittedDraft = savedContent === submittedContent ? currentDraft : null
+  const submittedScope = activeScope
   try {
     const { task } = await createTask({
       product: values.product.trim(),
@@ -222,6 +335,16 @@ async function onSubmit(values: TaskInfo): Promise<void> {
       market: values.market || undefined,
       languages: values.languages.length ? values.languages : undefined,
     })
+    if (!task?.id) throw new Error('Missing report task ID')
+    if (submittedDraft && submittedScope) {
+      try {
+        removeReportDraft(submittedScope, submittedDraft)
+      } catch {
+        // 草稿清理失败时保留原稿，已接受的报告仍可打开。
+      }
+    }
+    if (disposed) return
+    if (submittedContent === JSON.stringify(snapshotDraft())) savedContent = submittedContent
     taskStore.setTask(task)
     const section = reportSection(props.initialSection)
     await router.push(section ? { name: 'ReportSection', params: { taskId: task.id, section } } : `/report/${task.id}`)
@@ -281,9 +404,20 @@ watch(
 
 .page-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: clamp(16px, 2.4vw, 25px);
+  border: 1px solid #f9fcff;
+  border-radius: var(--r-card);
+  background: linear-gradient(110deg, #fafcff, #dceeff);
+  box-shadow: var(--shadow-card);
 }
+
+.page-intro { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.page-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 15px; background: linear-gradient(146deg, #e7f4ff, #bdddff); color: var(--c-primary); font-size: 23px; }
+.page-head a { text-decoration: none; }
 
 .title {
   margin: 0;
@@ -340,7 +474,7 @@ watch(
   padding: var(--sp-3);
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
-  background: var(--c-card);
+  background: var(--surface-day);
   color: var(--c-ink);
   font-family: var(--font-stack);
   font-size: var(--fs-body);
@@ -383,9 +517,10 @@ watch(
   flex-direction: column;
   gap: var(--sp-4);
   padding: var(--sp-6);
-  background: var(--c-card);
+  background: var(--surface-glass);
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
 }
 
 .form-head {
@@ -435,6 +570,7 @@ watch(
 
 .example-button:hover { background: var(--c-selected); }
 .example-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.example-button:disabled { opacity: .65; cursor: default; }
 
 .example-note {
   margin: 0 0 var(--sp-3);
@@ -455,13 +591,13 @@ watch(
 
 .guide-status {
   padding: 18px;
-  background: var(--surface-night);
-  color: var(--c-card);
+  background: linear-gradient(135deg, #d5eaff, #e8f2ff);
+  color: var(--c-ink);
 }
 
-.guide-status .app-icon { font-size: 24px; color: var(--c-brass); }
+.guide-status .app-icon { font-size: 24px; color: var(--c-primary); }
 .guide-status h2 { margin: 8px 0 4px; font-size: var(--fs-section); }
-.guide-status p { margin: 0; color: var(--c-night-muted); }
+.guide-status p { margin: 0; color: var(--c-ink-2); }
 .guide-body { padding: 16px; }
 .guide-progress { display: flex; justify-content: space-between; gap: 8px; }
 .guide-body progress { width: 100%; height: 9px; accent-color: var(--c-primary); }

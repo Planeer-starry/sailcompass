@@ -243,6 +243,12 @@ def current_session(request) -> Optional[dict]:
     return {"user": public_user(user), "session": record}
 
 
+def current_user_id(request) -> str:
+    """当前有效账号会话的用户 id；访客 / legacy / machine 无账号会话返回空串。"""
+    sess = current_session(request)
+    return sess["user"]["id"] if sess else ""
+
+
 # ---------------------------------------------------------------------------
 # 请求身份判定（权限的唯一来源）
 # ---------------------------------------------------------------------------

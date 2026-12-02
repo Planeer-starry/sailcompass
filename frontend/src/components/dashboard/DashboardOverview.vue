@@ -1,23 +1,22 @@
 <template>
   <section class="overview" aria-label="运营概览">
-    <header class="overview-heading">
-      <h2>运营概览</h2>
+    <header v-if="view?.demo || error || (!loading && !data)" class="overview-heading">
       <span v-if="view?.demo" class="tag">示例数据</span>
       <button v-if="!loading && !data && !example" class="quiet" type="button" @click="example = true">查看示例</button>
       <button v-if="example || error" class="quiet" type="button" @click="refresh">刷新实际数据</button>
     </header>
     <ul class="metrics">
-      <li v-for="item in cards" :key="item.key">
-        <AppIcon class="metric-icon" :name="item.icon" />
+      <li v-for="item in cards" :key="item.key" :data-metric="item.key">
+        <span class="metric-icon"><AppIcon :name="item.icon" /></span>
         <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
-          <small v-if="view?.metrics?.[item.key]?.change != null">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
+          <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
         </div>
       </li>
     </ul>
     <div class="overview-grid">
-      <section class="panel" aria-labelledby="trend-title">
+      <section class="panel trend-panel" aria-labelledby="trend-title">
         <header class="panel-head">
-          <h2 id="trend-title"><AppIcon name="cost" /> 市场趋势概览</h2>
+          <h2 id="trend-title"><AppIcon name="bars" /> 市场趋势概览</h2>
           <div class="periods" role="group" aria-label="趋势时间范围">
             <button v-for="range in ranges" :key="range" type="button" :aria-pressed="days === range" @click="days = range">
               近{{ range }}天
@@ -25,41 +24,50 @@
           </div>
         </header>
         <TrendChart v-if="view?.trend?.points?.length" v-bind="view.trend" />
-        <p v-if="view?.trend?.points?.length" class="muted">{{ view.trend.label }}{{ view.trend.unit ? ' · ' + view.trend.unit : '' }}</p>
         <p v-else class="empty" role="status">{{ loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。' : '该时段暂无趋势数据。' }}</p>
       </section>
       <section class="panel ask-panel" aria-labelledby="overview-ask-title">
-        <header class="panel-head"><h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2><RouterLink to="/ask">打开问答</RouterLink></header>
+        <header class="panel-head"><h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2><RouterLink to="/ask" class="open-ask">打开问答</RouterLink></header>
+        <p class="muted">有市场、产品或运营策略的问题？</p>
         <RouterLink v-for="question in questions" :key="question" class="question"
           :to="{ name: 'Ask', query: { q: question } }">
           <AppIcon name="chat" /> <span>{{ question }}</span> <AppIcon name="arrow" />
         </RouterLink>
+        <form class="ask-form" @submit.prevent="goToAsk">
+          <input v-model.trim="questionInput" aria-label="你的出海问题" :maxlength="ASK_QUESTION_LIMIT" placeholder="输入你的问题…" />
+          <button type="submit" aria-label="前往小罗盘问答" :disabled="!questionInput"><AppIcon name="arrow" /></button>
+        </form>
       </section>
+      <ActivityFeed class="recent-panel" :limit="2" />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { getOverview, type DashboardOverview, type MetricKey, type TrendDays } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { ASK_QUESTION_LIMIT } from '@/composables/useAskConversation'
 import { useDashboardResource } from '@/composables/useDashboardResource'
+import ActivityFeed from './ActivityFeed.vue'
 import TrendChart from './TrendChart.vue'
 
 const ranges: TrendDays[] = [7, 30, 90]
 const days = ref<TrendDays>(7)
 const example = ref(false)
+const questionInput = ref('')
+const router = useRouter()
 const cards = [
-  { label: '今日分析产品', key: 'products', icon: 'report' },
-  { label: '市场机会', key: 'opportunities', icon: 'insight' },
+  { label: '今日分析产品', key: 'products', icon: 'box' },
+  { label: '市场机会', key: 'opportunities', icon: 'bars' },
   { label: '合规风险', key: 'risks', icon: 'shield' },
-  { label: '平均评分', key: 'rating', icon: 'quality' },
+  { label: '平均评分', key: 'rating', icon: 'star' },
 ] as const
 const questions = [
-  '初次出海，怎么评估一个产品的市场机会？',
-  '如何判断目标类目的竞争情况？',
-  '怎样筛选更有潜力的商品关键词？',
+  '当前类目的竞争情况如何？',
+  '哪些商品关键词更有潜力？',
+  '如何优化产品定价？',
 ]
 const { data, loading, error, load } = useDashboardResource((signal) => getOverview(days.value, signal))
 watch(days, () => { if (!example.value) void load() }, { immediate: true })
@@ -89,6 +97,15 @@ function metricChange(value: number, key: MetricKey): string {
   return `${value > 0 ? '↑ ' : value < 0 ? '↓ ' : ''}${amount}`
 }
 
+function changeTone(value: number, key: MetricKey) {
+  const direction = key === 'risks' ? -value : value
+  return direction > 0 ? 'positive' : direction < 0 ? 'negative' : undefined
+}
+
+function goToAsk(): void {
+  if (questionInput.value) void router.push({ name: 'Ask', query: { q: questionInput.value.slice(0, ASK_QUESTION_LIMIT) } })
+}
+
 function refresh(): void {
   example.value = false
   void load()
@@ -100,27 +117,61 @@ function refresh(): void {
 .overview-heading, .panel-head, .periods { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .panel-head { justify-content: space-between; }
 h2, p, ul { margin: 0; overflow-wrap: anywhere; }
-h2 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); line-height: var(--lh-section); }
+h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); font-size: var(--fs-section); line-height: var(--lh-section); }
 :is(h2, .question) .app-icon { color: var(--c-primary); }
 .metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--sp-3); padding: 0; list-style: none; }
-.metrics li { display: flex; gap: var(--sp-3); align-items: center; min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.metrics li {
+  --metric-accent: #1d65c4;
+  --metric-start: #e5f4ff;
+  --metric-end: #bcdfff;
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  min-width: 0;
+  min-height: 104px;
+  padding: var(--sp-4);
+  border: 1px solid #fcfdff;
+  border-radius: var(--r-card);
+  background: radial-gradient(ellipse 38% 28% at 91% 107%, var(--metric-end), transparent 99%),
+    radial-gradient(ellipse 28% 21% at 67% 109%, var(--metric-end), transparent 99%), var(--surface-glass);
+  box-shadow: var(--shadow-card);
+}
+.metrics [data-metric="opportunities"] { --metric-accent: #1c69b7; --metric-start: #def3ff; --metric-end: #b8e2ff; }
+.metrics [data-metric="risks"] { --metric-accent: #6547bf; --metric-start: #f0eaff; --metric-end: #d7cbff; }
+.metrics [data-metric="rating"] { --metric-accent: #94510c; --metric-start: #fff7e7; --metric-end: #ffe2bd; }
 .metrics li div { display: grid; min-width: 0; }
 .metrics span, .metrics small, .muted { color: var(--c-ink-2); }
-.metrics strong { font-size: clamp(21px, 3vw, 33px); line-height: 1.2; overflow-wrap: anywhere; }
-.metric-icon { box-sizing: content-box; padding: var(--sp-2); border-radius: 50%; background: var(--c-selected); color: var(--c-primary); }
-.overview-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
-.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
-.periods button, .quiet { min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; cursor: pointer; }
-.periods button[aria-pressed="true"] { background: var(--c-selected); border-color: var(--c-primary); font-weight: 650; }
+.metrics small[data-tone="positive"] { color: var(--c-green); }
+.metrics small[data-tone="negative"] { color: var(--c-red); }
+.metrics strong { color: var(--c-ink); font-size: clamp(23px, 2.15vw, 34px); line-height: 1.14; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics .metric-icon { display: grid; flex: none; place-items: center; width: clamp(39px, 4.1vw, 56px); aspect-ratio: 1; border: 1px solid #ffffffbd; border-radius: 50%; background: linear-gradient(140deg, var(--metric-start), var(--metric-end)); color: var(--metric-accent); font-size: clamp(15px, 1.85vw, 24px); }
+.overview-grid { display: grid; grid-template-columns: minmax(0,1.77fr) minmax(0,1fr); grid-template-areas: "trend ask" "recent ask"; align-items: start; gap: var(--sp-3); }
+.trend-panel { grid-area: trend; }
+.ask-panel { grid-area: ask; }
+.recent-panel { grid-area: recent; }
+.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid #f8fcff; border-radius: var(--r-card); background: var(--surface-glass); box-shadow: var(--shadow-card); }
+.periods button, .quiet { min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: transparent; color: var(--c-primary); font: inherit; cursor: pointer; }
+.periods button[aria-pressed="true"], .quiet:hover { background: #d4eaff; font-weight: 650; }
+.quiet { text-decoration: underline; }
 .tag { padding: 0 var(--sp-2); border-radius: var(--r-control); background: var(--c-yellow-bg); color: var(--c-yellow); }
 a { color: var(--c-primary); }
-.question { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); align-items: center; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink); text-decoration: none; }
+.open-ask { display: inline-flex; align-items: center; min-height: var(--h-control); }
+.question { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); align-items: center; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); background: #e5effecc; color: var(--c-ink); text-decoration: none; }
 .question:hover { background: var(--c-selected); }
-.empty { display: grid; place-content: center; min-height: 198px; padding: var(--sp-4); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink-2); }
-button:focus-visible, a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ask-form { display: flex; min-width: 0; gap: var(--sp-2); }
+.ask-form input { flex: 1; width: 100%; min-width: 0; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: 999px; background: #fafdff; font: inherit; color: var(--c-ink); }
+.ask-form button { display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border: none; border-radius: 50%; background: var(--surface-action); color: #fff; cursor: pointer; }
+.ask-form button:disabled { background: #d2eaff; color: var(--c-primary); cursor: default; }
+.empty { display: grid; place-content: center; min-height: 224px; padding: var(--sp-4); border-radius: var(--r-control); background: #e8f3ff90; color: var(--c-ink-2); }
+:is(button, a, input):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (min-width: 1260px) {
+  .metrics { width: 91%; }
+  .overview-grid { width: 87%; }
+}
 @media (max-width: 770px) {
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .metrics li { gap: var(--sp-2); padding: var(--sp-3); }
-  .overview-grid { grid-template-columns: minmax(0,1fr); }
+  .metrics li { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
+  .overview-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "trend" "ask" "recent"; }
+  .periods button, .quiet { min-height: var(--h-control); }
 }
 </style>

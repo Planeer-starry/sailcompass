@@ -26,6 +26,7 @@ class Task(SQLModel, table=True):
     error: str = ""
     needs_review: list = Field(default_factory=list, sa_column=Column(JSON))
     meta_result: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    owner_id: str = Field(default="", index=True)
     created_at: float = 0.0
 
 
@@ -190,3 +191,43 @@ class UserSession(SQLModel, table=True):
     user_id: str = Field(index=True)
     created_at: float = 0.0
     expires_at: float = 0.0
+
+class PersonalModelConfig(SQLModel, table=True):
+    """普通账号个人模型配置（M15）：按 (user_id, kind) 唯一，密钥加密列只写不读。"""
+
+    __tablename__ = "personal_model_config"
+    __table_args__ = (UniqueConstraint("user_id", "kind"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(index=True)
+    kind: str = ""
+    base_url: str = ""
+    model: str = ""
+    api_key_enc: str = Field(default="", sa_column=Column(Text))
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+
+class NotificationRead(SQLModel, table=True):
+    """通知已读状态（M15）：按 (user_id, notification_id) 唯一，仅记录已读。"""
+
+    __tablename__ = "notification_read"
+    __table_args__ = (UniqueConstraint("user_id", "notification_id"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(index=True)
+    notification_id: str = ""
+    read_at: float = 0.0
+
+
+class UpgradeRequest(SQLModel, table=True):
+    """套餐升级申请（M15）：同账号同套餐在途申请幂等，request_id 为稳定主键。"""
+
+    __tablename__ = "upgrade_request"
+    __table_args__ = (UniqueConstraint("user_id", "plan_id"),)
+
+    request_id: str = Field(primary_key=True)
+    user_id: str = Field(index=True)
+    plan_id: str = ""
+    status: str = "pending"
+    created_at: float = 0.0
