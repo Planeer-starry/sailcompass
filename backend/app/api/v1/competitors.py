@@ -12,6 +12,7 @@ from ...agents.client import stream_llm_messages
 from ...domain.compliance import compliance_markdown
 from ...domain.competitors import (
     MAX_COMPETITORS,
+    MAX_URL,
     MIN_COMPETITORS,
     FieldValidationError,
     analysis_messages,
@@ -24,6 +25,7 @@ from ...domain.competitors import (
     normalize_product,
     parse_model_json,
     summary_preview,
+    trim_report_sections,
 )
 from ...security_net import UnsafePageError, safe_fetch_page
 from ...storage.llm_trace import llm_scope
@@ -39,14 +41,16 @@ _INTERNAL_SUFFIXES = (".local", ".internal", ".localhost")
 
 
 def _unsafe_url_reason(url: str):
-    """URL 阶段预检：非 https / 空主机 / 本机名 / 内网 IP 字面量。
+    """URL 阶段预检：超长 / 非 http(s) / 空主机 / 本机名 / 内网 IP 字面量。
 
-    安全层把「URL 违规」与「抓取网络失败」都抛成 UnsafePageError，这里先判前者，
-    以便分别返回 400 UNSAFE_URL 与 422 FETCH_FAILED。
+    只拦截「输入或目标无效」这一类，返回可直接展示的中文原因，交由上层回 400 UNSAFE_URL；
+    上游状态、超时与无可识别资料等由抓取/抽取阶段分别映射到 404/403/502/504/422。
     """
+    if len(str(url or "")) > MAX_URL:
+        return f"链接长度不能超过 {MAX_URL} 字符"
     parts = urlsplit(str(url or ""))
-    if parts.scheme.lower() != "https":
-        return "只允许 https 链接"
+    if parts.scheme.lower() not in ("http", "https"):
+        return "只允许 http 或 https 链接"
     host = (parts.hostname or "").lower()
     if not host:
         return "URL 缺少主机名"
@@ -71,6 +75,23 @@ def _validation_error(exc: FieldValidationError) -> ApiError:
     return ApiError("VALIDATION_ERROR", exc.message, 400, {"field": exc.field})
 
 
+def _page_error_to_api(exc: UnsafePageError) -> ApiError:
+    """把安全层抓取异常细分为契约要求的 400 / 403 / 404 / 422 / 502 / 504。"""
+    status = getattr(exc, "status", None)
+    kind = getattr(exc, "kind", None)
+    if kind == "unsafe_target":
+        return ApiError("UNSAFE_URL", f"链接不可用：{exc}", 400)
+    if status == 404:
+        return ApiError("PRODUCT_NOT_FOUND", "商品页不存在，请检查链接是否正确", 404)
+    if status in (401, 403):
+        return ApiError("ACCESS_DENIED", "没有访问该商品页的权限", 403)
+    if kind == "timeout":
+        return ApiError("UPSTREAM_TIMEOUT", "商品页读取超时，请稍后重试", 504)
+    if status is not None or kind == "network":
+        return ApiError("UPSTREAM_ERROR", "商品页暂时无法访问，请稍后重试", 502)
+    return ApiError("PRODUCT_DATA_UNAVAILABLE", "页面没有可识别的商品资料，请手动填写", 422)
+
+
 @router.post("/api/v1/competitors/import")
 def import_competitor(req: CompetitorImportRequest, request: Request):
     """按链接抓取公开商品页并抽取结构化资料；演示模式不访问外网。"""
@@ -83,13 +104,13 @@ def import_competitor(req: CompetitorImportRequest, request: Request):
     if unsafe_reason:
         raise ApiError("UNSAFE_URL", f"链接不可用：{unsafe_reason}", 400)
     try:
-        final_url, html = safe_fetch_page(url)
+        final_url, html = safe_fetch_page(url, allow_http=True)
     except UnsafePageError as exc:
-        raise ApiError("FETCH_FAILED", "商品页抓取失败，请检查链接后重试", 422) from exc
+        raise _page_error_to_api(exc) from exc
     try:
         product = extract_product(html, final_url, cfg=agent_cfg(cfg))
     except FieldValidationError as exc:
-        raise _validation_error(exc) from exc
+        raise ApiError("PRODUCT_DATA_UNAVAILABLE", "页面没有可识别的商品资料，请手动填写", 422) from exc
     except ValueError as exc:
         raise ApiError("PRODUCT_DATA_UNAVAILABLE", "页面没有可识别的商品资料，请手动填写", 422) from exc
     except Exception as exc:
@@ -119,13 +140,16 @@ def _report_context(task_id: str) -> tuple[dict, bool]:
         raise ApiError("NOT_FOUND", "来源报告不存在", 404)
     result = task.get("result") or {}
     info = task.get("info") or {}
+    raw_sections = {
+        "insight": str(result.get("insight") or ""),
+        "listing": str(result.get("listing") or ""),
+        "compliance": compliance_markdown((result.get("compliance") or [])[:20]),
+        "quality": str(result.get("quality") or ""),
+    }
     return {
         "info": {field: str(info.get(field) or "")[:400] for field in ("category", "platform", "market")},
         "languages": list(info.get("languages") or [])[:3],
-        "sections": {
-            **{section: str(result.get(section) or "")[:2500] for section in ("insight", "listing", "quality")},
-            "compliance": compliance_markdown((result.get("compliance") or [])[:20])[:2500],
-        },
+        "sections": trim_report_sections(raw_sections),
     }, bool(result.get("demo"))
 
 

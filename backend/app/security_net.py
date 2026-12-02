@@ -93,7 +93,27 @@ _NETWORK_ERRORS = (
 
 
 class UnsafePageError(RuntimeError):
-    """页面目标或抓取过程不满足安全策略。"""
+    """页面目标或抓取过程不满足安全策略。
+
+    kind 用于上层细分错误：unsafe_target（目标非法）/ http（上游状态异常）/
+    timeout（超时）/ network（连接或解析失败）/ policy（类型、大小、重定向超限）。
+    status 为上游返回的 HTTP 状态码（若有）。
+    """
+
+    def __init__(self, message: str, *, kind: Optional[str] = None, status: Optional[int] = None):
+        super().__init__(message)
+        self.kind = kind
+        self.status = status
+
+
+def _classify_network_error(exc: BaseException) -> str:
+    """把网络类异常归一为 timeout / network，供上层映射 504 或 502。"""
+    if isinstance(exc, (socket.timeout, TimeoutError)):
+        return "timeout"
+    reason = getattr(exc, "reason", None)
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return "timeout"
+    return "network"
 
 
 def _page_allowlist(allowlist: Optional[list[str]]) -> set[str]:
@@ -122,25 +142,33 @@ def _resolve_host_ips(host: str, port: int) -> list:
     return addresses
 
 
-def _validate_page_target(url: str, allowed: set[str]) -> str:
-    """校验单跳目标（含重定向后的每跳），返回小写主机名。"""
+def _validate_page_target(url: str, allowed: set[str], allow_http: bool = False) -> str:
+    """校验单跳目标（含重定向后的每跳），返回小写主机名。
+
+    allow_http=True 时放行 http 与 https（竞品商品页），否则仅 https（默认，兼容图片等旧调用）。
+    """
+    schemes = ("http", "https") if allow_http else ("https",)
     parts = urlsplit(str(url or ""))
-    if parts.scheme.lower() != "https":
-        raise UnsafePageError("只允许 https 链接")
+    scheme = parts.scheme.lower()
+    if scheme not in schemes:
+        raise UnsafePageError(
+            "只允许 http 或 https 链接" if allow_http else "只允许 https 链接",
+            kind="unsafe_target",
+        )
     host = (parts.hostname or "").lower()
     if not host:
-        raise UnsafePageError("URL 缺少主机名")
+        raise UnsafePageError("URL 缺少主机名", kind="unsafe_target")
     if host in _LOCAL_HOSTS or host.endswith(_BLOCKED_HOST_SUFFIXES):
-        raise UnsafePageError(f"禁止访问本地主机：{host}")
+        raise UnsafePageError(f"禁止访问本地主机：{host}", kind="unsafe_target")
     try:
-        port = parts.port or 443
+        port = parts.port or (80 if scheme == "http" else 443)
     except ValueError as exc:
-        raise UnsafePageError("URL 端口不合法") from exc
+        raise UnsafePageError("URL 端口不合法", kind="unsafe_target") from exc
     for ip in _resolve_host_ips(host, port):
         if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
-            raise UnsafePageError(f"禁止访问内网地址：{host}")
+            raise UnsafePageError(f"禁止访问内网地址：{host}", kind="unsafe_target")
     if allowed and host not in allowed:
-        raise UnsafePageError(f"主机不在 {PAGE_ALLOWLIST_ENV}：{host}")
+        raise UnsafePageError(f"主机不在 {PAGE_ALLOWLIST_ENV}：{host}", kind="unsafe_target")
     return host
 
 
@@ -173,17 +201,17 @@ def _fetch_page_once(url: str, max_bytes: int, timeout: int) -> tuple[str, str]:
         exc.close()
         if exc.code in _REDIRECT_CODES and location:
             return "redirect", location
-        raise UnsafePageError(f"页面返回异常状态 {exc.code}") from exc
+        raise UnsafePageError(f"页面返回异常状态 {exc.code}", kind="http", status=exc.code) from exc
     except _NETWORK_ERRORS as exc:
-        raise UnsafePageError(f"页面抓取失败：{exc}") from exc
+        raise UnsafePageError(f"页面抓取失败：{exc}", kind=_classify_network_error(exc)) from exc
 
     try:
         content_type = str(resp.headers.get("Content-Type") or "").lower()
         if not any(token in content_type for token in _PAGE_CONTENT_TYPES):
-            raise UnsafePageError(f"页面类型不支持：{content_type or '未知'}")
+            raise UnsafePageError(f"页面类型不支持：{content_type or '未知'}", kind="policy")
         declared = resp.headers.get("Content-Length")
         if declared and str(declared).isdigit() and int(declared) > max_bytes:
-            raise UnsafePageError(f"页面超过上限 {max_bytes} 字节")
+            raise UnsafePageError(f"页面超过上限 {max_bytes} 字节", kind="policy")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -192,13 +220,13 @@ def _fetch_page_once(url: str, max_bytes: int, timeout: int) -> tuple[str, str]:
                 break
             total += len(chunk)
             if total > max_bytes:
-                raise UnsafePageError(f"页面超过上限 {max_bytes} 字节")
+                raise UnsafePageError(f"页面超过上限 {max_bytes} 字节", kind="policy")
             chunks.append(chunk)
         charset = resp.headers.get_content_charset()
     except UnsafePageError:
         raise
     except _NETWORK_ERRORS as exc:
-        raise UnsafePageError(f"页面读取失败：{exc}") from exc
+        raise UnsafePageError(f"页面读取失败：{exc}", kind=_classify_network_error(exc)) from exc
     finally:
         resp.close()
     return "content", _decode_page(b"".join(chunks), charset)
@@ -209,14 +237,18 @@ def safe_fetch_page(
     allowlist: Optional[list[str]] = None,
     max_bytes: int = PAGE_MAX_BYTES,
     timeout: int = PAGE_TIMEOUT,
+    allow_http: bool = False,
 ) -> tuple[str, str]:
-    """抓取竞品页面，返回 (最终 URL, HTML 文本)；任何不合规或失败都 raise UnsafePageError。"""
+    """抓取竞品页面，返回 (最终 URL, HTML 文本)；任何不合规或失败都 raise UnsafePageError。
+
+    allow_http=True 时同时接受 http 与 https 商品页链接（每跳都校验），默认仅 https。
+    """
     allowed = _page_allowlist(allowlist)
     current = str(url or "")
     for _ in range(PAGE_REDIRECT_LIMIT + 1):
-        _validate_page_target(current, allowed)
+        _validate_page_target(current, allowed, allow_http)
         kind, payload = _fetch_page_once(current, max_bytes, timeout)
         if kind != "redirect":
             return current, payload
         current = urljoin(current, payload)
-    raise UnsafePageError(f"重定向超过 {PAGE_REDIRECT_LIMIT} 次")
+    raise UnsafePageError(f"重定向超过 {PAGE_REDIRECT_LIMIT} 次", kind="policy")

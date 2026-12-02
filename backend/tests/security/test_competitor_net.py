@@ -304,3 +304,89 @@ def test_rejects_invalid_port():
         safe_fetch_page("https://example.com:abc/p")
 
     assert str(info.value) == "URL 端口不合法"
+
+# ---------- M13：allow_http 与错误分类 ----------
+
+def test_allow_http_accepts_plain_http_target(monkeypatch):
+    response = _FakeResponse("http 商品页".encode("utf-8"))
+    _install_opener(monkeypatch, response=response)
+
+    final_url, html = safe_fetch_page("http://example.com/p/1", allow_http=True)
+
+    assert final_url == "http://example.com/p/1"
+    assert html == "http 商品页"
+
+
+def test_allow_http_follows_http_redirect(monkeypatch):
+    calls: list[str] = []
+
+    def _fake_fetch(url, max_bytes, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            return "redirect", "http://cdn.example.com/final"
+        return "content", "<html>final</html>"
+
+    monkeypatch.setattr(security_net, "_fetch_page_once", _fake_fetch)
+
+    final_url, html = safe_fetch_page("https://example.com/p", allow_http=True)
+
+    assert calls == ["https://example.com/p", "http://cdn.example.com/final"]
+    assert (final_url, html) == ("http://cdn.example.com/final", "<html>final</html>")
+
+
+def test_allow_http_still_blocks_internal_ip(monkeypatch):
+    _install_opener(monkeypatch, response=_FakeResponse(b"<html></html>"))
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("http://127.0.0.1/admin", allow_http=True)
+
+    assert info.value.kind == "unsafe_target"
+    assert "禁止访问内网地址" in str(info.value)
+
+
+def test_allow_http_rejects_non_http_scheme(monkeypatch):
+    _install_opener(monkeypatch, response=_FakeResponse(b"<html></html>"))
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("ftp://example.com/p", allow_http=True)
+
+    assert str(info.value) == "只允许 http 或 https 链接"
+    assert info.value.kind == "unsafe_target"
+
+
+def test_http_error_exposes_status_and_kind(monkeypatch):
+    error = urllib.error.HTTPError("https://example.com/p", 404, "Not Found", _FakeHeaders(), None)
+    _install_opener(monkeypatch, error=error)
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("https://example.com/p")
+
+    assert info.value.status == 404
+    assert info.value.kind == "http"
+
+
+def test_timeout_error_is_classified(monkeypatch):
+    _install_opener(monkeypatch, error=TimeoutError("slow upstream"))
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("https://example.com/p")
+
+    assert info.value.kind == "timeout"
+
+
+def test_network_error_is_classified(monkeypatch):
+    _install_opener(monkeypatch, error=urllib.error.URLError("connection refused"))
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("https://example.com/p")
+
+    assert info.value.kind == "network"
+
+
+def test_unsupported_content_type_marks_policy(monkeypatch):
+    _install_opener(monkeypatch, response=_FakeResponse(b"{}", content_type="application/json"))
+
+    with pytest.raises(UnsafePageError) as info:
+        safe_fetch_page("https://example.com/p")
+
+    assert info.value.kind == "policy"

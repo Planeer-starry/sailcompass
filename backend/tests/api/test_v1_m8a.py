@@ -118,7 +118,7 @@ def test_import_demo_returns_structured_product(client):
 @pytest.mark.parametrize(
     ("url", "reason"),
     [
-        ("http://127.0.0.1/admin", "只允许 https 链接"),
+        ("http://127.0.0.1/admin", "链接指向内网地址"),
         ("https://192.168.1.10/p", "链接指向内网地址"),
         ("https://localhost/p", "链接指向内网地址"),
         ("https://[::1]/p", "链接指向内网地址"),
@@ -134,24 +134,24 @@ def test_import_rejects_ssrf_targets(client, url, reason):
     assert error["message"] == f"链接不可用：{reason}"
 
 
-def test_import_fetch_failure_returns_422(client, monkeypatch):
-    def _boom(url):
-        raise UnsafePageError("页面抓取失败：timeout")
+def test_import_upstream_network_failure_returns_502(client, monkeypatch):
+    def _boom(url, allow_http=False):
+        raise UnsafePageError("页面抓取失败：connection refused", kind="network")
 
     monkeypatch.setattr(competitors_api, "safe_fetch_page", _boom)
 
     resp = _import(client, "https://shop.example.com/p", headers=REAL_LLM_HEADERS)
 
-    assert resp.status_code == 422, resp.text
+    assert resp.status_code == 502, resp.text
     assert resp.json()["error"] == {
-        "code": "FETCH_FAILED",
-        "message": "商品页抓取失败，请检查链接后重试",
+        "code": "UPSTREAM_ERROR",
+        "message": "商品页暂时无法访问，请稍后重试",
         "details": {},
     }
 
 
 def test_import_model_output_not_json_returns_422(client, monkeypatch):
-    monkeypatch.setattr(competitors_api, "safe_fetch_page", lambda url: ("https://shop.example.com/p", "<html></html>"))
+    monkeypatch.setattr(competitors_api, "safe_fetch_page", lambda url, allow_http=False: ("https://shop.example.com/p", "<html></html>"))
     monkeypatch.setattr(competitor_domain, "call_llm_messages", lambda messages, temperature=0, cfg=None: "抱歉，我无法解析")
 
     resp = _import(client, "https://shop.example.com/p", headers=REAL_LLM_HEADERS)
@@ -161,8 +161,8 @@ def test_import_model_output_not_json_returns_422(client, monkeypatch):
     assert resp.json()["error"]["message"] == "页面没有可识别的商品资料，请手动填写"
 
 
-def test_import_model_without_name_returns_400(client, monkeypatch):
-    monkeypatch.setattr(competitors_api, "safe_fetch_page", lambda url: ("https://shop.example.com/p", "<html></html>"))
+def test_import_model_without_name_returns_422(client, monkeypatch):
+    monkeypatch.setattr(competitors_api, "safe_fetch_page", lambda url, allow_http=False: ("https://shop.example.com/p", "<html></html>"))
     monkeypatch.setattr(
         competitor_domain,
         "call_llm_messages",
@@ -171,17 +171,17 @@ def test_import_model_without_name_returns_400(client, monkeypatch):
 
     resp = _import(client, "https://shop.example.com/p", headers=REAL_LLM_HEADERS)
 
-    assert resp.status_code == 400, resp.text
+    assert resp.status_code == 422, resp.text
     error = resp.json()["error"]
-    assert error["code"] == "VALIDATION_ERROR"
-    assert error["details"]["field"] == "name"
+    assert error["code"] == "PRODUCT_DATA_UNAVAILABLE"
+    assert error["message"] == "页面没有可识别的商品资料，请手动填写"
 
 
 def test_import_real_mode_returns_extracted_product(client, monkeypatch):
     monkeypatch.setattr(
         competitors_api,
         "safe_fetch_page",
-        lambda url: ("https://shop.example.com/final", "<html>商品页</html>"),
+        lambda url, allow_http=False: ("https://shop.example.com/final", "<html>商品页</html>"),
     )
     model_json = {
         "name": "  竞品不锈钢杯  ",
