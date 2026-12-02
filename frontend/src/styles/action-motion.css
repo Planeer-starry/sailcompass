@@ -1,0 +1,53 @@
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a) {
+    --action-scale: 1.03;
+    --action-hover-duration: 300ms;
+    --action-hover-ease: var(--ease-spring);
+    --action-hover-shadow: drop-shadow(0 4px 7px rgb(35 90 156 / 13%));
+    --action-delay: 120ms;
+    transition:
+      scale 220ms var(--ease-arrive) var(--action-delay),
+      filter 220ms var(--ease-arrive) var(--action-delay),
+      background-color 180ms var(--ease-arrive) var(--action-delay),
+      border-color 180ms var(--ease-arrive) var(--action-delay);
+  }
+
+  :where(button:is([type="submit"], .primary, .primary-btn, .primary-button, .btn-primary, .btn--primary, .rule-button--primary, .assistant-launcher), a:is(.hero-action, .button.primary)) {
+    --action-scale: 1.045;
+    --action-hover-shadow: drop-shadow(0 6px 10px rgb(35 90 156 / 23%));
+  }
+
+  :where(button[aria-pressed], button.bottom-link) {
+    --action-scale: 1.025;
+    --action-hover-shadow: drop-shadow(0 3px 5px rgb(35 90 156 / 10%));
+  }
+
+  :where(.entry-card, .task-row, .quick-links > a, .fill-links > a) {
+    --action-scale: 1.014;
+    --action-hover-duration: 240ms;
+    --action-hover-ease: var(--ease-arrive);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a):hover:not(:disabled, [aria-disabled="true"]) {
+      scale: var(--action-scale);
+      filter: var(--action-hover-shadow);
+      transition:
+        scale var(--action-hover-duration) var(--action-hover-ease),
+        filter 180ms var(--ease-arrive),
+        background-color 180ms var(--ease-arrive),
+        border-color 180ms var(--ease-arrive);
+    }
+  }
+
+  :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a):active:not(:disabled, [aria-disabled="true"]) {
+    scale: .985;
+    transition: scale 100ms var(--ease-arrive), filter 130ms var(--ease-arrive);
+  }
+
+  :where(button, a):is(:disabled, [aria-disabled="true"]) {
+    scale: none;
+    filter: none;
+    transition: none;
+  }
+}

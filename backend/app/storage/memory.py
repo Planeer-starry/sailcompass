@@ -17,8 +17,8 @@ MAX_CHAT_ROUNDS = 10
 MAX_REVISIONS = 20
 
 
-def create_task() -> str:
-    return get_repository().create_task()
+def create_task(owner_id: str = "") -> str:
+    return get_repository().create_task(owner_id=owner_id)
 
 
 def get_task(task_id: str) -> Optional[dict]:

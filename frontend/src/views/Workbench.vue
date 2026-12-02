@@ -481,7 +481,6 @@ watch(
   line-height: var(--lh-body);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--motion-fast), background var(--motion-fast);
 }
 
 .entry-card:hover {

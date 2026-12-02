@@ -142,6 +142,7 @@ class ImageAsset(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     task_id: str = ""
+    owner_id: str = Field(default="", index=True)
     kind: str = ""
     scene: str = ""
     storage: str = "local"

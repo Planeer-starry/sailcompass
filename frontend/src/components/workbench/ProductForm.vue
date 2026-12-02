@@ -367,7 +367,7 @@ function confirmClear(): void {
   justify-content: center;
   gap: var(--sp-2);
   border: 1px solid var(--c-primary);
-  background: var(--c-primary);
+  background: var(--surface-action);
   color: var(--c-card);
   font-weight: 600;
 }
@@ -384,13 +384,13 @@ function confirmClear(): void {
 }
 
 .btn-ghost {
-  border: 1px solid var(--c-input-line);
-  background: var(--c-card);
-  color: var(--c-ink);
+  border: 1px solid var(--c-selected-line);
+  background: var(--surface-day);
+  color: var(--c-primary);
 }
 
 .btn-ghost:hover {
-  background: var(--c-bg);
+  background: var(--c-selected);
 }
 
 .btn-danger {

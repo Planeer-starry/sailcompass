@@ -1,11 +1,11 @@
 <template>
-  <div class="shell">
+  <div class="shell" :data-home-intro="introPhase">
     <SideNav />
     <div class="workspace">
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
       <main id="workspace-main" class="main">
         <router-view :key="sessionScope" v-slot="{ Component }">
-          <Transition name="page" appear>
+          <Transition name="page" appear @before-leave="deactivateLeavingHome" @leave-cancelled="reactivateHome">
             <component :is="Component" />
           </Transition>
         </router-view>
@@ -25,6 +25,7 @@ import TopBar from '@/components/layout/TopBar.vue'
 import SideNav from '@/components/layout/SideNav.vue'
 import StatusToastStack from '@/components/layout/StatusToastStack.vue'
 import MobileMenu from '@/components/layout/MobileMenu.vue'
+import { provideHomeIntro } from '@/composables/useHomeIntro'
 import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 import { useTaskStore } from '@/stores/task'
@@ -34,6 +35,13 @@ const session = useSessionStore()
 const sessionScope = ref(0)
 const tasks = useTaskStore()
 const prefill = usePrefillStore()
+const { phase: introPhase } = provideHomeIntro()
+function deactivateLeavingHome(element: Element): void {
+  if (element.classList.contains('home')) element.setAttribute('inert', '')
+}
+function reactivateHome(element: Element): void {
+  if (element.classList.contains('home')) element.removeAttribute('inert')
+}
 function invalidateSession(): void {
   session.clearSession(true)
 }
@@ -65,20 +73,37 @@ void session.restore()
 }
 
 .main {
+  --main-top-padding: var(--sp-6);
+  position: relative;
   max-width: 1640px;
   margin-inline: auto;
-  padding: var(--sp-6) var(--workspace-gutter) 40px;
+  padding: var(--main-top-padding) var(--workspace-gutter) 40px;
 }
 
 .main > :deep(*) {
   margin-inline: auto;
 }
 
-.page-enter-active { animation: page-arrival var(--motion-enter); }
+.page-enter-active:not(.home) { animation: page-arrival var(--motion-enter); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .home.page-leave-active {
+    position: absolute;
+    inset: var(--main-top-padding) var(--workspace-gutter) auto;
+    pointer-events: none;
+    animation: home-departure 180ms var(--ease-leave) both;
+    transform-origin: center top;
+  }
+}
 
 @keyframes page-arrival {
   from { opacity: .72; }
   to { opacity: 1; }
+}
+
+@keyframes home-departure {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-3px) scale(.99); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -124,7 +149,7 @@ void session.restore()
 @media (max-width: 767px) {
   .workspace { --workspace-gutter: var(--sp-4); }
   .main {
-    padding-top: var(--sp-4);
+    --main-top-padding: var(--sp-4);
   }
 }
 </style>

@@ -124,9 +124,10 @@ class TaskRepository(Protocol):
         demo: bool,
         task_id: str = "",
         storage: str = "local",
+        owner_id: str = "",
     ) -> dict: ...
 
-    def list_images(self, limit: int = DEFAULT_IMAGES) -> list: ...
+    def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list: ...
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict: ...
 
@@ -598,6 +599,7 @@ class MemoryRepository:
             "progress": task["progress"],
             "error": task["error"],
             "created": task["created"],
+            "owner_id": task.get("owner_id", ""),
             "info": info,
             "result": copy.deepcopy(task["result"]),
             "revisions": {
@@ -902,6 +904,7 @@ class MemoryRepository:
         demo: bool,
         task_id: str = "",
         storage: str = "local",
+        owner_id: str = "",
     ) -> dict:
         image = {
             "id": self._next_image_id,
@@ -912,13 +915,17 @@ class MemoryRepository:
             "created_at": time.time(),
         }
         self._next_image_id += 1
-        self._images.append({**image, "task_id": task_id, "storage": storage})
+        self._images.append({**image, "task_id": task_id, "storage": storage, "owner_id": owner_id})
         return image
 
-    def list_images(self, limit: int = DEFAULT_IMAGES) -> list:
+    def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list:
         count = _clamp_image_limit(limit)
+        items = [
+            image for image in self._images
+            if owner_id is None or image.get("owner_id", "") == owner_id
+        ]
         ordered = sorted(
-            self._images, key=lambda item: (item["created_at"], item["id"]), reverse=True
+            items, key=lambda item: (item["created_at"], item["id"]), reverse=True
         )[:count]
         return [
             {
@@ -1299,6 +1306,7 @@ class SqlRepository:
                 "progress": task.progress,
                 "error": task.error,
                 "created": task.created_at,
+                "owner_id": task.owner_id,
                 "info": info,
                 "result": result,
                 "revisions": revisions,
@@ -1748,11 +1756,13 @@ class SqlRepository:
         demo: bool,
         task_id: str = "",
         storage: str = "local",
+        owner_id: str = "",
     ) -> dict:
         created_at = time.time()
         with self._session() as session:
             row = ImageAsset(
                 task_id=task_id,
+                owner_id=owner_id,
                 kind=kind,
                 scene=scene,
                 storage=storage,
@@ -1772,11 +1782,14 @@ class SqlRepository:
             "created_at": created_at,
         }
 
-    def list_images(self, limit: int = DEFAULT_IMAGES) -> list:
+    def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list:
         count = _clamp_image_limit(limit)
         with self._session() as session:
+            stmt = select(ImageAsset)
+            if owner_id is not None:
+                stmt = stmt.where(ImageAsset.owner_id == owner_id)
             rows = session.exec(
-                select(ImageAsset)
+                stmt
                 .order_by(ImageAsset.created_at.desc(), ImageAsset.id.desc())
                 .limit(count)
             ).all()

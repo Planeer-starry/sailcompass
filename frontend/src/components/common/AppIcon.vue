@@ -44,6 +44,7 @@ const paths = {
   bell: 'M18 9a6 6 0 0 0-12 0c0 6-2 6.5-2 8h16c0-1.5-2-2-2-8Zm-8 11a2 2 0 0 0 4 0',
   quality: 'M9 5H5v16h14V5h-4M9 3h6v4H9V3Zm0 11 2 2 4-4',
   arrow: 'M4 12h15m-6-6 6 6-6 6',
+  refresh: 'M20 4v5h-5m4.5 0a8 8 0 1 0 .5 6',
   chevron: 'm9 6 6 6-6 6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   check: 'm5.5 12 4 4 9-9',

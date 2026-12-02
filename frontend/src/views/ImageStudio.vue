@@ -558,7 +558,7 @@ onMounted(() => {
   padding: 0 var(--sp-4);
   border: 1px solid var(--c-primary);
   border-radius: var(--r-control);
-  background: var(--c-primary);
+  background: var(--surface-action);
   color: var(--c-card);
   font-family: var(--font-stack);
   font-size: var(--fs-body);

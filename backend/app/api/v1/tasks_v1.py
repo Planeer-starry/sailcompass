@@ -12,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 
 from ...agents import llm_config
-from ... import auth
+
 from ...domain.compliance import compliance_markdown
 from ...domain.pipeline import (
     MissingPrerequisiteError,
@@ -27,6 +27,7 @@ from ...exporters import markdown as markdown_exporter
 from ...exporters import pdf as pdf_exporter
 from ...storage.repository import PENDING_STATUS, RISKY_LEVELS, get_repository
 from ._deps import agent_cfg, force_demo
+from ._access import owner_key, owner_scope, require_task, viewer
 from .errors import ApiError
 from .schemas import (
     ComplianceStatusRequest,
@@ -139,25 +140,24 @@ def create_task_v1(
     cfg = llm_config.resolve_llm_config(request)
     info = generate_to_info(req)
     repo = get_repository()
-    task_id = repo.create_task(owner_id=auth.current_user_id(request))
+    viewer(request)
+    task_id = repo.create_task(owner_id=owner_key(request))
     repo.update_task(task_id, info=info)
     _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
     return {"task": _task_brief(task_id, repo.get_task(task_id))}
 
 
 @router.get("/api/v1/tasks")
-def list_tasks_v1(limit: int = 10):
-    """任务列表：按创建时间倒序，轻量字段。"""
-    return {"tasks": get_repository().list_tasks(limit)}
+def list_tasks_v1(request: Request, limit: int = 10):
+    """任务列表：按创建时间倒序，按当前会话可见范围过滤。"""
+    return {"tasks": get_repository().list_tasks(limit, owner_id=owner_scope(request))}
 
 
 @router.get("/api/v1/tasks/{task_id}")
-def get_task_v1(task_id: str):
+def get_task_v1(task_id: str, request: Request):
     """任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
     result = task.get("result") or {}
     sections = {
         "insight": result.get("insight", ""),
@@ -207,12 +207,10 @@ def _trace_call(row: dict) -> dict:
 
 
 @router.get("/api/v1/tasks/{task_id}/trace")
-def get_task_trace_v1(task_id: str):
+def get_task_trace_v1(task_id: str, request: Request):
     """任务 LLM 调用证据：按任务读取 llm_call 记录 + result.tool_trace（只读）。"""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
     tool_trace = (task.get("result") or {}).get("tool_trace")
     tools = tool_trace if isinstance(tool_trace, dict) else {}
     return {
@@ -222,12 +220,10 @@ def get_task_trace_v1(task_id: str):
 
 
 @router.get("/api/v1/tasks/{task_id}/usage", response_model=TaskUsageResponse)
-def get_task_usage_v1(task_id: str):
+def get_task_usage_v1(task_id: str, request: Request):
     """Return only report-linked aggregate billing data."""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
     rows = repo.list_llm_calls(task_id)
     # A report retried in demo mode can still have charges from prior real runs.
     demo = bool((task.get("result") or {}).get("demo")) and not rows
@@ -243,9 +239,7 @@ def retry_task_v1(
 ):
     """重试：按失败段/显式起始段恢复，前置段只读复用。"""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
 
     requested = (req.from_stage or "").strip()
     if requested and requested not in RETRY_STAGES:
@@ -288,13 +282,12 @@ def retry_task_v1(
 
 
 @router.patch("/api/v1/tasks/{task_id}/compliance/{row_key}")
-def patch_compliance_v1(task_id: str, row_key: str, req: ComplianceStatusRequest):
+def patch_compliance_v1(task_id: str, row_key: str, req: ComplianceStatusRequest, request: Request):
     """合规条目状态落库，返回更新行与该任务当前红黄待处理数。"""
     if req.status not in ALLOWED_COMPLIANCE_STATUS:
         raise ApiError("VALIDATION_ERROR", "非法的处理状态", 400)
     repo = get_repository()
-    if repo.get_task(task_id) is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    require_task(request, task_id)
     row = repo.set_compliance_status(task_id, row_key, req.status)
     if row is None:
         raise ApiError("NOT_FOUND", "合规条目不存在", 404)
@@ -302,12 +295,10 @@ def patch_compliance_v1(task_id: str, row_key: str, req: ComplianceStatusRequest
 
 
 @router.post("/api/v1/tasks/{task_id}/export")
-def export_task_v1(task_id: str, req: ExportRequest):
+def export_task_v1(task_id: str, req: ExportRequest, request: Request):
     """导出报告：不传 versions 走当前版旧行为，传 versions 按历史正文 + 匹配快照校验。"""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
 
     versions_req = dict(req.versions or {})
     for sec, ver in versions_req.items():

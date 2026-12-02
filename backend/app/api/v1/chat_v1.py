@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from ...agents import answer_question, llm_config
 from ...storage.repository import get_repository
 from ._deps import agent_cfg, force_demo, load_demo_data
+from ._access import require_task
 from .errors import ApiError
 from .schemas import ChatV1Request
 
@@ -33,9 +34,7 @@ def chat_v1(task_id: str, req: ChatV1Request, request: Request):
     if not question:
         raise ApiError("VALIDATION_ERROR", "问题不能为空", 400)
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
     cfg = llm_config.resolve_llm_config(request)
     if force_demo(request) or not llm_config.text_ready(cfg):
         answer = load_demo_data()["chat_answer"]

@@ -82,6 +82,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "owner_id" not in {column["name"] for column in inspect(connection).get_columns("task")}:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}owner_id VARCHAR DEFAULT ''")
+        # M15 第3轮：图片资产补 owner_id 列，用于图集按账号隔离
+        if "owner_id" not in {column["name"] for column in inspect(connection).get_columns("image_asset")}:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}owner_id VARCHAR DEFAULT ''")
 
 
 def get_session() -> Session:

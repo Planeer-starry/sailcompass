@@ -451,12 +451,6 @@ defineExpose({ open })
   border-radius: 50%;
   box-shadow: 0 7px 18px rgb(16 38 48 / 24%);
   font-size: 28px;
-  transition: transform var(--motion-fast), box-shadow var(--motion-fast);
-}
-
-.assistant-launcher:hover .launcher-orb {
-  transform: translateY(-3px) rotate(-7deg);
-  box-shadow: 0 10px 24px rgb(16 38 48 / 30%);
 }
 
 .assistant-dialog {

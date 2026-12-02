@@ -2,26 +2,71 @@
 
 工作台已复用现有 API 提供近期报告、表单填报、审阅操作和「小罗盘」问答。码道可按以下优先级独立交付服务端能力，并同步 OpenAPI 与测试。
 
+## 码道联调协议（2026-12-02）
+
+适用于 SailCompass 当前前端。以下状态以工作区源码和 [OpenAPI](../api/openapi.json) 为准。已注册表示代码具备相应入口，真实来源是否可用仍取决于部署配置与数据授权。
+
+### HTTP 和会话
+
+- 前端通过同源 `/api/v1` 访问。JSON 请求用 `application/json`，上传用 `multipart/form-data` 的单个 `file` 字段，由浏览器生成边界。每个请求携带 `X-Request-ID` 供追踪。账号态沿用会话 Cookie，配置了旧客户端兼容时可以携带既有 `X-App-Key`。
+- 失败响应为 `{"error":{"code":"VALIDATION_ERROR","message":"请求参数不合法","details":{}}}`。`code` 供程序分流，`message` 可直接展示，`details` 提供字段或业务状态。业务校验与 FastAPI 参数校验分别可返回 400 和 422。接口未部署与数据确实无结果使用各自的 HTTP 语义，有效的空列表返回 200。
+- 登录态失效使用 401 `SESSION_EXPIRED`，前端据此清理会话。普通账号和管理员的报告、图集及派生操作都按当前账号归属校验，越权访问和记录不存在统一返回 404。访客只读取现有匿名演示范围。旧客户端兼容沿用既有边界。
+
+### 页面与接口
+
+| 功能 | 前端实际调用 | 返回要点 |
+| --- | --- | --- |
+| 首页指标与趋势 | `GET /api/v1/dashboard/overview?days=7`，支持 7、30、90 | `{demo,metrics,trend}`。每项指标含 `value,change`，未知为 `null`，有效零值为 `0`。 |
+| 近期动态与报告模块 | `GET /api/v1/dashboard/activity?limit=2`、`GET /api/v1/tasks?limit=12`、`GET /api/v1/tasks/{task_id}` | 首页动态取 2 条，动态详情页每次取 20 条并使用 `next_cursor`。产品分析、市场洞察、Listing 优化和合规检测复用报告列表和详情。 |
+| 搜索、通知与套餐 | `GET /api/v1/search?q=…&limit=8`、`GET /api/v1/notifications?limit=8`、`PATCH /api/v1/notifications/{notification_id}/read`、`GET /api/v1/plans`、`POST /api/v1/plans/upgrade-requests` | 搜索返回 `{results}`，通知返回 `{items,unread_count}`，标记已读提交 `{read:true}`。套餐申请提交 `{plan_id}`，同账号同套餐的在途请求返回同一申请号。 |
+| 小罗盘问答 | `POST /api/v1/ask` | 请求 `{question,history}`，历史最多 6 条。返回 `{answer,demo}`。 |
+| 拍照识别 | `POST /api/v1/images/analyze`、`POST /api/v1/images/analyze-table`、`POST /api/v1/translate/ocr`、`POST /api/v1/certificates/recognize` | 商品图、表格、文档使用 JPG/PNG，证书另支持 PDF。上传上限为 20 MiB。各入口分别返回商品字段、`products`、`text` 或 `fields`；识别结果由用户核对确认。 |
+| 报告流和成本 | `GET /api/v1/tasks/{task_id}/stream`、`GET /api/v1/tasks/{task_id}/usage` | 报告流发出 `status`、`section_delta`、`section`、`done`。成本按币种传 `amount_micros`，未知 token 用 `null`，未计价调用计入 `unpriced_calls`。 |
+| 竞品分析与品牌 Agent | `POST /api/v1/competitors/import`、`POST /api/v1/competitors/compare`、`POST /api/v1/agents/brand-operations/plan` | 竞品导入提交 `{url}`。竞品分析及品牌方案支持 JSON 或 SSE，增量分别为 `summary_delta` 和 `plan_delta`，增量为 `{text}`，`done` 携带完整的业务 JSON。 |
+| 证书查询与人工复核 | `POST /api/v1/certificates/verify`、`POST /api/v1/certificates/reviews` | 查询分别返回 `match` 和 `validity`。登录后可保存复核，成功为 201 `{id,created_at}`。 |
+| 销量预测 | `POST /api/v1/sales-forecasts/analyze` | 当前演示版返回 `demo:true`、`sources:[]`，候选的 `estimate:null`。请求和响应字段见[销量预测与选品](#销量预测与选品)。 |
+
+### SSE 及识别等待
+
+- 报告订阅发送 `Accept: text/event-stream`。竞品和品牌提交发送 `Accept: text/event-stream, application/json`，由服务端通过 `Content-Type` 选择流或 JSON。代理即时转发 UTF-8 事件，关闭缓冲。每帧用空行结束，支持注释心跳。已进入流的业务异常通过 `error` 事件返回，响应头发出前的故障用对应的 HTTP 错误。
+- 报告 `section_delta.offset` 按 UTF-16 代码单元计。重连首帧可从 0 补发本次生成正文，`done` 发出时应能读到最终任务详情。关闭报告订阅只结束订阅。取消竞品、品牌或识别时，服务端按上游能力停止可取消的请求，保留实际发生的模型计量。
+- 拍照识别保持单次 HTTP 请求和现有 JSON 回包。前端等待 900 毫秒后显示 Toast，展示 3.6 秒后自动收起，完成、失败、换图或取消也会清理当前提示。提示计时独立于请求，原位进度与成功、失败状态依据实际响应更新。
+
+### 本轮待补
+
+1. **历史版本导出联调。** 服务端已接受 `versions` 并按匹配的合规快照校验，当前前端的「导出本版」仍传 `contents`。下一步由前端联调方将选择的版本号传进 `POST /api/v1/tasks/{task_id}/export`，例如 `{"format":"pdf","sections":["listing"],"versions":{"listing":2}}`。服务端从快照确定正文和风险状态，缺快照、版本缺失和风险待处理分别返回 422 `MISSING_COMPLIANCE_SNAPSHOT`、`VERSION_NOT_FOUND`、`COMPLIANCE_PENDING`。保留既有导出格式兼容。
+2. **证书官方来源接入。** 已注册的查询目前回退到 `unverified`、`unknown`、`record:null`、`sources:[]`。登录用户即使收到 `demo:false`，也须依据 `match`、`validity` 和证据判断状态。请先接入有授权的官方来源，再启用确定结论。联调时统一报告上下文和查询记录的归属校验，包括访客引用私有报告、过期会话和复核引用不同证书的查询记录。
+3. **真实销量数据。** 演示版已注册。待接入有授权的成交样本后，再返回可回查的 `sources` 和有依据的 `estimate`。只有搜索热度或榜单等市场信号时保留 `estimate:null`。真实模式的预测起止日期以目标市场本地日期为准，当前演示实现使用 UTC+8。真实连接器不可用时按下文约定处理。
+4. **首页和草稿。** 入场等待浏览器完成加载并有连续可见帧，右上角的重播按钮走同一浏览器流程，遵循系统「减少动态效果」设置。识图提示、按钮、卡片和弹窗的动画由前端实现。草稿继续使用当前浏览器存储，用户提交后才走现有 `POST /api/v1/tasks`。这两项无需新增 HTTP 接口。
+
+### 联调验收
+
+- 用两个账号和访客分别验证列表、报告详情、订阅、导出、成本、证书上下文及图集的可见范围，覆盖已过期会话。
+- 各跑一次快识别、慢识别、取消和错误。确认 Toast 消失后请求仍可继续，迟到响应不会写入已更换的图片。
+- 用相同请求分别验收 SSE 和 JSON，覆盖中文及表情在网络分片处的解析、最终正文一致性、终态前断流和用户取消。确认一次提交对应一次模型调用。
+- 比对首页空数据、零值和演示状态。验收销量演示和真实来源缺失、证书无记录与来源不可用、历史版缺合规快照或快照仍有待处理风险。
+- 码道交付时更新 [OpenAPI](../api/openapi.json)，提供可复现的请求与响应、变更文件以及实际测试结果。明确需要配置的来源和权限，密钥通过部署配置注入。
+
 ## P0 按版本核对合规再导出
 
-当前 `POST /api/v1/tasks/{task_id}/export` 先读取任务当前的红黄待处理数，再合并前端通过 `contents` 传入的历史内容。同一任务的历史内容可能对应另一份风险清单。入口在 [tasks_v1.py](../../backend/app/api/v1/tasks_v1.py)，前端调用在 [ExportDialog.vue](../../frontend/src/components/report/ExportDialog.vue)。
+当前服务端在收到 `versions` 时按历史正文和对应合规快照校验。旧 `contents` 路径仍使用任务当前的红黄待处理数，前端的「导出本版」尚走这一路径。入口在 [tasks_v1.py](../../backend/app/api/v1/tasks_v1.py)，前端调用在 [ExportDialog.vue](../../frontend/src/components/report/ExportDialog.vue)。
 
-- 为导出请求增加可选的 `versions` 字段，格式为 `{ "listing": 2 }`。服务端按任务 ID、段落和版本号取正文。未提供版本的段落继续使用当前版本。
+- 将前端选择的版本号接入既有的可选 `versions` 字段，格式为 `{ "listing": 2 }`。服务端按任务 ID、段落和版本号取正文。未提供版本的段落继续使用当前版本。
 - 为可导出的版本关联其合规快照或不可变的快照引用。按将要导出的内容核验相关快照。历史版本缺少合规快照时，返回明确的业务错误，提示用户恢复版本并重跑合规。
 - 保留当前版请求与三个导出格式。旧客户端发送历史 `contents` 时，如果内容不能对应到一份已核实的版本，返回可解释的业务错误。红黄项仍待处理时返回 422，详情保留 `pending` 字段。
 - 验收覆盖当前合规通过而历史版未通过、历史版缺快照、版本不存在、版本属于其他任务、选取历史版本成功导出五种情况。核对下载正文和风险快照来自同一次校验所选版本。
 
 ## P1 提供可展示的模型调用证据
 
-数据库已有 `llm_call` 表，网关已有写入逻辑。建议按任务书补充 `GET /api/v1/tasks/{task_id}/trace`，报告侧栏可据此展示各段生成证据。相关代码在 [models.py](../../backend/app/storage/models.py) 和 [client.py](../../backend/app/agents/client.py)。
+服务端已注册 `GET /api/v1/tasks/{task_id}/trace`，按任务读取 `llm_call` 和工具记录。报告侧栏当前接入的是成本汇总 `/usage`。需要展示逐次生成证据时，可另行接入 `/trace`。相关代码在 [tasks_v1.py](../../backend/app/api/v1/tasks_v1.py) 和 [client.py](../../backend/app/agents/client.py)。
 
 - 返回 `calls` 和 `tools`。调用记录包含段落、能力类型、供应商、模型、提示词版本、耗时、输入与输出 token、结果和时间。未上报的测量值用 `null` 表示。工具证据来自当前任务的实际记录。
 - 继续使用统一错误结构。任务不存在时返回 404。遵循任务读取权限，响应仅提供展示所需元数据。
-- 验收覆盖真实模式有记录、演示模式调用列表为空、同一任务多个段落、任务不存在，以及响应中不存在密钥、请求头或原始提示词。前端在服务端交付后再接入。
+- 验收覆盖真实模式有记录、演示模式调用列表为空、同一任务多个段落、任务不存在，以及响应仅含允许展示的业务元数据。
 
 ## P1 从失败段重试
 
-当前 `POST /api/v1/tasks/{task_id}/retry` 接收 `from_stage`，执行时从首段重跑。实现位置在 [tasks_v1.py](../../backend/app/api/v1/tasks_v1.py)，进度来自 [stream.py](../../backend/app/api/v1/stream.py)。
+当前 `POST /api/v1/tasks/{task_id}/retry` 优先使用显式 `from_stage`，可依次回退到失败段、记录的阶段和首段。成功响应包含 `{task,from_stage}`。实现位置在 [tasks_v1.py](../../backend/app/api/v1/tasks_v1.py)，进度来自 [stream.py](../../backend/app/api/v1/stream.py)。
 
 - 缺省从任务记录的失败段恢复。合法的起始段使用既有前置结果，保留此前段落的正文、版本、追问和生成时间。在前置结果缺失时返回明确的 409。
 - 让演示与真实模式共用恢复规则。同时提交的重复重试只启动一次，返回已有运行状态或 409。继续通过现有 `/stream` 报送状态和段落完成事件。
@@ -29,14 +74,14 @@
 
 ## P1 小罗盘问答接口
 
-当前悬浮助手通过 `POST /api/ask` 进行通用问答。聊天留在当前前端会话，关闭面板后可继续。正式接口可增加 `POST /api/v1/ask`，复用同一回答、演示和模型配置逻辑。当前实现见 [ask.py](../../backend/app/api/v1/ask.py)，前端请求封装见 [ask.ts](../../frontend/src/api/endpoints/ask.ts)。
+当前悬浮助手通过 `POST /api/v1/ask` 进行通用问答。聊天留在当前前端会话，关闭面板后可继续。服务端实现见 [ask_v1.py](../../backend/app/api/v1/ask_v1.py)，前端请求封装见 [ask.ts](../../frontend/src/api/endpoints/ask.ts)。
 
 | 项目 | 接口约定 |
 | --- | --- |
 | 请求 | `question` 为去除首尾空白后 1～200 字符的字符串。`history` 可省略，内容为最近 3 轮已成功问答，最多 6 条，按时间升序排列。每条含 `role`（`user` 或 `assistant`）与非空字符串 `content`。 |
 | 成功 | HTTP 200，返回 `{"answer":"…","demo":false}`。`answer` 是用于展示的 Markdown，演示模式返回 `demo: true`。 |
 | 失败 | 沿用 v1 统一错误结构。输入无效返回 400，限流返回 429，模型暂不可用或回答为空时返回 503。面向用户的错误信息应可用于直接展示。 |
-| 兼容 | 保留 `/api/ask` 的既有请求和响应格式，前端在 v1 完成联调后切换。 |
+| 兼容 | `/api/ask` 保留既有请求和响应格式，当前前端使用 v1。 |
 
 请求仅包含当前问题与已发送的对话历史。需要报告上下文时，另行约定用户主动选择的任务和段落，以及服务端的访问校验。
 
@@ -46,7 +91,7 @@
 
 ## P1 竞品链接导入接口
 
-前端已接入 `POST /api/v1/competitors/import` 的请求和预览。用户核对并应用后，导入的资料才会进入表单。当前服务需要实现该路由。前端调用见 [competitors.ts](../../frontend/src/api/endpoints/competitors.ts)。
+前后端已注册 `POST /api/v1/competitors/import`。用户核对并应用后，导入的资料才会进入表单。前端调用见 [competitors.ts](../../frontend/src/api/endpoints/competitors.ts)。
 
 | 项目 | 接口约定 |
 | --- | --- |
@@ -60,7 +105,7 @@
 
 ## P1 竞品对比与 AI 分析接口
 
-`#/compare` 在浏览器内计算差价并展示对比表。用户点击「生成 AI 分析」后，前端向 `POST /api/v1/competitors/compare` 发送当前对比快照和 `analyze: true`。服务端需要实现该路由。页面见 [CompetitorCompare.vue](../../frontend/src/views/CompetitorCompare.vue)。
+`#/compare` 在浏览器内计算差价并展示对比表。用户点击「生成 AI 分析」后，前端向已注册的 `POST /api/v1/competitors/compare` 发送当前对比快照和 `analyze: true`。页面见 [CompetitorCompare.vue](../../frontend/src/views/CompetitorCompare.vue)。
 
 | 项目 | 接口约定 |
 | --- | --- |
@@ -288,7 +333,7 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 | --- | --- |
 | `GET /api/v1/dashboard/overview?days=7` | `days` 取 7、30 或 90。返回 `{ "demo":false, "metrics":{…}, "trend":{"label":"市场机会指数","unit":"点","points":[{"date":"2026-12-02","value":42}] } }`。 |
 | `GET /api/v1/search?q=…&limit=8` | `q` 首尾去空白后 1–60 字符。返回 `{"results":[{"kind":"product","title":"保温杯","subtitle":"英国 · Amazon","task_id":"…"},{"kind":"category","title":"家居生活","category":"家居生活"}]}`。类目值沿用 catalog。 |
-| `GET /api/v1/dashboard/activity?limit=4` | 按时间倒序返回 `{"items":[Activity],"next_cursor":null}`。首页请求 4 条，详情页每次 20 条，可带不透明的 `cursor`。 |
+| `GET /api/v1/dashboard/activity?limit=2` | 按时间倒序返回 `{"items":[Activity],"next_cursor":null}`。首页请求 2 条，详情页每次 20 条，可带不透明的 `cursor`。 |
 | `GET /api/v1/notifications?limit=8` | `{"items":[Notification],"unread_count":2}`。未读数是当前账号全量未读数。 |
 | `PATCH /api/v1/notifications/{id}/read` | `{"read":true}`。幂等处理并返回 `{"unread_count":1}`。 |
 | `GET /api/v1/dashboard/strategies` | `{"items":[{"id":"…","title":"…","summary":"…","steps":["…"]}],"demo":false}`。返回供用户阅读的策略与执行步骤。 |
@@ -358,7 +403,7 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 | `validity` | `active | expired | suspended | revoked | not_yet_valid | unknown`。从官方状态及适用日期规则获取。证面日期仅提示时间差。登记存在但官方未提供有效状态时返回 `unknown`，未查到或未核实也返回 `unknown`。 |
 | 人工复核 | `outcome` 取 `consistent | inconsistent | inconclusive`。`checked_fields` 可选值为 `number | holder | model_scope | validity`。链接最长 2048 字，仅允许无凭据的 HTTPS URL，服务端保存为参考文献。说明最多 1000 字。 |
 
-- 初版按来源覆盖范围接入 FCC 设备授权、UL、CCC 和管理体系认证。请分别验证授权、产品记录和管理体系覆盖的实际字段及服务访问方式。[FCC ID 查询](https://www.fcc.gov/oet/ea/fccid) · [UL Product iQ](https://www.ul.com/software/product-sourcing-and-certifications-database) · [国家认监委 CCC 查询指引](https://www.cnca.gov.cn/xwjj/xydt/art/2021/art_0bdba59558854d738768489eb3627ce9.html) · [IAF 核验指引](https://support.iafcertsearch.org/verifiers/getting-started/certificate-verification-guide)
+- 已注册的查询先引导人工复核。后续按授权与覆盖范围接入 FCC 设备授权、UL、CCC 和管理体系认证。请分别验证授权、产品记录和管理体系覆盖的实际字段及服务访问方式。[FCC ID 查询](https://www.fcc.gov/oet/ea/fccid) · [UL Product iQ](https://www.ul.com/software/product-sourcing-and-certifications-database) · [国家认监委 CCC 查询指引](https://www.cnca.gov.cn/xwjj/xydt/art/2021/art_0bdba59558854d738768489eb3627ce9.html) · [IAF 核验指引](https://support.iafcertsearch.org/verifiers/getting-started/certificate-verification-guide)
 - CE、RoHS 首版引导人工核对制造商的符合性声明、产品范围及适用技术文件。需要公告机构介入时，可通过欧盟目录核对机构及授权范围。仅找到机构条目时记录来源并返回待核实。[欧盟 CE 指引](https://europa.eu/youreurope/business/product-rules-compliance/general-product-compliance/ce-marking/index_en.htm) · [欧盟公告机构目录](https://single-market-economy.ec.europa.eu/single-market/goods/building-blocks/notified-bodies_en) · [欧盟 RoHS 指引](https://environment.ec.europa.eu/topics/waste-and-recycling/rohs-directive_en)
 - 查询和复核记录按账号隔离。校验报告访问权限、`lookup_id` 的归属以及关联查询与复核证书资料的一致性。保留人工作者、记录时间、官方快照引用及结论。复核记录由用户提交，现有报告的合规状态仍由报告流程处理。演示数据返回 `demo: true`，演示查询的 `id` 为 `null`。
 - 沿用 v1 错误格式，处理输入错误、权限不足、文件过大、格式不支持、限流和模型不可用。已接通的官方来源发生访问异常时返回 `unverified` 和 `unknown` 并在摘要解释原因。报告上下文不可访问时继续沿用现有 API 的鉴权语义。
@@ -366,7 +411,7 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 
 ## 销量预测与选品
 
-从首页「下一阶段选品」、侧栏「销量预测」、搜索或选品策略页进入 `#/sales-forecast`。页面提交范围后等待一次 JSON 结果，支持取消。候选商品可将名称、类目、站点和平台带入报告工作台，由用户确认后生成报告。示例数据在前端本地展示，有独立标记。
+从首页「下一阶段选品」、侧栏「销量预测」、搜索或选品策略页进入 `#/sales-forecast`。页面提交范围后等待一次 JSON 结果，支持取消。真实模式的候选商品可将名称、类目、站点和平台带入报告工作台，由用户确认后生成报告。前端提供本地示例，服务端演示结果也标记为 `demo:true`。
 
 ### 接口
 
@@ -381,7 +426,7 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 | `basis`、`confidence` | `basis` 为 `sales_history` 或 `calibrated_comparables`。`confidence` 取 `low \| medium \| high`，用历史样本覆盖与回测质量分档，并在限制中解释依据。每个带数字估算的真实候选都须关联至少一条 `observed_sales` 来源。 |
 | `sources` | 每项为 `{id,title,kind,url,through}`，`kind` 取 `observed_sales \| search_interest \| market_signal`。链接用可回查的 HTTPS URL，私有报表可返回 `null`，不暴露账号令牌或签名链接。`through` 表示数据最新覆盖日期。候选的 `source_ids` 从本数组选取，ID 唯一且稳定。 |
 
-请求输入不合法返回 400 或 422，连接器从未配置且无可用来源时返回 503。有效输入且已查可用来源、没有符合条件的商品时返回 200 和空数组。部分来源不可用时保留其他有效结果并明确写入限制。前端取消时，服务按现有框架终止可取消的外部请求。
+请求输入不合法返回 400 或 422。演示模式允许使用明确标记的内置候选。真实模式下，连接器未配置且无可用来源时返回 503。有效输入且已查可用来源、没有符合条件的商品时返回 200 和空数组。部分来源不可用时保留其他有效结果并明确写入限制。前端取消时，服务按现有框架终止可取消的外部请求。
 
 ### 数据与预测规则
 
