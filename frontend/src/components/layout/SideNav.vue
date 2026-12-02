@@ -4,28 +4,28 @@
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
-          class="nav-link"
+          class="nav-link nav-underlined"
           :class="{ 'nav-link--active': isReportDetail(link.to, route?.path, route?.params.section) }"
           :to="link.to"
         >
           <AppIcon :name="link.icon" />
-          <span>{{ link.label }}</span>
+          <span class="nav-underline">{{ link.label }}</span>
         </RouterLink>
       </li>
     </ul>
     <details class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)">
-      <summary class="nav-link"><AppIcon name="menu" /> 更多工具 <AppIcon class="summary-arrow" name="chevron" /></summary>
+      <summary class="nav-link nav-underlined"><AppIcon name="menu" /> <span class="nav-underline">更多工具</span> <AppIcon class="summary-arrow" name="chevron" /></summary>
       <ul class="nav-list">
         <li v-for="link in toolLinks" :key="link.to">
-          <RouterLink class="nav-link" :to="link.to"><AppIcon :name="link.icon" /><span>{{ link.label }}</span></RouterLink>
+          <RouterLink class="nav-link nav-underlined" :to="link.to"><AppIcon :name="link.icon" /><span class="nav-underline">{{ link.label }}</span></RouterLink>
         </li>
       </ul>
     </details>
     <div class="rail-footer">
-      <RouterLink class="plan-link" to="/plans"><AppIcon name="spark" /> <span>专业版</span><AppIcon name="chevron" /></RouterLink>
-      <RouterLink class="nav-link settings-link" :to="settingsLink.to">
+      <RouterLink class="plan-link nav-underlined" :to="plansLink.to"><AppIcon :name="plansLink.icon" /> <span class="nav-underline">{{ plansLink.label }}</span><AppIcon class="plan-arrow" name="chevron" /></RouterLink>
+      <RouterLink class="nav-link settings-link nav-underlined" :to="settingsLink.to">
         <AppIcon :name="settingsLink.icon" />
-        <span>{{ settingsLink.label }}</span>
+        <span class="nav-underline">{{ settingsLink.label }}</span>
       </RouterLink>
     </div>
   </nav>
@@ -37,7 +37,7 @@ import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import RevealText from '@/components/common/RevealText.vue'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
-import { isReportDetail, navGroups, settingsLink } from './navLinks'
+import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
 const primaryLinks = [navGroups[0].links[0], reportEntries[0], ...reportHubLinks, reportEntries[4]]
@@ -129,8 +129,7 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   color: #fff;
 }
 
-.nav-link.router-link-active,
-.nav-link--active {
+.nav-link:is(.router-link-active, .nav-link--active) {
   inline-size: calc(100% + var(--sp-3));
   margin-inline-end: calc(-1 * var(--sp-3));
   border-radius: 13px 0 0 13px;
@@ -139,8 +138,14 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   font-weight: 700;
 }
 
-:is(.router-link-active, .nav-link--active).nav-link::before,
-:is(.router-link-active, .nav-link--active).nav-link::after {
+.settings-link.router-link-active {
+  inline-size: 100%;
+  margin-inline-end: 0;
+  border-radius: 13px;
+}
+
+.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::before,
+.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::after {
   position: absolute;
   inset-inline-end: 0;
   width: 8px;
@@ -149,12 +154,12 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   content: '';
 }
 
-:is(.router-link-active, .nav-link--active).nav-link::before {
+.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::before {
   bottom: 100%;
   background: radial-gradient(circle at 0 0, transparent 7.5px, var(--workspace-edge) 8px);
 }
 
-:is(.router-link-active, .nav-link--active).nav-link::after {
+.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::after {
   top: 100%;
   background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--workspace-edge) 8px);
 }
@@ -168,9 +173,11 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 
 .rail-footer { flex: none; display: grid; gap: var(--sp-2); margin-top: auto; }
 .plan-link { display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
-.plan-link span { flex: 1; font-weight: 700; }
+.plan-link span { font-weight: 700; }
+.plan-arrow { margin-inline-start: auto; }
 .plan-link .app-icon { color: #d3ecff; }
 .plan-link:hover { background: #173d6dc4; }
+.plan-link[aria-current="page"] { border-color: #b7dcff; background: #174374c7; }
 
 .rail-brand:focus-visible,
 .nav-link:focus-visible,

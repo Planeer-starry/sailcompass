@@ -1,6 +1,6 @@
 <template>
-  <details class="usage-panel" @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
-    <summary><AppIcon name="cost" /> 模型成本统计</summary>
+  <details class="usage-panel bento-card" @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
+    <summary class="action-icon"><AppIcon name="cost" /> 模型成本统计</summary>
     <div class="usage-body" :aria-busy="loading">
       <p v-if="loading && !usage" role="status">正在读取统计…</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -20,7 +20,9 @@
           </li>
         </ul>
       </template>
-      <button v-if="!loading" type="button" class="usage-refresh" @click="load">{{ error ? '重新读取' : '刷新统计' }}</button>
+      <button type="button" class="action-button usage-refresh" :disabled="loading" @click="load">
+        <AppIcon name="refresh" /> {{ loading ? '正在读取…' : error ? '重新读取' : '刷新统计' }}
+      </button>
     </div>
   </details>
 </template>
@@ -79,9 +81,6 @@ onBeforeUnmount(() => { controller?.abort(); controller = undefined })
 <style scoped>
 .usage-panel {
   min-width: 0;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
 }
 
 summary {
@@ -104,6 +103,6 @@ summary .app-icon { margin-inline: var(--sp-1); color: var(--c-primary); }
 .usage-breakdown { display: grid; gap: var(--sp-1); padding: 0; margin: 0; list-style: none; }
 .usage-breakdown li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
 .usage-breakdown span { min-width: 0; overflow-wrap: anywhere; color: var(--c-ink-2); }
-.usage-refresh { justify-self: start; min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; cursor: pointer; }
-summary:focus-visible, .usage-refresh:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.usage-refresh { justify-self: start; }
+summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 </style>

@@ -4,17 +4,17 @@
       <RouterLink
         v-for="link in primaryLinks"
         :key="link.to"
-        class="bottom-link"
+        class="bottom-link nav-underlined"
         :class="{ 'bottom-link--active': isReportDetail(link.to, route?.path) }"
         :to="link.to"
         :aria-haspopup="link.to === '/ask' ? 'dialog' : undefined"
         @click.capture="opensAssistant($event, link.to) && emit('open-assistant')"
       >
         <AppIcon :name="link.icon" />
-        <span>{{ link.short }}</span>
+        <span class="nav-underline">{{ link.short }}</span>
       </RouterLink>
       <button
-        class="bottom-link hamburger"
+        class="bottom-link hamburger nav-underlined"
         type="button"
         aria-haspopup="dialog"
         :aria-expanded="open"
@@ -22,7 +22,7 @@
         @click="open = true"
       >
         <AppIcon name="menu" />
-        <span>工具</span>
+        <span class="nav-underline">工具</span>
       </button>
     </nav>
 
@@ -38,9 +38,9 @@
           <nav aria-label="移动工具导航">
             <ul class="tool-list">
               <li v-for="link in extraLinks" :key="link.to">
-                <RouterLink class="tool-link" :to="link.to" @click="close">
+                <RouterLink class="tool-link action-card nav-underlined" :to="link.to" @click="close">
                   <span class="tool-icon"><AppIcon :name="link.icon" /></span>
-                  {{ link.label }}
+                  <span class="nav-underline">{{ link.label }}</span>
                   <AppIcon class="tool-arrow" name="chevron" />
                 </RouterLink>
               </li>
@@ -58,7 +58,7 @@ import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
-import { isReportDetail, navGroups, opensAssistant } from './navLinks'
+import { isReportDetail, navGroups, opensAssistant, plansLink } from './navLinks'
 
 const emit = defineEmits<{ 'open-assistant': [] }>()
 
@@ -67,7 +67,7 @@ const primaryLinks = [
   { ...navGroups[0].links[1], short: '工作台' },
   { ...navGroups[1].links[0], short: '小罗盘' },
 ]
-const extraLinks = [reportEntries[0], ...reportHubLinks, ...navGroups[1].links.slice(1), ...navGroups[2].links]
+const extraLinks = [reportEntries[0], ...reportHubLinks, ...navGroups[1].links.slice(1), plansLink, ...navGroups[2].links]
 const route = inject(routeLocationKey, null)
 const open = ref(false)
 const drawer = ref<HTMLElement | null>(null)

@@ -1,13 +1,14 @@
 <template>
   <section class="translate">
-    <header class="page-head">
-      <p class="kicker">多语翻译 · 保留型号与认证编号</p>
-      <h1 class="title">翻译</h1>
-      <p class="desc">粘贴原文或拍摄文档，选择目标语言后查看译文与中文对照。</p>
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1 class="title">翻译</h1>
+        <p class="desc">粘贴原文或拍摄文档，查看保留型号与认证编号的译文与中文对照。</p>
+      </div>
     </header>
 
-    <div class="layout">
-      <form class="panel" @submit.prevent="onSubmit">
+    <div class="workspace-split">
+      <form class="panel bento-card" @submit.prevent="onSubmit">
         <h2 class="panel-title">原文</h2>
         <DocumentPhotoImport :original="text" :disabled="phase === 'loading'" @apply="applyPhotoText" />
 
@@ -102,7 +103,7 @@
         </button>
       </form>
 
-      <section class="panel" aria-label="翻译结果">
+      <section class="panel bento-card" aria-label="翻译结果">
         <h2 class="panel-title">译文</h2>
 
         <EmptyState
@@ -370,19 +371,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.translate {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-
-.page-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.kicker,
 .desc,
 .hint {
   margin: 0;
@@ -400,22 +388,12 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
-
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
   min-width: 0;
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .panel-title {
@@ -687,9 +665,6 @@ onMounted(() => {
 }
 
 @media (max-width: 767px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   .field-row {
     grid-template-columns: minmax(0, 1fr);

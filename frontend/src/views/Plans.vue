@@ -1,0 +1,297 @@
+<template>
+  <div class="plans-page">
+    <header class="workspace-header plans-hero">
+      <RouterLink class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
+      <div class="hero-copy">
+        <h1>专业版</h1>
+        <p>比较套餐能力，按团队需求申请升级。</p>
+      </div>
+    </header>
+
+    <section class="plan-catalog" aria-labelledby="plan-catalog-title">
+      <h2 id="plan-catalog-title" ref="catalogTitle" tabindex="-1">套餐与权益</h2>
+      <template v-if="loading && !retrying">
+        <p role="status">正在读取套餐…</p>
+        <div class="plan-grid" aria-hidden="true">
+          <div v-for="index in 2" :key="index" class="plan-skeleton bento-card">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      </template>
+      <div v-else-if="!catalog?.plans.length" class="plan-unavailable bento-card">
+        <span class="plan-icon"><AppIcon :name="error || retrying ? 'alert' : 'box'" /></span>
+        <div class="state-copy" role="status">
+          <h3>{{ retrying ? '正在重新读取套餐' : error ? '套餐暂时无法读取' : '暂无可展示的套餐' }}</h3>
+          <p>{{ error || retrying ? '请重试，也可以继续使用下方的工作台工具。' : '有可用套餐时会在这里显示。' }}</p>
+        </div>
+        <button class="action-button action-button--primary retry-button" type="button"
+          :aria-disabled="retrying || undefined" @click="retry">
+          <AppIcon name="refresh" />
+          {{ retrying ? '读取中…' : '重新加载' }}
+        </button>
+      </div>
+      <div v-else class="plan-grid">
+        <article v-for="(plan, index) in displayPlans" :key="plan.id" class="plan-card bento-card"
+          :class="{ 'plan-card--pro': plan.id === 'pro' }" :style="{ '--card-delay': index === 0 ? '0ms' : '70ms' }">
+          <header class="plan-card-head">
+            <span class="plan-icon"><AppIcon :name="plan.id === 'pro' ? 'spark' : 'sail'" /></span>
+            <h3>{{ plan.name }}</h3>
+            <strong v-if="plan.price_label" class="plan-price">{{ plan.price_label }}</strong>
+          </header>
+          <p class="plan-description">{{ plan.description }}</p>
+          <ul v-if="plan.features.length" class="plan-features">
+            <li v-for="(feature, featureIndex) in plan.features" :key="featureIndex"><AppIcon name="check" /> {{ feature }}</li>
+          </ul>
+          <footer class="plan-card-footer">
+            <div class="plan-action" aria-live="polite">
+              <span v-if="catalog.current_plan_id === plan.id" class="plan-state"><AppIcon name="check" /> {{ session.user ? '当前套餐' : '默认套餐' }}</span>
+              <span v-else-if="plan.request_status" class="plan-state" :data-approved="plan.request_status === 'approved'">
+                <AppIcon :name="plan.request_status === 'approved' ? 'check' : 'info'" />
+                {{ plan.request_status === 'approved' ? '申请已通过' : '已提交申请' }}
+              </span>
+              <template v-else-if="plan.can_request">
+                <button v-if="session.user" class="action-button action-button--primary" type="button"
+                  :aria-disabled="Boolean(busy) || undefined" @click="upgrade(plan.id)">
+                  <AppIcon :name="busy === plan.id ? 'refresh' : 'arrow'" />
+                  {{ busy === plan.id ? '正在提交…' : '申请升级' }}
+                </button>
+                <span v-else-if="session.status === 'checking' || session.status === 'idle'" class="plan-state">正在确认账号…</span>
+                <RouterLink v-else class="action-button action-button--primary" :to="{ name: 'Account', query: { from: 'plans' } }">
+                  <AppIcon name="user" /> 登录后申请
+                </RouterLink>
+              </template>
+              <span v-else class="plan-state">暂未开放申请</span>
+            </div>
+            <p v-if="requestError?.id === plan.id" class="plan-request-error" role="alert">{{ requestError.message }}</p>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <section class="plan-tools" aria-labelledby="plan-tools-title">
+      <h2 id="plan-tools-title">工作台工具</h2>
+      <div class="tool-grid">
+        <RouterLink v-for="tool in tools" :key="tool.to" :to="tool.to" class="plan-tool action-card bento-card">
+          <span class="tool-icon"><AppIcon :name="tool.icon" /></span>
+          <span><strong>{{ tool.label }}</strong><small>{{ tool.description }}</small></span>
+          <AppIcon name="arrow" />
+        </RouterLink>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { ApiError } from '@/api/client'
+import { getPlans, requestUpgrade } from '@/api/endpoints/dashboard'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { useDashboardResource } from '@/composables/useDashboardResource'
+import { useSessionStore } from '@/stores/session'
+
+const tools = [
+  { to: '/report', icon: 'report', label: '报告工作台', description: '整理商品资料，生成出海分析' },
+  { to: '/brand-operations', icon: 'spark', label: '品牌运营', description: '规划品牌定位与运营内容' },
+  { to: '/certificates', icon: 'shield', label: '证书核验', description: '识别证书并核对认证信息' },
+] as const
+
+const session = useSessionStore()
+const { data: catalog, loading, error, load } = useDashboardResource(async (signal) => {
+  const result = await getPlans(signal)
+  if (!Array.isArray(result?.plans)) throw new Error('Invalid plan catalog')
+  return result
+})
+const retrying = ref(false)
+const catalogTitle = ref<HTMLElement>()
+const busy = ref('')
+const requests = ref<Record<string, 'pending' | 'approved'>>({})
+const displayPlans = computed(() => catalog.value?.plans.map((plan) => ({
+  ...plan,
+  request_status: requests.value[plan.id] ?? plan.request_status,
+})) ?? [])
+const requestError = ref<{ id: string; message: string }>()
+const controller = new AbortController()
+
+onMounted(load)
+onBeforeUnmount(() => controller.abort())
+
+async function retry(event: MouseEvent): Promise<void> {
+  if (loading.value) return
+  const hadFocus = event.currentTarget === document.activeElement
+  retrying.value = true
+  await load()
+  retrying.value = false
+  if (hadFocus && catalog.value?.plans.length) {
+    await nextTick()
+    if (document.activeElement === document.body) catalogTitle.value?.focus({ preventScroll: true })
+  }
+}
+
+async function upgrade(id: string): Promise<void> {
+  if (!session.user || busy.value || requests.value[id]) return
+  busy.value = id
+  requestError.value = undefined
+  try {
+    const result = await requestUpgrade(id, controller.signal)
+    if (result.status !== 'pending' && result.status !== 'approved') throw new Error('Invalid upgrade status')
+    if (!controller.signal.aborted) requests.value[id] = result.status
+  } catch (cause) {
+    if (!controller.signal.aborted) requestError.value = {
+      id,
+      message: cause instanceof ApiError && cause.status === 401
+        ? '登录状态无法确认，请重新登录后再申请。'
+        : '申请暂未提交，请稍后重试。',
+    }
+  } finally {
+    busy.value = ''
+  }
+}
+</script>
+
+<style scoped>
+h1, h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
+h2 { color: var(--c-ink); font-size: var(--fs-section); line-height: var(--lh-section); }
+h3 { color: var(--c-ink); line-height: 1.25; }
+
+.plans-hero {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 224px;
+  gap: var(--sp-6);
+  background:
+    linear-gradient(90deg, #f6faff 4%, #edf6ff 33%, #eaf4ffb0 58%, transparent 84%),
+    url('../assets/sail-harbor.webp') right 72% / min(86%, 880px) auto no-repeat,
+    #e5f2ff;
+  color: var(--c-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.hero-copy { display: grid; gap: var(--sp-2); }
+.hero-copy h1 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.15; font-weight: 750; }
+.hero-copy p { color: var(--c-ink-2); font-size: clamp(15px, 1.25vw, 17px); }
+
+.plan-catalog, .plan-tools { display: grid; min-width: 0; gap: var(--sp-3); }
+.plan-catalog > p, .state-copy p, .plan-description { color: var(--c-ink-2); }
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: var(--bento-gap);
+}
+
+.plan-card, .plan-skeleton, .plan-unavailable {
+  min-width: 0;
+  --bento-surface: var(--surface-glass);
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  padding: clamp(16px, 2.15vw, 24px);
+}
+.plan-card--pro {
+  --bento-surface: linear-gradient(145deg, #e5f2ff, #f8fbff 66%);
+}
+.plan-card-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.plan-card-head h3 { flex: 1 1 auto; min-inline-size: 0; font-size: var(--fs-section); }
+.plan-price { color: var(--c-primary); font-size: clamp(19px, 2.15vw, 29px); font-variant-numeric: tabular-nums; }
+
+.plan-icon, .tool-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  aspect-ratio: 1;
+  border: 1px solid #fff;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #edf6ff, #d8eaff);
+  color: var(--c-primary);
+  font-size: 19px;
+}
+.plan-card--pro .plan-icon { background: linear-gradient(145deg, #2367bc, #195295); color: #fff; }
+
+.plan-features { display: grid; list-style: none; gap: var(--sp-1); padding: 0; }
+.plan-features li { display: flex; align-items: baseline; gap: var(--sp-2); }
+.plan-features .app-icon { align-self: start; margin-top: 2px; color: var(--c-primary); }
+.plan-card-footer {
+  display: grid;
+  gap: var(--sp-2);
+  margin-block-start: auto;
+  border-top: 1px solid var(--c-line);
+  padding-block-start: var(--sp-3);
+}
+.plan-state {
+  display: inline-flex;
+  gap: var(--sp-2);
+  align-items: center;
+  min-height: var(--h-control);
+  color: var(--c-ink-2);
+  font-weight: 650;
+}
+.plan-state[data-approved="false"] { color: var(--c-primary); }
+.plan-state[data-approved="true"] { color: var(--c-green); }
+.plan-request-error { color: var(--c-red); }
+
+.plan-unavailable {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: clamp(16px, 2.6vw, 30px);
+}
+.state-copy { display: grid; gap: var(--sp-1); }
+.retry-button { min-inline-size: 116px; }
+.retry-button[aria-disabled="true"] { cursor: progress; }
+.plan-skeleton { display: grid; align-content: start; gap: var(--sp-4); min-height: 210px; padding: var(--sp-6); }
+.plan-skeleton span { display: block; width: 75%; height: 13px; border-radius: 8px; background: #dbe9f8; }
+.plan-skeleton span:first-child { width: 42%; height: 25px; }
+.plan-skeleton span:last-child { width: 56%; }
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--bento-gap);
+}
+.plan-tool {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  min-width: 0;
+  color: var(--c-ink);
+  background-color: #f7fbff;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.plan-tool small { display: block; color: var(--c-ink-2); }
+.plan-tool > .app-icon { color: var(--c-primary); }
+.plan-tool:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.plan-tool:is(:hover, :active) { border-color: var(--c-selected-line); background-color: var(--c-selected); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-card, .plan-unavailable { animation: panel-arrival 420ms var(--ease-arrive) var(--card-delay, 0ms) backwards; }
+  .plan-skeleton span { animation: skeleton-pulse 1.4s ease-in-out infinite alternate; }
+  .retry-button[aria-disabled="true"] .app-icon { animation: retry-spin 800ms linear infinite; }
+}
+@keyframes skeleton-pulse { from { opacity: .55; } to { opacity: 1; } }
+@keyframes retry-spin { to { rotate: 360deg; } }
+
+@media (max-width: 767px) {
+  .plans-hero {
+    min-height: 194px;
+    background-size: auto, auto 164%;
+    background-position: center, right 70%;
+    background-image: linear-gradient(90deg, #f6faff 4%, #edf6ffeb 33%, #eaf4ff93 75%, #eaf4ff24),
+      url('../assets/sail-harbor.webp');
+  }
+  .hero-copy p { max-inline-size: 14em; }
+  .plan-card { gap: var(--sp-2); }
+  .plan-card-head h3 { flex: 0 1 auto; }
+  .plan-unavailable { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); }
+  .retry-button { grid-column: 1 / -1; justify-self: start; }
+}
+</style>

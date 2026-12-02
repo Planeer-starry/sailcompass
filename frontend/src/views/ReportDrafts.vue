@@ -1,19 +1,19 @@
 <template>
   <section class="draft-box">
-    <header class="heading">
-      <div>
+    <header class="workspace-header">
+      <div class="workspace-heading">
         <h1><AppIcon name="draft" /> 草稿箱</h1>
         <p>{{ scope === 'guest' ? '访客草稿保存在当前浏览器。' : '继续编辑未完成的报告资料。草稿保存在当前浏览器。' }}</p>
       </div>
       <RouterLink class="button primary" to="/report"><AppIcon name="plus" /> 新建报告</RouterLink>
     </header>
 
-    <p v-if="checking" class="panel" role="status">正在确认账号…</p>
+    <p v-if="checking" class="panel bento-card" role="status">正在确认账号…</p>
     <template v-else>
-      <p v-if="notice" class="panel" role="status">{{ notice }}</p>
-      <p v-if="!items.length && !notice" class="panel empty">草稿箱还是空的。编辑报告资料时会自动保存。</p>
+      <p v-if="notice" class="panel bento-card" role="status">{{ notice }}</p>
+      <p v-if="!items.length && !notice" class="panel empty bento-card">草稿箱还是空的。编辑报告资料时会自动保存。</p>
       <ul v-if="items.length" class="items">
-        <li v-for="draft in items" :key="draft.id" class="panel row">
+        <li v-for="draft in items" :key="draft.id" class="panel row bento-card">
           <AppIcon class="item-icon" name="report" />
           <div class="summary">
             <h2>{{ draft.info.product.trim() || '未命名草稿' }}</h2>
@@ -87,15 +87,12 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 </script>
 
 <style scoped>
-.draft-box, .items { display: grid; gap: var(--sp-4); width: 100%; max-width: 980px; }
+.items { display: grid; gap: var(--sp-4); }
 .items { padding: 0; list-style: none; }
-.heading, .row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
-.heading { justify-content: space-between; padding: clamp(20px, 4vw, 32px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
+.row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
-h1 .app-icon { color: var(--c-brass); }
-.heading p { margin-top: var(--sp-1); color: var(--c-night-muted); }
-.panel { padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.panel { padding: var(--sp-4);  }
 .empty { padding: var(--sp-8); text-align: center; color: var(--c-ink-2); }
 .summary { flex: 1 1 230px; min-width: 0; }
 .summary h2 { font-size: var(--fs-section); line-height: var(--lh-section); }

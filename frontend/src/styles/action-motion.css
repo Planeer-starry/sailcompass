@@ -1,5 +1,33 @@
+.nav-underline { position: relative; }
+
+.nav-underline::after {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right center;
+  pointer-events: none;
+  content: '';
+}
+
+.nav-underlined:focus-visible .nav-underline::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-underlined:hover .nav-underline::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a) {
+  .nav-underline::after { transition: transform 240ms var(--ease-arrive); }
+
+  :where(button, .action-button, .action-card, .action-icon, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row, .control), .quick-links > a, .fill-links > a) {
     --action-scale: 1.03;
     --action-hover-duration: 300ms;
     --action-hover-ease: var(--ease-spring);
@@ -12,7 +40,7 @@
       border-color 180ms var(--ease-arrive) var(--action-delay);
   }
 
-  :where(button:is([type="submit"], .primary, .primary-btn, .primary-button, .btn-primary, .btn--primary, .rule-button--primary, .assistant-launcher), a:is(.hero-action, .button.primary)) {
+  :where(.action-button--primary, button:is([type="submit"], .primary, .primary-btn, .primary-button, .btn-primary, .btn--primary, .rule-button--primary, .assistant-launcher), a:is(.hero-action, .button.primary, .control.primary)) {
     --action-scale: 1.045;
     --action-hover-shadow: drop-shadow(0 6px 10px rgb(35 90 156 / 23%));
   }
@@ -22,14 +50,14 @@
     --action-hover-shadow: drop-shadow(0 3px 5px rgb(35 90 156 / 10%));
   }
 
-  :where(.entry-card, .task-row, .quick-links > a, .fill-links > a) {
+  :where(.action-card, .entry-card, .task-row, .quick-links > a, .fill-links > a) {
     --action-scale: 1.014;
     --action-hover-duration: 240ms;
     --action-hover-ease: var(--ease-arrive);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a):hover:not(:disabled, [aria-disabled="true"]) {
+    :where(button, .action-button, .action-card, .action-icon, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row, .control), .quick-links > a, .fill-links > a):hover:not(:disabled, [aria-disabled="true"]) {
       scale: var(--action-scale);
       filter: var(--action-hover-shadow);
       transition:
@@ -40,7 +68,7 @@
     }
   }
 
-  :where(button, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row), .quick-links > a, .fill-links > a):active:not(:disabled, [aria-disabled="true"]) {
+  :where(button, .action-button, .action-card, .action-icon, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row, .control), .quick-links > a, .fill-links > a):active:not(:disabled, [aria-disabled="true"]) {
     scale: .985;
     transition: scale 100ms var(--ease-arrive), filter 130ms var(--ease-arrive);
   }
@@ -50,4 +78,6 @@
     filter: none;
     transition: none;
   }
+
+  .trend-period:is(:hover, :active) { scale: none; filter: none; }
 }

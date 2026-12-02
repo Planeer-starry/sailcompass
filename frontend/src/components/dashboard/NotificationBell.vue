@@ -1,19 +1,26 @@
 <template>
   <details ref="disclosure" name="workspace-tools" class="notifications" @toggle="toggle" @keydown.esc.stop="close(true)">
-    <summary ref="trigger" :aria-label="unread ? `通知，${unread} 条未读` : '通知'">
+    <summary ref="trigger" class="action-icon" :aria-label="unread ? `通知，${unread} 条未读` : '通知'">
       <AppIcon name="bell" /><span v-if="unread" class="unread">{{ unread > 99 ? '99+' : unread }}</span>
     </summary>
     <section class="notification-panel" aria-label="通知">
       <h2>通知</h2>
       <p v-if="loading" role="status">正在读取通知…</p>
-      <p v-else-if="!data && error" role="status">暂时无法读取通知。 <button type="button" @click="load">重试</button></p>
+      <div v-else-if="!data && error" class="notification-actions">
+        <p role="status">暂时无法读取通知。</p>
+        <button class="action-button" type="button" @click="load"><AppIcon name="refresh" /> 重试</button>
+      </div>
       <p v-else-if="!data?.items?.length">暂无通知。</p>
       <ul v-else>
         <li v-for="item in data.items" :key="item.id">
           <strong>{{ item.title }}</strong><p>{{ item.message }}</p><small>{{ displayTime(item.created_at) }}</small>
           <div class="notification-actions">
-            <RouterLink v-if="item.task_id" :to="`/report/${encodeURIComponent(item.task_id)}`" @click="close()">查看报告</RouterLink>
-            <button v-if="!item.read" type="button" :disabled="Boolean(marking)" @click="mark(item.id)">标记已读</button>
+            <RouterLink v-if="item.task_id" class="action-button" :to="`/report/${encodeURIComponent(item.task_id)}`" @click="close()">
+              <AppIcon name="report" /> 查看报告
+            </RouterLink>
+            <button v-if="!item.read" class="action-button" type="button" :disabled="Boolean(marking)" @click="mark(item.id)">
+              <AppIcon name="check" /> {{ marking === item.id ? '正在标记…' : '标记已读' }}
+            </button>
           </div>
         </li>
       </ul>
@@ -80,8 +87,6 @@ ul { padding: 0; list-style: none; }
 li { padding: var(--sp-2) 0; border-top: 1px solid var(--c-line); }
 small, p { color: var(--c-ink-2); }
 .problem { color: var(--c-red); }
-.notification-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-:is(a,button) { display: inline-flex; align-items: center; min-height: var(--h-control); color: var(--c-primary); }
-button { border: 0; background: none; padding-inline: var(--sp-2); font: inherit; cursor: pointer; }
-:is(summary, a, button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.notification-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 </style>

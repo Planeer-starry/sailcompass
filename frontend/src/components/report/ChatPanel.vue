@@ -1,5 +1,5 @@
 <template>
-  <section class="chat-panel">
+  <section class="chat-panel bento-card">
     <header class="cp-head">
       <h2 class="cp-title">追问本段</h2>
     </header>
@@ -143,9 +143,6 @@ onUnmounted(() => {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .cp-head {

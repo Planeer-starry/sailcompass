@@ -1,18 +1,18 @@
 <template>
   <section class="rule-library">
-    <header class="library-head">
-      <a href="#/settings">返回设置</a>
-      <div class="library-heading">
-        <span class="heading-icon"><AppIcon name="shield" /></span>
-        <div>
+    <header class="workspace-header">
+      <div class="workspace-intro">
+        <span class="workspace-emblem"><AppIcon name="shield" /></span>
+        <div class="workspace-heading">
           <h1>合规规则库</h1>
           <p>维护合规体检使用的词条、认证要求和类目风险。</p>
         </div>
       </div>
+      <a class="action-button" href="#/settings"><AppIcon name="settings" /> 返回设置</a>
     </header>
 
     <div class="rules-layout">
-      <section class="rules-panel" aria-labelledby="rules-title" :aria-busy="loading">
+      <section class="rules-panel bento-card" aria-labelledby="rules-title" :aria-busy="loading">
         <header class="panel-heading">
           <h2 id="rules-title">规则 <small v-if="loaded">{{ filtered.length }} / {{ rules.length }}</small></h2>
           <button v-if="loaded && canEdit" class="rule-button rule-button--primary" type="button" :disabled="busy || dirty" @click="openEditor(null)">
@@ -59,7 +59,7 @@
         </template>
       </section>
 
-      <section v-if="draft && canEdit" class="rules-panel rule-editor" aria-labelledby="editor-title">
+      <section v-if="draft && canEdit" class="rules-panel rule-editor bento-card" aria-labelledby="editor-title">
         <h2 id="editor-title" ref="editorHeading" tabindex="-1">{{ editing ? '编辑规则' : '新增规则' }}</h2>
         <form @submit.prevent="save">
           <fieldset :disabled="busy">
@@ -223,18 +223,13 @@ onBeforeUnmount(() => cleanups.abort())
 </script>
 
 <style scoped>
-.rule-library { display: grid; gap: var(--sp-6); max-width: 1200px; min-width: 0; padding-bottom: var(--sp-8); }
-.library-head { display: grid; gap: var(--sp-2); }
-.library-head a { justify-self: start; line-height: var(--h-control); color: var(--c-primary); }
-.library-heading { display: flex; align-items: center; gap: var(--sp-3); }
-.heading-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: var(--r-control); background: var(--c-selected); color: var(--c-primary); font-size: 24px; }
 h1, h2, p { margin: 0; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 h2 small { margin-left: var(--sp-1); color: var(--c-ink-2); font-size: var(--fs-body); font-weight: 500; }
-.library-heading p, .muted, .rule-row p { color: var(--c-ink-2); }
+.muted, .rule-row p { color: var(--c-ink-2); }
 .rules-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-.rules-panel { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.rules-panel { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4);  }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 .rules-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--sp-2); }
 label { display: grid; gap: var(--sp-1); min-width: 0; color: var(--c-ink-2); }
@@ -257,7 +252,7 @@ input:not([type="checkbox"]), select { min-height: var(--h-control); min-width: 
 .feedback, .saved-notice { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); }
 .feedback { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); background: var(--c-red-bg); color: var(--c-red); }
 .saved-notice { justify-self: start; }
-input:focus-visible, select:focus-visible, .rule-button:focus-visible, .library-head a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+input:focus-visible, select:focus-visible, .rule-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (min-width: 860px) {
   .rules-layout:has(.rule-editor) { grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); }
   .rule-editor { grid-row: auto; }

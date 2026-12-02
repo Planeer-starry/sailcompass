@@ -1,12 +1,14 @@
 <template>
   <section class="forecast">
-    <header class="heading">
-      <RouterLink to="/strategies">选品策略</RouterLink>
-      <h1><AppIcon name="insight" /> 销量预测与选品</h1>
-      <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1><AppIcon name="insight" /> 销量预测与选品</h1>
+        <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
+      </div>
+      <RouterLink class="action-button" to="/strategies"><AppIcon name="insight" /> 选品策略</RouterLink>
     </header>
 
-    <form class="criteria panel" @submit.prevent="analyze">
+    <form class="criteria panel bento-card" @submit.prevent="analyze">
       <div class="fields">
         <label>目标市场
           <input v-model.trim="criteria.market" list="forecast-markets" placeholder="例如美国" required maxlength="80" />
@@ -51,7 +53,7 @@
       </header>
 
       <div v-if="report.data.candidates.length" class="candidates">
-        <article v-for="candidate in report.data.candidates" :key="candidate.id" class="panel candidate">
+        <article v-for="candidate in report.data.candidates" :key="candidate.id" class="panel candidate bento-card">
           <header>
             <span class="decision" :class="'decision--' + candidate.decision">{{ decisionLabels[candidate.decision] }}</span>
             <h3>{{ candidate.product }}</h3>
@@ -83,9 +85,9 @@
           </button>
         </article>
       </div>
-      <p v-else class="panel muted" role="status">当前条件下暂无有依据的候选商品。可放宽关键词或更换渠道后重试。</p>
+      <p v-else class="panel muted bento-card" role="status">当前条件下暂无有依据的候选商品。可放宽关键词或更换渠道后重试。</p>
 
-      <section v-if="sources.length || report.data.limitations.length" class="panel evidence" aria-labelledby="forecast-evidence">
+      <section v-if="sources.length || report.data.limitations.length" class="panel evidence bento-card" aria-labelledby="forecast-evidence">
         <h3 id="forecast-evidence">数据来源与限制</h3>
         <ol v-if="sources.length">
           <li v-for="source in sources" :id="'forecast-source-' + source.index" :key="source.id" tabindex="-1">
@@ -97,7 +99,7 @@
         <ul v-if="report.data.limitations.length"><li v-for="(item, index) in report.data.limitations" :key="index">{{ item }}</li></ul>
       </section>
     </section>
-    <section v-else class="panel empty">
+    <section v-else class="panel empty bento-card">
       <AppIcon name="insight" />
       <h2>先选一个市场与渠道</h2>
       <p>留空类目可发现候选方向。只有搜索热度或其他市场信号时，结果会提供趋势参考。</p>
@@ -218,16 +220,13 @@ onBeforeUnmount(cancel)
 </script>
 
 <style scoped>
-.forecast, .results { display: grid; gap: var(--sp-4); min-width: 0; max-width: 1180px; }
-.heading { display: grid; gap: var(--sp-2); padding: clamp(20px, 4vw, 38px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
-.heading a { justify-self: start; color: var(--c-brass); }
-.heading p { color: var(--c-night-muted); }
+.results { display: grid; gap: var(--workspace-section-gap); min-width: 0; }
 h1, h2, h3, p, dl, dd, ul, ol { margin: 0; overflow-wrap: anywhere; }
 h1 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-title); line-height: var(--lh-title); }
 h1 .app-icon { color: var(--c-brass); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 h3 { font-size: 19px; }
-.panel { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: clamp(16px, 2.4vw, 24px); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.panel { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: clamp(16px, 2.4vw, 24px);  }
 .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
 label { display: block; font-weight: 650; }
 label small { color: var(--c-ink-2); font-weight: 400; }

@@ -1,18 +1,19 @@
 <template>
   <section class="image-studio">
-    <header class="page-head">
-      <p class="kicker">主图 · 详情图 · 场景图</p>
-      <h1 class="title">生图</h1>
-      <p class="desc">填写产品与场景后生成，结果写入图集，可勾选批量保存或从当前图集移除。</p>
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1 class="title">生图</h1>
+        <p class="desc">填写产品与场景后生成，可在图集中勾选并批量保存主图、详情图和场景图。</p>
+      </div>
     </header>
 
-    <div class="layout">
-      <form class="panel" @submit.prevent="onGenerate">
+    <div class="workspace-split">
+      <form class="panel bento-card" @submit.prevent="onGenerate">
         <h2 class="panel-title">生成参数</h2>
         <section v-if="reportId" class="report-source" aria-label="来源报告">
           <div class="report-source-head">
             <strong>来源报告</strong>
-            <a :href="'#/report/' + encodeURIComponent(reportId)">查看报告</a>
+            <a class="action-button" :href="'#/report/' + encodeURIComponent(reportId)">查看报告 <AppIcon name="arrow" /></a>
           </div>
           <p v-if="reportLoading" role="status">正在读取报告卖点…</p>
           <p v-else-if="reportError" class="form-error" role="alert">{{ reportError }}</p>
@@ -85,7 +86,7 @@
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       </form>
 
-      <section class="panel" aria-label="生成结果">
+      <section class="panel bento-card" aria-label="生成结果">
         <h2 class="panel-title">结果</h2>
 
         <EmptyState
@@ -175,6 +176,7 @@ import {
 } from '@/api/endpoints/images'
 import { getTask } from '@/api/endpoints/tasks'
 import { reportImagePrompt } from '@/data/reportImagePrompt'
+import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -415,25 +417,10 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 .report-source-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
-.report-source a { display: inline-flex; align-items: center; min-height: var(--h-control); color: var(--c-primary); }
-.report-source a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .report-source p { margin: 0; color: var(--c-ink-2); }
 .report-source .form-error { color: var(--c-red); }
 .report-source .compact-button { justify-self: start; }
 
-.image-studio {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-
-.page-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.kicker,
 .desc {
   margin: 0;
   color: var(--c-ink-2);
@@ -450,22 +437,12 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
-
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
   min-width: 0;
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .panel-title {
@@ -767,8 +744,5 @@ onMounted(() => {
 }
 
 @media (max-width: 767px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

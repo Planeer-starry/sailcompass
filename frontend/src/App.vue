@@ -5,8 +5,8 @@
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
       <main id="workspace-main" class="main">
         <router-view :key="sessionScope" v-slot="{ Component }">
-          <Transition name="page" appear @before-leave="deactivateLeavingHome" @leave-cancelled="reactivateHome">
-            <component :is="Component" />
+          <Transition name="page" appear @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
+            <component :is="Component" class="workspace-page" />
           </Transition>
         </router-view>
       </main>
@@ -36,11 +36,11 @@ const sessionScope = ref(0)
 const tasks = useTaskStore()
 const prefill = usePrefillStore()
 const { phase: introPhase } = provideHomeIntro()
-function deactivateLeavingHome(element: Element): void {
-  if (element.classList.contains('home')) element.setAttribute('inert', '')
+function deactivateLeavingPage(element: Element): void {
+  element.setAttribute('inert', '')
 }
-function reactivateHome(element: Element): void {
-  if (element.classList.contains('home')) element.removeAttribute('inert')
+function reactivatePage(element: Element): void {
+  element.removeAttribute('inert')
 }
 function invalidateSession(): void {
   session.clearSession(true)
@@ -75,22 +75,21 @@ void session.restore()
 .main {
   --main-top-padding: var(--sp-6);
   position: relative;
-  max-width: 1640px;
-  margin-inline: auto;
   padding: var(--main-top-padding) var(--workspace-gutter) 40px;
-}
-
-.main > :deep(*) {
-  margin-inline: auto;
 }
 
 .page-enter-active:not(.home) { animation: page-arrival var(--motion-enter); }
 
+.workspace-page.page-leave-active {
+  position: absolute;
+  inset: var(--main-top-padding) var(--workspace-gutter) auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .home.page-leave-active {
-    position: absolute;
-    inset: var(--main-top-padding) var(--workspace-gutter) auto;
-    pointer-events: none;
+  .home.workspace-page.page-leave-active {
+    visibility: visible;
     animation: home-departure 180ms var(--ease-leave) both;
     transform-origin: center top;
   }
@@ -113,7 +112,7 @@ void session.restore()
 @media (max-width: 1023px) {
   .workspace { border-radius: 0; }
   .main {
-    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    padding-bottom: var(--mobile-content-clearance);
   }
 }
 
