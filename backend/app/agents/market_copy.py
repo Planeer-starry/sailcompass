@@ -355,7 +355,7 @@ def build_listing_market_brief(info: dict) -> str:
         "事实底线：品牌、型号、SKU、规格、认证编号只照抄输入；单位换算必须等值并保留原值；"
         "销量、价格、保修、功效、认证无依据时不写正文，只放「### 审阅备注」的待确认项。",
         _field_line("已确认规格（原样沿用）", info.get("params")),
-        _field_line("已确认品牌/型号/认证信息（原样沿用）", info.get("brand_identity")),
+
     ]
 
     if decision.note:
