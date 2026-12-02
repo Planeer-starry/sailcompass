@@ -11,6 +11,8 @@ from sqlmodel import Session, select
 from ..settings import get_settings
 from .db import build_engine, get_engine, init_db
 from .models import (
+    CertificateLookup,
+    CertificateReview,
     ChatMessage,
     ComplianceRow,
     ComplianceRule,
@@ -163,6 +165,38 @@ class TaskRepository(Protocol):
         self, request_id: str, user_id: str, plan_id: str, status: str = "pending"
     ) -> dict: ...
 
+    # M15：证书查询与人工复核（按账号隔离）
+    def save_certificate_lookup(
+        self,
+        lookup_id: str,
+        user_id: str,
+        scheme: str,
+        number: str,
+        match: str,
+        validity: str,
+        checked_at: str,
+        summary: str,
+        record: Optional[dict],
+        sources: list,
+        demo: bool,
+        context_task_id: str = "",
+    ) -> dict: ...
+
+    def get_certificate_lookup(self, user_id: str, lookup_id: str) -> Optional[dict]: ...
+
+    def create_certificate_review(
+        self,
+        review_id: str,
+        user_id: str,
+        lookup_id: str,
+        outcome: str,
+        checked_fields: list,
+        source_url: str,
+        note: str,
+        certificate: dict,
+        context_task_id: str = "",
+    ) -> dict: ...
+
 
 def _default_info() -> dict:
     """契约六字段 + languages 的默认 info。"""
@@ -240,6 +274,41 @@ def _upgrade_request_to_dict(row: UpgradeRequest) -> dict:
         "user_id": row.user_id,
         "plan_id": row.plan_id,
         "status": row.status,
+        "created_at": row.created_at,
+    }
+
+
+def _certificate_lookup_to_dict(row: CertificateLookup) -> dict:
+    """证书查询表行 → 契约 dict。"""
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "scheme": row.scheme,
+        "number": row.number,
+        "match": row.match,
+        "validity": row.validity,
+        "checked_at": row.checked_at,
+        "summary": row.summary,
+        "record": copy.deepcopy(row.record) if row.record is not None else None,
+        "sources": copy.deepcopy(row.sources or []),
+        "demo": bool(row.demo),
+        "context_task_id": row.context_task_id,
+        "created_at": row.created_at,
+    }
+
+
+def _certificate_review_to_dict(row: CertificateReview) -> dict:
+    """证书复核表行 → 契约 dict。"""
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "lookup_id": row.lookup_id,
+        "outcome": row.outcome,
+        "checked_fields": list(row.checked_fields or []),
+        "source_url": row.source_url,
+        "note": row.note,
+        "certificate": copy.deepcopy(row.certificate or {}),
+        "context_task_id": row.context_task_id,
         "created_at": row.created_at,
     }
 
@@ -328,6 +397,8 @@ class MemoryRepository:
         self._personal_models: dict[tuple[str, str], dict] = {}
         self._notification_reads: set[tuple[str, str]] = set()
         self._upgrade_requests: dict[tuple[str, str], dict] = {}
+        self._certificate_lookups: dict[str, dict] = {}
+        self._certificate_reviews: dict[str, dict] = {}
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -424,6 +495,72 @@ class MemoryRepository:
         }
         self._upgrade_requests[(user_id, plan_id)] = record
         return dict(record)
+
+    def save_certificate_lookup(
+        self,
+        lookup_id: str,
+        user_id: str,
+        scheme: str,
+        number: str,
+        match: str,
+        validity: str,
+        checked_at: str,
+        summary: str,
+        record: Optional[dict],
+        sources: list,
+        demo: bool,
+        context_task_id: str = "",
+    ) -> dict:
+        item = {
+            "id": lookup_id,
+            "user_id": user_id,
+            "scheme": scheme,
+            "number": number,
+            "match": match,
+            "validity": validity,
+            "checked_at": checked_at,
+            "summary": summary,
+            "record": copy.deepcopy(record) if record is not None else None,
+            "sources": copy.deepcopy(sources or []),
+            "demo": bool(demo),
+            "context_task_id": context_task_id,
+            "created_at": time.time(),
+        }
+        self._certificate_lookups[lookup_id] = item
+        return copy.deepcopy(item)
+
+    def get_certificate_lookup(self, user_id: str, lookup_id: str) -> Optional[dict]:
+        item = self._certificate_lookups.get(lookup_id)
+        if item is None or item["user_id"] != user_id:
+            return None
+        return copy.deepcopy(item)
+
+    def create_certificate_review(
+        self,
+        review_id: str,
+        user_id: str,
+        lookup_id: str,
+        outcome: str,
+        checked_fields: list,
+        source_url: str,
+        note: str,
+        certificate: dict,
+        context_task_id: str = "",
+    ) -> dict:
+        item = {
+            "id": review_id,
+            "user_id": user_id,
+            "lookup_id": lookup_id,
+            "outcome": outcome,
+            "checked_fields": list(checked_fields or []),
+            "source_url": source_url,
+            "note": note,
+            "certificate": copy.deepcopy(certificate or {}),
+            "context_task_id": context_task_id,
+            "created_at": time.time(),
+        }
+        self._certificate_reviews[review_id] = item
+        return copy.deepcopy(item)
 
     def _new_task(self) -> dict:
         return {
@@ -984,6 +1121,77 @@ class SqlRepository:
             )
             session.add(row)
             result = _upgrade_request_to_dict(row)
+        return result
+
+    def save_certificate_lookup(
+        self,
+        lookup_id: str,
+        user_id: str,
+        scheme: str,
+        number: str,
+        match: str,
+        validity: str,
+        checked_at: str,
+        summary: str,
+        record: Optional[dict],
+        sources: list,
+        demo: bool,
+        context_task_id: str = "",
+    ) -> dict:
+        row = CertificateLookup(
+            id=lookup_id,
+            user_id=user_id,
+            scheme=scheme,
+            number=number,
+            match=match,
+            validity=validity,
+            checked_at=checked_at,
+            summary=summary,
+            record=copy.deepcopy(record) if record is not None else None,
+            sources=copy.deepcopy(sources or []),
+            demo=bool(demo),
+            context_task_id=context_task_id,
+            created_at=time.time(),
+        )
+        with self._session() as session:
+            session.add(row)
+            result = _certificate_lookup_to_dict(row)
+        return result
+
+    def get_certificate_lookup(self, user_id: str, lookup_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(CertificateLookup, lookup_id)
+            if row is None or row.user_id != user_id:
+                return None
+            return _certificate_lookup_to_dict(row)
+
+    def create_certificate_review(
+        self,
+        review_id: str,
+        user_id: str,
+        lookup_id: str,
+        outcome: str,
+        checked_fields: list,
+        source_url: str,
+        note: str,
+        certificate: dict,
+        context_task_id: str = "",
+    ) -> dict:
+        row = CertificateReview(
+            id=review_id,
+            user_id=user_id,
+            lookup_id=lookup_id,
+            outcome=outcome,
+            checked_fields=list(checked_fields or []),
+            source_url=source_url,
+            note=note,
+            certificate=copy.deepcopy(certificate or {}),
+            context_task_id=context_task_id,
+            created_at=time.time(),
+        )
+        with self._session() as session:
+            session.add(row)
+            result = _certificate_review_to_dict(row)
         return result
 
     def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:

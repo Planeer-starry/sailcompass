@@ -51,7 +51,7 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 @media (min-width: 1024px) {
   .sidenav {
     position: sticky;
-    top: 24px;
+    top: 0;
     z-index: 23;
     display: flex;
     flex: 0 0 var(--sidebar-w);
@@ -59,11 +59,12 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
     align-self: flex-start;
     align-items: stretch;
     gap: var(--sp-2);
-    height: calc(100dvh - 48px);
+    height: calc(100dvh - 2 * var(--frame-offset));
+    overflow-x: hidden;
     overflow-y: auto;
-    padding: var(--sp-4) var(--sp-3);
-    border-radius: 26px 0 0 26px;
-    background: radial-gradient(ellipse at 40% 107%, #5387bd, transparent 57%), linear-gradient(160deg, #2b70b5, #285584 69%);
+    padding: 0 var(--sp-3) var(--sp-4);
+    scrollbar-width: thin;
+    scrollbar-color: #a9cbe795 transparent;
     color: var(--c-night-muted);
   }
 }
@@ -72,7 +73,7 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 53px;
+  min-height: var(--topbar-h);
   flex: none;
   margin-bottom: var(--sp-3);
   padding-inline: var(--sp-2);
@@ -125,9 +126,32 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 
 .nav-link.router-link-active,
 .nav-link--active {
-  background: linear-gradient(100deg, #c7e8ff, #a9d3fa);
+  inline-size: calc(100% + var(--sp-3));
+  margin-inline-end: calc(-1 * var(--sp-3));
+  border-radius: 13px 0 0 13px;
+  background: linear-gradient(90deg, #bde3ff, var(--workspace-edge));
   color: #143f79;
   font-weight: 700;
+}
+
+:is(.router-link-active, .nav-link--active).nav-link::before,
+:is(.router-link-active, .nav-link--active).nav-link::after {
+  position: absolute;
+  inset-inline-end: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  content: '';
+}
+
+:is(.router-link-active, .nav-link--active).nav-link::before {
+  bottom: 100%;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--workspace-edge) 8px);
+}
+
+:is(.router-link-active, .nav-link--active).nav-link::after {
+  top: 100%;
+  background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--workspace-edge) 8px);
 }
 
 .more-tools { flex: none; border-top: 1px solid #91b9e55c; padding-top: var(--sp-1); }
@@ -148,6 +172,11 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 .plan-link:focus-visible {
   outline: 2px solid var(--c-brass-hover);
   outline-offset: 2px;
+}
+
+.nav-link:is(.router-link-active, .nav-link--active):focus-visible {
+  outline-color: var(--c-primary);
+  outline-offset: -3px;
 }
 
 </style>

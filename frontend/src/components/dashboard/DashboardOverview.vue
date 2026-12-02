@@ -164,6 +164,17 @@ a { color: var(--c-primary); }
 .ask-form button:disabled { background: #d2eaff; color: var(--c-primary); cursor: default; }
 .empty { display: grid; place-content: center; min-height: 224px; padding: var(--sp-4); border-radius: var(--r-control); background: #e8f3ff90; color: var(--c-ink-2); }
 :is(button, a, input):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (prefers-reduced-motion: no-preference) {
+  .metrics li, .trend-panel, .ask-panel, .recent-panel {
+    animation: panel-arrival var(--motion-enter) var(--entrance-delay, 0ms) backwards;
+  }
+  .metrics li:nth-child(2) { --entrance-delay: 40ms; }
+  .metrics li:nth-child(3) { --entrance-delay: 80ms; }
+  .metrics li:nth-child(4) { --entrance-delay: 120ms; }
+  .trend-panel { --entrance-delay: 95ms; }
+  .ask-panel { --entrance-delay: 135ms; }
+  .recent-panel { --entrance-delay: 165ms; }
+}
 @media (min-width: 1260px) {
   .metrics { width: 91%; }
   .overview-grid { width: 87%; }

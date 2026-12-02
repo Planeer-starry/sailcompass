@@ -2507,6 +2507,160 @@
         }
       }
     },
+    "/api/v1/agents/brand-operations/plan": {
+      "post": {
+        "summary": "Brand Operations Plan",
+        "description": "生成品牌运营方案：先校验资料，再按演示或真实模型返回 JSON / SSE。",
+        "operationId": "brand_operations_plan_api_v1_agents_brand_operations_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Brand plan JSON or SSE: plan_delta, done, error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/recognize": {
+      "post": {
+        "summary": "Recognize Certificate V1",
+        "description": "识别证书证面字段：按账号选识图配置，演示模式返回清楚标记的示例。",
+        "operationId": "recognize_certificate_v1_api_v1_certificates_recognize_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_recognize_certificate_v1_api_v1_certificates_recognize_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/verify": {
+      "post": {
+        "summary": "Verify Certificate V1",
+        "description": "联网查询：首版未接入官方来源，统一返回 unverified + unknown，交人工复核。",
+        "operationId": "verify_certificate_v1_api_v1_certificates_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/reviews": {
+      "post": {
+        "summary": "Create Certificate Review",
+        "description": "保存人工复核记录：校验字段、来源链接与 lookup_id 归属，按账号隔离。",
+        "operationId": "create_certificate_review_api_v1_certificates_reviews_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",
@@ -2621,6 +2775,24 @@
         "type": "object",
         "title": "Body_analyze_table_v1_api_v1_images_analyze_table_post"
       },
+      "Body_recognize_certificate_v1_api_v1_certificates_recognize_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "title": "Body_recognize_certificate_v1_api_v1_certificates_recognize_post"
+      },
       "Body_translate_ocr_v1_api_v1_translate_ocr_post": {
         "properties": {
           "file": {
@@ -2638,6 +2810,212 @@
         },
         "type": "object",
         "title": "Body_translate_ocr_v1_api_v1_translate_ocr_post"
+      },
+      "BrandBriefModel": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "default": ""
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand",
+            "default": ""
+          },
+          "market": {
+            "type": "string",
+            "title": "Market",
+            "default": ""
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "default": ""
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal",
+            "default": "launch"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "default": 30
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "BrandBriefModel",
+        "description": "M15 品牌运营 brief：字符串字段宽松，业务校验交给 domain.brand_operations。"
+      },
+      "BrandPlanRequest": {
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/BrandBriefModel"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrandRevisionModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "BrandPlanRequest",
+        "description": "M15 品牌运营生成请求：brief 必填，revision 可选。"
+      },
+      "BrandRevisionModel": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "title": "Instruction",
+            "default": ""
+          },
+          "previous_plan": {
+            "type": "string",
+            "title": "Previous Plan",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "BrandRevisionModel",
+        "description": "M15 品牌运营续改：指令 + 上一版完整成稿。"
+      },
+      "CertificateContextModel": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CertificateContextModel",
+        "description": "M15 证书核验可选报告上下文。"
+      },
+      "CertificateFieldsModel": {
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "title": "Scheme",
+            "default": "other"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number",
+            "default": ""
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer",
+            "default": ""
+          },
+          "holder": {
+            "type": "string",
+            "title": "Holder",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "issued_on": {
+            "type": "string",
+            "title": "Issued On",
+            "default": ""
+          },
+          "expires_on": {
+            "type": "string",
+            "title": "Expires On",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CertificateFieldsModel",
+        "description": "M15 证书字段：空串表示缺失，业务校验交给 domain.certificates。"
+      },
+      "CertificateReviewRequest": {
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateFieldsModel"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificateContextModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookup_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookup Id"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "default": "inconclusive"
+          },
+          "checked_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Checked Fields"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CertificateReviewRequest",
+        "description": "M15 人工复核记录请求。"
+      },
+      "CertificateVerifyRequest": {
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateFieldsModel"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificateContextModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "CertificateVerifyRequest",
+        "description": "M15 证书联网查询请求。"
       },
       "ChatRequest": {
         "properties": {

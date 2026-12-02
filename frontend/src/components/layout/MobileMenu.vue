@@ -150,6 +150,7 @@ function close(): void {
 }
 
 .drawer {
+  transform-origin: bottom center;
   width: min(100%, 520px);
   max-height: 85dvh;
   overflow-y: auto;
@@ -231,15 +232,10 @@ function close(): void {
   box-shadow: var(--focus-ring);
 }
 
-.drawer-enter-active,
-.drawer-leave-active {
-  transition: opacity var(--motion-fast);
-}
-
-.drawer-enter-active .drawer,
-.drawer-leave-active .drawer {
-  transition: transform var(--motion-fast);
-}
+.drawer-enter-active { transition: opacity var(--motion-enter); }
+.drawer-leave-active { transition: opacity var(--motion-exit); pointer-events: none; }
+.drawer-enter-active .drawer { transition: transform var(--motion-enter); }
+.drawer-leave-active .drawer { transition: transform var(--motion-exit); }
 
 .drawer-enter-from,
 .drawer-leave-to {
@@ -248,7 +244,7 @@ function close(): void {
 
 .drawer-enter-from .drawer,
 .drawer-leave-to .drawer {
-  transform: translateY(28px);
+  transform: translateY(20px) scale(.987);
 }
 
 :global(body.chat-input-active) .bottom-nav {

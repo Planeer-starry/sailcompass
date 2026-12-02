@@ -1,7 +1,7 @@
 """全部 API 请求模型。"""
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class GenerateRequest(BaseModel):
@@ -197,3 +197,58 @@ class PersonalModelPutRequest(BaseModel):
 class UpgradeRequestModel(BaseModel):
     """M15 套餐升级申请：plan_id 取内置套餐 id。"""
     plan_id: str = ""
+
+class BrandBriefModel(BaseModel):
+    """M15 品牌运营 brief：字符串字段宽松，业务校验交给 domain.brand_operations。"""
+    product: str = ""
+    brand: str = ""
+    market: str = ""
+    channel: str = ""
+    goal: str = "launch"
+    days: int = 30
+    notes: str = ""
+
+
+class BrandRevisionModel(BaseModel):
+    """M15 品牌运营续改：指令 + 上一版完整成稿。"""
+    instruction: str = ""
+    previous_plan: str = ""
+
+
+class BrandPlanRequest(BaseModel):
+    """M15 品牌运营生成请求：brief 必填，revision 可选。"""
+    brief: BrandBriefModel = Field(default_factory=BrandBriefModel)
+    revision: BrandRevisionModel | None = None
+
+
+class CertificateFieldsModel(BaseModel):
+    """M15 证书字段：空串表示缺失，业务校验交给 domain.certificates。"""
+    scheme: str = "other"
+    number: str = ""
+    issuer: str = ""
+    holder: str = ""
+    model: str = ""
+    issued_on: str = ""
+    expires_on: str = ""
+
+
+class CertificateContextModel(BaseModel):
+    """M15 证书核验可选报告上下文。"""
+    task_id: str = ""
+
+
+class CertificateVerifyRequest(BaseModel):
+    """M15 证书联网查询请求。"""
+    certificate: CertificateFieldsModel = Field(default_factory=CertificateFieldsModel)
+    context: CertificateContextModel | None = None
+
+
+class CertificateReviewRequest(BaseModel):
+    """M15 人工复核记录请求。"""
+    certificate: CertificateFieldsModel = Field(default_factory=CertificateFieldsModel)
+    context: CertificateContextModel | None = None
+    lookup_id: str | None = None
+    outcome: str = "inconclusive"
+    checked_fields: list[str] = Field(default_factory=list)
+    source_url: str = ""
+    note: str = ""

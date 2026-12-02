@@ -20,44 +20,46 @@
       </button>
     </div>
 
-    <div v-if="open" class="dialog-backdrop" @click.self="close">
-      <div ref="dialogEl" class="dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-        <header class="dialog-head">
-          <h2 id="export-title" class="dialog-title">导出报告</h2>
-          <button type="button" class="dialog-close" aria-label="关闭导出窗口" @click="close">×</button>
-        </header>
+    <Transition name="dialog-layer">
+      <div v-if="open" class="dialog-backdrop" @click.self="close">
+        <div ref="dialogEl" class="dialog dialog-layer-panel" role="dialog" aria-modal="true" aria-labelledby="export-title">
+          <header class="dialog-head">
+            <h2 id="export-title" class="dialog-title">导出报告</h2>
+            <button type="button" class="dialog-close" aria-label="关闭导出窗口" @click="close">×</button>
+          </header>
 
-        <fieldset class="field-group">
-          <legend class="group-legend">格式</legend>
-          <label v-for="item in FORMATS" :key="item.value" class="choice">
-            <input v-model="format" type="radio" name="export-format" :value="item.value" />
-            <span>{{ item.label }}</span>
-          </label>
-        </fieldset>
+          <fieldset class="field-group">
+            <legend class="group-legend">格式</legend>
+            <label v-for="item in FORMATS" :key="item.value" class="choice">
+              <input v-model="format" type="radio" name="export-format" :value="item.value" />
+              <span>{{ item.label }}</span>
+            </label>
+          </fieldset>
 
-        <fieldset class="field-group">
-          <legend class="group-legend">段落</legend>
-          <label v-for="item in sectionChoices" :key="item.section" class="choice">
-            <input v-model="selected" type="checkbox" name="export-section" :value="item.section" />
-            <span>{{ item.label }}</span>
-          </label>
-        </fieldset>
+          <fieldset class="field-group">
+            <legend class="group-legend">段落</legend>
+            <label v-for="item in sectionChoices" :key="item.section" class="choice">
+              <input v-model="selected" type="checkbox" name="export-section" :value="item.section" />
+              <span>{{ item.label }}</span>
+            </label>
+          </fieldset>
 
-        <p v-if="blockReason" class="gate-reason" role="status">{{ blockReason }}</p>
+          <p v-if="blockReason" class="gate-reason" role="status">{{ blockReason }}</p>
 
-        <div class="dialog-actions">
-          <button type="button" class="btn-ghost" @click="close">取消</button>
-          <button
-            type="button"
-            class="btn-primary"
-            :disabled="!canSubmit || exporting"
-            @click="doExport"
-          >
-            {{ exporting ? '正在导出…' : '导出' }}
-          </button>
+          <div class="dialog-actions">
+            <button type="button" class="btn-ghost" @click="close">取消</button>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="!canSubmit || exporting"
+              @click="doExport"
+            >
+              {{ exporting ? '正在导出…' : '导出' }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Transition>
 
     <p
       v-if="toastMessage"
@@ -318,7 +320,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: var(--sp-4);
-  background: rgb(16 38 48 / 45%);
+  background: rgb(18 45 82 / 39%);
 }
 
 .dialog {
@@ -329,8 +331,10 @@ onUnmounted(() => {
   max-height: calc(100vh - var(--sp-8));
   overflow-y: auto;
   padding: var(--sp-4);
-  background: var(--c-card);
+  border: 1px solid #fff;
+  background: var(--surface-day);
   border-radius: var(--r-card);
+  box-shadow: 0 24px 64px #173e7440;
 }
 
 .dialog-head {

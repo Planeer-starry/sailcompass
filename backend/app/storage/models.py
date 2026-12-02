@@ -231,3 +231,39 @@ class UpgradeRequest(SQLModel, table=True):
     plan_id: str = ""
     status: str = "pending"
     created_at: float = 0.0
+
+class CertificateLookup(SQLModel, table=True):
+    """证书查询记录（M15）：按账号隔离，record 为官方原始字段或 null，sources 为可回查来源。"""
+
+    __tablename__ = "certificate_lookup"
+
+    id: str = Field(primary_key=True)
+    user_id: str = Field(index=True)
+    scheme: str = ""
+    number: str = ""
+    match: str = "unverified"
+    validity: str = "unknown"
+    checked_at: str = ""
+    summary: str = Field(default="", sa_column=Column(Text))
+    record: Optional[dict] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    sources: list = Field(default_factory=list, sa_column=Column(JSON))
+    demo: bool = False
+    context_task_id: str = ""
+    created_at: float = 0.0
+
+
+class CertificateReview(SQLModel, table=True):
+    """人工复核记录（M15）：按账号隔离，绑定可选 lookup_id 与证面资料快照。"""
+
+    __tablename__ = "certificate_review"
+
+    id: str = Field(primary_key=True)
+    user_id: str = Field(index=True)
+    lookup_id: str = ""
+    outcome: str = ""
+    checked_fields: list = Field(default_factory=list, sa_column=Column(JSON))
+    source_url: str = ""
+    note: str = Field(default="", sa_column=Column(Text))
+    certificate: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    context_task_id: str = ""
+    created_at: float = 0.0

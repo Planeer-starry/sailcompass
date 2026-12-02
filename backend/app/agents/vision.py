@@ -204,3 +204,20 @@ def analyze_product_table(image_bytes: bytes, mime: str, cfg=None) -> dict:
         "products": products,
         "warnings": _clean_string_list(data.get("warnings")),
     }
+
+def recognize_certificate(image_bytes: bytes, mime: str, cfg=None) -> dict:
+    """证书证面识别入口：成功返回 {fields, uncertain, warnings}，失败返回 {"error"}。"""
+    if not _vision_ready(cfg):
+        raise RuntimeError("识图未配置")
+    data = _call_vision_json(
+        image_bytes, mime, "certificate_recognize", "请识别证书证面字段，只返回 JSON。", cfg
+    )
+    if data is None:
+        return {"error": "识图模型返回空内容或解析失败，请重试"}
+    if data.get("error"):
+        return {"error": str(data["error"]).strip()}
+    return {
+        "fields": data.get("fields") if isinstance(data.get("fields"), dict) else {},
+        "uncertain": data.get("uncertain"),
+        "warnings": data.get("warnings"),
+    }

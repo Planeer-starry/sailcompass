@@ -4,12 +4,17 @@
     <div class="workspace">
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
       <main id="workspace-main" class="main">
-        <router-view :key="sessionScope" />
+        <router-view :key="sessionScope" v-slot="{ Component }">
+          <Transition name="page" appear>
+            <component :is="Component" />
+          </Transition>
+        </router-view>
       </main>
     </div>
   </div>
   <MobileMenu @open-assistant="assistant?.open()" />
   <FloatingAssistant :key="sessionScope" ref="assistant" />
+  <StatusToastStack />
 </template>
 
 <script setup lang="ts">
@@ -18,6 +23,7 @@ import { SESSION_EXPIRED_EVENT } from '@/api/client'
 import FloatingAssistant from '@/components/layout/FloatingAssistant.vue'
 import TopBar from '@/components/layout/TopBar.vue'
 import SideNav from '@/components/layout/SideNav.vue'
+import StatusToastStack from '@/components/layout/StatusToastStack.vue'
 import MobileMenu from '@/components/layout/MobileMenu.vue'
 import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
@@ -68,6 +74,17 @@ void session.restore()
   margin-inline: auto;
 }
 
+.page-enter-active { animation: page-arrival var(--motion-enter); }
+
+@keyframes page-arrival {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active { animation: none; }
+}
+
 @media (max-width: 1023px) {
   .workspace { border-radius: 0; }
   .main {
@@ -77,14 +94,30 @@ void session.restore()
 
 @media (min-width: 1024px) {
   .shell {
+    --frame-offset: 24px;
+    --frame-radius: 27px;
+    --join-radius: 22px;
+    --workspace-edge: #e7f2ff;
+    --rail-backdrop-width: calc(var(--sidebar-w) + var(--join-radius));
     max-width: 1700px;
-    min-height: calc(100dvh - 48px);
-    margin: 24px auto;
+    min-height: calc(100dvh - 2 * var(--frame-offset));
+    margin: var(--frame-offset) auto;
     width: calc(100% - clamp(44px, 7vw, 120px));
     border: 1px solid #f3faff;
-    border-radius: 27px;
-    background: #d3e7fc;
+    border-radius: var(--frame-radius);
+    background:
+      radial-gradient(ellipse at 45% 96%, #5188be, transparent 54%) left top / var(--rail-backdrop-width) 100% no-repeat,
+      linear-gradient(158deg, #3077bc, #275784 560px, #2e6191) left top / var(--rail-backdrop-width) 100% no-repeat,
+      #e9f3ff;
     box-shadow: 0 22px 60px rgb(38 92 159 / 12%);
+  }
+
+  .workspace {
+    border-radius: var(--join-radius) calc(var(--frame-radius) - 1px) calc(var(--frame-radius) - 1px) var(--join-radius);
+    background:
+      linear-gradient(90deg, var(--workspace-edge), transparent 48px),
+      linear-gradient(145deg, #f2f8ff, #e9f3ff 68%);
+    box-shadow: -8px 0 20px rgb(22 54 99 / 13%), inset 1px 0 #fff9;
   }
 }
 
