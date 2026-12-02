@@ -1,0 +1,267 @@
+<template>
+  <section class="forecast">
+    <header class="heading">
+      <RouterLink to="/strategies">选品策略</RouterLink>
+      <h1><AppIcon name="insight" /> 销量预测与选品</h1>
+      <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
+    </header>
+
+    <form class="criteria panel" @submit.prevent="analyze">
+      <div class="fields">
+        <label>目标市场
+          <input v-model.trim="criteria.market" list="forecast-markets" placeholder="例如美国" required maxlength="80" />
+        </label>
+        <datalist id="forecast-markets">
+          <option v-for="market in markets" :key="market" :value="market" />
+        </datalist>
+        <label>销售渠道
+          <input v-model.trim="criteria.platform" list="forecast-platforms" placeholder="例如 Amazon" required maxlength="80" />
+        </label>
+        <datalist id="forecast-platforms">
+          <option v-for="platform in platforms" :key="platform" :value="platform" />
+        </datalist>
+        <label>预测周期
+          <select v-model="criteria.horizon_days">
+            <option :value="30">未来 30 天</option>
+            <option :value="60">未来 60 天</option>
+            <option :value="90">未来 90 天</option>
+          </select>
+        </label>
+        <label>类目或关键词 <small>可选</small>
+          <input v-model.trim="criteria.query" placeholder="例如宠物出行" maxlength="120" />
+        </label>
+      </div>
+      <div class="actions">
+        <button class="button primary" type="submit" :disabled="busy">联网分析</button>
+        <button v-if="busy" class="button" type="button" @click="cancel">取消分析</button>
+        <button v-else class="button" type="button" @click="showExample">查看示例</button>
+      </div>
+      <p v-if="busy" class="muted" role="status">正在查询可用数据并分析候选商品…</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+    </form>
+
+    <section v-if="report" class="results" aria-labelledby="forecast-results">
+      <header class="result-header">
+        <h2 id="forecast-results">候选商品</h2>
+        <p v-if="report.data.demo" class="sample">演示结果</p>
+        <p class="scope">{{ report.data.scope.market }} · {{ report.data.scope.platform }} · {{ report.input.horizon_days }} 天<span v-if="report.input.query"> · {{ report.input.query }}</span></p>
+        <p v-if="report.data.window.from && report.data.window.to" class="muted">预测区间 {{ report.data.window.from }} 至 {{ report.data.window.to }}</p>
+        <p v-if="generatedAt" class="muted">生成时间 {{ generatedAt }}</p>
+        <p v-if="report.data.summary">{{ report.data.summary }}</p>
+      </header>
+
+      <div v-if="report.data.candidates.length" class="candidates">
+        <article v-for="candidate in report.data.candidates" :key="candidate.id" class="panel candidate">
+          <header>
+            <span class="decision" :class="'decision--' + candidate.decision">{{ decisionLabels[candidate.decision] }}</span>
+            <h3>{{ candidate.product }}</h3>
+            <p v-if="candidate.category" class="muted">{{ candidate.category }}</p>
+          </header>
+          <div class="estimate">
+            <template v-if="candidate.estimate && estimates[candidate.id]">
+              <p class="units">{{ estimates[candidate.id] }} 件</p>
+              <p class="muted">单店单商品 · {{ basisLabels[candidate.estimate.basis] }} · {{ confidenceLabels[candidate.estimate.confidence] }}</p>
+              <p>{{ candidate.estimate.assumptions }}</p>
+            </template>
+            <template v-else>
+              <p class="units qualitative">暂无销量区间</p>
+              <p class="muted">需要成交数据和可验证的估算依据。</p>
+            </template>
+          </div>
+          <dl class="notes">
+            <div><dt>推荐依据</dt><dd>{{ candidate.reason }}</dd></div>
+            <div><dt>主要风险</dt><dd>{{ candidate.risk }}</dd></div>
+            <div><dt>下一步</dt><dd>{{ candidate.next_step }}</dd></div>
+          </dl>
+          <p v-if="candidateSources(candidate).length" class="references">
+            证据
+            <button v-for="source in candidateSources(candidate)" :key="source.id" type="button"
+              :aria-label="'查看来源 ' + source.title" @click="focusSource(source.index)">{{ source.index }}</button>
+          </p>
+          <button v-if="!report.data.demo" class="button take-action" type="button" @click="openReport(candidate)">
+            带入报告工作台 <AppIcon name="arrow" />
+          </button>
+        </article>
+      </div>
+      <p v-else class="panel muted" role="status">当前条件下暂无有依据的候选商品。可放宽关键词或更换渠道后重试。</p>
+
+      <section v-if="sources.length || report.data.limitations.length" class="panel evidence" aria-labelledby="forecast-evidence">
+        <h3 id="forecast-evidence">数据来源与限制</h3>
+        <ol v-if="sources.length">
+          <li v-for="source in sources" :id="'forecast-source-' + source.index" :key="source.id" tabindex="-1">
+            <a v-if="source.href" :href="source.href" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+            <span v-else>{{ source.title }}</span>
+            <small>{{ sourceLabels[source.kind] }}<span v-if="source.through"> · 数据截至 {{ source.through }}</span></small>
+          </li>
+        </ol>
+        <ul v-if="report.data.limitations.length"><li v-for="(item, index) in report.data.limitations" :key="index">{{ item }}</li></ul>
+      </section>
+    </section>
+    <section v-else class="panel empty">
+      <AppIcon name="insight" />
+      <h2>先选一个市场与渠道</h2>
+      <p>留空类目可发现候选方向。只有搜索热度或其他市场信号时，结果会提供趋势参考。</p>
+    </section>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { ApiError } from '@/api/client'
+import { runSalesForecast, type ForecastCandidate, type ForecastRequest, type ForecastResponse } from '@/api/endpoints/forecast'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { sourceUrl } from '@/data/competitorProducts'
+import { forecastExample, forecastExampleInput } from '@/data/forecast'
+import { useCatalogStore } from '@/stores/catalog'
+import { usePrefillStore } from '@/stores/prefill'
+
+const decisionLabels = { test: '优先小批试卖', watch: '继续观察', hold: '暂缓上架' }
+const basisLabels = { sales_history: '基于历史成交', calibrated_comparables: '基于同类成交校准' }
+const confidenceLabels = { low: '低置信', medium: '中置信', high: '高置信' }
+const sourceLabels = { observed_sales: '成交记录', search_interest: '搜索热度', market_signal: '市场信号' }
+const criteria = reactive<ForecastRequest>({ market: '', platform: '', horizon_days: 30, query: '' })
+const report = shallowRef<{ input: ForecastRequest; data: ForecastResponse }>()
+const busy = ref(false)
+const error = ref('')
+const catalog = useCatalogStore()
+const prefill = usePrefillStore()
+const router = useRouter()
+let request: AbortController | undefined
+
+void catalog.load()
+const markets = computed(() => catalog.markets.flatMap(({ items }) => items))
+const platforms = computed(() => catalog.platforms.flatMap(({ items }) => items))
+const sources = computed(() => (report.value?.data.sources ?? []).map((source, index) => {
+  const href = sourceUrl(source.url ?? '')
+  return { ...source, index: index + 1, href: href.startsWith('https:') ? href : '' }
+}))
+const generatedAt = computed(() => {
+  const date = new Date(report.value?.data.generated_at ?? '')
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN') : ''
+})
+const estimates = computed(() => {
+  const values: Record<string, string> = Object.create(null)
+  const format = new Intl.NumberFormat('zh-CN')
+  for (const candidate of report.value?.data.candidates ?? []) {
+    const estimate = candidate.estimate
+    if (!estimate || !Object.prototype.hasOwnProperty.call(basisLabels, estimate.basis)
+      || !Object.prototype.hasOwnProperty.call(confidenceLabels, estimate.confidence)
+      || !estimate.assumptions?.trim() || !Number.isSafeInteger(estimate.low)
+      || !Number.isSafeInteger(estimate.high) || estimate.low < 0 || estimate.high < estimate.low) continue
+    if (report.value?.data.demo || candidateSources(candidate).some((source) => source.kind === 'observed_sales')) {
+      values[candidate.id] = `${format.format(estimate.low)}–${format.format(estimate.high)}`
+    }
+  }
+  return values
+})
+
+function candidateSources(candidate: ForecastCandidate) {
+  return sources.value.filter((source) => candidate.source_ids.includes(source.id))
+}
+
+function focusSource(index: number): void {
+  document.getElementById('forecast-source-' + index)?.focus()
+}
+
+function cancel(): void {
+  request?.abort()
+  request = undefined
+  busy.value = false
+}
+
+function showExample(): void {
+  error.value = ''
+  report.value = { input: forecastExampleInput, data: forecastExample }
+}
+
+async function analyze(): Promise<void> {
+  if (busy.value) return
+  if (!criteria.market || !criteria.platform) {
+    error.value = '请填写目标市场和销售渠道。'
+    return
+  }
+  const input = { ...criteria }
+  const current = new AbortController()
+  request = current
+  busy.value = true
+  error.value = ''
+  try {
+    const data = await runSalesForecast(input, current.signal)
+    if (current.signal.aborted) return
+    if (typeof data?.demo !== 'boolean' || !data.scope?.market || !data.scope?.platform || !data.window || !Array.isArray(data.candidates)
+      || !Array.isArray(data.sources) || !Array.isArray(data.limitations)) throw new Error('Invalid forecast')
+    report.value = { input, data }
+  } catch (cause) {
+    if (current.signal.aborted) return
+    error.value = cause instanceof ApiError && [404, 501].includes(cause.status)
+      ? '联网预测服务尚未接通，可以查看演示结果。'
+      : '暂时无法完成联网分析，请稍后重试。'
+  } finally {
+    if (request === current) {
+      request = undefined
+      busy.value = false
+    }
+  }
+}
+
+function openReport(candidate: ForecastCandidate): void {
+  if (!report.value || report.value.data.demo) return
+  const { market, platform } = report.value.data.scope
+  prefill.set({
+    product: candidate.product, category: candidate.category, market, platform, selling_points: '', params: '', languages: [],
+  }, false)
+  void router.push({ name: 'Workbench' })
+}
+
+onBeforeUnmount(cancel)
+</script>
+
+<style scoped>
+.forecast, .results { display: grid; gap: var(--sp-4); min-width: 0; max-width: 1180px; }
+.heading { display: grid; gap: var(--sp-2); padding: clamp(20px, 4vw, 38px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
+.heading a { justify-self: start; color: var(--c-brass); }
+.heading p { color: var(--c-night-muted); }
+h1, h2, h3, p, dl, dd, ul, ol { margin: 0; overflow-wrap: anywhere; }
+h1 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-title); line-height: var(--lh-title); }
+h1 .app-icon { color: var(--c-brass); }
+h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
+h3 { font-size: 19px; }
+.panel { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: clamp(16px, 2.4vw, 24px); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+label { display: block; font-weight: 650; }
+label small { color: var(--c-ink-2); font-weight: 400; }
+input, select { display: block; width: 100%; min-width: 0; min-height: var(--h-control); margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); color: var(--c-ink); background: var(--c-card); font: inherit; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.button { display: inline-flex; align-items: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; font-weight: 650; cursor: pointer; }
+.button:hover { background: var(--c-selected); }
+.button.primary { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-card); }
+.button.primary:hover { background: var(--c-primary-hover); }
+.button:disabled { opacity: .72; cursor: default; }
+.muted { color: var(--c-ink-2); }
+.error { color: var(--c-red); }
+.empty { justify-items: center; padding-block: clamp(36px, 7vw, 70px); text-align: center; color: var(--c-ink-2); }
+.empty .app-icon { color: var(--c-primary); font-size: 28px; }
+.result-header, .notes { display: grid; gap: var(--sp-2); }
+.scope { font-weight: 650; }
+.sample, .decision { justify-self: start; display: inline-block; padding: 2px var(--sp-2); border-radius: 6px; background: var(--c-yellow-bg); color: var(--c-yellow); font-weight: 700; }
+.decision { margin-bottom: var(--sp-2); }
+.decision--test { background: var(--c-green-bg); color: var(--c-green); }
+.decision--hold { background: var(--c-red-bg); color: var(--c-red); }
+.candidates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); align-items: start; }
+.estimate { display: grid; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-selected); }
+.units { color: var(--c-primary); font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.qualitative { font-size: 17px; }
+.notes dt { font-weight: 700; }
+.notes dd { color: var(--c-ink-2); }
+.references { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.references button { display: grid; place-items: center; min-width: var(--h-control); min-height: var(--h-control); border: 1px solid var(--c-selected-line); border-radius: var(--r-control); color: var(--c-primary); background: var(--c-selected); cursor: pointer; }
+.evidence a { color: var(--c-primary); }
+.evidence ol, .evidence ul { padding-inline-start: var(--sp-6); }
+.evidence ol { display: grid; gap: var(--sp-2); }
+.evidence li { scroll-margin-top: calc(var(--topbar-h) + var(--sp-4)); }
+.evidence small { display: block; color: var(--c-ink-2); }
+:is(a, button, input, select, li):focus-visible, .evidence li:focus { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 900px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .fields, .candidates { grid-template-columns: minmax(0, 1fr); } }
+</style>

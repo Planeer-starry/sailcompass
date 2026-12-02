@@ -3,20 +3,21 @@ import type { TaskInfo } from '@/api/endpoints/tasks'
 
 interface PrefillState {
   info: TaskInfo | null
+  autoSubmit: boolean
   comparisonDraft: TaskInfo | null
 }
 
 /**
- * Ask → Workbench 的一次性预填载体（用 store 而非 sessionStorage）：
- * Ask 解析出 generate 意图后 set，Workbench 消费后 clear。
+ * 报告工作台的一次性预填。问答明确请求生成时自动提交，选品只带入供审阅。
  */
 export const usePrefillStore = defineStore('prefill', {
-  state: (): PrefillState => ({ info: null, comparisonDraft: null }),
+  state: (): PrefillState => ({ info: null, autoSubmit: true, comparisonDraft: null }),
   getters: {
     active: (state): boolean => state.info !== null,
   },
   actions: {
-    set(info: TaskInfo): void {
+    set(info: TaskInfo, autoSubmit = true): void {
+      this.autoSubmit = autoSubmit
       this.info = { ...info }
     },
     get(): TaskInfo | null {
@@ -24,6 +25,7 @@ export const usePrefillStore = defineStore('prefill', {
     },
     clear(): void {
       this.info = null
+      this.autoSubmit = true
     },
   },
 })

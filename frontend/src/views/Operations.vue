@@ -4,6 +4,7 @@
     <ActivityFeed v-if="kind === 'activity'" full />
     <template v-else-if="kind === 'strategies'">
       <h1>选品策略</h1>
+      <RouterLink class="back" to="/sales-forecast">进行销量预测 <AppIcon name="arrow" /></RouterLink>
       <p v-if="strategyLoading" role="status">正在读取选品策略…</p>
       <p v-else-if="strategyError" role="status">暂时无法获取当前推荐。 <button type="button" @click="loadStrategies">重试</button></p>
       <p v-else-if="!strategies?.items?.length">暂无推荐。</p>

@@ -12,6 +12,7 @@ export const navGroups = [
     links: [
       { to: '/ask', label: '小罗盘', icon: 'chat' },
       { to: '/compare', label: '竞品对比', icon: 'compare' },
+      { to: '/sales-forecast', label: '销量预测', icon: 'insight' },
       { to: '/translate', label: '多语翻译', icon: 'translate' },
       { to: '/image', label: '智能生图', icon: 'image' },
       { to: '/brand-operations', label: '品牌运营', icon: 'spark' },

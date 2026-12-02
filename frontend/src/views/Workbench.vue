@@ -233,11 +233,12 @@ async function onSubmit(values: TaskInfo): Promise<void> {
 }
 
 /**
- * Ask 预填：合并到表单、标记为 AI 推测并自动生成；消费后立即清空，避免切回本页时重复生成。
+ * 合并一次性预填并标记推测字段。调用方可要求先审阅资料再生成。
  */
 function applyPrefill(): void {
   if (!prefillStore.active) return
   const prefill = prefillStore.get()
+  const autoSubmit = prefillStore.autoSubmit
   prefillStore.clear()
   if (!prefill || !prefill.product.trim()) return
   const fields = (Object.keys(FIELD_LABELS) as FillField[]).filter((key) => {
@@ -245,7 +246,7 @@ function applyPrefill(): void {
     return Array.isArray(value) ? value.length > 0 : Boolean(value.trim())
   })
   markAi(prefill, fields)
-  void onSubmit(info.value)
+  if (autoSubmit) void onSubmit(info.value)
 }
 
 watch(

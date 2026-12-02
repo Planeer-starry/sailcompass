@@ -21,9 +21,9 @@
       <aside class="next-actions" aria-label="策略和专业版">
         <section class="strategy">
           <AppIcon name="insight" />
-          <h2>低成本选品策略</h2>
-          <p>查看推荐和验证清单，从需求、成本和竞争情况筛选商品。</p>
-          <RouterLink to="/strategies">查看选品策略 <AppIcon name="arrow" /></RouterLink>
+          <h2>下一阶段选品</h2>
+          <p>查看各市场的候选商品、销量区间和试卖建议。</p>
+          <RouterLink to="/sales-forecast">查看销量预测 <AppIcon name="arrow" /></RouterLink>
         </section>
         <section class="plans">
           <AppIcon name="spark" />

@@ -29,6 +29,7 @@ const shortcuts = [
   { label: '多语翻译', to: '/translate', keywords: '文档 OCR' },
   { label: '智能生图', to: '/image', keywords: '图片 生成' },
   { label: '选品策略', to: '/strategies', keywords: '选品 验证' },
+  { label: '销量预测与选品', to: '/sales-forecast', keywords: '市场 趋势 上架 试卖 热卖 预测 选品' },
   { label: '近期运营动态', to: '/activity', keywords: '通知 报告 活动' },
   { label: '专业版', to: '/plans', keywords: '套餐 升级' },
   { label: '设置', to: '/settings', keywords: '账号 模型 API' },
