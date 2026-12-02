@@ -3,6 +3,7 @@ import json
 
 from fastapi.responses import JSONResponse
 
+from ...auth import principal
 from ...config import APP_DIR
 
 DEMO_DATA_PATH = APP_DIR / "agents" / "prompts" / "demo_answers.json"
@@ -10,8 +11,17 @@ _demo_data = None
 
 
 def force_demo(request) -> bool:
-    """请求头强制演示：X-Force-Mode: demo 时优先于 .env 自动判定"""
-    return request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
+    """是否强制演示。
+
+    - 账号系统启用：admin 不强制（按服务端配置判定）；user / visitor 一律强制演示；
+    - legacy（未启用）或 machine（X-App-Key）：沿用 X-Force-Mode: demo 的旧语义。
+    """
+    identity = principal(request)
+    if identity in ("legacy", "machine"):
+        return request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
+    if identity == "admin":
+        return False
+    return True
 
 
 def agent_cfg(cfg: dict):

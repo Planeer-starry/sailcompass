@@ -94,11 +94,13 @@ import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
+import { reportSection } from '@/data/dashboard'
+import { useCatalogStore } from '@/stores/catalog'
 import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 type FillField = keyof TaskInfo
-const props = defineProps<{ initialMode?: unknown }>()
+const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown }>()
 
 const FIELD_LABELS: Record<FillField, string> = {
   product: '产品名称',
@@ -113,6 +115,7 @@ const FIELD_LABELS: Record<FillField, string> = {
 const router = useRouter()
 const taskStore = useTaskStore()
 const prefillStore = usePrefillStore()
+const catalog = useCatalogStore()
 
 const mode = ref<FillMode>('manual')
 watch(
@@ -129,6 +132,11 @@ const info = ref<TaskInfo>({
   market: '',
   languages: [],
 })
+watch([() => props.initialCategory, () => catalog.categories], ([category, available]) => {
+  if (typeof category === 'string' && available.includes(category) && !info.value.category) {
+    info.value.category = category
+  }
+}, { immediate: true })
 const submitting = ref(false)
 const error = ref('')
 const exampleNotice = ref('')
@@ -215,7 +223,8 @@ async function onSubmit(values: TaskInfo): Promise<void> {
       languages: values.languages.length ? values.languages : undefined,
     })
     taskStore.setTask(task)
-    await router.push(`/report/${task.id}`)
+    const section = reportSection(props.initialSection)
+    await router.push(section ? { name: 'ReportSection', params: { taskId: task.id, section } } : `/report/${task.id}`)
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : '生成失败，请稍后重试'
   } finally {

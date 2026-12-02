@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .api.v1 import router as api_router
 from .api.v1._reqid import RequestIdMiddleware
 from .api.v1.metrics import router as metrics_router
+from .auth import OriginGuardMiddleware, ensure_admin_seeded
 from .api.v1.errors import (
     ApiError,
     api_error_handler,
@@ -30,6 +31,7 @@ app = FastAPI(title="出海罗盘 SailCompass")
 # 安全中间件开关均由 env 动态读取（未配置即关闭），响应形状见 app/security.py
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(AppKeyMiddleware)
+app.add_middleware(OriginGuardMiddleware)
 app.add_middleware(RateLimitMiddleware)
 # X-Request-ID：覆盖全应用（含旧 /api/*、静态）
 app.add_middleware(RequestIdMiddleware)
@@ -103,6 +105,8 @@ app.include_router(metrics_router)
 
 # 装配时建表（sqlite/pg 生效；memory backend 时 init_db 内部直接跳过）
 init_db()
+# 账号系统启用时幂等初始化管理员（未配置密码则不创建，保持既有行为）
+ensure_admin_seeded()
 
 
 # 静态资源版本号：进程启动时刻（模块级常量）。重启即变 → 链接变 → 浏览器强制拉新文件；部署本来就要重启，等于"部署即生效"，零维护

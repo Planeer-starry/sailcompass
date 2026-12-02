@@ -1,0 +1,104 @@
+<template>
+  <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="toggle" @keydown.esc.stop="close(true)">
+    <summary ref="trigger" aria-label="搜索工作台"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
+    <div v-if="open" class="search-panel">
+      <label for="workspace-query">搜索产品、类目或功能</label>
+      <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
+      <p v-if="loading" role="status">正在搜索产品和类目…</p>
+      <p v-else-if="error" role="status">产品和类目搜索暂不可用，可继续搜索功能。</p>
+      <p v-else-if="query.trim() && !links.length" role="status">暂无匹配的结果。</p>
+      <ul v-if="links.length" ref="results">
+        <li v-for="item in links" :key="item.to + item.title">
+          <RouterLink :to="item.to" @click="close()"><strong>{{ item.title }}</strong><small>{{ item.subtitle }}</small></RouterLink>
+        </li>
+      </ul>
+    </div>
+  </details>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import { searchWorkspace, type SearchMatch } from '@/api/endpoints/dashboard'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { reportEntries } from '@/data/dashboard'
+
+const shortcuts = [
+  ...reportEntries,
+  { label: '小罗盘问答', to: '/ask', keywords: '智能 问答' },
+  { label: '多语翻译', to: '/translate', keywords: '文档 OCR' },
+  { label: '智能生图', to: '/image', keywords: '图片 生成' },
+  { label: '选品策略', to: '/strategies', keywords: '选品 验证' },
+  { label: '近期运营动态', to: '/activity', keywords: '通知 报告 活动' },
+  { label: '专业版', to: '/plans', keywords: '套餐 升级' },
+  { label: '设置', to: '/settings', keywords: '账号 模型 API' },
+]
+const query = ref('')
+const disclosure = ref<HTMLDetailsElement>()
+const trigger = ref<HTMLElement>()
+const field = ref<HTMLInputElement>()
+const results = ref<HTMLUListElement>()
+const open = ref(false)
+const remote = ref<SearchMatch[]>([])
+const loading = ref(false)
+const error = ref(false)
+
+const links = computed(() => {
+  const needle = query.value.trim().toLocaleLowerCase()
+  const local = (needle ? shortcuts.filter((item) => (item.label + ' ' + item.keywords).toLocaleLowerCase().includes(needle)) : shortcuts.slice(0, 5))
+    .map(({ to, label }) => ({ to, title: label, subtitle: '功能' }))
+  const data = remote.value.flatMap((item) => {
+    if (item.kind === 'product' && item.task_id) return [{ to: `/report/${encodeURIComponent(item.task_id)}`, title: item.title, subtitle: item.subtitle || '产品报告' }]
+    if (item.kind === 'category' && item.category) return [{ to: `/report?category=${encodeURIComponent(item.category)}`, title: item.title, subtitle: '商品类目' }]
+    return []
+  })
+  return [...local, ...data]
+})
+
+function toggle(event: Event): void {
+  open.value = (event.currentTarget as HTMLDetailsElement).open
+  if (open.value) void nextTick(() => field.value?.focus())
+}
+
+function close(refocus = false): void {
+  if (disclosure.value) disclosure.value.open = false
+  open.value = false
+  if (refocus) trigger.value?.focus()
+}
+
+watch([open, query], ([visible, value], _, onCleanup) => {
+  remote.value = []
+  error.value = false
+  loading.value = false
+  const needle = value.trim()
+  if (!visible || !needle) return
+  const request = new AbortController()
+  loading.value = true
+  const timer = window.setTimeout(async () => {
+    try {
+      const result = await searchWorkspace(needle, request.signal)
+      if (!request.signal.aborted) remote.value = Array.isArray(result?.results) ? result.results : []
+    } catch {
+      if (!request.signal.aborted) error.value = true
+    } finally {
+      if (!request.signal.aborted) loading.value = false
+    }
+  }, 250)
+  onCleanup(() => { window.clearTimeout(timer); request.abort() })
+})
+</script>
+
+<style scoped>
+summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: 0 16px 34px #14275024; }
+label { font-weight: 650; }
+input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
+ul { margin: 0; padding: 0; list-style: none; }
+p { margin: 0; color: var(--c-ink-2); }
+a { display: grid; padding: var(--sp-2); min-height: var(--h-control); text-decoration: none; color: var(--c-ink); border-radius: var(--r-control); overflow-wrap: anywhere; }
+a:hover { background: var(--c-selected); }
+small { color: var(--c-ink-2); }
+input:focus-visible, a:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 920px) { summary span { display: none; } summary { justify-content: center; width: var(--h-control); padding: 0; } }
+</style>

@@ -66,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseIntent } from '@/api/endpoints/intent'
 import type { TaskInfo } from '@/api/endpoints/tasks'
@@ -78,6 +78,7 @@ import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composab
 import { usePrefillStore } from '@/stores/prefill'
 
 const router = useRouter()
+const props = defineProps<{ initialQuestion?: unknown }>()
 const prefillStore = usePrefillStore()
 const inputRef = ref<HTMLInputElement | null>(null)
 const { question, messages, history, pending, submit, retry } = useAskConversation(prepareReport)
@@ -86,6 +87,10 @@ function fillExample(text: string): void {
   question.value = text
   void nextTick(() => inputRef.value?.focus())
 }
+
+watch(() => props.initialQuestion, (value) => {
+  if (typeof value === 'string' && value.trim()) fillExample(value.trim().slice(0, ASK_QUESTION_LIMIT))
+}, { immediate: true })
 
 async function prepareReport(content: string): Promise<(() => Promise<unknown>) | undefined> {
   let parsed: Awaited<ReturnType<typeof parseIntent>>

@@ -17,15 +17,19 @@ const guest: AccountSession = { user: null, ai: { text: false, vision: false, im
 beforeEach(() => vi.resetAllMocks())
 
 describe('账号会话', () => {
-  it('服务端身份确认后才展示管理员模型能力，退出失效后清除身份', async () => {
+  it('按账号本身的配置显示模型能力，退出或失效后清除身份', async () => {
     const state = useSessionStore(createPinia())
     vi.mocked(getAccountSession).mockResolvedValue(guest)
     vi.mocked(loginAccount).mockResolvedValue({
-      ...admin, user: { id: 'user-01', username: 'member', role: 'user' },
+      ...guest, user: { id: 'user-01', username: 'member', role: 'user' },
     })
     await state.restore()
     await state.login('member', 'fixture')
     expect(state.hasLiveAI).toBe(false)
+    state.updatePersonalAI('other-user', admin.ai)
+    expect(state.hasLiveAI).toBe(false)
+    state.updatePersonalAI('user-01', admin.ai)
+    expect(state.hasLiveAI).toBe(true)
     state.clearSession(true)
     expect(state.user).toBeNull()
     expect(state.notice).toContain('会话已过期')

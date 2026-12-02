@@ -9,6 +9,9 @@
         <a v-if="task?.info.product.trim()" class="btn compare-link" :href="'#/compare?report=' + encodeURIComponent(task.id)">
           <AppIcon name="compare" /> 导入竞品对比
         </a>
+        <a v-if="task && store.ready" class="btn compare-link" :href="'#/brand-operations?report=' + encodeURIComponent(task.id)">
+          <AppIcon name="spark" /> 品牌运营
+        </a>
       </div>
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>
