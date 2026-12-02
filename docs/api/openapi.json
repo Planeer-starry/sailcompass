@@ -1938,6 +1938,78 @@
         }
       }
     },
+    "/api/v1/translate/ocr": {
+      "post": {
+        "summary": "Translate Ocr V1",
+        "description": "拍摄文档 OCR：校验上传 → 演示分支 → 503 判定 → 视觉识别 → 归一化。",
+        "operationId": "translate_ocr_v1_api_v1_translate_ocr_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_translate_ocr_v1_api_v1_translate_ocr_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/analyze-table": {
+      "post": {
+        "summary": "Analyze Table V1",
+        "description": "商品资料表识别：校验上传 → 演示分支 → 503 判定 → 视觉识别 → 归一化。",
+        "operationId": "analyze_table_v1_api_v1_images_analyze_table_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_analyze_table_v1_api_v1_images_analyze_table_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",
@@ -2033,6 +2105,42 @@
         },
         "type": "object",
         "title": "Body_analyze_image_v1_api_v1_images_analyze_post"
+      },
+      "Body_analyze_table_v1_api_v1_images_analyze_table_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "title": "Body_analyze_table_v1_api_v1_images_analyze_table_post"
+      },
+      "Body_translate_ocr_v1_api_v1_translate_ocr_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "title": "Body_translate_ocr_v1_api_v1_translate_ocr_post"
       },
       "ChatRequest": {
         "properties": {

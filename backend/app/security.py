@@ -28,7 +28,8 @@ RATE_LIMIT_MESSAGE = "请求过于频繁，请稍后再试"
 RATE_WINDOW_SECONDS = 60.0
 
 _V1_LLM_RE = re.compile(
-    r"^/api/v1/(?:translate|images/generate|images/analyze|intent/parse|settings/test|ask"
+    r"^/api/v1/(?:translate|translate/ocr|images/generate|images/analyze|images/analyze-table"
+    r"|intent/parse|settings/test|ask"
     r"|competitors/import|competitors/compare"
     r"|tasks/[^/]+/chat|tasks/[^/]+/quality/recheck)$"
 )
