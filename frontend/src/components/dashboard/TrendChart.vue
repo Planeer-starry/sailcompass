@@ -1,14 +1,16 @@
 <template>
   <div class="trend-chart">
-    <p class="series-name">{{ label }}<span v-if="unit"> · {{ unit }}</span></p>
+    <p class="series-name" title="按已完成报告的机会评分均值统计">{{ label }}<span v-if="unit"> · {{ unit }}</span></p>
     <div ref="plot" class="plot">
-      <canvas ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
+      <canvas v-show="points.length" ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
+      <p v-if="!points.length" class="plot-empty" role="status">{{ emptyMessage }}</p>
+      <p class="plot-status" role="status">{{ points.length ? status : '' }}</p>
     </div>
-    <div v-if="points.length" class="chart-controls">
+    <div class="chart-controls" :class="{ 'chart-controls--empty': !points.length }" :aria-hidden="!points.length || undefined">
       <div class="chart-selection">
-        <label for="trend-day">查看日期</label>
-        <input id="trend-day" v-model.number="selected" type="range" min="0" :max="points.length - 1" :aria-valuetext="selectedLabel" />
-        <output for="trend-day">{{ selectedLabel }}</output>
+        <label :for="dateControlId">查看日期</label>
+        <input :id="dateControlId" v-model.number="selected" type="range" min="0" :max="Math.max(0, points.length - 1)" :aria-valuetext="selectedLabel" />
+        <output :for="dateControlId">{{ selectedLabel }}</output>
       </div>
       <details>
         <summary>查看数据表</summary>
@@ -25,11 +27,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ label: string; unit: string; points: { date: string; value: number | null }[] }>()
+const props = withDefaults(defineProps<{
+  label?: string
+  unit?: string
+  points?: { date: string; value: number | null }[]
+  status?: string
+  emptyMessage?: string
+}>(), { label: '市场机会指数', unit: '点', points: () => [], status: '', emptyMessage: '该时段暂无趋势数据。' })
 const plot = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
+const dateControlId = useId()
 const selected = ref(Math.max(0, props.points.length - 1))
 let resize: ResizeObserver | undefined
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
@@ -166,7 +175,11 @@ function pickPoint(event: PointerEvent): void {
   selected.value = Math.min(props.points.length - 1, Math.max(0, Math.round(raw)))
 }
 
-watch(() => props.points, () => { selected.value = Math.max(0, props.points.length - 1); draw() }, { flush: 'post' })
+watch(() => props.points, () => {
+  const latest = Math.max(0, props.points.length - 1)
+  if (selected.value === latest) draw()
+  else selected.value = latest
+}, { flush: 'post' })
 watch(selected, draw, { flush: 'post' })
 onMounted(() => {
   if (plot.value && typeof ResizeObserver !== 'undefined') {
@@ -181,12 +194,17 @@ onBeforeUnmount(() => resize?.disconnect())
 <style scoped>
 .trend-chart { display: grid; gap: var(--sp-2); min-width: 0; }
 .series-name { margin: 0; color: var(--c-ink-2); font-size: 13px; }
-.plot { min-width: 0; background: linear-gradient(160deg, #e8f3ffb0, #f3f9ffd0); border-radius: var(--r-control); }
-canvas { display: block; width: 100%; height: clamp(172px, 19vw, 216px); }
+.plot { position: relative; min-width: 0; height: clamp(172px, 19vw, 216px); background: linear-gradient(160deg, #e8f3ffb0, #f3f9ffd0); border-radius: var(--r-control); }
+canvas { display: block; width: 100%; height: 100%; }
+.plot-empty { display: grid; place-items: center; height: 100%; margin: 0; padding: var(--sp-3); color: var(--c-ink-2); text-align: center; }
+.plot-status { position: absolute; inset: var(--sp-1) auto auto var(--sp-2); max-width: calc(100% - 2 * var(--sp-2)); margin: 0; pointer-events: none; }
+.plot-status:not(:empty) { padding: 0 var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font-size: 12px; }
 .chart-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) var(--sp-3); }
+.chart-controls--empty { visibility: hidden; }
+.chart-controls--empty .table-wrap { display: none; }
 .chart-controls details[open] { grid-column: 1 / -1; }
-.chart-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); color: var(--c-ink-2); }
-.chart-selection input { flex: 1; min-width: 90px; min-height: 32px; accent-color: var(--c-primary); }
+.chart-selection { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); color: var(--c-ink-2); }
+.chart-selection input { width: 100%; min-width: 0; min-height: 32px; margin: 0; accent-color: var(--c-primary); }
 output { color: var(--c-primary); font-weight: 650; font-size: 12px; }
 summary { cursor: pointer; color: var(--c-primary); min-height: 32px; line-height: 32px; font-size: 13px; }
 .table-wrap { max-height: 260px; overflow: auto; }

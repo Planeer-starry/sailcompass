@@ -1,7 +1,7 @@
 <template>
   <section class="report">
-    <header class="report-head">
-      <a class="return-link" href="#/report">
+    <header class="workspace-header report-head">
+      <a class="action-button return-link" href="#/report">
         <AppIcon name="chevron" /> 报告工作台
       </a>
       <div class="report-heading">
@@ -19,8 +19,8 @@
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>
 
-    <p v-if="showLoading" class="report-state" role="status">正在载入任务…</p>
-    <p v-else-if="loadError" class="report-state report-state--error" role="alert">{{ loadError }}</p>
+    <p v-if="showLoading" class="report-state bento-card" role="status">正在载入任务…</p>
+    <p v-else-if="loadError" class="report-state report-state--error bento-card" role="alert">{{ loadError }}</p>
 
     <div v-else class="report-layout" :class="{ 'report-layout--review': store.ready }">
       <div class="report-content">
@@ -43,10 +43,10 @@
           @change="onSectionChange"
         />
 
-        <div class="section-body">
+        <div class="section-body bento-card">
           <div v-if="preview" class="preview-banner" role="status">
             <span>预览第 {{ preview.version }} 版</span>
-            <button type="button" class="link-btn" @click="store.clearPreview()">退出预览</button>
+            <button type="button" class="action-button" @click="store.clearPreview()"><AppIcon name="close" /> 退出预览</button>
           </div>
           <div v-if="streamText && !preview" class="stream-preview">
             <p role="status">{{ streamLabel }}</p>
@@ -85,7 +85,7 @@
       </div>
 
       <aside v-if="store.ready" class="review-panel" aria-labelledby="review-panel-title">
-        <header class="review-head">
+        <header class="review-head bento-card">
           <span class="review-icon"><AppIcon name="shield" /></span>
           <div>
             <h2 id="review-panel-title">审阅与导出</h2>
@@ -424,13 +424,6 @@ watch(activeSection, () => {
 </script>
 
 <style scoped>
-.report {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 1440px;
-}
-
 .report-layout {
   display: grid;
   min-width: 0;
@@ -463,8 +456,7 @@ watch(activeSection, () => {
   gap: 11px;
   min-width: 0;
   padding: 16px;
-  border-radius: var(--r-card);
-  background: linear-gradient(132deg, #e0edff, #eaeaff);
+  --bento-surface: linear-gradient(132deg, #e0edff, #eaeaff);
   color: var(--c-ink);
 }
 
@@ -489,14 +481,9 @@ watch(activeSection, () => {
 }
 
 .report-head {
-  display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: var(--sp-2);
-  padding: clamp(14px, 2.2vw, 26px);
-  border: 1px solid #f9fcff;
-  border-radius: var(--r-card);
-  background: linear-gradient(110deg, #fafcff, #dceeff);
-  box-shadow: var(--shadow-card);
 }
 
 .report-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
@@ -516,27 +503,11 @@ watch(activeSection, () => {
 .stream-preview pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .return-link {
-  display: inline-flex;
-  align-items: center;
   align-self: flex-start;
-  gap: var(--sp-1);
-  min-height: var(--h-control);
-  border-radius: var(--r-control);
-  color: var(--c-primary);
-  text-decoration: none;
 }
 
 .return-link .app-icon {
   transform: rotate(180deg);
-}
-
-.return-link:hover {
-  text-decoration: underline;
-}
-
-.return-link:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .title {
@@ -560,9 +531,7 @@ watch(activeSection, () => {
 .report-state {
   margin: 0;
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
+
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
@@ -604,22 +573,6 @@ watch(activeSection, () => {
   color: var(--c-primary);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-}
-
-.link-btn {
-  min-height: var(--h-control);
-  padding: 0 var(--sp-2);
-  border: none;
-  background: transparent;
-  color: var(--c-primary);
-  font-size: var(--fs-body);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.link-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .section-actions {

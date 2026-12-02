@@ -47,6 +47,14 @@
   --sidebar-w: clamp(156px, 15vw, 197px);
   --topbar-h: 66px;
   --workspace-gutter: clamp(20px, 2.5vw, 36px);
+  --workspace-section-gap: clamp(16px, 1.6vw, 24px);
+  --workspace-header-padding: clamp(16px, 2.1vw, 28px);
+  --workspace-reading-width: 56rem;
+  --mobile-content-clearance: calc(152px + env(safe-area-inset-bottom));
+  --bento-gap: clamp(12px, 1.25vw, 20px);
+  --bento-padding: clamp(16px, 1.6vw, 22px);
+  --bento-border: 1px solid #c3d7ef;
+  --bento-tint: #edf5ff;
   --shadow-panel: 0 14px 34px rgb(50 103 171 / 12%);
   --shadow-card: 0 7px 24px rgb(56 110 185 / 7%);
   --ease-arrive: cubic-bezier(.16, 1, .3, 1);

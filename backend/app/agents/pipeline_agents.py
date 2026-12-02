@@ -92,6 +92,43 @@ def quality_check(info: dict, insight: str, listing: str, rows: list, cfg=None) 
     return call_llm(system, user, temperature=0.2, cfg=cfg)
 
 
+# ---------- Agent 5 · 机会评分 ----------
+def opportunity_score(insight: str, info: dict, cfg=None) -> dict | None:
+    """读取提示词、调模型并严格解析 JSON，返回 {score, reason, dimensions}；解析失败返回 None"""
+    system = load_prompt("opportunity_score")
+    user = (
+        "===== 产品信息 =====\n" + build_info_text(info)
+        + "\n\n===== 市场洞察 =====\n" + (insight or "")
+    )
+    raw = call_llm(system, user, temperature=0, cfg=cfg)
+    return _parse_opportunity_score(raw)
+
+
+def _parse_opportunity_score(raw: str) -> dict | None:
+    """严格解析评分 JSON：直解析 → 去``` 包裹；结构不符或分数非法返回 None"""
+    candidates = [raw.strip(), _strip_code_fence(raw)]
+    for text in candidates:
+        try:
+            data = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        try:
+            score = int(data["score"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        score = max(1, min(5, score))
+        reason = data.get("reason", "")
+        dimensions = data.get("dimensions", {})
+        return {
+            "score": score,
+            "reason": str(reason),
+            "dimensions": dimensions if isinstance(dimensions, dict) else {},
+        }
+    return None
+
+
 def _format_rows_brief(rows: list) -> str:
     """合规行摘要：只给 item + risk_level，末尾附红项 action 原文（质检要判断红项是否有可执行改法）"""
     if not rows:

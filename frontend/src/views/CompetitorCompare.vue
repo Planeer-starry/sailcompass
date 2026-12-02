@@ -1,20 +1,24 @@
 <template>
   <div class="compare-page">
-    <header class="compare-hero">
-      <div>
-        <h1>竞品对比</h1>
-        <p>导入竞品链接或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
+    <header class="workspace-header">
+      <div class="workspace-intro">
+        <span class="workspace-emblem"><AppIcon name="compare" /></span>
+        <div class="workspace-heading">
+          <h1>竞品对比</h1>
+          <p>导入竞品链接或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
+        </div>
       </div>
-      <div class="hero-art" aria-hidden="true"><AppIcon name="compare" /></div>
     </header>
 
-    <div v-if="importing" class="import-context" role="status">正在读取报告资料…</div>
-    <div v-else-if="importError" class="import-context" role="alert">{{ importError }}</div>
-    <section v-else-if="importedInfo" class="import-context" aria-labelledby="import-context-title">
+    <div v-if="importing" class="import-context bento-card" role="status">正在读取报告资料…</div>
+    <div v-else-if="importError" class="import-context bento-card" role="alert">{{ importError }}</div>
+    <section v-else-if="importedInfo" class="import-context bento-card" aria-labelledby="import-context-title">
       <header>
         <AppIcon name="report" />
         <h2 id="import-context-title">已导入{{ sourceReport ? '报告' : '工作台' }}资料</h2>
-        <a v-if="sourceReport" :href="'#/report/' + encodeURIComponent(sourceReport.id)">查看原报告</a>
+        <a v-if="sourceReport" class="action-button" :href="'#/report/' + encodeURIComponent(sourceReport.id)">
+          查看原报告 <AppIcon name="arrow" />
+        </a>
       </header>
       <p>{{ [importedInfo.category, importedInfo.platform, importedInfo.market, ...importedInfo.languages].filter(Boolean).join(' · ') || importedInfo.product }}</p>
       <details v-if="overflowFields.length">
@@ -33,12 +37,12 @@
     </section>
 
     <section class="workspace-section" aria-labelledby="compare-input-title">
-      <header class="section-head">
+      <header class="section-head bento-card">
         <div>
           <h2 id="compare-input-title">录入商品资料</h2>
           <p>最多对比 4 个竞品。只有名称必填，同币种报价才计算差价。</p>
         </div>
-        <button type="button" class="secondary-button" @click="showExample">
+        <button type="button" class="action-button" @click="showExample">
           <AppIcon name="book" /> 查看示例
         </button>
       </header>
@@ -48,19 +52,18 @@
           <fieldset
             v-for="(product, index) in products"
             :key="product.id"
-            class="product-card"
+            class="product-card bento-card"
             :class="{ 'product-card--own': index === 0 }"
           >
-            <legend>{{ index === 0 ? '自家商品' : `竞品 ${index}` }}</legend>
-            <button
-              v-if="index > 1"
-              type="button"
-              class="remove-button"
-              :aria-label="`移除竞品 ${index}`"
-              @click="removeProduct(index)"
-            >
-              <AppIcon name="close" />
-            </button>
+            <legend class="visually-hidden">{{ index === 0 ? '自家商品' : `竞品 ${index}` }}</legend>
+            <div class="product-card-head">
+              <span class="product-icon"><AppIcon :name="index === 0 ? 'box' : 'compare'" /></span>
+              <h3 aria-hidden="true">{{ index === 0 ? '自家商品' : `竞品 ${index}` }}</h3>
+              <button v-if="index > 1" type="button" class="action-button remove-button"
+                :aria-label="`移除竞品 ${index}`" @click="removeProduct(index)">
+                <AppIcon name="close" />
+              </button>
+            </div>
 
             <CompetitorLinkImport
               v-if="index > 0"
@@ -69,6 +72,24 @@
               @update-source="product.source = $event"
               @apply="Object.assign(product, $event)"
             />
+            <div v-else class="source-entry bento-inset">
+              <label class="field">
+                <span class="source-label"><AppIcon name="link" /> 资料来源链接</span>
+                <span class="source-hint">选填，用于在对比结果中回看来源。</span>
+                <input
+                  v-model="product.source"
+                  type="url"
+                  aria-label="资料来源链接"
+                  maxlength="2048"
+                  placeholder="https://…"
+                  :aria-invalid="Boolean(fieldErrors[product.id]?.source)"
+                  :aria-describedby="fieldErrors[product.id]?.source ? `compare-source-error-${product.id}` : undefined"
+                />
+                <span v-if="fieldErrors[product.id]?.source" :id="`compare-source-error-${product.id}`" class="field-error">
+                  {{ fieldErrors[product.id]?.source }}
+                </span>
+              </label>
+            </div>
 
             <label class="field">
               <span>商品名称 <span class="required">*</span></span>
@@ -118,28 +139,14 @@
               <span>主要卖点</span>
               <textarea v-model="product.sellingPoints" rows="2" maxlength="240" placeholder="例如：防漏杯盖、双层隔热"></textarea>
             </label>
-            <label v-if="index === 0" class="field">
-              <span>资料来源链接</span>
-              <input
-                v-model="product.source"
-                type="url"
-                maxlength="2048"
-                placeholder="https://…"
-                :aria-invalid="Boolean(fieldErrors[product.id]?.source)"
-                :aria-describedby="fieldErrors[product.id]?.source ? `compare-source-error-${product.id}` : undefined"
-              />
-              <span v-if="fieldErrors[product.id]?.source" :id="`compare-source-error-${product.id}`" class="field-error">
-                {{ fieldErrors[product.id]?.source }}
-              </span>
-            </label>
           </fieldset>
         </div>
 
-        <div class="form-actions">
+        <div class="form-actions bento-card">
           <div class="add-group">
             <button
               type="button"
-              class="secondary-button"
+              class="action-button"
               :disabled="products.length >= MAX_COMPETITORS + 1"
               @click="addProduct"
             >
@@ -147,7 +154,7 @@
             </button>
             <span>{{ products.length - 1 }} / {{ MAX_COMPETITORS }} 个</span>
           </div>
-          <button type="submit" class="primary-button">
+          <button type="submit" class="action-button action-button--primary">
             开始对比 <AppIcon name="arrow" />
           </button>
         </div>
@@ -159,7 +166,7 @@
       class="workspace-section results"
       aria-labelledby="compare-result-title"
     >
-      <header class="section-head">
+      <header class="section-head bento-card">
         <div>
           <h2 id="compare-result-title" ref="resultHeading" tabindex="-1">对比结果</h2>
           <p>{{ result.kind === 'example' ? '以下为虚构商品与报价，用于演示对比。' : '基于已核对的本次资料。请结合站点、规格和采集时间判断。' }}</p>
@@ -175,7 +182,7 @@
         :source-report-id="result.kind === 'manual' ? sourceReport?.id : undefined"
       />
 
-      <div class="table-scroll">
+      <div class="table-scroll bento-card">
         <table class="comparison-table" aria-label="商品对比表">
           <thead>
             <tr>
@@ -206,7 +213,7 @@
       </div>
 
       <div class="result-cards">
-        <article v-for="(item, index) in result.items" :key="item.id" class="result-card">
+        <article v-for="(item, index) in result.items" :key="item.id" class="result-card bento-card">
           <header>
             <span>{{ index === 0 ? '自家商品' : `竞品 ${index}` }}</span>
             <h3>{{ item.name }}</h3>
@@ -447,22 +454,11 @@ function showExample(): void {
 </script>
 
 <style scoped>
-.compare-page {
-  display: grid;
-  max-width: 1240px;
-  min-width: 0;
-  gap: var(--sp-6);
-  padding-bottom: 60px;
-}
-
 .import-context {
   display: grid;
   gap: var(--sp-2);
   min-width: 0;
   padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
   overflow-wrap: anywhere;
 }
 
@@ -476,56 +472,19 @@ function showExample(): void {
 
 .import-context h2 { margin: 0; font-size: 16px; }
 .import-context p { margin: 0; color: var(--c-ink-2); }
-.import-context a { margin-inline-start: auto; color: var(--c-primary); line-height: var(--h-control); }
+.import-context .action-button { margin-inline-start: auto; }
 .import-context summary { line-height: var(--h-control); cursor: pointer; }
 .context-section { margin-inline-start: var(--sp-3); }
 .context-fields dt { font-weight: 700; }
 .context-fields dd { margin: 0 0 var(--sp-2); white-space: pre-wrap; }
 
-.compare-hero {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  min-height: 140px;
-  padding: clamp(18px, 3vw, 36px);
-  border-radius: var(--r-card);
-  background: var(--surface-night);
-  color: var(--c-card);
-}
-
-.compare-hero h1 {
-  margin: 0;
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-}
-
-.compare-hero p {
-  margin: var(--sp-2) 0 0;
-  color: var(--c-night-muted);
-}
-
-.hero-art {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 70px;
-  height: 70px;
-  border: 1px solid var(--c-night-line);
-  border-radius: 18px;
-  background: var(--c-night-lift);
-  color: var(--c-brass);
-  font-size: 29px;
-  transform: rotate(-8deg);
-}
-
 .workspace-section {
   display: grid;
-  gap: var(--sp-4);
+  gap: var(--bento-gap);
   min-width: 0;
 }
+
+.section-head, .form-actions { padding: var(--sp-3) var(--bento-padding); }
 
 .section-head,
 .form-actions,
@@ -553,42 +512,28 @@ function showExample(): void {
 
 .product-grid {
   display: grid;
-  align-items: start;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(22rem, calc((100% - var(--bento-gap)) / 2))), 1fr));
+  gap: var(--bento-gap);
 }
 
 .product-card {
   position: relative;
   display: grid;
+  align-content: start;
   gap: var(--sp-3);
-  min-width: 0;
   margin: 0;
-  padding: var(--sp-4);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
+  padding: var(--bento-padding);
 }
 
-.product-card--own {
-  border-color: var(--c-selected-line);
-}
+.product-card--own { --bento-surface: var(--surface-day); }
+.product-card-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); }
+.product-card-head h3 { flex: 1; margin: 0; font-size: var(--fs-section); }
+.product-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-control); background: var(--c-selected); color: var(--c-primary); font-size: 17px; }
 
-.product-card legend {
-  margin-left: var(--sp-1);
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--c-line);
-  border-radius: 7px;
-  background: var(--c-card);
-  color: var(--c-ink);
-  font-weight: 700;
-}
-
-.product-card--own legend {
-  border-color: var(--c-selected-line);
-  background: var(--c-selected);
-  color: var(--c-primary);
-}
+.source-entry { --bento-surface: var(--bento-tint); padding: var(--sp-3); }
+.source-entry .field { gap: var(--sp-2); }
+.source-label { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-primary); }
+.source-hint { color: var(--c-ink-2); }
 
 .field {
   display: grid;
@@ -638,57 +583,14 @@ function showExample(): void {
   border-color: var(--c-red);
 }
 
-.secondary-button,
-.primary-button,
 .remove-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-primary);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.secondary-button:hover:not(:disabled),
-.remove-button:hover {
-  background: var(--c-selected);
-}
-
-.secondary-button:disabled {
-  background: var(--c-disabled);
-  color: var(--c-ink-2);
-  cursor: default;
-}
-
-.primary-button {
-  border-color: var(--c-primary);
-  background: var(--c-primary);
-  color: var(--c-card);
-}
-
-.primary-button:hover {
-  background: var(--c-primary-hover);
-}
-
-.remove-button {
-  position: absolute;
-  top: -25px;
-  right: 10px;
-  width: 44px;
-  height: 44px;
+  width: var(--h-control);
   padding: 0;
   color: var(--c-ink-2);
 }
 
 .form-actions {
-  margin-top: var(--sp-4);
+  margin-top: var(--bento-gap);
 }
 
 .add-group > span {
@@ -711,9 +613,6 @@ function showExample(): void {
 
 .table-scroll {
   overflow-x: auto;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
 }
 
 .comparison-table {
@@ -786,11 +685,8 @@ function showExample(): void {
 }
 
 @media (max-width: 767px) {
-  .compare-page { gap: var(--sp-4); }
-  .compare-hero { min-height: 122px; }
-  .hero-art { width: 49px; height: 49px; font-size: 20px; }
-  .product-grid { grid-template-columns: minmax(0, 1fr); }
   .table-scroll { display: none; }
+  .form-actions > button[type="submit"] { width: 100%; }
 
   .result-cards {
     display: grid;
@@ -799,9 +695,6 @@ function showExample(): void {
 
   .result-card {
     overflow: hidden;
-    border: 1px solid var(--c-line);
-    border-radius: var(--r-card);
-    background: var(--c-card);
   }
 
   .result-card header {

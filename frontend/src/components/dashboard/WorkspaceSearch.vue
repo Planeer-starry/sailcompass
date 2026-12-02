@@ -1,6 +1,6 @@
 <template>
   <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="toggle" @keydown.esc.stop="close(true)">
-    <summary ref="trigger" aria-label="搜索产品、类目或功能"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
+    <summary ref="trigger" class="action-icon" aria-label="搜索产品、类目或功能"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
     <div v-if="open" class="search-panel">
       <label for="workspace-query">搜索产品、类目或功能</label>
       <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
@@ -9,7 +9,10 @@
       <p v-else-if="query.trim() && !links.length" role="status">暂无匹配的结果。</p>
       <ul v-if="links.length" ref="results">
         <li v-for="item in links" :key="item.to + item.title">
-          <RouterLink :to="item.to" @click="close()"><strong>{{ item.title }}</strong><small>{{ item.subtitle }}</small></RouterLink>
+          <RouterLink class="action-card" :to="item.to" @click="close()">
+            <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }}</small></span>
+            <AppIcon name="arrow" />
+          </RouterLink>
         </li>
       </ul>
     </div>
@@ -99,11 +102,13 @@ summary::-webkit-details-marker { display: none; }
 label { font-weight: 650; }
 details[open] .search-panel { transform-origin: top left; animation: panel-arrival var(--motion-enter); }
 input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
-ul { margin: 0; padding: 0; list-style: none; }
+ul { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 p { margin: 0; color: var(--c-ink-2); }
-a { display: grid; padding: var(--sp-2); min-height: var(--h-control); text-decoration: none; color: var(--c-ink); border-radius: var(--r-control); overflow-wrap: anywhere; }
-a:hover { background: var(--c-selected); }
-small { color: var(--c-ink-2); }
+a { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2); min-height: var(--h-control); border: 1px solid var(--c-line); border-radius: var(--r-control); background-color: #f5faff; color: var(--c-ink); text-decoration: none; overflow-wrap: anywhere; }
+a:is(:hover, :active), summary:is(:hover, :active) { border-color: var(--c-selected-line); }
+a:is(:hover, :active) { background-color: var(--c-selected); }
+a .app-icon { color: var(--c-primary); }
+small { display: block; color: var(--c-ink-2); }
 input:focus-visible, a:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 920px) { summary span { display: none; } summary { justify-content: center; width: var(--h-control); padding: 0; } }
 </style>

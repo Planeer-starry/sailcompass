@@ -1,33 +1,35 @@
 <template>
-  <section class="about">
-    <header class="head">
-      <p class="kicker">关于</p>
-      <h1 class="title">出海罗盘</h1>
-      <p class="lead">把上架前该想清楚的事一次做完：选市场、写文案、查合规、做质检。</p>
+  <section class="about workspace-readable">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <p class="kicker">关于</p>
+        <h1 class="title">出海罗盘</h1>
+        <p class="lead">把上架前该想清楚的事一次做完：选市场、写文案、查合规、做质检。</p>
+      </div>
     </header>
 
     <section class="flow-section" aria-labelledby="flow-title">
       <h2 id="flow-title" class="section-title">四段工作流</h2>
       <ol class="flow">
-        <li class="flow-step">
+        <li class="flow-step bento-card">
           <span class="flow-no">1</span>
           <h3 class="flow-title">市场洞察</h3>
           <p class="flow-text">先判断这个市场值不值得做、卖给谁、靠什么卖。</p>
         </li>
         <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step">
+        <li class="flow-step bento-card">
           <span class="flow-no">2</span>
           <h3 class="flow-title">上架文案</h3>
           <p class="flow-text">生成标题、五点描述、详情和关键词，可直接改写到交付。</p>
         </li>
         <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step">
+        <li class="flow-step bento-card">
           <span class="flow-no">3</span>
           <h3 class="flow-title">合规体检</h3>
           <p class="flow-text">认证、标签、宣传用语逐项排雷，红黄风险分级提示。</p>
         </li>
         <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step">
+        <li class="flow-step bento-card">
           <span class="flow-no">4</span>
           <h3 class="flow-title">交叉质检</h3>
           <p class="flow-text">换一个视角检查前三份报告，找出自相矛盾的地方。</p>
@@ -35,7 +37,7 @@
       </ol>
     </section>
 
-    <section class="risk-card" aria-labelledby="risk-title">
+    <section class="risk-card bento-card" aria-labelledby="risk-title">
       <header class="risk-head">
         <h2 id="risk-title" class="risk-title">风险卡</h2>
         <span class="risk-badge">红 · 必须处理</span>
@@ -66,21 +68,6 @@
 </template>
 
 <style scoped>
-.about {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 860px;
-  min-width: 0;
-}
-
-.head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
 .kicker {
   margin: 0;
   color: var(--c-ink-2);
@@ -128,9 +115,6 @@
   gap: var(--sp-1);
   min-width: 0;
   padding: var(--sp-3);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .flow-no {
@@ -179,9 +163,7 @@
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-red);
-  border-radius: var(--r-card);
+
   min-width: 0;
 }
 

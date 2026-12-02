@@ -2,12 +2,13 @@
 import time
 from uuid import uuid4
 
-from ..agents import compliance_check, localize_listing, market_insight, quality_check
+from ..agents import compliance_check, localize_listing, market_insight, opportunity_score, quality_check
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
 from ..storage.repository import get_repository
 from . import tools
 from .compliance import compliance_markdown
+from .opportunity import demo_opportunity_score
 from .report_stream import PREVIEW_KEY, ReportPreview
 from .rules import active_ruleset
 
@@ -115,6 +116,11 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
             task_manager.add_revision(task_id, stage, first_content, "首次直出", version=1)
             if stage == "compliance":
                 write_compliance_snapshot(task_id, rules_version=ruleset["version"])
+        if task.get("opportunity_score") is None:
+            scored = demo_opportunity_score(data.get("insight", ""))
+            task_manager.update_task(
+                task_id, opportunity_score=scored["score"], opportunity_reason=scored["reason"]
+            )
         task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
@@ -197,6 +203,19 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
                 task_manager.set_current_version(task_id, "quality", 1)
                 task_manager.add_revision(task_id, "quality", quality, "首次直出", version=1)
 
+        if task.get("opportunity_score") is None:
+            try:
+                scored = opportunity_score(insight, info, cfg=cfg)
+            except Exception:
+                scored = None
+            if scored and isinstance(scored.get("score"), int):
+                task_manager.update_task(
+                    task_id,
+                    opportunity_score=scored["score"],
+                    opportunity_reason=scored.get("reason", ""),
+                )
+            else:
+                task_manager.update_task(task_id, opportunity_score=None, opportunity_reason="")
         task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
         task_manager.update_task(task_id, status="failed", error=str(e), failed_stage=current_stage)

@@ -1,24 +1,24 @@
 <template>
   <section class="hub">
-    <header class="hero">
-      <div class="hero-copy">
-        <span class="hero-icon"><AppIcon :name="page.icon" /></span>
-        <div><h1>{{ page.title }}</h1><p>{{ page.description }}</p></div>
+    <header class="workspace-header">
+      <div class="workspace-intro">
+        <span class="workspace-emblem"><AppIcon :name="page.icon" /></span>
+        <div class="workspace-heading"><h1>{{ page.title }}</h1><p>{{ page.description }}</p></div>
       </div>
       <RouterLink class="button primary" :to="{ name: 'Workbench', query: section === 'product' ? undefined : { section } }"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
     <template v-if="section === 'product'">
       <dl class="product-metrics" aria-label="近期报告数据">
-        <div v-for="metric in metrics" :key="metric.label" class="panel">
+        <div v-for="metric in metrics" :key="metric.label" class="panel bento-card">
           <span class="metric-emblem"><AppIcon :name="metric.icon" /></span>
           <div><dt>{{ metric.label }}</dt><dd>{{ taskData ? metric.value : '—' }}</dd></div>
         </div>
       </dl>
       <div class="insight-grid">
-        <section class="panel" aria-labelledby="product-trends">
+        <section class="panel bento-card" aria-labelledby="product-trends">
           <h2 id="product-trends"><AppIcon name="bars" /> 近 7 天报告创建趋势</h2>
-          <p v-if="!tasks.length" class="empty">{{ tasksLoading ? '正在读取报告…' : tasksError ? '暂时无法读取报告。' : '生成报告后即可查看创建趋势。' }}</p>
+          <p v-if="!tasks.length" class="empty bento-inset">{{ tasksLoading ? '正在读取报告…' : tasksError ? '暂时无法读取报告。' : '生成报告后即可查看创建趋势。' }}</p>
           <template v-else>
             <p>按最近 {{ tasks.length }} 份报告中的创建日期统计。</p>
             <ol class="week-bars">
@@ -29,7 +29,7 @@
             </ol>
           </template>
         </section>
-        <section class="panel product-status" aria-labelledby="product-status-title">
+        <section class="panel product-status bento-card" aria-labelledby="product-status-title">
           <h2 id="product-status-title"><AppIcon name="report" /> 报告完成情况</h2>
           <div v-if="tasks.length" class="completion" :style="{ '--completion': completion + '%' }">
             <span><strong>{{ completion }}%</strong><small>已完成</small></span>
@@ -40,19 +40,21 @@
     </template>
 
     <div v-if="section === 'insight'" class="insight-grid">
-      <section class="panel" aria-labelledby="hub-trends">
+      <section class="panel bento-card" aria-labelledby="hub-trends">
         <header class="panel-head">
           <h2 id="hub-trends"><AppIcon name="bars" /> 市场趋势</h2>
           <div class="filters" role="group" aria-label="市场趋势时间范围">
-            <button v-for="days in ranges" :key="days" type="button" :aria-pressed="period === days" @click="period = days">近{{ days }}天</button>
+            <button v-for="days in ranges" :key="days" class="nav-underlined trend-period" type="button"
+              :aria-pressed="period === days" @click="selectPeriod(days)">
+              <span class="nav-underline">近{{ days }}天</span>
+            </button>
           </div>
         </header>
         <p v-if="overview?.demo" class="tag">示例数据</p>
-        <TrendChart v-if="overview?.trend?.points?.length" v-bind="overview.trend" />
-        <p v-else class="empty" role="status">{{ trendLoading ? '正在读取市场趋势…' : trendError ? '暂时无法读取市场趋势。' : '该时段暂无趋势数据。' }}</p>
-        <button v-if="trendError" class="button" type="button" @click="loadOverview">重试趋势</button>
+        <TrendChart v-bind="overview?.trend" :status="trendStatus"
+          :empty-message="trendLoading ? '正在读取市场趋势…' : trendError ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'" />
       </section>
-      <section class="panel categories" aria-labelledby="hub-categories">
+      <section class="panel categories bento-card" aria-labelledby="hub-categories">
         <h2 id="hub-categories"><AppIcon name="box" /> 最近分析的类目</h2>
         <p>按当前账号最近报告中的类目统计。</p>
         <ol v-if="categories.length">
@@ -67,7 +69,7 @@
     </div>
 
     <div class="records" :class="'records--' + section">
-      <section class="panel task-panel" aria-labelledby="hub-reports">
+      <section class="panel task-panel bento-card" aria-labelledby="hub-reports">
         <header class="panel-head">
           <h2 id="hub-reports"><AppIcon :name="page.icon" /> {{ page.list }}</h2>
           <div v-if="section === 'compliance'" class="filters" role="group" aria-label="按报告状态筛选">
@@ -95,15 +97,15 @@
         </ul>
       </section>
 
-      <section v-if="section === 'listing'" class="panel listing-preview" aria-labelledby="hub-preview">
+      <section v-if="section === 'listing'" class="panel listing-preview bento-card" aria-labelledby="hub-preview">
         <header class="panel-head"><h2 id="hub-preview"><AppIcon name="edit" /> 上架文案预览</h2><span v-if="detail?.demo" class="tag">演示报告</span></header>
         <p v-if="detailLoading" role="status">正在读取文案…</p>
         <p v-else-if="detailError" role="status">暂时无法预览。可打开报告重试。</p>
         <div v-else-if="detail?.sections.listing?.trim()" class="copy-content"><MarkdownView :content="detail.sections.listing" /></div>
-        <p v-else class="empty">{{ activeTask ? '这份报告尚无可预览的上架文案。' : '选择一份报告预览上架文案。' }}</p>
+        <p v-else class="empty bento-inset">{{ activeTask ? '这份报告尚无可预览的上架文案。' : '选择一份报告预览上架文案。' }}</p>
       </section>
 
-      <aside v-if="section === 'listing' || section === 'compliance'" class="panel hub-aside" :aria-label="section === 'listing' ? '文案状态' : '合规概况'">
+      <aside v-if="section === 'listing' || section === 'compliance'" class="panel hub-aside bento-card" :aria-label="section === 'listing' ? '文案状态' : '合规概况'">
         <div class="status-icon"><AppIcon :name="section === 'listing' ? 'report' : 'shield'" /></div>
         <h2>{{ section === 'listing' ? '文案状态' : '合规概况' }}</h2>
         <p v-if="activeTask" class="selected-product">{{ activeTask.info.product || '未命名报告' }}</p>
@@ -122,8 +124,8 @@
         <p v-else>选择报告查看详情。</p>
         <RouterLink v-if="activeTask" class="button primary" :to="reportTarget(activeTask.id)">打开{{ section === 'listing' ? '上架文案' : '合规报告' }} <AppIcon name="arrow" /></RouterLink>
         <div v-if="section === 'compliance'" class="aside-links">
-          <RouterLink to="/settings/compliance-rules">合规规则库</RouterLink>
-          <RouterLink to="/certificates">证书核验</RouterLink>
+          <RouterLink class="action-button" to="/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</RouterLink>
+          <RouterLink class="action-button" to="/certificates"><AppIcon name="shield" /> 证书核验</RouterLink>
         </div>
       </aside>
     </div>
@@ -133,12 +135,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { getOverview, type TrendDays } from '@/api/endpoints/dashboard'
+import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
+import { useMarketTrend } from '@/composables/useMarketTrend'
 import { displayTime } from '@/data/dashboard'
 
 const props = defineProps<{ section: 'product' | 'insight' | 'listing' | 'compliance' }>()
@@ -155,7 +158,7 @@ const statusFilters = [{ value: 'all', label: '全部' }, { value: 'running', la
 const filter = ref<(typeof statusFilters)[number]['value']>('all')
 const selectedId = ref('')
 const { data: taskData, loading: tasksLoading, error: tasksError, load: loadTasks } = useDashboardResource(() => listTasks(12))
-const { data: overview, loading: trendLoading, error: trendError, load: loadOverview } = useDashboardResource((signal) => getOverview(period.value, signal))
+const { overview, status: trendStatus, loading: trendLoading, error: trendError, load: loadOverview } = useMarketTrend(period)
 const { data: taskDetail, loading: detailLoading, error: detailError, load: loadDetail } = useDashboardResource((signal) => getTask(activeId.value, signal))
 
 const tasks = computed(() => taskData.value?.tasks ?? [])
@@ -215,6 +218,11 @@ function reportTarget(id: string) {
     : { name: 'ReportSection', params: { taskId: id, section: props.section } }
 }
 
+function selectPeriod(days: TrendDays): void {
+  if (period.value !== days) period.value = days
+  else if (trendError.value && !trendLoading.value) void loadOverview()
+}
+
 function statusLabel(status: string): string {
   if (status === 'done') return '已完成'
   return status === 'failed' ? '生成失败' : '进行中'
@@ -232,22 +240,20 @@ function taskDate(task: TaskLite): Date {
 </script>
 
 <style scoped>
-.hub { display: grid; max-width: 1260px; gap: var(--sp-4); min-width: 0; }
-.hero, .hero-copy, .panel-head, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
-.hero { justify-content: space-between; padding: clamp(16px, 2.4vw, 25px); border: 1px solid #f9fcff; border-radius: var(--r-card); background: linear-gradient(110deg, #fafcff, #dceeff); box-shadow: var(--shadow-card); }
-.hero-icon, .status-icon { display: grid; place-items: center; flex: none; width: 51px; height: 51px; border-radius: 15px; background: linear-gradient(146deg, #e7f4ff, #bdddff); color: var(--c-primary); font-size: 24px; }
+.panel-head, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
+.status-icon { display: grid; place-items: center; flex: none; width: 51px; height: 51px; border-radius: 15px; background: linear-gradient(146deg, #e7f4ff, #bdddff); color: var(--c-primary); font-size: 24px; }
 .panel-head { justify-content: space-between; }
 h1, h2, p, ul, ol, dl, dd { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 h2 { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); line-height: var(--lh-section); }
 h2 .app-icon, .task-row > .app-icon { color: var(--c-primary); }
 p, small { color: var(--c-ink-2); }
-.insight-grid, .records { display: grid; align-items: start; gap: var(--sp-4); min-width: 0; }
+.insight-grid, .records { display: grid; align-items: start; gap: var(--bento-gap); min-width: 0; }
 .insight-grid { grid-template-columns: minmax(0, 1.8fr) minmax(245px, 1fr); }
 .records--listing { grid-template-columns: minmax(185px, .95fr) minmax(0, 1.7fr) minmax(165px, .86fr); }
 .records--compliance { grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr); }
-.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid #fafdff; border-radius: var(--r-card); background: var(--surface-glass); box-shadow: var(--shadow-card); }
-.product-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-3); }
+.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); --bento-surface: var(--surface-glass); }
+.product-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--bento-gap); }
 .product-metrics .panel { display: flex; align-items: center; }
 .product-metrics dt { color: var(--c-ink-2); }
 .product-metrics dd { font-size: 25px; font-weight: 750; }
@@ -269,7 +275,7 @@ p, small { color: var(--c-ink-2); }
 .filters { gap: var(--sp-1); }
 .filters button { min-height: 38px; padding-inline: var(--sp-2); border-color: transparent; background: transparent; }
 .filters button[aria-pressed="true"] { background: #d5eaff; }
-.empty { display: grid; place-content: center; min-height: 160px; padding: var(--sp-4); border-radius: var(--r-control); background: #eaf4ff; text-align: center; }
+.empty { display: grid; place-content: center; min-height: 160px; padding: var(--sp-4); --bento-surface: var(--bento-tint); text-align: center; }
 .empty-state { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-3); }
 .categories ol, .task-list { display: grid; gap: var(--sp-2); padding: 0; list-style: none; }
 .categories li { display: grid; grid-template-columns: minmax(72px, 1.12fr) minmax(40px, 1fr) auto; align-items: center; gap: var(--sp-2); min-height: 34px; }
@@ -289,12 +295,11 @@ p, small { color: var(--c-ink-2); }
 .selected-product { color: var(--c-ink); font-weight: 650; }
 .result-number { color: var(--c-primary); font-size: 33px; font-variant-numeric: tabular-nums; }
 .aside-links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
-.aside-links a { color: var(--c-primary); }
 :is(button, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 1130px) {
   .records--listing { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.6fr); }
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .insight-grid, .records { grid-template-columns: minmax(0, 1fr); }
   .product-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .filters button { min-height: var(--h-control); }

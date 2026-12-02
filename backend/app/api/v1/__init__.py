@@ -28,6 +28,7 @@ from . import (
     sections_v1,
     settings,
     settings_v1,
+    skills,
     stream,
     tasks,
     tasks_v1,
@@ -77,5 +78,7 @@ router.include_router(brand_operations_v1.router)
 router.include_router(certificates_v1.router)
 # M15 第3轮：销量预测（演示版）
 router.include_router(sales_forecast_v1.router)
+# M17：公开只读 Skill 展示接口
+router.include_router(skills.router)
 
 __all__ = ["router"]

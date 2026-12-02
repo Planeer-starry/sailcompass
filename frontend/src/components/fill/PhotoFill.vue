@@ -1,5 +1,5 @@
 <template>
-  <section class="photo-fill" :class="{ 'is-busy': busy }">
+  <section class="photo-fill bento-card" :class="{ 'is-busy': busy }">
     <h3 class="fill-title">拍照填表</h3>
     <div class="photo-sources" role="group" aria-label="照片类型">
       <button type="button" class="source-button" :aria-pressed="source === 'table'" :disabled="busy" @click="source = 'table'">
@@ -217,9 +217,6 @@ function clear(): void {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .photo-fill.is-busy {

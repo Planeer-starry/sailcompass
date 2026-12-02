@@ -27,6 +27,8 @@ class Task(SQLModel, table=True):
     needs_review: list = Field(default_factory=list, sa_column=Column(JSON))
     meta_result: dict = Field(default_factory=dict, sa_column=Column(JSON))
     owner_id: str = Field(default="", index=True)
+    opportunity_score: Optional[int] = Field(default=None, nullable=True)
+    opportunity_reason: str = Field(default="", sa_column=Column(Text))
     created_at: float = 0.0
 
 

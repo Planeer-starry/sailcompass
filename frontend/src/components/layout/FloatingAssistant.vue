@@ -81,7 +81,7 @@
           <li>处理红黄风险后，选择需要的段落与格式导出。</li>
         </ol>
         <p v-else>出海罗盘帮跨境卖家分析市场、起草上架文案、检查合规与内容一致性。</p>
-        <RouterLink :to="currentShortcut.to" class="shortcut-detail-link" @click="close">
+        <RouterLink :to="currentShortcut.to" class="action-button shortcut-detail-link" @click="close">
           {{ currentShortcut.to === '/help' ? '查看完整帮助' : '查看完整介绍' }}
           <AppIcon name="arrow" />
         </RouterLink>
@@ -97,7 +97,7 @@
                 v-for="example in ASK_EXAMPLES"
                 :key="example.key"
                 type="button"
-                class="assistant-example"
+                class="assistant-example action-card"
                 @click="chooseExample(example.question)"
               >
                 <span>
@@ -118,8 +118,8 @@
               </div>
               <div v-else class="assistant-error" role="alert">
                 <p>{{ message.content }}</p>
-                <button v-if="message.id === messages[messages.length - 1]?.id" type="button" @click="retry">
-                  重试
+                <button v-if="message.id === messages[messages.length - 1]?.id" class="action-button" type="button" @click="retry">
+                  <AppIcon name="refresh" /> 重试
                 </button>
               </div>
             </template>
@@ -509,20 +509,8 @@ defineExpose({ open })
 .shortcut-detail li + li { margin-top: var(--sp-2); }
 
 .shortcut-detail-link {
-  display: inline-flex;
-  align-items: center;
   justify-self: start;
-  gap: var(--sp-2);
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-control);
-  background: var(--c-selected);
-  color: var(--c-primary);
-  font-weight: 700;
-  text-decoration: none;
 }
-
-.shortcut-detail-link:hover { text-decoration: underline; }
 
 .assistant-head {
   display: flex;
@@ -673,17 +661,7 @@ defineExpose({ open })
 
 .assistant-error p { margin: 0; }
 
-.assistant-error button {
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--c-red);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
+.assistant-error .action-button { margin-block-start: var(--sp-2); }
 
 .assistant-pending {
   display: flex;
@@ -756,9 +734,7 @@ defineExpose({ open })
 .assistant-launcher:focus-visible,
 .shortcuts-toggle:focus-visible,
 .shortcut-link:focus-visible,
-.shortcut-detail-link:focus-visible,
 .assistant-example:focus-visible,
-.assistant-error button:focus-visible,
 .assistant-form textarea:focus-visible,
 .assistant-send:focus-visible {
   outline: none;

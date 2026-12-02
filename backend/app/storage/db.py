@@ -86,6 +86,14 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "owner_id" not in {column["name"] for column in inspect(connection).get_columns("image_asset")}:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}owner_id VARCHAR DEFAULT ''")
+        # M16：任务表补机会评分两列（create_all 不会给旧表加列，幂等）
+        task_columns = {column["name"] for column in inspect(connection).get_columns("task")}
+        if "opportunity_score" not in task_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}opportunity_score INTEGER")
+        if "opportunity_reason" not in task_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}opportunity_reason TEXT DEFAULT ''")
 
 
 def get_session() -> Session:

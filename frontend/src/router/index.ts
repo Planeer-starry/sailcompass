@@ -39,7 +39,7 @@ const routes: RouteRecordRaw[] = [
     path: '/brand-operations', name: 'BrandOperations', component: () => import('@/views/BrandOperations.vue'),
     props: (route) => ({ report: route.query.report }),
   },
-  { path: '/plans', name: 'Plans', component: () => import('@/views/Operations.vue'), props: { kind: 'plans' } },
+  { path: '/plans', name: 'Plans', component: () => import('@/views/Plans.vue') },
   { path: '/settings', name: 'Settings', component: Settings },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
   { path: '/certificates', name: 'CertificateVerification', component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report }) },

@@ -1,5 +1,5 @@
 <template>
-  <section ref="rootEl" class="compliance" aria-label="合规体检">
+  <section ref="rootEl" class="compliance bento-card" aria-label="合规体检">
     <div v-if="pendingCount > 0" class="pending-bar" role="status" aria-live="polite">
       <span class="pending-text">还有 {{ pendingCount }} 项红黄风险待处理</span>
       <span class="pending-sep" aria-hidden="true">·</span>

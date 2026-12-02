@@ -1,12 +1,19 @@
 <template>
   <section class="overview" aria-label="运营概览">
-    <header v-if="view?.demo || error || (!loading && !data)" class="overview-heading">
+    <header v-if="canShowExample || view?.demo || refreshing" class="overview-heading">
+      <button class="action-button action-button--primary overview-refresh" type="button"
+        :aria-disabled="refreshing || undefined" @click="refresh">
+        <AppIcon name="refresh" />
+        <span>{{ refreshing ? '正在刷新…' : '刷新实际数据' }}</span>
+      </button>
+      <button v-if="canShowExample" class="action-button" type="button" @click="example = true">
+        <AppIcon name="book" />
+        <span>查看示例</span>
+      </button>
       <span v-if="view?.demo" class="tag">示例数据</span>
-      <button v-if="!loading && !data && !example" class="quiet" type="button" @click="example = true">查看示例</button>
-      <button v-if="example || error" class="quiet" type="button" @click="refresh">刷新实际数据</button>
     </header>
     <ul class="metrics">
-      <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
+      <li v-for="item in cards" :key="item.key" :data-metric="item.key" class="bento-card" data-home-reveal>
         <span class="metric-icon"><AppIcon :name="item.icon" /></span>
         <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
           <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
@@ -14,22 +21,26 @@
       </li>
     </ul>
     <div class="overview-grid">
-      <section class="panel trend-panel" aria-labelledby="trend-title" data-home-reveal>
+      <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
         <header class="panel-head">
           <h2 id="trend-title"><AppIcon name="bars" /> 市场趋势概览</h2>
           <div class="periods" role="group" aria-label="趋势时间范围">
-            <button v-for="range in ranges" :key="range" type="button" :aria-pressed="days === range" @click="days = range">
-              近{{ range }}天
+            <button v-for="range in ranges" :key="range" class="nav-underlined trend-period" type="button"
+              :aria-pressed="days === range" @click="selectRange(range)">
+              <span class="nav-underline">近{{ range }}天</span>
             </button>
           </div>
         </header>
-        <TrendChart v-if="view?.trend?.points?.length" v-bind="view.trend" />
-        <p v-else class="empty" role="status">{{ loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。' : '该时段暂无趋势数据。' }}</p>
+        <TrendChart v-bind="view?.trend" :status="example ? '' : status"
+          :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'" />
       </section>
-      <section class="panel ask-panel" aria-labelledby="overview-ask-title" data-home-reveal>
-        <header class="panel-head"><h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2><RouterLink to="/ask" class="open-ask">打开问答</RouterLink></header>
+      <section class="panel ask-panel bento-card" aria-labelledby="overview-ask-title" data-home-reveal>
+        <header class="panel-head">
+          <h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2>
+          <RouterLink to="/ask" class="action-button">打开问答 <AppIcon name="arrow" /></RouterLink>
+        </header>
         <p class="muted">有市场、产品或运营策略的问题？</p>
-        <RouterLink v-for="question in questions" :key="question" class="question"
+        <RouterLink v-for="question in questions" :key="question" class="question action-card bento-inset"
           :to="{ name: 'Ask', query: { q: question } }">
           <AppIcon name="chat" /> <span>{{ question }}</span> <AppIcon name="arrow" />
         </RouterLink>
@@ -46,16 +57,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { getOverview, type DashboardOverview, type MetricKey, type TrendDays } from '@/api/endpoints/dashboard'
+import type { DashboardOverview, MetricKey, TrendDays } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { ASK_QUESTION_LIMIT } from '@/composables/useAskConversation'
-import { useDashboardResource } from '@/composables/useDashboardResource'
+import { useMarketTrend } from '@/composables/useMarketTrend'
 import ActivityFeed from './ActivityFeed.vue'
 import TrendChart from './TrendChart.vue'
 
 const ranges: TrendDays[] = [7, 30, 90]
 const days = ref<TrendDays>(7)
 const example = ref(false)
+const refreshing = ref(false)
 const questionInput = ref('')
 const router = useRouter()
 const cards = [
@@ -69,11 +81,12 @@ const questions = [
   '哪些商品关键词更有潜力？',
   '如何优化产品定价？',
 ]
-const { data, loading, error, load } = useDashboardResource((signal) => getOverview(days.value, signal))
+const { overview, status, loading, error, load } = useMarketTrend(days)
+const canShowExample = computed(() => !loading.value && !overview.value && !example.value)
 watch(days, () => { if (!example.value) void load() }, { immediate: true })
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const view = computed<DashboardOverview | null>(() => {
-  if (!example.value) return data.value
+  if (!example.value) return overview.value
   const now = Date.now()
   return {
     demo: true,
@@ -106,20 +119,28 @@ function goToAsk(): void {
   if (questionInput.value) void router.push({ name: 'Ask', query: { q: questionInput.value.slice(0, ASK_QUESTION_LIMIT) } })
 }
 
-function refresh(): void {
+function selectRange(range: TrendDays): void {
+  if (days.value !== range) days.value = range
+  else if (error.value && !loading.value && !example.value) void load()
+}
+
+async function refresh(): Promise<void> {
+  if (refreshing.value) return
+  refreshing.value = true
   example.value = false
-  void load()
+  await load()
+  refreshing.value = false
 }
 </script>
 
 <style scoped>
-.overview { display: grid; gap: var(--sp-3); min-width: 0; }
+.overview { display: grid; gap: var(--bento-gap); min-width: 0; }
 .overview-heading, .panel-head, .periods { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .panel-head { justify-content: space-between; }
 h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); font-size: var(--fs-section); line-height: var(--lh-section); }
 :is(h2, .question) .app-icon { color: var(--c-primary); }
-.metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--sp-3); padding: 0; list-style: none; }
+.metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--bento-gap); padding: 0; list-style: none; }
 .metrics li {
   --metric-accent: #1d65c4;
   --metric-start: #e5f4ff;
@@ -130,11 +151,8 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
   min-width: 0;
   min-height: 104px;
   padding: var(--sp-4);
-  border: 1px solid #fcfdff;
-  border-radius: var(--r-card);
-  background: radial-gradient(ellipse 38% 28% at 91% 107%, var(--metric-end), transparent 99%),
+  --bento-surface: radial-gradient(ellipse 38% 28% at 91% 107%, var(--metric-end), transparent 99%),
     radial-gradient(ellipse 28% 21% at 67% 109%, var(--metric-end), transparent 99%), var(--surface-glass);
-  box-shadow: var(--shadow-card);
 }
 .metrics [data-metric="opportunities"] { --metric-accent: #1c69b7; --metric-start: #def3ff; --metric-end: #b8e2ff; }
 .metrics [data-metric="risks"] { --metric-accent: #6547bf; --metric-start: #f0eaff; --metric-end: #d7cbff; }
@@ -145,24 +163,26 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
 .metrics small[data-tone="negative"] { color: var(--c-red); }
 .metrics strong { color: var(--c-ink); font-size: clamp(23px, 2.15vw, 34px); line-height: 1.14; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metrics .metric-icon { display: grid; flex: none; place-items: center; width: clamp(39px, 4.1vw, 56px); aspect-ratio: 1; border: 1px solid #ffffffbd; border-radius: 50%; background: linear-gradient(140deg, var(--metric-start), var(--metric-end)); color: var(--metric-accent); font-size: clamp(15px, 1.85vw, 24px); }
-.overview-grid { display: grid; grid-template-columns: minmax(0,1.77fr) minmax(0,1fr); grid-template-areas: "trend ask" "recent ask"; align-items: start; gap: var(--sp-3); }
+.overview-grid { display: grid; grid-template-columns: minmax(0,1.77fr) minmax(0,1fr); grid-template-areas: "trend ask" "recent ask"; align-items: start; gap: var(--bento-gap); }
 .trend-panel { grid-area: trend; }
 .ask-panel { grid-area: ask; }
 .recent-panel { grid-area: recent; }
-.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid #f8fcff; border-radius: var(--r-card); background: var(--surface-glass); box-shadow: var(--shadow-card); }
-.periods button, .quiet { min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: transparent; color: var(--c-primary); font: inherit; cursor: pointer; }
-.periods button[aria-pressed="true"], .quiet:hover { background: #d4eaff; font-weight: 650; }
-.quiet { text-decoration: underline; }
+.panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); --bento-surface: var(--surface-glass); }
+.periods button { min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background-color: transparent; color: var(--c-primary); font: inherit; font-weight: 650; cursor: pointer; }
+.periods button[aria-pressed="true"] { background-color: #d4eaff; }
+.overview-refresh { min-inline-size: 9.25rem; }
+.overview-refresh[aria-disabled="true"] { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .overview-refresh[aria-disabled="true"] .app-icon { animation: refresh-spin 780ms linear infinite; }
+}
+@keyframes refresh-spin { to { rotate: 360deg; } }
 .tag { padding: 0 var(--sp-2); border-radius: var(--r-control); background: var(--c-yellow-bg); color: var(--c-yellow); }
-a { color: var(--c-primary); }
-.open-ask { display: inline-flex; align-items: center; min-height: var(--h-control); }
-.question { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); align-items: center; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); background: #e5effecc; color: var(--c-ink); text-decoration: none; }
+.question { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); align-items: center; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); --bento-surface: var(--bento-tint); color: var(--c-ink); text-decoration: none; }
 .question:hover { background: var(--c-selected); }
 .ask-form { display: flex; min-width: 0; gap: var(--sp-2); }
 .ask-form input { flex: 1; width: 100%; min-width: 0; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: 999px; background: #fafdff; font: inherit; color: var(--c-ink); }
 .ask-form button { display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border: none; border-radius: 50%; background: var(--surface-action); color: #fff; cursor: pointer; }
 .ask-form button:disabled { background: #d2eaff; color: var(--c-primary); cursor: default; }
-.empty { display: grid; place-content: center; min-height: 224px; padding: var(--sp-4); border-radius: var(--r-control); background: #e8f3ff90; color: var(--c-ink-2); }
 :is(button, a, input):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .metrics li { --home-reveal-delay: 100ms; }
 .metrics li:nth-child(2) { --home-reveal-delay: 142ms; }
@@ -171,14 +191,10 @@ a { color: var(--c-primary); }
 .trend-panel { --home-reveal-delay: 235ms; }
 .ask-panel { --home-reveal-delay: 272ms; }
 .recent-panel { --home-reveal-delay: 310ms; }
-@media (min-width: 1260px) {
-  .metrics { width: 91%; }
-  .overview-grid { width: 87%; }
-}
-@media (max-width: 770px) {
+@media (max-width: 767px) {
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .metrics li { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
   .overview-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "trend" "ask" "recent"; }
-  .periods button, .quiet { min-height: var(--h-control); }
+  .periods button { min-height: var(--h-control); }
 }
 </style>

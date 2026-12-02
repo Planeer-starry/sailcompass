@@ -1,18 +1,20 @@
 <template>
   <section class="account-page">
-    <header class="account-head">
-      <span class="account-icon"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
-      <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
-      <p v-if="!session.user">登录后可查看和使用账号可用的 AI 能力。</p>
+    <header class="workspace-header">
+      <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
+      <div class="workspace-heading">
+        <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
+        <p v-if="!session.user">{{ route.query.from === 'plans' ? '登录后将返回专业版页面。' : '登录后可查看和使用账号可用的 AI 能力。' }}</p>
+      </div>
     </header>
 
     <p v-if="session.notice" class="notice" role="status">{{ session.notice }}</p>
     <p v-if="session.status === 'checking' || session.status === 'idle'" role="status">正在确认登录状态…</p>
-    <section v-else-if="session.status === 'unavailable' || session.status === 'error'" class="account-card">
+    <section v-else-if="session.status === 'unavailable' || session.status === 'error'" class="account-card bento-card">
       <p role="alert">{{ session.status === 'unavailable' ? '当前服务尚未接通账号登录。' : '账号服务暂时无法连接。' }}</p>
       <button type="button" class="control" @click="session.restore()">重新连接</button>
     </section>
-    <form v-else-if="!session.user" class="account-card" @submit.prevent="signIn">
+    <form v-else-if="!session.user" class="account-card bento-card" @submit.prevent="signIn">
       <label>
         用户名
         <input v-model.trim="username" name="username" autocomplete="username" spellcheck="false" required maxlength="64" />
@@ -28,7 +30,7 @@
       <button type="submit" class="control primary" :disabled="session.busy">{{ session.busy ? '正在登录…' : '登录' }}</button>
     </form>
     <template v-else>
-      <section class="account-card">
+      <section class="account-card bento-card">
         <div class="account-identity">
           <div><p>当前账号</p><strong>{{ session.user.username }}</strong></div>
           <span class="role">{{ session.isAdmin ? '管理员' : '普通账号' }}</span>
@@ -36,7 +38,7 @@
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="button" class="control" :disabled="session.busy" @click="signOut">{{ session.busy ? '正在退出…' : '退出登录' }}</button>
       </section>
-      <section class="account-card" aria-labelledby="account-ai-title">
+      <section class="account-card bento-card" aria-labelledby="account-ai-title">
         <h2 id="account-ai-title">AI 能力</h2>
         <p v-if="!session.isAdmin">普通账号可配置自己的 API。未配置的能力使用可用的演示功能。</p>
         <ul class="capabilities">
@@ -56,12 +58,15 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { AI_CAPABILITIES } from '@/api/endpoints/account'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
+const route = useRoute()
+const router = useRouter()
 const username = ref('')
 const password = ref('')
 const passwordVisible = ref(false)
@@ -72,6 +77,9 @@ async function signIn(): Promise<void> {
   error.value = ''
   try {
     await session.login(username.value, password.value)
+    if (session.user && route.name === 'Account' && route.query.from === 'plans') {
+      await router.replace({ name: 'Plans' })
+    }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0
     error.value = status === 401 || status === 403 ? '用户名或密码无效。'
@@ -95,14 +103,11 @@ onBeforeUnmount(() => { password.value = '' })
 </script>
 
 <style scoped>
-.account-page { display: grid; gap: var(--sp-4); max-width: 540px; min-width: 0; }
-.account-head { display: grid; gap: var(--sp-2); padding: clamp(18px, 4vw, 32px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
-.account-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: var(--c-night-lift); color: var(--c-brass); font-size: 22px; }
-.account-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
-.account-head p { color: var(--c-night-muted); }
+.account-page > :not(.workspace-header) { width: 100%; max-width: 34rem; }
+.account-page .workspace-header { justify-content: flex-start; }
 h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
-.account-card { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.account-card { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4);  }
 label { display: grid; gap: var(--sp-1); font-weight: 650; }
 label > input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 .show-password { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); color: var(--c-ink-2); cursor: pointer; font-weight: 500; }

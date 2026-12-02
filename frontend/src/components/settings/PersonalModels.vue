@@ -1,5 +1,5 @@
 <template>
-  <section class="personal-models" aria-labelledby="personal-models-title">
+  <section class="personal-models bento-card" aria-labelledby="personal-models-title">
     <header>
       <h2 id="personal-models-title">个人 API</h2>
       <p>配置你自己的 OpenAI 兼容 API。可以分别设置文本、识图和生图模型。</p>
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .personal-models, .model-form { display: grid; gap: var(--sp-3); min-width: 0; }
-.personal-models { padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.personal-models { padding: var(--sp-4);  }
 .personal-models header { display: grid; gap: var(--sp-1); }
 h2, p { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }

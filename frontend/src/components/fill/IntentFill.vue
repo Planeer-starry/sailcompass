@@ -1,5 +1,5 @@
 <template>
-  <section class="intent-fill" :class="{ 'is-busy': parsing }">
+  <section class="intent-fill bento-card" :class="{ 'is-busy': parsing }">
     <h3 class="fill-title">一句话填表</h3>
     <p class="fill-hint">用一句话说明要卖什么、卖给谁，识别后只填入识别出的字段，其余保留原值。</p>
 
@@ -30,8 +30,8 @@
     </p>
 
     <p v-if="isConsult" class="fill-consult">
-      这句话更像咨询而不是填表。
-      <a class="consult-link" href="#/ask">去自由问答 →</a>
+      <span>这句话更像咨询而不是填表。</span>
+      <a class="action-button" href="#/ask">去自由问答 <AppIcon name="arrow" /></a>
     </p>
   </section>
 </template>
@@ -41,6 +41,7 @@ import { computed, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { parseIntent, type IntentResult } from '@/api/endpoints/intent'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
 
 const MAX_LANGUAGES = 3
 
@@ -142,9 +143,6 @@ async function onParse(): Promise<void> {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .is-busy {
@@ -242,9 +240,11 @@ async function onParse(): Promise<void> {
   color: var(--c-primary);
 }
 
-.consult-link {
-  color: var(--c-primary);
-  font-weight: 600;
+.fill-consult {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 @media (max-width: 767px) {

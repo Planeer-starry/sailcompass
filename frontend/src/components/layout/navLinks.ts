@@ -1,4 +1,5 @@
 export const settingsLink = { to: '/settings', label: '设置', icon: 'settings' } as const
+export const plansLink = { to: '/plans', label: '专业版', icon: 'spark' } as const
 
 export const navGroups = [
   {

@@ -1,14 +1,16 @@
 <template>
   <section class="certificate-page">
-    <header class="hero">
-      <h1><AppIcon name="shield" /> 证书核验</h1>
-      <p>从证书中提取编号，查询官方登记，并记录对持有人、型号和认证范围的复核。</p>
-      <a v-if="taskId" :href="'#/report/' + encodeURIComponent(taskId)">返回来源报告</a>
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1><AppIcon name="shield" /> 证书核验</h1>
+        <p>从证书中提取编号，查询官方登记，并记录对持有人、型号和认证范围的复核。</p>
+      </div>
+      <a v-if="taskId" class="action-button" :href="'#/report/' + encodeURIComponent(taskId)"><AppIcon name="report" /> 返回来源报告</a>
     </header>
 
-    <div class="workspace">
+    <div class="workspace-split">
       <div class="stack">
-        <details class="panel intake" @toggle="cameraOpen = ($event.currentTarget as HTMLDetailsElement).open">
+        <details class="panel intake bento-card" @toggle="cameraOpen = ($event.currentTarget as HTMLDetailsElement).open">
           <summary><AppIcon name="camera" /> 拍照或上传证书</summary>
           <PhotoPicker v-if="cameraOpen" :model-value="photo?.type === 'application/pdf' ? null : photo" photo-label="证书" @update:model-value="choosePhoto" />
           <div class="actions">
@@ -36,7 +38,7 @@
           <p v-if="recognitionNotice" role="status">{{ recognitionNotice }}</p>
         </details>
 
-        <form class="panel" @submit.prevent="verify">
+        <form class="panel bento-card" @submit.prevent="verify">
           <h2>确认查询资料</h2>
           <div class="fields">
             <label>证书类型
@@ -61,7 +63,7 @@
       </div>
 
       <div class="stack">
-        <section class="panel" aria-labelledby="official-result-title">
+        <section class="panel bento-card" aria-labelledby="official-result-title">
           <h2 id="official-result-title">官方记录与时效</h2>
           <div v-if="lookup" class="stack">
             <p v-if="lookup.demo" class="tag">演示结果</p>
@@ -91,7 +93,7 @@
           </div>
         </section>
 
-        <form class="panel" @submit.prevent="recordReview">
+        <form class="panel bento-card" @submit.prevent="recordReview">
           <h2>人工复核</h2>
           <p class="hint">沿官方链接核对原始资料，再记录本次复核结论。</p>
           <fieldset class="checklist">
@@ -333,17 +335,11 @@ onBeforeUnmount(() => { lookupRequest?.abort(); reviewRequest?.abort() })
 </script>
 
 <style scoped>
-.certificate-page,.stack,.panel { display:grid; gap:var(--sp-3); min-width:0; }
-.certificate-page { max-width:1260px; }
-.hero { display:grid; gap:var(--sp-2); padding:clamp(20px,4vw,36px); border-radius:var(--r-card); background:radial-gradient(ellipse at top right,#36599b,#172846 70%); color:#fff; }
-.hero p,.hero a { color:#dbe7ff; }
-.hero a { justify-self:start; }
-.hero h1 { display:flex; align-items:center; gap:var(--sp-2); font-size:var(--fs-title); line-height:var(--lh-title); }
+.stack,.panel { display:grid; gap:var(--sp-3); min-width:0; }
 h1,h2,h3,p,ul,dl,dd { margin:0; overflow-wrap:anywhere; }
 h2 { font-size:var(--fs-section); line-height:var(--lh-section); }
 h3 { font-size:var(--fs-body); }
-.workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:var(--sp-4); }
-.panel { padding:var(--sp-4); border:1px solid var(--c-line); border-radius:var(--r-card); background:var(--c-card); align-content:start; }
+.panel { padding:var(--sp-4);  align-content:start; }
 .panel.intake:not([open]) > :not(summary) { display:none; }
 summary { min-height:var(--h-control); line-height:var(--h-control); color:var(--c-primary); font-weight:700; cursor:pointer; }
 summary .app-icon { margin-inline:var(--sp-1); }
@@ -371,6 +367,5 @@ textarea { resize:vertical; }
 .tag { justify-self:start; padding-inline:var(--sp-2); border-radius:var(--r-control); background:var(--c-yellow-bg); color:var(--c-yellow); }
 .file-name { overflow-wrap:anywhere; }
 :is(input,select,textarea,summary,button,a):focus-visible { outline:none; box-shadow:var(--focus-ring); }
-@media(max-width:840px) { .workspace { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:400px) { .fields { grid-template-columns:minmax(0,1fr); } }
 </style>
