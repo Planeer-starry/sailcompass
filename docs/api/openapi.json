@@ -39,6 +39,73 @@
         }
       }
     },
+    "/api/v1/auth/session": {
+      "get": {
+        "summary": "Get Session",
+        "description": "恢复登录态：访客 / 过期 Cookie 一律返回 user:null + ai 全 false。",
+        "operationId": "get_session_api_v1_auth_session_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Login Session",
+        "description": "登录：成功设置会话 Cookie 并返回会话结构；无效凭据统一 401。",
+        "operationId": "login_session_api_v1_auth_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Logout Session",
+        "description": "注销：撤销服务端会话 + 删除 Cookie，幂等返回 204。",
+        "operationId": "logout_session_api_v1_auth_session_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health Compat",
@@ -768,7 +835,7 @@
     "/api/test-config": {
       "post": {
         "summary": "Test Config",
-        "description": "连通测试：HTTP 200 返回 ok/error，失败原因明文返回",
+        "description": "连通测试：管理员用服务端配置；普通账号/访客无权使用；旧机器调用沿用请求体。",
         "operationId": "test_config_api_test_config_post",
         "requestBody": {
           "content": {
@@ -1673,7 +1740,7 @@
     "/api/v1/settings/test": {
       "post": {
         "summary": "Test Settings V1",
-        "description": "连通测试：HTTP 200 返回业务结果，失败原因脱敏后明文返回。",
+        "description": "连通测试：管理员用服务端配置测试；普通账号/访客无权使用；旧机器调用沿用请求体。",
         "operationId": "test_settings_v1_api_v1_settings_test_post",
         "requestBody": {
           "content": {
@@ -2459,6 +2526,23 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "LoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username",
+            "default": ""
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "LoginRequest",
+        "description": "登录请求：用户名去首尾空白，密码原样校验（长度在路由层校验）。"
       },
       "ParseIntentRequest": {
         "properties": {

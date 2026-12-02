@@ -1,0 +1,98 @@
+<template>
+  <section class="activity">
+    <header><h2><AppIcon name="report" /> 近期运营动态</h2><RouterLink v-if="!full" to="/activity">查看全部 <AppIcon name="arrow" /></RouterLink></header>
+    <p v-if="loading && !items.length" role="status">正在读取动态…</p>
+    <p v-else-if="!items.length && error" role="status">暂时无法读取动态。 <button type="button" @click="load(false)">重试</button></p>
+    <p v-else-if="!items.length">生成报告后，可在这里查看进度。</p>
+    <ul v-else>
+      <li v-for="item in items" :key="item.id">
+        <div>
+          <RouterLink v-if="item.task_id" :to="`/report/${encodeURIComponent(item.task_id)}`">{{ item.title }}</RouterLink>
+          <strong v-else>{{ item.title }}</strong>
+          <span>{{ displayTime(item.created_at) }}</span>
+        </div>
+        <span class="activity-status" :data-status="item.status">{{ statusLabels[item.status] || '更新' }}</span>
+      </li>
+    </ul>
+    <p v-if="fallback && items.length">当前显示最近报告。</p>
+    <p v-if="error && items.length" role="alert">加载更多动态失败，请重试。</p>
+    <button v-if="full && cursor" type="button" :disabled="loading" @click="load(true)">{{ loading ? '正在加载…' : '加载更多' }}</button>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { getActivity, type Activity } from '@/api/endpoints/dashboard'
+import { listTasks } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { displayTime } from '@/data/dashboard'
+
+const props = defineProps<{ full?: boolean }>()
+const items = ref<Activity[]>([])
+const cursor = ref<string | null>(null)
+const loading = ref(false)
+const error = ref(false)
+const fallback = ref(false)
+const controller = new AbortController()
+const statusLabels: Record<Activity['status'], string> = { done: '报告已完成', running: '进行中', failed: '失败', info: '更新' }
+
+async function load(more: boolean): Promise<void> {
+  if (loading.value) return
+  loading.value = true
+  error.value = false
+  const limit = props.full ? 20 : 4
+  try {
+    const response = await getActivity(limit, more ? cursor.value : null, controller.signal)
+    if (!Array.isArray(response?.items)) throw new Error('Invalid activity')
+    if (controller.signal.aborted) return
+    const snapshot = more ? [...items.value, ...response.items] : response.items
+    items.value = [...new Map(snapshot.map((item) => [item.id, item])).values()]
+    cursor.value = response.next_cursor
+    fallback.value = false
+  } catch {
+    if (controller.signal.aborted) return
+    if (more) { error.value = true; return }
+    try {
+      const { tasks } = await listTasks(limit)
+      if (controller.signal.aborted) return
+      items.value = tasks.map((task) => {
+        const date = new Date(task.created < 1e12 ? task.created * 1000 : task.created)
+        return {
+          id: task.id, task_id: task.id, title: task.info.product || '未命名报告',
+          status: task.status === 'done' || task.status === 'failed' ? task.status : 'running',
+          created_at: Number.isFinite(date.getTime()) ? date.toISOString() : '',
+        }
+      })
+      fallback.value = true
+      cursor.value = null
+    } catch {
+      if (!controller.signal.aborted) error.value = true
+    }
+  } finally {
+    if (!controller.signal.aborted) loading.value = false
+  }
+}
+
+onMounted(() => { void load(false) })
+onBeforeUnmount(() => controller.abort())
+</script>
+
+<style scoped>
+.activity { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+header, li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
+h2, p, ul { margin: 0; overflow-wrap: anywhere; }
+h2 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); }
+h2 .app-icon, a, button { color: var(--c-primary); }
+p, li > div span { color: var(--c-ink-2); }
+a, button { min-height: var(--h-control); }
+header a { display: flex; align-items: center; gap: var(--sp-1); }
+ul { display: grid; padding: 0; list-style: none; }
+li { padding: var(--sp-2) 0; border-top: 1px solid var(--c-line); }
+li div { display: grid; min-width: min(160px,100%); flex: 1; }
+li a { display: flex; align-items: center; font-weight: 650; }
+.activity-status { border-radius: var(--r-control); padding-inline: var(--sp-2); background: var(--c-bg); color: var(--c-ink-2); }
+.activity-status[data-status="done"] { background: var(--c-green-bg); color: var(--c-green); }
+.activity-status[data-status="failed"] { background: var(--c-red-bg); color: var(--c-red); }
+button { justify-self: start; padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); font: inherit; cursor: pointer; }
+</style>

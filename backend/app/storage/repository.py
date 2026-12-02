@@ -21,6 +21,8 @@ from .models import (
     SectionRevision,
     Task,
     TaskSection,
+    User,
+    UserSession,
 )
 
 MAX_TASKS = 100
@@ -121,6 +123,20 @@ class TaskRepository(Protocol):
 
     def list_images(self, limit: int = DEFAULT_IMAGES) -> list: ...
 
+    def create_user(self, username: str, password_hash: str, role: str = "user") -> dict: ...
+
+    def get_user_by_username(self, username: str) -> Optional[dict]: ...
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict]: ...
+
+    def create_session(
+        self, token_hash: str, user_id: str, created_at: float, expires_at: float
+    ) -> None: ...
+
+    def get_session_by_token_hash(self, token_hash: str) -> Optional[dict]: ...
+
+    def delete_session(self, token_hash: str) -> None: ...
+
 
 def _default_info() -> dict:
     """契约六字段 + languages 的默认 info。"""
@@ -160,6 +176,17 @@ def _compliance_row_to_dict(row: ComplianceRow) -> dict:
 def _row_key(item: str, basis: str) -> str:
     """合规行稳定标识：同 item|basis 在内存与 SQL 两类仓储中得到同一 key。"""
     return hashlib.sha1(f"{item}|{basis}".encode()).hexdigest()
+
+
+def _user_row_to_dict(row: User) -> dict:
+    """用户表行 → dict（含口令哈希，仅供服务端鉴权使用，禁止直接回给前端）。"""
+    return {
+        "id": row.id,
+        "username": row.username,
+        "password_hash": row.password_hash,
+        "role": row.role,
+        "created_at": row.created_at,
+    }
 
 
 def _normalize_versions(versions: dict) -> dict:
@@ -246,6 +273,47 @@ class MemoryRepository:
         self._snapshot_seq = 0
         self._rules: dict[str, dict] = {}
         self._rules_version = 0
+        self._users: dict[str, dict] = {}
+        self._auth_sessions: dict[str, dict] = {}
+
+    def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
+        user_id = "user-" + uuid4().hex[:16]
+        record = {
+            "id": user_id,
+            "username": username,
+            "password_hash": password_hash,
+            "role": role,
+            "created_at": time.time(),
+        }
+        self._users[user_id] = record
+        return dict(record)
+
+    def get_user_by_username(self, username: str) -> Optional[dict]:
+        for record in self._users.values():
+            if record["username"] == username:
+                return dict(record)
+        return None
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict]:
+        record = self._users.get(user_id)
+        return dict(record) if record is not None else None
+
+    def create_session(
+        self, token_hash: str, user_id: str, created_at: float, expires_at: float
+    ) -> None:
+        self._auth_sessions[token_hash] = {
+            "token_hash": token_hash,
+            "user_id": user_id,
+            "created_at": created_at,
+            "expires_at": expires_at,
+        }
+
+    def get_session_by_token_hash(self, token_hash: str) -> Optional[dict]:
+        record = self._auth_sessions.get(token_hash)
+        return dict(record) if record is not None else None
+
+    def delete_session(self, token_hash: str) -> None:
+        self._auth_sessions.pop(token_hash, None)
 
     def _new_task(self) -> dict:
         return {
@@ -631,6 +699,65 @@ class SqlRepository:
             raise
         finally:
             session.close()
+
+    def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
+        user_id = "user-" + uuid4().hex[:16]
+        created_at = time.time()
+        user = User(
+            id=user_id,
+            username=username,
+            password_hash=password_hash,
+            role=role,
+            created_at=created_at,
+        )
+        with self._session() as session:
+            session.add(user)
+        return {
+            "id": user_id,
+            "username": username,
+            "password_hash": password_hash,
+            "role": role,
+            "created_at": created_at,
+        }
+
+    def get_user_by_username(self, username: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(select(User).where(User.username == username)).first()
+            return _user_row_to_dict(row) if row is not None else None
+
+    def get_user_by_id(self, user_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(User, user_id)
+            return _user_row_to_dict(row) if row is not None else None
+
+    def create_session(
+        self, token_hash: str, user_id: str, created_at: float, expires_at: float
+    ) -> None:
+        with self._session() as session:
+            session.add(UserSession(
+                token_hash=token_hash,
+                user_id=user_id,
+                created_at=created_at,
+                expires_at=expires_at,
+            ))
+
+    def get_session_by_token_hash(self, token_hash: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(UserSession, token_hash)
+            if row is None:
+                return None
+            return {
+                "token_hash": row.token_hash,
+                "user_id": row.user_id,
+                "created_at": row.created_at,
+                "expires_at": row.expires_at,
+            }
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._session() as session:
+            row = session.get(UserSession, token_hash)
+            if row is not None:
+                session.delete(row)
 
     def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:
         return session.exec(

@@ -70,6 +70,12 @@ class TestConfigRequest(BaseModel):
     model: str = ""
 
 
+class LoginRequest(BaseModel):
+    """登录请求：用户名去首尾空白，密码原样校验（长度在路由层校验）。"""
+    username: str = ""
+    password: str = ""
+
+
 class GenerateImageRequest(BaseModel):
     """02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图"""
     product: str

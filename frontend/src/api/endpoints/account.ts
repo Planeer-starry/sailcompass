@@ -6,6 +6,9 @@ export const AI_CAPABILITIES = [
   { key: 'image', label: '生图 AI', description: '商品主图、详情图与场景图' },
 ] as const
 
+export type AICapability = (typeof AI_CAPABILITIES)[number]['key']
+export type AccountAI = Record<AICapability, boolean>
+
 export interface AccountUser {
   id: string
   username: string
@@ -14,7 +17,7 @@ export interface AccountUser {
 
 export interface AccountSession {
   user: AccountUser | null
-  ai: Record<(typeof AI_CAPABILITIES)[number]['key'], boolean>
+  ai: AccountAI
 }
 
 const sessionPath = '/api/v1/auth/session'

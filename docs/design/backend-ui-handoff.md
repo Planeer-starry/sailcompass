@@ -244,9 +244,92 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 }
 ```
 
-- `role` 只取 `admin` 或 `user`。每项 AI 能力的含义是当前会话可以调用该能力，管理员对应现有服务端模型配置的有效状态，普通账号和访客均返回 `false`。报告、问答、翻译、竞品分析走文本能力，照片、文档和商品表识别走识图能力，生图走图片能力。
-- 管理员登录后直接复用服务端已经配置的文本、视觉和生图模型。后端按当前会话与具体能力决定是否调用真的供应商。无权限或对应能力未配置时沿用可用的演示逻辑，暂无演示内容时返回清晰的业务提示。覆盖现行和旧版路由、流式入口、后台任务以及模型连通测试。服务端的共享模型权限仅由会话决定，浏览器提交的模式、模型或角色字段不参与提权。普通账号与访客禁止通过自带模型请求头、旧接口或连通测试替代权限校验。
+- `role` 只取 `admin` 或 `user`。每项 AI 能力表示当前会话可调用的能力。管理员对应平台配置，普通账号对应其个人配置，访客各项均为 `false`。报告、问答、翻译、竞品分析走文本能力，照片、文档和商品表识别走识图能力，生图走图片能力。
+- 后端按会话和具体能力选取模型。管理员复用平台已配置的模型，普通账号使用自己的配置。无权限或能力未配置时沿用可用的演示逻辑，暂无演示内容时返回清晰的业务提示。权限一致覆盖现行和旧版路由、流式入口、后台任务以及模型连通测试。模型请求头和客户端提供的角色字段不能授予平台模型权限。
 - 初始化预留一个管理员，部署变量建议为 `SAILCOMPASS_ADMIN_USERNAME`（缺省用户名 `admin`）和 `SAILCOMPASS_ADMIN_PASSWORD`（部署时提供）。首次初始化后数据库保存加盐的 Argon2id 或同等级密码哈希。重复启动保留已初始化账号与其角色。普通账号由部署侧受控创建，角色从服务端账户记录读取。
 - 使用服务端可撤销的随机会话标识。生产 Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`、`Path=/`，登录成功轮换标识并配置有效期。登录、注销及使用 Cookie 认证的写请求校验可信同源 Origin。迁移期间保留旧 `X-App-Key` 的机器调用兼容性，浏览器登录、恢复及授权访问使用账号会话。会话接口的 JSON 响应和日志只提供公开身份字段与能力状态，响应使用 `Cache-Control: no-store`。
 - 报告、导出、流式订阅、报告引用、图片和成本数据按账号或访客会话隔离，列表与详情均校验归属。管理员的共享模型资格不自动赋予读取其他用户报告的权限。已登录的业务请求遇到失效会话时返回 401 和 `SESSION_EXPIRED`，前端清理页面草稿及任务和助手缓存。
-- 验收覆盖初次部署、重启、错误密码、限流、管理员三种能力的部分配置、普通用户和访客的演示路径、账号刷新、注销及过期、账号切换和越权读取。检查同源 Cookie、旧路由和流式请求上的权限一致性，并同步 OpenAPI。
+- 验收覆盖初次部署、重启、错误密码、限流、管理员部分能力已配置的情况、普通用户和访客的演示路径、账号刷新、注销及过期、账号切换和越权读取。检查同源 Cookie、旧路由和流式请求上的权限一致性，并同步 OpenAPI。
+
+## P1 普通账号配置个人 API
+
+普通账号登录后从「设置 → 个人 API」选择文本、识图或生图，填写 OpenAI 兼容 API 地址、模型名和密钥。前端封装在 [personalModels.ts](../../frontend/src/api/endpoints/personalModels.ts)。所有地址相对于本站，`kind` 取 `text`、`vision` 或 `image`。
+
+| 接口 | 契约 |
+| --- | --- |
+| `GET /api/v1/account/models` | 返回下方配置摘要，按当前普通账号取值。 |
+| `PUT /api/v1/account/models/{kind}` | 请求 `{"base_url":"https://api.example.com/v1","model":"…","api_key":"…"}`。新建配置或修改地址时必须提供密钥。同一地址仅修改模型时可以省略密钥，服务端保留已存密钥。返回更新后的完整摘要。 |
+| `POST /api/v1/account/models/{kind}/test` | 使用当前账号已保存的该项配置做最小测试，请求无正文。返回 `{"ok":true,"latency_ms":123}` 或 `{"ok":false}`，并按权限和频率限制处理。 |
+| `DELETE /api/v1/account/models/{kind}` | 幂等移除该项配置和密钥，返回更新后的完整摘要。 |
+
+以下是读、写、删除的 HTTP 200 响应：
+
+```json
+{
+  "providers": {
+    "text": {"base_url":"https://api.example.com/v1","model":"personal-model","configured":true},
+    "vision": {"base_url":"","model":"","configured":false},
+    "image": {"base_url":"","model":"","configured":false}
+  },
+  "ai": {"text":true,"vision":false,"image":false}
+}
+```
+
+- 每项能力独立保存，摘要与账号会话只返回有效状态，密钥字段为只写。服务端加密存储密钥，并按账号、能力类型绑定。按可信同源请求校验写入，摘要使用 `Cache-Control: no-store`。访客返回 401，管理员访问个人配置接口返回 403。接口通用错误沿用 v1 结构，配置不存在时测试返回 `MODEL_NOT_CONFIGURED`。
+- 地址为 HTTPS，限 2,048 字符，禁止用户信息、查询参数和片段。模型名限 160 字符，密钥限 2,048 字符。配置保存和出站请求使用统一的安全出站规则，只允许受支持的公网模型接口，禁止向未验证的重定向目标转发凭据。日志与错误响应可提供通用诊断信息，密钥始终保密。
+- 普通账号只消费自己的有效配置和供应商额度。某项暂未配置或移除后按该能力的演示规则运行。管理员继续读取平台配置，个人设置不能覆盖平台配置。后台或流式任务应解析所属账号的配置，并在整个任务的可见范围内绑定到正确的账号。生图和连通测试同样校验用量与权限。
+- 验收覆盖三项能力独立切换、新建后顶部徽标与会话刷新即时同步、同地址保留旧密钥、换地址要求新密钥、测试连通、移除后对应能力回落到演示、跨账号隔离，以及配置读取和错误响应中没有密钥。服务端完成后更新 OpenAPI。
+
+## P1 首页运营面板与全局搜索
+
+首页新增运营指标、趋势、小罗盘追问、近期动态、选品策略与专业版入口。接口封装见 [dashboard.ts](../../frontend/src/api/endpoints/dashboard.ts)。顶栏通知和搜索按当前账号或访客会话读取。用统一 v1 错误结构处理参数、授权和限流。
+
+| 接口 | 请求与响应 |
+| --- | --- |
+| `GET /api/v1/dashboard/overview?days=7` | `days` 取 7、30 或 90。返回 `{ "demo":false, "metrics":{…}, "trend":{"label":"市场机会指数","unit":"点","points":[{"date":"2026-12-02","value":42}] } }`。 |
+| `GET /api/v1/search?q=…&limit=8` | `q` 首尾去空白后 1–60 字符。返回 `{"results":[{"kind":"product","title":"保温杯","subtitle":"英国 · Amazon","task_id":"…"},{"kind":"category","title":"家居生活","category":"家居生活"}]}`。类目值沿用 catalog。 |
+| `GET /api/v1/dashboard/activity?limit=4` | 按时间倒序返回 `{"items":[Activity],"next_cursor":null}`。首页请求 4 条，详情页每次 20 条，可带不透明的 `cursor`。 |
+| `GET /api/v1/notifications?limit=8` | `{"items":[Notification],"unread_count":2}`。未读数是当前账号全量未读数。 |
+| `PATCH /api/v1/notifications/{id}/read` | `{"read":true}`。幂等处理并返回 `{"unread_count":1}`。 |
+| `GET /api/v1/dashboard/strategies` | `{"items":[{"id":"…","title":"…","summary":"…","steps":["…"]}],"demo":false}`。返回供用户阅读的策略与执行步骤。 |
+| `GET /api/v1/plans` | `{"current_plan_id":"basic","plans":[{"id":"pro","name":"专业版","description":"…","price_label":null,"features":["…"],"can_request":true,"request_status":null}]}`。 |
+| `POST /api/v1/plans/upgrade-requests` | `{"plan_id":"pro"}`，返回 `{"request_id":"…","status":"pending"}` 或 `status:"approved"`。该接口为升级申请入口。 |
+
+- `metrics` 包含 `products`（今日完成分析且可去重的商品数）、`opportunities`（可审计的市场机会条目数）、`risks`（当前可见的待处理合规风险数）与 `rating`（有效业务评分的 0–5 分均值）。每项含 `value` 和 `change`。统计范围与比较基准保持一致，趋势切换仅影响曲线。前三项变化传比率，例如 0.12 表示增加 12%，评分变化传分值。缺少来源或上一周期不可比较时返回 `null`，有效零值返回 0。
+- 趋势按同一业务时区、口径和单位取最近 N 个自然日，日期使用 `YYYY-MM-DD` 且升序。缺测可用 `value:null`，无数据返回空数组。指标来源应可追溯，真实数据与演示数据用 `demo` 区分。
+- `Activity` 字段为 `id,title,created_at,status,task_id?`，`status` 为 `done|running|failed|info`。 `Notification` 字段为 `id,title,message,created_at,read,task_id?`，时间使用带时区 ISO 8601。搜到的商品、动态和通知所引报告均须可被当前会话访问。找不到或不归当前会话的通知使用一致的 404。前端根据业务 ID 拼应用内链接，响应无需提供跳转 URL。
+- 选品推荐来自已核实的业务数据或策划内容，演示资料标记 `demo:true`。无推荐返回空列表。套餐价格和可申请状态以服务端为准，`request_status` 用于刷新后恢复待审或已通过状态。相同账号和套餐的在途申请应幂等，审批与权益以服务端记录为准。
+- 前端「产品分析、市场洞察、Listing 优化、合规检测」沿用报告创建和分段展示接口，「竞品分析」沿用对比入口。首页追问只预填问题，用户确认发送后走原问答服务。全局功能搜索由前端索引实现。运营动态服务未接通时，前端使用现有近期报告作为回退。
+- 验收覆盖趋势三个周期、缺测和零值、真实与演示区分、账号隔离、搜索结果转到正确报告或类目、加载更多、未读更新、策略空结果、重复升级申请及刷新恢复状态。服务端完成后同步 OpenAPI。
+
+## P1 品牌运营 Agent
+
+入口为 `#/brand-operations`，单独使用 `POST /api/v1/agents/brand-operations/plan`。前端接口在 [brandOperations.ts](../../frontend/src/api/endpoints/brandOperations.ts)。从已完成的报告进入时，用户可手动带入商品、市场、平台和卖点。导入沿用当前报告详情的权限检查，只补齐空白输入。生成请求提交的是用户确认后的资料，报告正文与账号凭据不进入请求。
+
+```json
+{
+  "brief": {
+    "product": "500 mL 通勤保温杯",
+    "brand": "北岸日用",
+    "market": "英国",
+    "channel": "TikTok Shop",
+    "goal": "launch",
+    "days": 30,
+    "notes": "每周可拍摄两条短视频"
+  }
+}
+```
+
+| 项目 | 约定 |
+| --- | --- |
+| 资料 | `product` 必填，去首尾空白后最多 120 字。 `brand`、`market` 各最多 80 字，`channel` 最多 100 字，`notes` 最多 800 字。空字符串表示未知。 |
+| 目标及周期 | `goal` 为 `launch`、`awareness`、`conversion` 或 `retention`，分别对应新品上市、提升认知、提升转化、复购与留存。`days` 取 7、30 或 90。 |
+| 续改 | 可选 `revision` 对象，包含 `instruction`（1–300 字）和 `previous_plan`（1–16,000 个 UTF-16 代码单元）。使用同一份原始资料与上一版成稿，返回完整调整版。 |
+| JSON 成功 | `{"plan_markdown":"## 品牌定位\n…","demo":false}`，正文为非空 Markdown，最多 16,000 个 UTF-16 代码单元。 |
+| SSE 成功 | 支持请求头 `Accept: text/event-stream, application/json`。 `plan_delta` 的数据为 `{"text":"…"}`，按顺序追加。 `done` 携带完整的 JSON 成功响应。 |
+| 错误 | 校验失败 400、限流 429、模型暂不可用 503，沿用 v1 错误结构。SSE 发出响应头后失败使用 `error` 事件和同样的错误结构，然后关闭流。 |
+
+- Agent 输出包括品牌定位、目标受众、可验证的差异化主张、渠道内容栏目、按周期拆分的行动清单、衡量指标和待补资料。尽量给出每项行动要用的素材、发布频次和验证方式。7 天计划可按天拆解，30 和 90 天按周或阶段拆解。
+- 事实使用已确认的资料。品牌名、预算、市场份额、销量或认证缺失时标注待确认或作为明确的假设，输出可验证的建议。生成范围为规划和文案草案，实际发布由用户在对应平台操作。
+- 复用会话权限与文本模型选取规则。管理员使用平台已配置的模型，普通账号使用自己的配置，演示模式返回清楚标记的示例。支持 SSE 代理透传、心跳和客户端取消。一次提交只执行一次模型请求。
+- 验收覆盖空资料校验、三档周期、输入缺失、演示标记、分片与正常终态、取消、断流、保留上一份成稿、续改使用原输入和原成稿，以及绑定到正确账号及模型。服务端完成后同步 OpenAPI。

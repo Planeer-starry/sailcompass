@@ -3,7 +3,7 @@
     <header class="account-head">
       <span class="account-icon"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
       <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
-      <p v-if="!session.user">使用已开通的账号登录。管理员可使用平台配置的 AI。</p>
+      <p v-if="!session.user">登录后可查看和使用账号可用的 AI 能力。</p>
     </header>
 
     <p v-if="session.notice" class="notice" role="status">{{ session.notice }}</p>
@@ -38,8 +38,8 @@
       </section>
       <section class="account-card" aria-labelledby="account-ai-title">
         <h2 id="account-ai-title">AI 能力</h2>
-        <p v-if="!session.isAdmin">当前账号可以使用演示模式。</p>
-        <ul v-else class="capabilities">
+        <p v-if="!session.isAdmin">普通账号可配置自己的 API。未配置的能力使用可用的演示功能。</p>
+        <ul class="capabilities">
           <li v-for="item in AI_CAPABILITIES" :key="item.key">
             <div><strong>{{ item.label }}</strong><p>{{ item.description }}</p></div>
             <span :class="{ available: session.session?.ai[item.key] }">
@@ -47,6 +47,7 @@
             </span>
           </li>
         </ul>
+        <a v-if="!session.isAdmin" href="#/settings" class="control">配置个人 API <AppIcon name="settings" /></a>
         <a v-if="session.hasLiveAI" href="#/" class="control primary">返回首页使用 AI <AppIcon name="arrow" /></a>
       </section>
     </template>

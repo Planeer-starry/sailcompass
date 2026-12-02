@@ -7,7 +7,8 @@
       <a class="rules-link" href="#/settings/compliance-rules">合规规则库</a>
     </header>
 
-    <section v-if="!legacySettings" class="mode" aria-labelledby="account-mode-title">
+    <PersonalModels v-if="session.user?.role === 'user'" />
+    <section v-else-if="!legacySettings" class="mode" aria-labelledby="account-mode-title">
       <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
       <p class="section-hint">
         {{ session.hasLiveAI ? '已启用服务端 AI，打开账号页可查看具体能力。'
@@ -167,6 +168,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
+import PersonalModels from '@/components/settings/PersonalModels.vue'
 import type { ProviderKey } from '@/api/endpoints/settings'
 import { useSessionStore } from '@/stores/session'
 import { useSettingsStore, type SettingsMode } from '@/stores/settings'

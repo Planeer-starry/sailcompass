@@ -4,7 +4,9 @@
       <span class="logo"><AppIcon name="compass" /></span>
       <span class="brand-name">出海罗盘 <span class="brand-en">SailCompass</span></span>
     </a>
+    <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
     <div class="account-tools">
+      <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
       <a class="account-link" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
         <AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" />
@@ -17,6 +19,8 @@
 <script setup lang="ts">
 import AppIcon from '@/components/common/AppIcon.vue'
 import type { AccountUser } from '@/api/endpoints/account'
+import NotificationBell from '@/components/dashboard/NotificationBell.vue'
+import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import ModeBadge from './ModeBadge.vue'
 
 defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean }>()
@@ -127,5 +131,11 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 @media (max-width: 350px) {
   .account-link .app-icon { display: none; }
   .topbar { padding-inline: var(--sp-3); }
+}
+
+@media (max-width: 420px) {
+  .logo { display: none; }
+  .account-tools { gap: var(--sp-1); }
+  .topbar { gap: var(--sp-1); }
 }
 </style>

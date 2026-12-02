@@ -1,4 +1,4 @@
-"""十张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version。"""
+"""十二张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version / user / session。"""
 from typing import Optional
 
 from sqlalchemy import JSON, Column, Text, UniqueConstraint
@@ -168,3 +168,25 @@ class LlmCall(SQLModel, table=True):
     status: str = "success"
     error: str = ""
     created_at: float = 0.0
+
+class User(SQLModel, table=True):
+    """账号表（M12a）：登录身份与加盐口令哈希，username 唯一。"""
+
+    __tablename__ = "user"
+
+    id: str = Field(primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str = ""
+    role: str = "user"
+    created_at: float = 0.0
+
+
+class UserSession(SQLModel, table=True):
+    """服务端可撤销会话表（M12a）：只存 token 的 sha256 哈希，绝不落明文。"""
+
+    __tablename__ = "session"
+
+    token_hash: str = Field(primary_key=True)
+    user_id: str = Field(index=True)
+    created_at: float = 0.0
+    expires_at: float = 0.0

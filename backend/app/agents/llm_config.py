@@ -7,18 +7,16 @@ import time
 
 from openai import OpenAI
 
+from ..auth import principal
+
 
 def _header(request, name: str) -> str:
     """读取请求头并去空白；缺失返回空串"""
     return (request.headers.get(name, "") or "").strip()
 
 
-def resolve_llm_config(request) -> dict:
-    """解析请求级配置：header 有值优先，缺失字段逐项回落 .env
-
-    vision/image 额外保留 .env 专用地址与密钥，避免破坏现有独立识图/生图配置。
-    from_header 标记本轮是否由请求头触发，供端点决定是否把 cfg 透传给 Agent。
-    """
+def _header_config(request) -> dict:
+    """旧逻辑：header 有值优先，缺失字段逐项回落 .env（仅供 legacy / machine 身份）。"""
     base_url = _header(request, "X-LLM-Base-Url")
     api_key = _header(request, "X-LLM-Key")
     text_model = _header(request, "X-LLM-Model")
@@ -53,6 +51,40 @@ def resolve_llm_config(request) -> dict:
         "image_api_key": image_key,
         "from_header": from_header,
     }
+
+
+def _env_config() -> dict:
+    """纯服务端 .env 配置（from_header=False）：管理员能力与配置状态的唯一来源。"""
+    return {
+        "base_url": os.getenv("API_BASE_URL", ""),
+        "api_key": os.getenv("API_KEY", ""),
+        "text_model": os.getenv("MODEL", ""),
+        "vision_model": os.getenv("VISION_MODEL", ""),
+        "image_model": os.getenv("IMAGE_MODEL", ""),
+        "vision_base_url": os.getenv("VISION_BASE_URL", ""),
+        "vision_api_key": os.getenv("VISION_API_KEY", ""),
+        "image_base_url": os.getenv("IMAGE_BASE_URL", ""),
+        "image_api_key": os.getenv("IMAGE_API_KEY", ""),
+        "from_header": False,
+    }
+
+
+def env_config() -> dict:
+    """对外暴露纯 .env 配置（供会话能力计算与设置概览使用）。"""
+    return _env_config()
+
+
+def resolve_llm_config(request) -> dict:
+    """请求级配置解析。
+
+    账号系统启用时，模型访问只由服务端会话决定：
+    - admin：用服务端 .env 配置，忽略浏览器提交的 X-LLM-* 头；
+    - user / visitor：同样忽略请求头（其请求会被强制走演示，不会真调供应商）。
+    账号系统未启用、或携带有效 X-App-Key 的机器身份：沿用旧 header > .env 行为。
+    """
+    if principal(request) in ("admin", "user", "visitor"):
+        return _env_config()
+    return _header_config(request)
 
 
 def text_ready(cfg: dict) -> bool:

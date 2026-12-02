@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/client'
-import { getAccountSession, loginAccount, logoutAccount, type AccountSession } from '@/api/endpoints/account'
+import { getAccountSession, loginAccount, logoutAccount, type AccountAI, type AccountSession } from '@/api/endpoints/account'
 
 type SessionState = 'idle' | 'checking' | 'ready' | 'unavailable' | 'error'
 
@@ -25,9 +25,13 @@ export const useSessionStore = defineStore('session', {
   getters: {
     user: (state) => state.session?.user ?? null,
     isAdmin: (state) => state.session?.user?.role === 'admin',
-    hasLiveAI: (state) => state.session?.user?.role === 'admin' && Object.values(state.session.ai).some(Boolean),
+    hasLiveAI: (state) => Boolean(state.session?.user && Object.values(state.session.ai).some(Boolean)),
   },
   actions: {
+    updatePersonalAI(owner: string, ai: AccountAI): void {
+      if (this.session?.user?.id !== owner || this.session.user.role !== 'user') return
+      this.session = checkedSession({ ...this.session, ai })
+    },
     async restore(): Promise<void> {
       if (this.status === 'checking' || this.busy) return
       this.status = 'checking'
