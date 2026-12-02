@@ -270,3 +270,45 @@ class CertificateReview(SQLModel, table=True):
     certificate: dict = Field(default_factory=dict, sa_column=Column(JSON))
     context_task_id: str = ""
     created_at: float = 0.0
+
+class PlanMembership(SQLModel, table=True):
+    """专业版会员权益（M18）：每账号一行；到期在查询时判定，不依赖定时任务。"""
+
+    __tablename__ = "plan_membership"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(index=True, unique=True)
+    plan_id: str = ""
+    status: str = "none"  # active | expired | none
+    starts_at: float = 0.0
+    expires_at: float = 0.0
+    created_at: float = 0.0
+
+
+class SkillImport(SQLModel, table=True):
+    """专业版 Skill 导入记录（M18）：(user_id, digest) 唯一，防并发重复导入。"""
+
+    __tablename__ = "skill_import"
+    __table_args__ = (UniqueConstraint("user_id", "digest"),)
+
+    id: str = Field(primary_key=True)  # 服务端生成
+    user_id: str = Field(index=True)
+    name: str = ""
+    description: str = Field(default="", sa_column=Column(Text))
+    original_filename: str = ""
+    content: str = Field(default="", sa_column=Column(Text))
+    digest: str = Field(index=True)
+    created_at: float = 0.0
+
+
+class PlanModelSelection(SQLModel, table=True):
+    """专业版 AI 模型选择（M18）：(user_id, capability) 唯一，值为平台模型 ID。"""
+
+    __tablename__ = "plan_model_selection"
+    __table_args__ = (UniqueConstraint("user_id", "capability"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: str = Field(index=True)
+    capability: str = ""
+    model_id: str = ""
+    created_at: float = 0.0

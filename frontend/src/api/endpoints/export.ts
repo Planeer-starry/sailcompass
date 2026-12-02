@@ -6,6 +6,7 @@ export interface ExportOptions {
   format: ExportFormat
   sections?: string[]
   contents?: Record<string, string>
+  versions?: Record<string, number>
 }
 
 /** POST /api/v1/tasks/{id}/export → 二进制报告（非 2xx 抛 ApiError；422 表示红黄未归零）。 */
@@ -20,6 +21,7 @@ export function exportTask(
       format: options.format,
       sections: options.sections ?? [],
       contents: options.contents ?? {},
+      ...(options.versions ? { versions: options.versions } : {}),
     },
     signal,
   })

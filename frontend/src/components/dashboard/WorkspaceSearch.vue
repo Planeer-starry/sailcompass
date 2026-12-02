@@ -25,6 +25,7 @@ import { RouterLink } from 'vue-router'
 import { searchWorkspace, type SearchMatch } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { reportEntries } from '@/data/dashboard'
+import { skillsLink } from '@/components/layout/navLinks'
 
 const shortcuts = [
   ...reportEntries,
@@ -37,6 +38,7 @@ const shortcuts = [
   { label: '草稿箱', to: '/drafts', keywords: '报告草稿 自动保存 继续编辑' },
   { label: '近期运营动态', to: '/activity', keywords: '通知 报告 活动' },
   { label: '专业版', to: '/plans', keywords: '套餐 升级' },
+  { ...skillsLink, keywords: '设置 技能 清单 导入 Skill 提示词 指数评分' },
   { label: '设置', to: '/settings', keywords: '账号 模型 API' },
 ]
 const query = ref('')

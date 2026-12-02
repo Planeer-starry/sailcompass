@@ -31,6 +31,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/image', name: 'ImageStudio', component: ImageStudio, props: (route) => ({ report: route.query.report }) },
   { path: '/help', name: 'Help', component: Help },
   { path: '/about', name: 'About', component: About },
+  { path: '/skills', redirect: { name: 'Skills' } },
   { path: '/account', name: 'Account', component: () => import('@/views/Account.vue') },
   { path: '/activity', name: 'Activity', component: () => import('@/views/Operations.vue'), props: { kind: 'activity' } },
   { path: '/strategies', name: 'Strategies', component: () => import('@/views/Operations.vue'), props: { kind: 'strategies' } },
@@ -41,6 +42,7 @@ const routes: RouteRecordRaw[] = [
   },
   { path: '/plans', name: 'Plans', component: () => import('@/views/Plans.vue') },
   { path: '/settings', name: 'Settings', component: Settings },
+  { path: '/settings/skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
   { path: '/certificates', name: 'CertificateVerification', component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report }) },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },
@@ -49,4 +51,8 @@ const routes: RouteRecordRaw[] = [
 export default createRouter({
   history: createWebHashHistory(),
   routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path !== from.path) return { top: 0, left: 0, behavior: 'auto' }
+  },
 })

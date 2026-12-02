@@ -52,6 +52,7 @@ const paths = {
   close: 'm6 6 12 12M18 6 6 18',
   alert: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v6m0 4h.01',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
+  upload: 'M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4',
 } as const
 
 defineProps<{ name: keyof typeof paths }>()

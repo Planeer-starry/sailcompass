@@ -30,7 +30,7 @@
       <details v-if="importedSections.length">
         <summary>查看导入的报告正文</summary>
         <details v-for="{ key, content } in importedSections" :key="key" class="context-section">
-          <summary>{{ SECTION_LABELS[key] }}</summary>
+          <summary>{{ sectionLabels[key] }}</summary>
           <MarkdownView :content="content" />
         </details>
       </details>
@@ -250,7 +250,7 @@ import MarkdownView from '@/components/report/MarkdownView.vue'
 import CompetitorAnalysis from '@/components/workbench/CompetitorAnalysis.vue'
 import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
 import { formatPrice, priceInMinorUnits, sourceUrl, type ProductDraft } from '@/data/competitorProducts'
-import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
+import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
@@ -297,6 +297,7 @@ const taskStore = useTaskStore()
 const prefillStore = usePrefillStore()
 const importedInfo = ref<TaskInfo | null>(null)
 const sourceReport = ref<Task | null>(null)
+const sectionLabels = computed(() => isSerialWorkflow(sourceReport.value?.workflow_version) ? STAGE_LABELS : LEGACY_STAGE_LABELS)
 const importing = ref(false)
 const importError = ref('')
 const overflowFields = computed(() => {
@@ -309,8 +310,9 @@ const overflowFields = computed(() => {
   ].filter(({ value, limit }) => value.trim().length > limit)
 })
 const importedSections = computed(() => {
-  const sections = sourceReport.value?.sections
-  return sections ? SECTION_ORDER.map((key) => ({ key, content: sections[key] })).filter(({ content }) => content) : []
+  const task = sourceReport.value
+  return task ? reportStages(task.workflow_version)
+    .map((key) => ({ key, content: task.sections[key] ?? '' })).filter(({ content }) => content) : []
 })
 
 function applyImport(info: TaskInfo): void {

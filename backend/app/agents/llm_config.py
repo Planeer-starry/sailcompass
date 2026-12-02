@@ -163,11 +163,42 @@ def _personal_config(user_id: str) -> dict:
     return cfg
 
 
-def resolve_capability_config(request) -> dict:
-    """按会话身份解析能力配置（M15 第2轮）。
+def _user_capability_config(user_id: str) -> dict:
+    """普通账号能力配置：专业版有效模型选择优先，其次本人个人 API 配置。
 
-    - admin：平台 .env 配置；
-    - user：本人个人配置（不回落平台，防止越权）；
+    专业版选择有效时用平台供应商凭证 + 所选模型；某能力未选择 / 会员到期 / 模型下架
+    则回落到该能力原有个人配置。管理员不经过此分支（仍用平台配置）。
+    """
+    cfg = _personal_config(user_id)
+    from ..domain import plan_models as pmodels
+    from ..storage.repository import get_repository
+
+    overrides = pmodels.active_selection_models(user_id, get_repository())
+    if not overrides:
+        return cfg
+
+    env = _env_config()
+    merged = dict(cfg)
+    if "text" in overrides:
+        merged["base_url"] = env.get("base_url", "")
+        merged["api_key"] = env.get("api_key", "")
+        merged["text_model"] = overrides["text"]
+    if "vision" in overrides:
+        merged["vision_base_url"] = env.get("vision_base_url", "") or env.get("base_url", "")
+        merged["vision_api_key"] = env.get("vision_api_key", "") or env.get("api_key", "")
+        merged["vision_model"] = overrides["vision"]
+    if "image" in overrides:
+        merged["image_base_url"] = env.get("image_base_url", "") or env.get("base_url", "")
+        merged["image_api_key"] = env.get("image_api_key", "") or env.get("api_key", "")
+        merged["image_model"] = overrides["image"]
+    return merged
+
+
+def resolve_capability_config(request) -> dict:
+    """按会话身份解析能力配置（M15 第2轮，M18 增加专业版选择优先）。
+
+    - admin：平台 .env 配置（不受专业版选择影响）；
+    - user：专业版有效选择优先，其次本人个人配置（不回落平台，防止越权）；
     - legacy / machine：沿用 header > .env 旧语义；
     - visitor：全空（只能走演示）。
     """
@@ -175,7 +206,7 @@ def resolve_capability_config(request) -> dict:
     if identity == "admin":
         return _env_config()
     if identity == "user":
-        return _personal_config(current_user_id(request))
+        return _user_capability_config(current_user_id(request))
     if identity in ("legacy", "machine"):
         return _header_config(request)
     return _empty_config()

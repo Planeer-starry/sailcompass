@@ -15,7 +15,7 @@
         <p v-if="usage.totals.unpriced_calls" class="usage-notice">{{ usage.totals.unpriced_calls }} 次调用缺少可核算费用。</p>
         <ul v-if="usage.breakdown.length" class="usage-breakdown" aria-label="各段调用和费用">
           <li v-for="row in usage.breakdown" :key="row.section ?? 'other'">
-            <strong>{{ row.section ? SECTION_LABELS[row.section] : '其他调用' }}</strong>
+            <strong>{{ row.section && labels[row.section] || '其他调用' }}</strong>
             <span>{{ row.calls }} 次 · {{ costLabel(row.costs) }}</span>
           </li>
         </ul>
@@ -28,13 +28,14 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import { getTaskUsage, type CostAmount, type TaskUsage } from '@/api/endpoints/taskUsage'
 import AppIcon from '@/components/common/AppIcon.vue'
-import { SECTION_LABELS } from '@/composables/useTaskStream'
+import { isSerialWorkflow, LEGACY_STAGE_LABELS, STAGE_LABELS } from '@/data/reportWorkflow'
 
-const props = defineProps<{ taskId: string; taskStatus: string }>()
+const props = defineProps<{ taskId: string; taskStatus: string; workflowVersion?: number }>()
+const labels = computed(() => isSerialWorkflow(props.workflowVersion) ? STAGE_LABELS : LEGACY_STAGE_LABELS)
 const open = ref(false)
 const loading = ref(false)
 const error = ref('')

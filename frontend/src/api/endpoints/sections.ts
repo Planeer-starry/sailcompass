@@ -1,7 +1,7 @@
 import { get, patch, post, request } from '@/api/client'
 
 /** 可整段改写的三段（合规为结构化结果，不支持整段改写）。 */
-export type RevisionSection = 'insight' | 'listing' | 'quality'
+export type RevisionSection = 'product' | 'insight' | 'listing' | 'quality'
 
 /** 历史版本条目（后端 history 升序）。 */
 export interface RevisionItem {

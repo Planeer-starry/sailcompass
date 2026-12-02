@@ -68,6 +68,8 @@
       </div>
     </section>
 
+    <PlanModelPicker :key="session.user?.id ?? 'guest'" :owner="session.user?.id" />
+
     <section class="plan-tools" aria-labelledby="plan-tools-title">
       <h2 id="plan-tools-title">工作台工具</h2>
       <div class="tool-grid">
@@ -87,6 +89,7 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { getPlans, requestUpgrade } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import PlanModelPicker from '@/components/settings/PlanModelPicker.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useSessionStore } from '@/stores/session'
 
@@ -94,6 +97,7 @@ const tools = [
   { to: '/report', icon: 'report', label: '报告工作台', description: '整理商品资料，生成出海分析' },
   { to: '/brand-operations', icon: 'spark', label: '品牌运营', description: '规划品牌定位与运营内容' },
   { to: '/certificates', icon: 'shield', label: '证书核验', description: '识别证书并核对认证信息' },
+  { to: '/settings/skills?import=1', icon: 'upload', label: '导入 Skill', description: '预览文件并查看专业版导入权益' },
 ] as const
 
 const session = useSessionStore()

@@ -3,8 +3,8 @@
     <div class="export-summary">
       <div class="export-copy">
         <p class="export-hint">导出完整报告：Word / PDF / Markdown，可勾选要包含的段落。</p>
-        <p v-if="!gate.canExport.value" class="export-gate-hint" role="status" aria-live="polite">
-          {{ gate.reason.value }}，处理后才能导出。
+        <p v-if="!canExport" class="export-gate-hint" role="status" aria-live="polite">
+          {{ complianceBlock || `${gate.reason.value}，处理后才能导出。` }}
         </p>
         <button v-if="locatePending" type="button" class="export-locate" @click="emit('locate-pending')">
           查看待处理项 <AppIcon name="arrow" />
@@ -13,7 +13,7 @@
       <button
         type="button"
         class="export-open"
-        :class="{ 'export-open--pending': !gate.canExport.value }"
+        :class="{ 'export-open--pending': !canExport }"
         @click="openDialog"
       >
         <AppIcon name="download" /> 导出报告
@@ -73,19 +73,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { exportTask, type ExportFormat } from '@/api/endpoints/export'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
-import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
+import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 import { useComplianceGate } from '@/composables/useComplianceGate'
 import { useTaskStore } from '@/stores/task'
 
 const props = defineProps<{
   taskId: string
   sections: TaskSections
+  workflowVersion?: number
+  complianceBlock?: string
   locatePending?: boolean
   /** 「导出本版」预选内容：键为段落，值为待导出正文。 */
   presetContents?: Record<string, string>
@@ -102,20 +104,23 @@ const FORMATS: { value: ExportFormat; label: string }[] = [
   { value: 'md', label: 'Markdown' },
 ]
 
-const sectionChoices: { section: TaskSection; label: string }[] = SECTION_ORDER.map((section) => ({
+const serial = computed(() => isSerialWorkflow(props.workflowVersion))
+const stages = computed(() => reportStages(props.workflowVersion))
+const sectionChoices = computed(() => stages.value.map((section) => ({
   section,
-  label: section === 'listing' ? '上架文案' : SECTION_LABELS[section],
-}))
+  label: (serial.value ? STAGE_LABELS : LEGACY_STAGE_LABELS)[section],
+})))
 
 interface PresetContent {
   section: TaskSection
   content: string
+  version?: number
 }
 
 const open = ref(false)
 const exporting = ref(false)
 const format = ref<ExportFormat>('docx')
-const selected = ref<TaskSection[]>([...SECTION_ORDER])
+const selected = ref<TaskSection[]>([...stages.value])
 const toastMessage = ref('')
 const toastKind = ref<'success' | 'error'>('success')
 const localPreset = ref<PresetContent | null>(null)
@@ -123,13 +128,23 @@ const dialogEl = ref<HTMLElement | null>(null)
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 
+const selectedVersions = computed(() => {
+  const preset = localPreset.value
+  return preset?.version && selected.value.includes(preset.section)
+    ? { [preset.section]: preset.version } : undefined
+})
+
 const blockReason = computed(() => {
-  if (!gate.canExport.value) return gate.reason.value
   if (selected.value.length === 0) return '请至少选择一个段落'
+  if (selectedVersions.value) return ''
+  if (props.complianceBlock) return props.complianceBlock
+  if (!gate.canExport.value) return gate.reason.value
   return ''
 })
 
-const canSubmit = computed(() => gate.canExport.value && selected.value.length > 0)
+const canExport = computed(() => !props.complianceBlock && gate.canExport.value)
+const canSubmit = computed(() => !blockReason.value)
+watch(stages, (order) => { selected.value = [...order] })
 
 /** 导出本版：本地预选优先，其次使用父组件传入的预选内容。 */
 function presetFor(section: TaskSection): string | null {
@@ -150,8 +165,8 @@ function openDialog(): void {
   open.value = true
 }
 
-function openWithPreset(section: TaskSection, content: string): void {
-  localPreset.value = { section, content }
+function openWithPreset(section: TaskSection, content: string, version?: number): void {
+  localPreset.value = { section, content, version }
   selected.value = [section]
   open.value = true
 }
@@ -187,21 +202,40 @@ function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
+/** 将导出的业务错误码映射为面向用户的中文提示；未知错误回退后端 message。 */
+function exportErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) return '导出失败，请稍后重试'
+  if (err.status === 422) {
+    if (err.code === 'MISSING_COMPLIANCE_SNAPSHOT') {
+      return '该版本缺少合规快照，请恢复该版本并重跑合规'
+    }
+    if (err.code === 'VERSION_NOT_FOUND') {
+      return '所选的段落历史版本不存在，请刷新历史版本后重试'
+    }
+    if (err.code === 'COMPLIANCE_PENDING') {
+      const pending = (err.details as { pending?: number } | undefined)?.pending
+      return typeof pending === 'number' ? `还有 ${pending} 项红黄风险待处理` : err.message
+    }
+  }
+  return err.message || '导出失败，请稍后重试'
+}
+
 async function doExport(): Promise<void> {
   if (!canSubmit.value || exporting.value) return
   exporting.value = true
   try {
-    const { blob, filename } = await exportTask(props.taskId, {
-      format: format.value,
-      sections: [...selected.value],
-      contents: contents.value,
-    })
+    const sections = stages.value.filter((section) => selected.value.includes(section))
+    const versions = selectedVersions.value
+    // 选择历史版本时按 versions 导出（服务端据此核对合规快照）；否则沿用当前正文 contents。
+    const { blob, filename } = await exportTask(props.taskId, versions
+      ? { format: format.value, sections, versions }
+      : { format: format.value, sections, contents: contents.value })
     downloadBlob(blob, filename)
     close()
     showToast(`已导出 ${filename}`)
   } catch (err) {
-    // 422 等后端拒绝对话框保持打开，直接展示后端 message（如「还有 N 项红黄风险待处理」）。
-    showToast(err instanceof ApiError ? err.message : '导出失败，请稍后重试', 'error')
+    // 422 等后端拒绝对话框保持打开，按错误码展示可操作提示。
+    showToast(exportErrorMessage(err), 'error')
   } finally {
     exporting.value = false
   }

@@ -23,6 +23,7 @@ import type { Task, TaskInfo, TaskSections } from '@/api/endpoints/tasks'
 import SectionTabs from '@/components/report/SectionTabs.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ProductSummary from '@/components/report/ProductSummary.vue'
+import StageProgress from '@/components/workbench/StageProgress.vue'
 import Report from '@/views/Report.vue'
 
 const mockedGetTask = vi.mocked(getTask)
@@ -177,6 +178,51 @@ describe('ProductSummary', () => {
 })
 
 describe('Report', () => {
+  it('新版报告默认打开产品分析，并在合规检测逐项展示三个已核验版本', async () => {
+    mockedGetTask.mockResolvedValue({ task: {
+      ...DONE_TASK,
+      workflow_version: 2,
+      sections: { ...DONE_TASK.sections, product: '## 产品事实\n\n容量 500 mL。' },
+      compliance_review: {
+        state: 'current',
+        checks: {
+          product: { status: 'pass', summary: '参数有依据', version: 1 },
+          insight: { status: 'manual_review', summary: '市场数据待核验', version: 2 },
+          listing: { status: 'risk', summary: '文案承诺需整改', version: 3 },
+        },
+      },
+    } })
+    const wrapper = mountReport()
+    reportWrapper = wrapper
+    await flushPromises()
+
+    expect(wrapper.find('.md-body').text()).toContain('产品事实')
+    const tabs = wrapper.findAll('.tabs-desktop .tab')
+    expect(tabs.map((tab) => tab.text())).toEqual(['产品分析', '市场洞察', 'Listing 优化', '合规检测'])
+    await tabs[3].trigger('click')
+    const checks = wrapper.findAll('.review-checks li')
+    expect(checks.map((check) => check.get('small').text())).toEqual(['核验第 1 版', '核验第 2 版', '核验第 3 版'])
+    expect(checks[1].text()).toContain('需人工核验')
+    expect(checks[2].text()).toContain('发现风险')
+  })
+
+  it('新版报告没有当前核验时禁止导出，即使没有待处理风险行', async () => {
+    mockedGetTask.mockResolvedValue({ task: {
+      ...DONE_TASK,
+      workflow_version: 2,
+      sections: { ...DONE_TASK.sections, product: '产品事实' },
+      compliance_review: { state: 'stale', checks: {} },
+    } })
+    const wrapper = mountReport()
+    reportWrapper = wrapper
+    await flushPromises()
+
+    const exportRegion = wrapper.get('#export-region')
+    expect(exportRegion.text()).toContain('请重新核验后导出')
+    await exportRegion.get('.export-open').trigger('click')
+    expect(exportRegion.get('button.btn-primary').attributes('disabled')).toBeDefined()
+  })
+
   it('载入后按 P0 顺序装配并渲染首段 Markdown', async () => {
     mockedGetTask.mockResolvedValue({ task: DONE_TASK })
     const wrapper = mountReport()
@@ -229,5 +275,22 @@ describe('Report', () => {
 
     expect(wrapper.find('.report-state--error').text()).toContain('任务不存在')
     expect(wrapper.find('.section-tabs').exists()).toBe(false)
+  })
+})
+
+describe('StageProgress', () => {
+  it('新版任务从失败段重试时，将该段之后的旧结果显示为等待', async () => {
+    const wrapper = mount(StageProgress, { props: { task: makeTask({
+      workflow_version: 2,
+      status: 'failed',
+      stage: 'insight',
+      sections: { ...DONE_TASK.sections, product: '产品事实' },
+    }) } })
+
+    expect(wrapper.findAll('[data-state]').map((step) => step.attributes('data-state')))
+      .toEqual(['done', 'failed', 'waiting', 'waiting'])
+    await wrapper.get('.retry-btn').trigger('click')
+    expect(wrapper.emitted('retry')?.[0]).toEqual(['insight'])
+    wrapper.unmount()
   })
 })

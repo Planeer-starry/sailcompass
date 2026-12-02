@@ -2701,7 +2701,7 @@
     "/api/v1/skills": {
       "get": {
         "summary": "List Skills",
-        "description": "返回静态 Skill 清单的字段白名单投影；任何清单问题均降级为空结果。",
+        "description": "返回静态 Skill 清单的字段白名单投影；顶层清单不可用时降级为空结果。",
         "operationId": "list_skills_api_v1_skills_get",
         "responses": {
           "200": {
@@ -2709,6 +2709,110 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/imports": {
+      "get": {
+        "summary": "List Skill Imports",
+        "description": "当前账号的导入记录（倒序）与是否可导入；会员到期后仍可读取自己的记录。",
+        "operationId": "list_skill_imports_api_v1_skills_imports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Skill Import",
+        "description": "导入单个 UTF-8 Markdown Skill 文件。",
+        "operationId": "create_skill_import_api_v1_skills_imports_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_skill_import_api_v1_skills_imports_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/ai-models": {
+      "get": {
+        "summary": "Get Plan Models",
+        "description": "读取当前账号的专业版模型目录与选择。",
+        "operationId": "get_plan_models_api_v1_plans_ai_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Patch Plan Models",
+        "description": "整体校验并保存三项能力选择。",
+        "operationId": "patch_plan_models_api_v1_plans_ai_models_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanModelSelectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -2828,6 +2932,20 @@
         },
         "type": "object",
         "title": "Body_analyze_table_v1_api_v1_images_analyze_table_post"
+      },
+      "Body_create_skill_import_api_v1_skills_imports_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_create_skill_import_api_v1_skills_imports_post"
       },
       "Body_recognize_certificate_v1_api_v1_certificates_recognize_post": {
         "properties": {
@@ -3445,6 +3563,19 @@
         "type": "object",
         "title": "PersonalModelPutRequest",
         "description": "M15 个人模型配置写入：api_key 只写不读，可省略表示沿用已存密钥。"
+      },
+      "PlanModelSelectionRequest": {
+        "properties": {
+          "selections": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Selections",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "title": "PlanModelSelectionRequest",
+        "description": "M18 专业版 AI 模型选择：selections 三键 text/vision/image，值为 model_id 或 null。"
       },
       "RecheckRequest": {
         "properties": {

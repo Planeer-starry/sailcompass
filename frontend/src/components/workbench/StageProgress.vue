@@ -4,20 +4,22 @@
       <span>{{ statusLabel }}</span>
       <span class="progress-count">已完成 {{ completed }} / {{ rows.length }} 段</span>
     </div>
-    <ol v-if="task?.status !== 'done'" class="steps">
+    <ol v-if="serial || task?.status !== 'done'" class="steps">
       <li
         v-for="row in rows"
         :key="row.section"
         class="step"
         :class="`step--${row.state}`"
         :data-state="row.state"
+        :aria-current="row.state === 'running' ? 'step' : undefined"
       >
         <span class="step-icon" aria-hidden="true">
           <span v-if="row.state === 'running'" class="step-spinner"></span>
-          <AppIcon v-else :name="row.state === 'done' ? 'check' : row.state === 'failed' ? 'alert' : STAGE_ICON[row.section]" />
+          <AppIcon v-else :name="row.state === 'done' ? 'check' : row.state === 'failed' ? 'alert' : STAGE_ICONS[row.section]" />
         </span>
         <span class="step-name">{{ row.label }}</span>
         <span class="step-badge">{{ STATE_TEXT[row.state] }}</span>
+        <p v-if="serial && row.section === 'compliance'" class="step-scope">核验前三步的产出</p>
         <p v-if="row.state === 'failed'" class="step-reason">
           失败原因：{{ task?.error || '生成未能完成，可重试' }}
         </p>
@@ -38,12 +40,8 @@
 import { computed } from 'vue'
 import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
-import {
-  SECTION_LABELS,
-  SECTION_ORDER,
-  deriveSectionStates,
-  type SectionState,
-} from '@/composables/useTaskStream'
+import { deriveSectionStates, type SectionState } from '@/composables/useTaskStream'
+import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 
 const props = defineProps<{ task: Task | null }>()
 const emit = defineEmits<{ (e: 'retry', fromStage?: string): void }>()
@@ -55,16 +53,14 @@ const STATE_TEXT: Record<SectionState, string> = {
   failed: '失败',
 }
 
-const STAGE_ICON = {
-  insight: 'insight', listing: 'report', compliance: 'shield', quality: 'quality',
-} as const
-
+const serial = computed(() => isSerialWorkflow(props.task?.workflow_version))
 const rows = computed(() => {
   const states = deriveSectionStates(props.task)
-  return SECTION_ORDER.map((section) => ({
+  const labels = serial.value ? STAGE_LABELS : LEGACY_STAGE_LABELS
+  return reportStages(props.task?.workflow_version).map((section) => ({
     section,
-    label: SECTION_LABELS[section],
-    state: states[section],
+    label: labels[section],
+    state: states[section] ?? 'waiting',
   }))
 })
 
@@ -77,6 +73,7 @@ const statusLabel = computed(() => {
   if (props.task?.status === 'done') return '生成完成'
   if (props.task?.status === 'failed') return '生成中断'
   const running = rows.value.find((row) => row.state === 'running')
+  if (serial.value && running?.section === 'compliance') return '正在核验前三步'
   return running ? `正在生成${running.label}` : '正在准备报告'
 })
 </script>
@@ -192,6 +189,8 @@ const statusLabel = computed(() => {
   line-height: var(--lh-body);
   overflow-wrap: anywhere;
 }
+
+.step-scope { flex-basis: 100%; margin: 0; color: var(--c-ink-2); font-size: 12px; }
 
 .failure {
   display: flex;

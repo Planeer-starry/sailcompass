@@ -40,7 +40,7 @@
           >
             回退
           </button>
-          <button type="button" class="rh-btn" @click="emit('export-version', row.content)">
+          <button type="button" class="rh-btn" @click="emit('export-version', row.content, row.version)">
             导出本版
           </button>
           <button
@@ -87,7 +87,7 @@ import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useTaskStore } from '@/stores/task'
 
 const props = defineProps<{ taskId: string; section: TaskSection }>()
-const emit = defineEmits<{ (e: 'export-version', content: string): void }>()
+const emit = defineEmits<{ (e: 'export-version', content: string, version: number): void }>()
 
 interface RevisionRow {
   version: number

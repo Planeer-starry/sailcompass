@@ -2,11 +2,23 @@
   <section class="settings workspace-readable">
     <header class="workspace-header">
       <div class="workspace-heading">
-        <h1 class="title">模型与运行模式</h1>
+        <h1 class="title">设置</h1>
         <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
       </div>
-      <a class="action-button" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
     </header>
+
+    <section class="settings-links" aria-label="项目设置">
+      <a class="settings-shortcut bento-card action-card" :href="'#' + skillsLink.to">
+        <AppIcon :name="skillsLink.icon" />
+        <div><strong>{{ skillsLink.label }}</strong><p>浏览内置技能和导入的 Skill。</p></div>
+        <AppIcon name="chevron" />
+      </a>
+      <a class="settings-shortcut bento-card action-card" href="#/settings/compliance-rules">
+        <AppIcon name="shield" />
+        <div><strong>合规规则库</strong><p>查看与管理合规检测规则。</p></div>
+        <AppIcon name="chevron" />
+      </a>
+    </section>
 
     <PersonalModels v-if="session.user?.role === 'user'" />
     <section v-else-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
@@ -171,6 +183,7 @@ import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import PersonalModels from '@/components/settings/PersonalModels.vue'
+import { skillsLink } from '@/components/layout/navLinks'
 import type { ProviderKey } from '@/api/endpoints/settings'
 import { useSessionStore } from '@/stores/session'
 import { useSettingsStore, type SettingsMode } from '@/stores/settings'
@@ -308,6 +321,24 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
 
   min-width: 0;
 }
+
+.settings-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--bento-gap);
+}
+.settings-shortcut {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--bento-padding);
+  color: var(--c-ink);
+  text-decoration: none;
+}
+.settings-shortcut > .app-icon { color: var(--c-primary); }
+.settings-shortcut p { margin: 0; color: var(--c-ink-2); font-size: 13px; }
+.settings-shortcut:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .section-title {
   margin: 0;

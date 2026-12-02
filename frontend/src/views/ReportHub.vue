@@ -5,7 +5,7 @@
         <span class="workspace-emblem"><AppIcon :name="page.icon" /></span>
         <div class="workspace-heading"><h1>{{ page.title }}</h1><p>{{ page.description }}</p></div>
       </div>
-      <RouterLink class="button primary" :to="{ name: 'Workbench', query: section === 'product' ? undefined : { section } }"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
+      <RouterLink class="button primary" :to="{ name: 'Workbench', query: { section } }"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
     <template v-if="section === 'product'">
@@ -42,7 +42,7 @@
     <div v-if="section === 'insight'" class="insight-grid">
       <section class="panel bento-card" aria-labelledby="hub-trends">
         <header class="panel-head">
-          <h2 id="hub-trends"><AppIcon name="bars" /> 市场趋势</h2>
+          <h2 id="hub-trends"><AppIcon name="bars" /> 市场机会指数</h2>
           <div class="filters" role="group" aria-label="市场趋势时间范围">
             <button v-for="days in ranges" :key="days" class="nav-underlined trend-period" type="button"
               :aria-pressed="period === days" @click="selectPeriod(days)">
@@ -149,7 +149,7 @@ const pages = {
   product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', icon: 'box' },
   insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', icon: 'insight' },
   listing: { title: 'Listing 优化', description: '查阅已有报告中的上架文案，继续改写与审阅。', action: '生成上架文案', list: '产品报告', icon: 'edit' },
-  compliance: { title: '合规检测', description: '查看报告中的合规条目、生成进度和证书核验。', action: '新建合规检测', list: '检测报告', icon: 'shield' },
+  compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', icon: 'shield' },
 } as const
 const page = computed(() => pages[props.section])
 const ranges: TrendDays[] = [7, 30, 90]
@@ -214,8 +214,7 @@ watch([() => props.section, activeId], ([section, id]) => {
 }, { immediate: true })
 
 function reportTarget(id: string) {
-  return props.section === 'product' ? { name: 'Report', params: { taskId: id } }
-    : { name: 'ReportSection', params: { taskId: id, section: props.section } }
+  return { name: 'ReportSection', params: { taskId: id, section: props.section } }
 }
 
 function selectPeriod(days: TrendDays): void {

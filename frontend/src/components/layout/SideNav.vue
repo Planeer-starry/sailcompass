@@ -23,7 +23,8 @@
     </details>
     <div class="rail-footer">
       <RouterLink class="plan-link nav-underlined" :to="plansLink.to"><AppIcon :name="plansLink.icon" /> <span class="nav-underline">{{ plansLink.label }}</span><AppIcon class="plan-arrow" name="chevron" /></RouterLink>
-      <RouterLink class="nav-link settings-link nav-underlined" :to="settingsLink.to">
+      <RouterLink class="nav-link settings-link nav-underlined" :to="settingsLink.to"
+        :class="{ 'nav-link--active': route?.path.startsWith('/settings/') }">
         <AppIcon :name="settingsLink.icon" />
         <span class="nav-underline">{{ settingsLink.label }}</span>
       </RouterLink>
@@ -138,7 +139,7 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   font-weight: 700;
 }
 
-.settings-link.router-link-active {
+.settings-link:is(.router-link-active, .nav-link--active) {
   inline-size: 100%;
   margin-inline-end: 0;
   border-radius: 13px;

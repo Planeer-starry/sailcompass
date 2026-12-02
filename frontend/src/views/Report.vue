@@ -16,6 +16,10 @@
           <AppIcon name="image" /> 用报告卖点生图
         </a>
       </div>
+      <p v-if="task?.status === 'done'" class="report-opportunity">
+        <AppIcon name="bars" /> 市场机会评分
+        <strong>{{ task.opportunity_score == null ? '未评分' : `${task.opportunity_score} / 5` }}</strong>
+      </p>
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>
 
@@ -25,9 +29,12 @@
     <div v-else class="report-layout" :class="{ 'report-layout--review': store.ready }">
       <div class="report-content">
         <StageProgress :task="task" @retry="onRetry" />
+        <p v-if="retryError" class="report-state report-state--error bento-card" role="alert">{{ retryError }}</p>
+        <p v-if="task && !serial" class="legacy-workflow-note">此报告使用旧版流程。</p>
 
         <ProductSummary v-if="store.ready && task?.info" :info="task.info" />
-        <TaskUsagePanel v-if="task" :key="task.id" :task-id="task.id" :task-status="task.status" />
+        <TaskUsagePanel v-if="task" :key="task.id" :task-id="task.id" :task-status="task.status"
+          :workflow-version="task.workflow_version" />
 
         <section v-if="store.ready" class="glossary-strip" aria-label="关键术语">
           <h2 class="glossary-strip-title">关键术语</h2>
@@ -39,9 +46,14 @@
         <SectionTabs
           :sections="sections"
           :active-section="activeSection"
-          :needs-review="store.needsReview"
+          :needs-review="reviewSections"
+          :workflow-version="task?.workflow_version"
+          :section-states="serial ? sectionStates : undefined"
           @change="onSectionChange"
         />
+
+        <ComplianceReview v-if="serial && activeSection === 'compliance'" :review="task?.compliance_review"
+          :running="sectionStates.compliance === 'running' || recheckingCompliance" />
 
         <div class="section-body bento-card">
           <div v-if="preview" class="preview-banner" role="status">
@@ -56,7 +68,7 @@
           <p v-else class="section-empty">{{ stateHint }}</p>
         </div>
 
-        <div id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
+        <div v-show="!serial || activeSection === 'compliance'" id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
           <div v-if="store.ready" class="compliance-actions">
             <button
               type="button"
@@ -64,7 +76,7 @@
               :disabled="recheckingCompliance"
               @click="onRecheckCompliance"
             >
-              {{ recheckingCompliance ? '体检中…' : '重新体检' }}
+              {{ serial ? recheckingCompliance ? '核验中…' : '重新核验前三步' : recheckingCompliance ? '体检中…' : '重新体检' }}
             </button>
             <a class="btn compare-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
             <a v-if="task" class="btn compare-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
@@ -89,7 +101,7 @@
           <span class="review-icon"><AppIcon name="shield" /></span>
           <div>
             <h2 id="review-panel-title">审阅与导出</h2>
-            <p>{{ store.pendingCount ? '先处理红黄风险，再导出报告。' : '红黄风险已无待处理项。' }}</p>
+            <p>{{ complianceBlock || (store.pendingCount ? '先处理红黄风险，再导出报告。' : '红黄风险已无待处理项。') }}</p>
           </div>
         </header>
 
@@ -157,14 +169,17 @@
         <footer id="export-region" class="region-slot export-region" data-slot="export">
           <ExportDialog
             v-if="task"
+            :key="task.id"
             ref="exportDialog"
             :task-id="task.id"
             :sections="sections"
+            :workflow-version="task.workflow_version"
+            :compliance-block="complianceBlock"
             :locate-pending="store.pendingCount > 0"
             :preset-contents="presetContents"
             :preset-section="presetSection"
             @close="onExportClose"
-            @locate-pending="complianceTable?.locateFirst()"
+            @locate-pending="onLocatePending"
           />
         </footer>
       </aside>
@@ -173,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getTask, type Task, type TaskSection, type TaskSections } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
@@ -188,17 +203,20 @@ import ChatPanel from '@/components/report/ChatPanel.vue'
 import GlossaryTip from '@/components/report/GlossaryTip.vue'
 import { REPORT_KEY_TERMS } from '@/data/glossary'
 import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
+import ComplianceReview from '@/components/compliance/ComplianceReview.vue'
 import ExportDialog from '@/components/report/ExportDialog.vue'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
 import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import { useTaskStore } from '@/stores/task'
-import { SECTION_ORDER, deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
+import { deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
+import { isSerialWorkflow, reportSection, reportStages, reviewBlockReason } from '@/data/reportWorkflow'
 
 const route = useRoute()
 const store = useTaskStore()
 
 const loaded = ref(false)
 const loadError = ref('')
+const retryError = ref('')
 const streamTaskId = ref<string | null>(null)
 const streamDrafts = ref<Partial<TaskSections>>({})
 const streamInterrupted = ref(false)
@@ -209,15 +227,20 @@ const taskId = computed<string | null>(() => {
 })
 
 const task = computed<Task | null>(() => store.current?.id === taskId.value ? store.current : null)
+const serial = computed(() => isSerialWorkflow(task.value?.workflow_version))
+const complianceBlock = computed(() => reviewBlockReason(task.value))
+const reviewSections = computed(() => task.value?.compliance_review?.state === 'stale'
+  ? [...new Set([...store.needsReview, 'compliance'])] : store.needsReview)
 const sections = computed<TaskSections>(() => store.sections)
 const activeSection = computed<TaskSection>(() => store.section)
-const activeContent = computed(() => store.sections[activeSection.value] ?? '')
 const sectionStates = computed(() => deriveSectionStates(task.value))
+const activeContent = computed(() => serial.value && sectionStates.value[activeSection.value] !== 'done'
+  ? '' : sections.value[activeSection.value] ?? '')
 const showLoading = computed(() => !loaded.value || store.loading)
 const streamText = computed(() => {
   if (task.value?.status === 'done') return ''
   const state = sectionStates.value[activeSection.value]
-  if (state === 'done') return ''
+  if (state === 'done' || (serial.value && state === 'waiting')) return ''
   return streamDrafts.value[activeSection.value] ?? ''
 })
 const streamLabel = computed(() => {
@@ -227,20 +250,20 @@ const streamLabel = computed(() => {
 
 const stateHint = computed(() => {
   const state = sectionStates.value[activeSection.value]
+  if (serial.value && activeSection.value === 'compliance' && state === 'waiting') return '前三步完成后开始合规检测。'
   if (state === 'running') return '该段落正在生成，完成后自动更新。'
   if (state === 'waiting') return '该段落尚未生成。'
   if (state === 'failed') return '该段落生成失败，可点击上方「重试」。'
   return '该段落暂无内容。'
 })
 
-function isSection(value: unknown): value is TaskSection {
-  return typeof value === 'string' && (SECTION_ORDER as readonly string[]).includes(value)
-}
-
 watch(
-  () => route.params.section,
-  (value) => {
-    if (isSection(value)) store.section = value
+  [() => route.params.section, () => task.value?.id, () => task.value?.workflow_version],
+  ([value, id, version]) => {
+    if (!id) return
+    const requested = reportSection(value)
+    const order = reportStages(version)
+    store.section = requested && order.includes(requested) ? requested : order[0]
   },
   { immediate: true },
 )
@@ -254,11 +277,11 @@ watch(
     streamDrafts.value = {}
     streamInterrupted.value = false
     loadError.value = ''
+    retryError.value = ''
     loaded.value = false
     if (!id) return
     if (previousId !== id) {
       store.clearPreview()
-      if (!isSection(route.params.section)) store.section = 'insight'
     }
     try {
       const { task: current } = await getTask(id, request.signal)
@@ -290,8 +313,14 @@ const stream = useTaskStream(streamTaskId, {
 
 async function onRetry(fromStage?: string): Promise<void> {
   const id = taskId.value
+  if (!id || store.loading) return
+  retryError.value = ''
   const updated = await store.retry(fromStage)
-  if (!updated || !id || taskId.value !== id) return
+  if (taskId.value !== id) return
+  if (!updated) {
+    retryError.value = store.error || '暂时无法重试，请稍后再试。'
+    return
+  }
   streamDrafts.value = {}
   streamInterrupted.value = false
   if (streamTaskId.value === id) stream.restart()
@@ -302,12 +331,18 @@ function onSectionChange(section: TaskSection): void {
   store.section = section
 }
 
-const complianceRows = computed<ComplianceRow[]>(() => store.current?.compliance_rows ?? [])
+const complianceRows = computed<ComplianceRow[]>(() => task.value?.compliance_rows ?? [])
 const complianceTable = ref<InstanceType<typeof ComplianceTable> | null>(null)
 const complianceUpdating = ref<string | null>(null)
 const complianceError = ref('')
 const recheckingCompliance = ref(false)
 const complianceNotice = ref('')
+
+async function onLocatePending(): Promise<void> {
+  if (serial.value) store.section = 'compliance'
+  await nextTick()
+  complianceTable.value?.locateFirst()
+}
 
 /** 重跑合规体检：按前后待处理数对比提示新增项，<=0 提示无新增。 */
 async function onRecheckCompliance(): Promise<void> {
@@ -322,6 +357,11 @@ async function onRecheckCompliance(): Promise<void> {
     return
   }
   const added = Math.max(0, result.pendingDelta)
+  if (serial.value) {
+    complianceNotice.value = complianceBlock.value ? '尚未取得当前版本的核验结果。'
+      : added > 0 ? `核验完成，新增 ${added} 项待处理风险。` : '核验完成，无新增待处理风险。'
+    return
+  }
   complianceNotice.value =
     added > 0 ? `合规重跑完成，新增 ${added} 项需处理` : '合规重跑完成，无新增待处理项'
 }
@@ -406,10 +446,10 @@ async function onRecheckQuality(): Promise<void> {
 }
 
 /** 导出本版：用该历史版本内容预选导出对话框。 */
-function onExportVersion(content: string): void {
+function onExportVersion(content: string, version: number): void {
   const section = activeSection.value
   exportPreset.value = { section, content }
-  exportDialog.value?.openWithPreset(section, content)
+  exportDialog.value?.openWithPreset(section, content, version)
 }
 
 function onExportClose(): void {
@@ -486,8 +526,11 @@ watch(activeSection, () => {
   gap: var(--sp-2);
 }
 
+.legacy-workflow-note { margin: 0; color: var(--c-ink-2); font-size: 13px; }
+
 .report-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .report-heading h1 { flex: 1 1 220px; min-width: 0; }
+.report-opportunity { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-control); background: var(--c-selected); color: var(--c-primary); }
 .compare-link { display: inline-flex; align-items: center; gap: var(--sp-2); text-decoration: none; }
 .compare-link .app-icon { color: var(--c-primary); }
 

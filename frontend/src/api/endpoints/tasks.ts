@@ -22,14 +22,27 @@ export interface ComplianceRow {
   row_key: string
 }
 
-export type TaskSection = 'insight' | 'listing' | 'compliance' | 'quality'
+export type ReviewSource = 'product' | 'insight' | 'listing'
+export type TaskSection = ReviewSource | 'compliance' | 'quality'
 
-/** 四段报告文本。 */
+/** 新版任务有 product，旧版任务保留 quality。 */
 export interface TaskSections {
+  product?: string
   insight: string
   listing: string
   compliance: string
-  quality: string
+  quality?: string
+}
+
+export interface ComplianceCheck {
+  status: 'pass' | 'risk' | 'manual_review'
+  summary: string
+  version: number
+}
+
+export interface ComplianceReview {
+  state: 'pending' | 'current' | 'stale'
+  checks: Partial<Record<ReviewSource, ComplianceCheck>>
 }
 
 /** 任务详情超集（GET /api/v1/tasks/{id}）。 */
@@ -41,6 +54,9 @@ export interface Task {
   error: string
   created: number
   info: TaskInfo
+  opportunity_score?: number | null
+  workflow_version?: number
+  compliance_review?: ComplianceReview
   sections: TaskSections
   compliance_rows: ComplianceRow[]
   demo: boolean

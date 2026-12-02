@@ -2,16 +2,7 @@ import { getCurrentInstance, onUnmounted, watch, type Ref } from 'vue'
 import { ApiError, get } from '@/api/client'
 import { readSse } from '@/api/sse'
 import { getTask, type Task, type TaskSection } from '@/api/endpoints/tasks'
-
-/** 四段固定顺序：进度展示与段落切换共用这一份。 */
-export const SECTION_ORDER: TaskSection[] = ['insight', 'listing', 'compliance', 'quality']
-
-export const SECTION_LABELS: Record<TaskSection, string> = {
-  insight: '市场洞察',
-  listing: '上架文案',
-  compliance: '合规体检',
-  quality: '交叉质检',
-}
+import { isSerialWorkflow, reportSection, reportStages } from '@/data/reportWorkflow'
 
 export type SectionState = 'waiting' | 'running' | 'done' | 'failed'
 
@@ -21,15 +12,20 @@ const POLL_INTERVAL_MS = 1500
  * 段落状态推导：失败段 → 当前 stage=生成中 → 已有内容=已完成 → 其余等待。
  * task 为 null（尚未载入）时四段均为等待。
  */
-export function deriveSectionStates(task: Task | null): Record<TaskSection, SectionState> {
-  const states = {} as Record<TaskSection, SectionState>
-  for (const section of SECTION_ORDER) {
+export function deriveSectionStates(task: Task | null): Partial<Record<TaskSection, SectionState>> {
+  const states: Partial<Record<TaskSection, SectionState>> = {}
+  const stages = reportStages(task?.workflow_version)
+  const activeIndex = stages.findIndex((stage) => stage === task?.stage)
+  const serial = isSerialWorkflow(task?.workflow_version)
+  for (const [index, section] of stages.entries()) {
     if (!task) {
       states[section] = 'waiting'
     } else if (task.status === 'failed' && task.stage === section) {
       states[section] = 'failed'
-    } else if (task.stage === section) {
+    } else if (task.status !== 'done' && task.stage === section) {
       states[section] = 'running'
+    } else if (serial && task.status !== 'done' && activeIndex >= 0 && index > activeIndex) {
+      states[section] = 'waiting'
     } else if (task.sections[section] || task.status === 'done') {
       states[section] = 'done'
     } else {
@@ -122,9 +118,10 @@ export function useTaskStream(
         if (type === 'status' || type === 'section') void refresh(true)
         if (type === 'section_delta' && data && typeof data === 'object') {
           const { section, offset, text } = data as Record<string, unknown>
-          if (SECTION_ORDER.includes(section as TaskSection) && typeof offset === 'number'
+          const key = reportSection(section)
+          if (key && typeof offset === 'number'
             && Number.isSafeInteger(offset) && offset >= 0 && typeof text === 'string') {
-            options.onPreview?.(section as TaskSection, offset, text)
+            options.onPreview?.(key, offset, text)
           }
         }
       })

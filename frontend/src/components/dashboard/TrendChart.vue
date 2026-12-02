@@ -1,9 +1,17 @@
 <template>
   <div class="trend-chart">
-    <p class="series-name" title="按已完成报告的机会评分均值统计">{{ label }}<span v-if="unit"> · {{ unit }}</span></p>
+    <div class="series-head">
+      <p class="series-name">百分制 · 0–100 {{ unit }}</p>
+      <p v-if="latest" class="latest-index">
+        <strong>{{ valueLabel(latest.value) }}</strong>
+        <span>{{ latest.date }} · 最近有评分</span>
+      </p>
+    </div>
     <div ref="plot" class="plot">
-      <canvas v-show="points.length" ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
-      <p v-if="!points.length" class="plot-empty" role="status">{{ emptyMessage }}</p>
+      <canvas v-show="latest" ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
+      <p v-if="!latest" class="plot-empty" role="status">
+        {{ points.length ? '该时段暂无已评分报告。' : emptyMessage }}
+      </p>
       <p class="plot-status" role="status">{{ points.length ? status : '' }}</p>
     </div>
     <div class="chart-controls" :class="{ 'chart-controls--empty': !points.length }" :aria-hidden="!points.length || undefined">
@@ -17,17 +25,26 @@
         <div class="table-wrap">
           <table>
             <caption>{{ label }}</caption>
-            <thead><tr><th scope="col">日期</th><th scope="col">数值</th></tr></thead>
+            <thead><tr><th scope="col">报告创建日</th><th scope="col">指数</th></tr></thead>
             <tbody><tr v-for="point in points" :key="point.date"><th scope="row">{{ point.date }}</th><td>{{ valueLabel(point.value) }}</td></tr></tbody>
           </table>
         </div>
       </details>
     </div>
+    <details class="index-method bento-inset">
+      <summary>评分口径</summary>
+      <div class="index-method-body">
+        <p>单份报告按需求信号、竞争空间、可验证性、证据质量和风险可控性评为 1–5 分。</p>
+        <p>指数 = 同一天已完成且有评分的报告平均分 × 20。按报告创建日（UTC+8）归组，未评分日期留空。</p>
+        <RouterLink :to="{ name: 'Skills', query: { scope: 'market' } }" class="action-button">查看相关 Skill</RouterLink>
+      </div>
+    </details>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 const props = withDefaults(defineProps<{
   label?: string
@@ -39,17 +56,25 @@ const props = withDefaults(defineProps<{
 const plot = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 const dateControlId = useId()
-const selected = ref(Math.max(0, props.points.length - 1))
+const latestIndex = computed(() => {
+  for (let index = props.points.length - 1; index >= 0; index -= 1) {
+    const value = props.points[index].value
+    if (value !== null && Number.isFinite(value)) return index
+  }
+  return -1
+})
+const latest = computed(() => props.points[latestIndex.value])
+const selected = ref(Math.max(0, latestIndex.value))
 let resize: ResizeObserver | undefined
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
-const bounds = { left: 48, right: 23, top: 35, bottom: 32 }
+const bounds = { left: 48, right: 23, top: 39, bottom: 32 }
 const selectedLabel = computed(() => {
   const point = props.points[selected.value]
   return point ? `${point.date} · ${valueLabel(point.value)}` : ''
 })
 
 function valueLabel(value: number | null): string {
-  return value === null ? '暂无数据' : `${number.format(value)}${props.unit ? ' ' + props.unit : ''}`
+  return value === null ? '未评分' : `${number.format(value)}${props.unit ? ' ' + props.unit : ''}`
 }
 
 function draw(): void {
@@ -67,10 +92,8 @@ function draw(): void {
   const { left, right, top, bottom } = bounds
   const baseline = height - bottom
   const graphWidth = width - left - right
-  const max = Math.max(1, ...props.points.flatMap(({ value }) => value !== null && Number.isFinite(value) ? [value] : []))
-  const limit = max * 1.1
   const x = (index: number) => left + graphWidth * (props.points.length > 1 ? index / (props.points.length - 1) : .5)
-  const y = (value: number) => baseline - (baseline - top) * value / limit
+  const y = (value: number) => baseline - (baseline - top) * value / 100
   const theme = getComputedStyle(element)
   const labelColor = theme.getPropertyValue('--c-ink-2').trim()
   const gridColor = theme.getPropertyValue('--c-line').trim()
@@ -79,14 +102,14 @@ function draw(): void {
   context.font = '12px system-ui'
   context.fillStyle = labelColor
   for (let tick = 0; tick <= 4; tick += 1) {
-    const value = max * tick / 4
+    const value = 25 * tick
     const at = y(value)
     context.beginPath()
     context.strokeStyle = gridColor
     context.moveTo(left, at)
     context.lineTo(width - right, at)
     context.stroke()
-    context.fillText(new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(value), 9, at + 4)
+    context.fillText(String(value), 9, at + 4)
   }
   const segments: { x: number; y: number }[][] = [[]]
   props.points.forEach(({ value }, index) => {
@@ -116,7 +139,7 @@ function draw(): void {
     context.lineWidth = 2.1
     context.lineJoin = 'round'
     context.stroke()
-    if (props.points.length <= 14) {
+    if (segment.length === 1 || props.points.length <= 14) {
       context.fillStyle = seriesColor
       for (const point of segment) {
         context.beginPath()
@@ -148,7 +171,7 @@ function draw(): void {
     context.font = '600 12px system-ui'
     const badgeWidth = context.measureText(badge).width + 16
     const badgeX = Math.max(left - 6, Math.min(width - badgeWidth - 7, at - badgeWidth / 2))
-    const badgeY = Math.max(5, y(current.value) - 30)
+    const badgeY = 7
     context.beginPath()
     context.roundRect(badgeX, badgeY, badgeWidth, 23, 7)
     context.fillStyle = tooltipColor
@@ -176,9 +199,9 @@ function pickPoint(event: PointerEvent): void {
 }
 
 watch(() => props.points, () => {
-  const latest = Math.max(0, props.points.length - 1)
-  if (selected.value === latest) draw()
-  else selected.value = latest
+  const next = Math.max(0, latestIndex.value)
+  if (selected.value === next) draw()
+  else selected.value = next
 }, { flush: 'post' })
 watch(selected, draw, { flush: 'post' })
 onMounted(() => {
@@ -193,7 +216,10 @@ onBeforeUnmount(() => resize?.disconnect())
 
 <style scoped>
 .trend-chart { display: grid; gap: var(--sp-2); min-width: 0; }
+.series-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-height: 29px; }
 .series-name { margin: 0; color: var(--c-ink-2); font-size: 13px; }
+.latest-index { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--c-ink-2); font-size: 12px; }
+.latest-index strong { font-size: 18px; color: var(--c-primary); font-variant-numeric: tabular-nums; }
 .plot { position: relative; min-width: 0; height: clamp(172px, 19vw, 216px); background: linear-gradient(160deg, #e8f3ffb0, #f3f9ffd0); border-radius: var(--r-control); }
 canvas { display: block; width: 100%; height: 100%; }
 .plot-empty { display: grid; place-items: center; height: 100%; margin: 0; padding: var(--sp-3); color: var(--c-ink-2); text-align: center; }
@@ -211,6 +237,9 @@ summary { cursor: pointer; color: var(--c-primary); min-height: 32px; line-heigh
 table { width: 100%; border-collapse: collapse; text-align: left; }
 td, th { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--c-line); }
 caption { text-align: left; padding-bottom: var(--sp-2); }
+.index-method { --bento-surface: var(--bento-tint); padding-inline: var(--sp-3); }
+.index-method-body { display: grid; gap: var(--sp-2); justify-items: start; padding-bottom: var(--sp-3); }
+.index-method-body p { margin: 0; color: var(--c-ink-2); }
 @media (max-width: 640px) {
   .chart-controls { grid-template-columns: minmax(0, 1fr); }
   .chart-selection input, summary { min-height: var(--h-control); }

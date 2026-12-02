@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from typing import Optional, Protocol
 from uuid import uuid4
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ..settings import get_settings
@@ -22,7 +23,10 @@ from .models import (
     LlmCall,
     NotificationRead,
     PersonalModelConfig,
+    PlanMembership,
+    PlanModelSelection,
     SectionRevision,
+    SkillImport,
     Task,
     TaskSection,
     UpgradeRequest,
@@ -41,6 +45,14 @@ SECTION_FIELDS = ("insight", "listing", "quality")
 COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
 RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
+
+
+class DuplicateSkillImportError(Exception):
+    """同账号同内容重复导入（数据库唯一约束兜底）。"""
+
+    def __init__(self, digest: str = ""):
+        self.digest = digest
+        super().__init__("duplicate skill import")
 
 
 class TaskRepository(Protocol):
@@ -198,6 +210,36 @@ class TaskRepository(Protocol):
         context_task_id: str = "",
     ) -> dict: ...
 
+    # M18：专业版会员权益
+    def get_plan_membership(self, user_id: str) -> Optional[dict]: ...
+
+    def upsert_plan_membership(
+        self, user_id: str, plan_id: str, status: str, starts_at: float, expires_at: float
+    ) -> dict: ...
+
+    # M18：专业版 AI 模型选择
+    def list_plan_model_selections(self, user_id: str) -> list[dict]: ...
+
+    def save_plan_model_selection(
+        self, user_id: str, capability: str, model_id: str
+    ) -> dict: ...
+
+    # M18：专业版 Skill 导入
+    def list_skill_imports(self, user_id: str) -> list[dict]: ...
+
+    def get_skill_import_by_digest(self, user_id: str, digest: str) -> Optional[dict]: ...
+
+    def create_skill_import(
+        self,
+        import_id: str,
+        user_id: str,
+        name: str,
+        description: str,
+        original_filename: str,
+        content: str,
+        digest: str,
+    ) -> dict: ...
+
 
 def _default_info() -> dict:
     """契约六字段 + languages 的默认 info。"""
@@ -314,6 +356,42 @@ def _certificate_review_to_dict(row: CertificateReview) -> dict:
     }
 
 
+def _plan_membership_to_dict(row: PlanMembership) -> dict:
+    """会员权益表行 → dict。"""
+    return {
+        "user_id": row.user_id,
+        "plan_id": row.plan_id,
+        "status": row.status,
+        "starts_at": row.starts_at,
+        "expires_at": row.expires_at,
+        "created_at": row.created_at,
+    }
+
+
+def _plan_model_selection_to_dict(row: PlanModelSelection) -> dict:
+    """模型选择表行 → dict。"""
+    return {
+        "user_id": row.user_id,
+        "capability": row.capability,
+        "model_id": row.model_id,
+        "created_at": row.created_at,
+    }
+
+
+def _skill_import_to_dict(row: SkillImport) -> dict:
+    """Skill 导入表行 → dict（含正文，仅内部使用）。"""
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "name": row.name,
+        "description": row.description,
+        "original_filename": row.original_filename,
+        "content": row.content,
+        "digest": row.digest,
+        "created_at": row.created_at,
+    }
+
+
 def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
     """快照表行 → 契约 dict（rows 原样返回，保留 row_key / action_status）。"""
     return {
@@ -400,6 +478,9 @@ class MemoryRepository:
         self._upgrade_requests: dict[tuple[str, str], dict] = {}
         self._certificate_lookups: dict[str, dict] = {}
         self._certificate_reviews: dict[str, dict] = {}
+        self._plan_memberships: dict[str, dict] = {}
+        self._plan_model_selections: dict[tuple[str, str], dict] = {}
+        self._skill_imports: dict[str, dict] = {}
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -562,6 +643,86 @@ class MemoryRepository:
         }
         self._certificate_reviews[review_id] = item
         return copy.deepcopy(item)
+
+    def get_plan_membership(self, user_id: str) -> Optional[dict]:
+        record = self._plan_memberships.get(user_id)
+        return dict(record) if record is not None else None
+
+    def upsert_plan_membership(
+        self, user_id: str, plan_id: str, status: str, starts_at: float, expires_at: float
+    ) -> dict:
+        existing = self._plan_memberships.get(user_id)
+        record = {
+            "user_id": user_id,
+            "plan_id": plan_id,
+            "status": status,
+            "starts_at": starts_at,
+            "expires_at": expires_at,
+            "created_at": existing["created_at"] if existing else time.time(),
+        }
+        self._plan_memberships[user_id] = record
+        return dict(record)
+
+    def list_plan_model_selections(self, user_id: str) -> list[dict]:
+        return [
+            dict(record)
+            for (uid, _cap), record in self._plan_model_selections.items()
+            if uid == user_id
+        ]
+
+    def save_plan_model_selection(
+        self, user_id: str, capability: str, model_id: str
+    ) -> dict:
+        key = (user_id, capability)
+        existing = self._plan_model_selections.get(key)
+        record = {
+            "user_id": user_id,
+            "capability": capability,
+            "model_id": model_id,
+            "created_at": existing["created_at"] if existing else time.time(),
+        }
+        self._plan_model_selections[key] = record
+        return dict(record)
+
+    def list_skill_imports(self, user_id: str) -> list[dict]:
+        items = [
+            dict(record)
+            for record in self._skill_imports.values()
+            if record["user_id"] == user_id
+        ]
+        items.sort(key=lambda record: record["created_at"], reverse=True)
+        return items
+
+    def get_skill_import_by_digest(self, user_id: str, digest: str) -> Optional[dict]:
+        for record in self._skill_imports.values():
+            if record["user_id"] == user_id and record["digest"] == digest:
+                return dict(record)
+        return None
+
+    def create_skill_import(
+        self,
+        import_id: str,
+        user_id: str,
+        name: str,
+        description: str,
+        original_filename: str,
+        content: str,
+        digest: str,
+    ) -> dict:
+        if self.get_skill_import_by_digest(user_id, digest) is not None:
+            raise DuplicateSkillImportError(digest)
+        record = {
+            "id": import_id,
+            "user_id": user_id,
+            "name": name,
+            "description": description,
+            "original_filename": original_filename,
+            "content": content,
+            "digest": digest,
+            "created_at": time.time(),
+        }
+        self._skill_imports[import_id] = record
+        return dict(record)
 
     def _new_task(self) -> dict:
         return {
@@ -1205,6 +1366,114 @@ class SqlRepository:
         with self._session() as session:
             session.add(row)
             result = _certificate_review_to_dict(row)
+        return result
+
+    def get_plan_membership(self, user_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(
+                select(PlanMembership).where(PlanMembership.user_id == user_id)
+            ).first()
+            return _plan_membership_to_dict(row) if row is not None else None
+
+    def upsert_plan_membership(
+        self, user_id: str, plan_id: str, status: str, starts_at: float, expires_at: float
+    ) -> dict:
+        with self._session() as session:
+            row = session.exec(
+                select(PlanMembership).where(PlanMembership.user_id == user_id)
+            ).first()
+            if row is None:
+                row = PlanMembership(
+                    user_id=user_id,
+                    plan_id=plan_id,
+                    status=status,
+                    starts_at=starts_at,
+                    expires_at=expires_at,
+                    created_at=time.time(),
+                )
+            else:
+                row.plan_id = plan_id
+                row.status = status
+                row.starts_at = starts_at
+                row.expires_at = expires_at
+            session.add(row)
+            result = _plan_membership_to_dict(row)
+        return result
+
+    def list_plan_model_selections(self, user_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(PlanModelSelection).where(PlanModelSelection.user_id == user_id)
+            ).all()
+            return [_plan_model_selection_to_dict(row) for row in rows]
+
+    def save_plan_model_selection(
+        self, user_id: str, capability: str, model_id: str
+    ) -> dict:
+        with self._session() as session:
+            row = session.exec(
+                select(PlanModelSelection)
+                .where(PlanModelSelection.user_id == user_id)
+                .where(PlanModelSelection.capability == capability)
+            ).first()
+            if row is None:
+                row = PlanModelSelection(
+                    user_id=user_id,
+                    capability=capability,
+                    model_id=model_id,
+                    created_at=time.time(),
+                )
+            else:
+                row.model_id = model_id
+            session.add(row)
+            result = _plan_model_selection_to_dict(row)
+        return result
+
+    def list_skill_imports(self, user_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(SkillImport)
+                .where(SkillImport.user_id == user_id)
+                .order_by(SkillImport.created_at.desc(), SkillImport.id.desc())
+            ).all()
+            return [_skill_import_to_dict(row) for row in rows]
+
+    def get_skill_import_by_digest(self, user_id: str, digest: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(
+                select(SkillImport)
+                .where(SkillImport.user_id == user_id)
+                .where(SkillImport.digest == digest)
+            ).first()
+            return _skill_import_to_dict(row) if row is not None else None
+
+    def create_skill_import(
+        self,
+        import_id: str,
+        user_id: str,
+        name: str,
+        description: str,
+        original_filename: str,
+        content: str,
+        digest: str,
+    ) -> dict:
+        row = SkillImport(
+            id=import_id,
+            user_id=user_id,
+            name=name,
+            description=description,
+            original_filename=original_filename,
+            content=content,
+            digest=digest,
+            created_at=time.time(),
+        )
+        try:
+            with self._session() as session:
+                session.add(row)
+                session.flush()
+                result = _skill_import_to_dict(row)
+        except IntegrityError as exc:
+            raise DuplicateSkillImportError(digest) from exc
         return result
 
     def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:

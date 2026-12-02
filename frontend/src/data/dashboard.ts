@@ -1,5 +1,3 @@
-import type { TaskSection } from '@/api/endpoints/tasks'
-
 export const reportEntries = [
   { label: '产品分析', icon: 'report', to: '/products', keywords: '产品 商品 报告 工具' },
   { label: '市场洞察', icon: 'insight', to: '/insights', keywords: '分析 趋势 类目' },
@@ -11,10 +9,6 @@ export const reportEntries = [
 ] as const
 
 export const reportHubLinks = reportEntries.slice(1, 4)
-
-export function reportSection(value: unknown): TaskSection | undefined {
-  return value === 'insight' || value === 'listing' || value === 'compliance' || value === 'quality' ? value : undefined
-}
 
 export function displayTime(iso: string): string {
   const date = new Date(iso)

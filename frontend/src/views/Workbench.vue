@@ -11,11 +11,17 @@
       <a class="example-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
     </header>
 
-    <ol class="workbench-steps bento-card" aria-label="报告流程">
-      <li aria-current="step"><AppIcon name="edit" /> 填写资料</li>
-      <li><AppIcon name="spark" /> 生成报告</li>
-      <li><AppIcon name="shield" /> 审阅并导出</li>
-    </ol>
+    <section class="workflow-plan bento-card" aria-labelledby="workflow-plan-title">
+      <h2 id="workflow-plan-title" class="card-title">四步报告流程</h2>
+      <ol class="workbench-steps">
+        <li v-for="(stage, index) in REPORT_STAGES" :key="stage" class="bento-inset">
+          <AppIcon :name="STAGE_ICONS[stage]" />
+          <strong>{{ STAGE_LABELS[stage] }}</strong>
+          <AppIcon v-if="index < REPORT_STAGES.length - 1" class="step-arrow" name="arrow" />
+          <small v-else>核验前三步的产出</small>
+        </li>
+      </ol>
+    </section>
 
     <div class="workbench-layout">
       <div class="workbench-main">
@@ -109,7 +115,7 @@ import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
-import { reportSection } from '@/data/dashboard'
+import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 import {
   emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
 } from '@/data/reportDrafts'
@@ -416,30 +422,30 @@ watch(
   gap: var(--bento-gap);
 }
 
+.workflow-plan { display: grid; gap: var(--sp-3); padding: var(--bento-padding); }
+
 .workbench-steps {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
   margin: 0;
-  padding: var(--sp-2) var(--bento-padding);
+  padding: 0;
   list-style: none;
-  color: var(--c-ink-2);
 }
 
 .workbench-steps li {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
+  min-height: var(--h-control);
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--c-ink);
 }
 
-.workbench-steps [aria-current] {
-  border-radius: var(--r-control);
-  background: var(--c-selected);
-  color: var(--c-primary);
-  font-weight: 700;
-}
+.workbench-steps .app-icon { color: var(--c-primary); }
+.workbench-steps li:last-child { --bento-surface: var(--bento-tint); }
+.workbench-steps small { grid-column: 2 / -1; color: var(--c-ink-2); }
 
 .entry-card {
   display: grid;
@@ -616,13 +622,14 @@ watch(
   }
 
   .workbench-steps {
-    gap: var(--sp-1);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .workbench-steps li {
-    gap: var(--sp-1);
-    padding-inline: var(--sp-1);
+    padding-inline: var(--sp-2);
   }
+
+  .workbench-steps .step-arrow { display: none; }
 
   .entry-cards {
     gap: var(--sp-2);

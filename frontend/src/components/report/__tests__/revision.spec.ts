@@ -125,7 +125,7 @@ beforeEach(() => {
 
   mockedGetTask.mockImplementation(async () => ({ task: serverTask }))
   mockedRevisions.mockImplementation(async (_id, section) => ({
-    current: serverTask.sections[section],
+    current: serverTask.sections[section] ?? '',
     current_time: 0,
     current_version: 1,
     history: [],
@@ -262,7 +262,7 @@ describe('RevisionHistory 版本操作', () => {
     expect(store.previewVersion).toEqual({ section: 'insight', version: 2, content: '第二版内容' })
 
     await rowButtonNamed(items[1] as ReturnType<VueWrapper['find']>, '导出本版')!.trigger('click')
-    expect(wrapper.emitted('export-version')?.[0]).toEqual(['第二版内容'])
+    expect(wrapper.emitted('export-version')?.[0]).toEqual(['第二版内容', 2])
   })
 
   it('回退历史版本并替换当前内容', async () => {

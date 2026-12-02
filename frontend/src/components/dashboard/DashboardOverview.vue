@@ -23,7 +23,7 @@
     <div class="overview-grid">
       <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
         <header class="panel-head">
-          <h2 id="trend-title"><AppIcon name="bars" /> 市场趋势概览</h2>
+          <h2 id="trend-title"><AppIcon name="bars" /> 市场机会指数</h2>
           <div class="periods" role="group" aria-label="趋势时间范围">
             <button v-for="range in ranges" :key="range" class="nav-underlined trend-period" type="button"
               :aria-pressed="days === range" @click="selectRange(range)">
@@ -85,6 +85,8 @@ const { overview, status, loading, error, load } = useMarketTrend(days)
 const canShowExample = computed(() => !loading.value && !overview.value && !example.value)
 watch(days, () => { if (!example.value) void load() }, { immediate: true })
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
+const exampleDates = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai' })
+const exampleIndex = [60, null, 80, 70, null, 80, 80]
 const view = computed<DashboardOverview | null>(() => {
   if (!example.value) return overview.value
   const now = Date.now()
@@ -95,8 +97,8 @@ const view = computed<DashboardOverview | null>(() => {
       risks: { value: 3, change: -.25 }, rating: { value: 4.6, change: .1 },
     },
     trend: { label: '市场机会指数示意', unit: '点', points: Array.from({ length: days.value }, (_, index) => ({
-      date: new Date(now - (days.value - index - 1) * 86_400_000).toISOString().slice(0, 10),
-      value: Math.round(57 + index / Math.max(1, days.value - 1) * 24 + Math.sin(index * .83) * 7 + Math.cos(index * 1.4) * 4),
+      date: exampleDates.format(now - (days.value - index - 1) * 86_400_000),
+      value: exampleIndex[exampleIndex.length - days.value + index] ?? null,
     })) },
   }
 })

@@ -23,6 +23,7 @@ import {
   type RevisionSection,
   type SectionPatchBody,
 } from '@/api/endpoints/sections'
+import { isSerialWorkflow } from '@/data/reportWorkflow'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -67,7 +68,7 @@ interface TaskState {
   pending: number | null
 }
 
-const EMPTY_SECTIONS: TaskSections = { insight: '', listing: '', compliance: '', quality: '' }
+const EMPTY_SECTIONS: TaskSections = { product: '', insight: '', listing: '', compliance: '', quality: '' }
 const RISKY_LEVELS = ['红', '黄']
 const PENDING_STATUS = '待处理'
 
@@ -79,15 +80,24 @@ function countPending(rows: ComplianceRow[]): number {
 }
 
 function emptyChatMessages(): Record<TaskSection, ChatMessage[]> {
-  return { insight: [], listing: [], compliance: [], quality: [] }
+  return { product: [], insight: [], listing: [], compliance: [], quality: [] }
 }
 
 function emptyRevisions(): Record<TaskSection, RevisionState | null> {
-  return { insight: null, listing: null, compliance: null, quality: null }
+  return { product: null, insight: null, listing: null, compliance: null, quality: null }
 }
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+function updateSection(task: Task, section: RevisionSection, content: string): Task {
+  return {
+    ...task,
+    sections: { ...task.sections, [section]: content },
+    compliance_review: isSerialWorkflow(task.workflow_version) && section !== 'quality'
+      ? { state: 'stale', checks: {} } : task.compliance_review,
+  }
 }
 
 export const useTaskStore = defineStore('task', {
@@ -199,9 +209,9 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const result = await patchSection(id, section, body)
-        const sections: TaskSections = { ...this.current.sections, [section]: result.content }
-        if (result.quality !== undefined) sections.quality = result.quality
-        this.current = { ...this.current, sections }
+        if (this.current?.id !== id) return null
+        this.current = updateSection(this.current, section, result.content)
+        if (result.quality !== undefined) this.current.sections.quality = result.quality
         await this.loadRevisions(section)
         await this.loadTask(id)
         return { section, content: result.content, quality: result.quality }
@@ -272,10 +282,8 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const { content } = await restoreVersionApi(id, section, version)
-        this.current = {
-          ...this.current,
-          sections: { ...this.current.sections, [section]: content },
-        }
+        if (this.current?.id !== id) return false
+        this.current = updateSection(this.current, section, content)
         if (this.previewVersion?.section === section) this.previewVersion = null
         await this.loadRevisions(section)
         await this.loadTask(id)

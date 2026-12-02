@@ -43,13 +43,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
-import { SECTION_LABELS, SECTION_ORDER } from '@/composables/useTaskStream'
+import type { SectionState } from '@/composables/useTaskStream'
+import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 
 const props = withDefaults(
   defineProps<{
     sections: TaskSections
     activeSection: TaskSection
     needsReview?: string[]
+    workflowVersion?: number
+    sectionStates?: Partial<Record<TaskSection, SectionState>>
   }>(),
   { needsReview: () => [] },
 )
@@ -57,14 +60,15 @@ const emit = defineEmits<{ (e: 'change', section: TaskSection): void }>()
 
 const LISTING_LABEL = '上架文案（商品详情页内容）'
 
-const items = computed(() =>
-  SECTION_ORDER.map((section) => ({
+const items = computed(() => {
+  const serial = isSerialWorkflow(props.workflowVersion)
+  return reportStages(props.workflowVersion).map((section) => ({
     section,
-    label: section === 'listing' ? LISTING_LABEL : SECTION_LABELS[section],
-    done: Boolean(props.sections[section]?.trim()),
+    label: serial ? STAGE_LABELS[section] : section === 'listing' ? LISTING_LABEL : LEGACY_STAGE_LABELS[section],
+    done: props.sectionStates ? props.sectionStates[section] === 'done' : Boolean(props.sections[section]?.trim()),
     review: props.needsReview.includes(section),
-  })),
-)
+  }))
+})
 
 function select(section: TaskSection): void {
   if (section !== props.activeSection) emit('change', section)

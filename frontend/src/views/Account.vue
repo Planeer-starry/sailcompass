@@ -4,7 +4,8 @@
       <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
       <div class="workspace-heading">
         <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
-        <p v-if="!session.user">{{ route.query.from === 'plans' ? '登录后将返回专业版页面。' : '登录后可查看和使用账号可用的 AI 能力。' }}</p>
+        <p v-if="!session.user">{{ route.query.from === 'plans' ? '登录后将返回专业版页面。'
+          : route.query.from === 'skills' ? '登录后将返回项目 Skill 导入。' : '登录后可查看和使用账号可用的 AI 能力。' }}</p>
       </div>
     </header>
 
@@ -77,8 +78,9 @@ async function signIn(): Promise<void> {
   error.value = ''
   try {
     await session.login(username.value, password.value)
-    if (session.user && route.name === 'Account' && route.query.from === 'plans') {
-      await router.replace({ name: 'Plans' })
+    if (session.user && route.name === 'Account') {
+      if (route.query.from === 'plans') await router.replace({ name: 'Plans' })
+      if (route.query.from === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
     }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0

@@ -259,3 +259,7 @@ class SalesForecastRequest(BaseModel):
     platform: str = ""
     horizon_days: int = 30
     query: str = ""
+
+class PlanModelSelectionRequest(BaseModel):
+    """M18 专业版 AI 模型选择：selections 三键 text/vision/image，值为 model_id 或 null。"""
+    selections: dict = {}
