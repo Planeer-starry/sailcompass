@@ -45,9 +45,7 @@
         </fieldset>
         <div class="actions">
           <button class="control primary" type="submit" :disabled="working">{{ pending ? '正在生成…' : '生成运营方案' }}</button>
-          <button v-if="pending" class="control" type="button" @click="stop">停止接收</button>
         </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="message" class="hint" role="status">{{ message }}</p>
       </form>
 
@@ -58,8 +56,13 @@
           <button v-if="visiblePlan && !pending" class="control" type="button" @click="copyPlan">复制 Markdown</button>
         </header>
         <p v-if="copyMessage" class="hint" role="status">{{ copyMessage }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="stopped" class="hint" role="status">已停止接收。</p>
         <div v-if="pending" class="preview-pane">
-          <p role="status">{{ streamText ? '正在接收方案…' : '品牌运营 Agent 正在整理资料…' }}</p>
+          <div class="actions">
+            <p role="status">{{ streamText ? '正在接收方案…' : '品牌运营 Agent 正在整理资料…' }}</p>
+            <button class="control" type="button" @click="stop">停止接收</button>
+          </div>
           <pre v-if="streamText">{{ streamText }}</pre>
         </div>
         <template v-else-if="visiblePlan">
@@ -106,6 +109,7 @@ const imported = ref(false)
 const working = computed(() => pending.value || importing.value)
 const error = ref('')
 const message = ref('')
+const stopped = ref(false)
 const importMessage = ref('')
 const copyMessage = ref('')
 const copyFallback = ref(false)
@@ -133,9 +137,9 @@ async function importReport(): Promise<void> {
     const { task } = await getTask(sourceId.value, request.signal)
     if (request.signal.aborted) return
     const info = task.info
-    brief.product ||= info.product.trim().slice(0, 120)
-    brief.market ||= info.market.trim().slice(0, 80)
-    brief.channel ||= info.platform.trim().slice(0, 100)
+    brief.product ||= (info.product ?? '').trim().slice(0, 120)
+    brief.market ||= (info.market ?? '').trim().slice(0, 80)
+    brief.channel ||= (info.platform ?? '').trim().slice(0, 100)
     brief.notes ||= [info.selling_points, info.params].filter(Boolean).join('\n').trim().slice(0, 800)
     imported.value = true
     importMessage.value = '已补齐空白资料，请核对后生成方案。'
@@ -148,6 +152,7 @@ async function importReport(): Promise<void> {
 
 function clearMessages(): void {
   error.value = message.value = copyMessage.value = ''
+  stopped.value = false
   copyFallback.value = false
 }
 
@@ -175,6 +180,7 @@ async function run(body: BrandPlanRequest): Promise<void> {
   active = request
   pending.value = true
   streamText.value = ''
+  focusPlan()
   try {
     const plan = await generateBrandPlan(body, request.signal, (text) => {
       if (active === request) streamText.value = text
@@ -215,7 +221,8 @@ function stop(): void {
   active = undefined
   pending.value = false
   streamText.value = ''
-  message.value = '已停止接收。'
+  stopped.value = true
+  focusPlan()
 }
 
 async function copyPlan(): Promise<void> {
