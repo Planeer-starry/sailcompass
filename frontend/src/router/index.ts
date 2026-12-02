@@ -23,7 +23,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/ask', name: 'Ask', component: Ask, props: (route) => ({ initialQuestion: route.query.q }) },
   { path: '/compare', name: 'CompetitorCompare', component: () => import('@/views/CompetitorCompare.vue') },
   { path: '/translate', name: 'Translate', component: Translate },
-  { path: '/image', name: 'ImageStudio', component: ImageStudio },
+  { path: '/image', name: 'ImageStudio', component: ImageStudio, props: (route) => ({ report: route.query.report }) },
   { path: '/help', name: 'Help', component: Help },
   { path: '/about', name: 'About', component: About },
   { path: '/account', name: 'Account', component: () => import('@/views/Account.vue') },

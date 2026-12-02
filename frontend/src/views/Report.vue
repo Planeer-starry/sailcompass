@@ -12,6 +12,9 @@
         <a v-if="task && store.ready" class="btn compare-link" :href="'#/brand-operations?report=' + encodeURIComponent(task.id)">
           <AppIcon name="spark" /> 品牌运营
         </a>
+        <a v-if="task && store.ready" class="btn compare-link" :href="'#/image?report=' + encodeURIComponent(task.id)">
+          <AppIcon name="image" /> 用报告卖点生图
+        </a>
       </div>
       <p v-if="task?.demo" class="demo-notice">{{ task.demo_notice || '当前为演示数据，仅供预览。' }}</p>
     </header>

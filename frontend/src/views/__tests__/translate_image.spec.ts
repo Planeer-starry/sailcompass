@@ -3,6 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
 vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
+vi.mock('@/api/endpoints/tasks', () => ({ getTask: vi.fn() }))
 vi.mock('@/api/endpoints/translate', () => ({ translate: vi.fn() }))
 vi.mock('@/api/endpoints/images', () => ({
   generateImages: vi.fn(),
@@ -14,6 +15,7 @@ import { getCatalog } from '@/api/endpoints/catalog'
 import type { CatalogResponse } from '@/api/endpoints/catalog'
 import { translate } from '@/api/endpoints/translate'
 import { generateImages, listImages } from '@/api/endpoints/images'
+import { getTask, type Task } from '@/api/endpoints/tasks'
 import type { ImageAsset } from '@/api/endpoints/images'
 import Translate from '@/views/Translate.vue'
 import ImageStudio from '@/views/ImageStudio.vue'
@@ -118,6 +120,8 @@ describe('Translate.vue', () => {
     await flushPromises()
 
     await wrapper.find('#tr-text').setValue('保温杯 500ml 保冷 12 小时。')
+    await wrapper.find('#tr-market').setValue('美国')
+    await wrapper.find('#tr-platform').setValue('Amazon')
     await pickLanguages(wrapper, ['英语', '德语'])
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -127,6 +131,8 @@ describe('Translate.vue', () => {
       '商品上架文案',
       ['English', 'Deutsch'],
       '',
+      '美国',
+      'Amazon',
     )
     expect(wrapper.text()).toContain('翻译完成 · 2 种语言')
     expect(wrapper.text()).toContain('保温杯 500ml，保温 12 小时。')
@@ -163,6 +169,7 @@ describe('ImageStudio.vue', () => {
     mockedGenerate.mockReset()
     mockedCatalog.mockResolvedValue(CATALOG)
     mockedTranslate.mockReset()
+    vi.mocked(getTask).mockReset()
   })
 
   it('图集来自 listImages(60)，每条含 AI 角标（demo 标演示）', async () => {
@@ -223,5 +230,28 @@ describe('ImageStudio.vue', () => {
     expect(wrapper.find('.hero img').attributes('src')).toBe('https://cdn.example.com/gen.png')
     expect(wrapper.find('.hero').text()).toContain('AI 生成')
     expect(wrapper.find('.hero').text()).toContain('演示')
+  })
+
+  it('从报告导入上架文案卖点，并将编辑后的描述交给生图接口', async () => {
+    const task: Task = {
+      id: 'test-report', status: 'done', stage: '', progress: 4, error: '', created: 1, demo: false, demo_notice: '',
+      info: { product: '保温杯', selling_points: '原始卖点', params: '', category: '', platform: '', market: '', languages: [] },
+      sections: { insight: '', listing: '## 中文上架文案\n\n### 五点描述\n- **防漏杯盖**\n- 容量 500 mL\n\n### 后台关键词\n- 不应带入', compliance: '', quality: '' },
+      compliance_rows: [],
+    }
+    const mockedTask = vi.mocked(getTask)
+    mockedTask.mockResolvedValue({ task })
+    mockedGenerate.mockResolvedValue({ images: [{ url: 'https://cdn.example.com/gen.png' }] })
+    const wrapper = mount(ImageStudio, { props: { report: task.id } })
+    await flushPromises()
+
+    expect(wrapper.get('#im-product').element).toHaveProperty('value', '保温杯')
+    expect(wrapper.get('#im-desc').element).toHaveProperty('value', '- 防漏杯盖\n- 容量 500 mL')
+    expect(mockedGenerate).not.toHaveBeenCalled()
+    await wrapper.get('#im-desc').setValue('防漏杯盖，室内自然光')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mockedGenerate).toHaveBeenCalledWith(expect.objectContaining({ description: '防漏杯盖，室内自然光' }))
+    wrapper.unmount()
   })
 })

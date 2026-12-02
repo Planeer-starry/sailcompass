@@ -9,6 +9,20 @@
     <div class="layout">
       <form class="panel" @submit.prevent="onGenerate">
         <h2 class="panel-title">生成参数</h2>
+        <section v-if="reportId" class="report-source" aria-label="来源报告">
+          <div class="report-source-head">
+            <strong>来源报告</strong>
+            <a :href="'#/report/' + encodeURIComponent(reportId)">查看报告</a>
+          </div>
+          <p v-if="reportLoading" role="status">正在读取报告卖点…</p>
+          <p v-else-if="reportError" class="form-error" role="alert">{{ reportError }}</p>
+          <template v-else-if="imported">
+            <p>{{ imported.product }} · {{ imported.from === 'listing' ? '上架文案卖点' : imported.from === 'input' ? '原始商品卖点' : '暂无可带入的卖点' }}{{ imported.demo ? ' · 演示报告' : '' }}</p>
+            <p v-if="productMismatch">当前产品名与来源报告不同，核对产品后可带入卖点。</p>
+            <button v-else-if="canAppend" class="ghost-btn compact-button" type="button" @click="appendReportPoints">追加报告卖点</button>
+          </template>
+          <p v-if="reportNotice" role="status">{{ reportNotice }}</p>
+        </section>
 
         <div class="field">
           <label class="label" for="im-product">产品名 <span class="required">必填</span></label>
@@ -38,7 +52,7 @@
         </div>
 
         <div class="field">
-          <label class="label" for="im-desc">描述（可选）</label>
+          <label class="label" for="im-desc">卖点与画面描述（可选）</label>
           <textarea
             id="im-desc"
             v-model="description"
@@ -65,7 +79,7 @@
           </figure>
         </div>
 
-        <button type="submit" class="primary-btn" :disabled="genPhase === 'loading'">
+        <button type="submit" class="primary-btn" :disabled="genPhase === 'loading' || reportLoading">
           {{ genPhase === 'loading' ? '生成中…' : '开始生成' }}
         </button>
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
@@ -151,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   generateImages,
   listImages,
@@ -159,6 +173,8 @@ import {
   type ImageKind,
   type ImageScene,
 } from '@/api/endpoints/images'
+import { getTask } from '@/api/endpoints/tasks'
+import { reportImagePrompt } from '@/data/reportImagePrompt'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -193,6 +209,12 @@ const SCENE_OPTIONS: { value: ImageScene; label: string }[] = [
 const SCENE_LABELS: Record<string, string> = { outdoor: '户外', home: '家居', gift: '礼品' }
 
 const product = ref('')
+const props = defineProps<{ report?: unknown }>()
+const reportId = computed(() => typeof props.report === 'string' ? props.report.trim() : '')
+const imported = ref<(ReturnType<typeof reportImagePrompt> & { product: string; demo: boolean }) | null>(null)
+const reportLoading = ref(false)
+const reportNotice = ref('')
+const reportError = ref('')
 const kind = ref<ImageKind>('main')
 const count = ref(1)
 const scene = ref<ImageScene>('outdoor')
@@ -213,6 +235,44 @@ const galleryError = ref('')
 const selectedIds = ref<Set<number>>(new Set())
 const batchNotice = ref('')
 
+const productMismatch = computed(() => Boolean(imported.value && product.value.trim() && product.value.trim() !== imported.value.product))
+const canAppend = computed(() => Boolean(
+  imported.value?.description && !productMismatch.value && !description.value.includes(imported.value.description),
+))
+
+function appendReportPoints(): void {
+  if (!imported.value || !canAppend.value) return
+  if (!product.value.trim()) product.value = imported.value.product
+  description.value = [description.value.trimEnd(), imported.value.description].filter(Boolean).join('\n\n')
+  reportNotice.value = '已带入报告卖点，可编辑后再生成。'
+}
+
+watch(reportId, async (id, _, onCleanup) => {
+  imported.value = null
+  reportNotice.value = ''
+  reportError.value = ''
+  reportLoading.value = Boolean(id)
+  if (!id) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  try {
+    const { task } = await getTask(id, request.signal)
+    if (request.signal.aborted) return
+    const name = task.info.product?.trim()
+    if (task.id !== id || !name || task.status !== 'done') {
+      reportError.value = '报告资料暂不可用，请使用已完成的报告或手动填写。'
+      return
+    }
+    imported.value = { ...reportImagePrompt(task), product: name, demo: Boolean(task.demo) }
+    if (!product.value.trim()) product.value = name
+    if (!description.value.trim()) appendReportPoints()
+  } catch {
+    if (!request.signal.aborted) reportError.value = '报告读取失败，可返回报告重试或手动填写。'
+  } finally {
+    if (!request.signal.aborted) reportLoading.value = false
+  }
+}, { immediate: true })
+
 async function loadGallery(): Promise<void> {
   galleryPhase.value = 'loading'
   galleryError.value = ''
@@ -227,6 +287,7 @@ async function loadGallery(): Promise<void> {
 }
 
 async function onGenerate(): Promise<void> {
+  if (reportLoading.value || genPhase.value === 'loading') return
   formError.value = ''
   batchNotice.value = ''
   if (!product.value.trim()) {
@@ -343,6 +404,23 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.report-source {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  overflow-wrap: anywhere;
+}
+.report-source-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
+.report-source a { display: inline-flex; align-items: center; min-height: var(--h-control); color: var(--c-primary); }
+.report-source a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.report-source p { margin: 0; color: var(--c-ink-2); }
+.report-source .form-error { color: var(--c-red); }
+.report-source .compact-button { justify-self: start; }
+
 .image-studio {
   display: flex;
   flex-direction: column;

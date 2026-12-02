@@ -49,6 +49,28 @@
           />
         </div>
 
+        <div class="field-row">
+          <div class="field">
+            <label class="label" for="tr-market">目标市场（可选）</label>
+            <select id="tr-market" v-model="market" class="control" aria-label="目标市场">
+              <option value="">未提供（按通用规则）</option>
+              <optgroup v-for="group in catalog.markets" :key="group.group" :label="group.group">
+                <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="tr-platform">目标平台（可选）</label>
+            <select id="tr-platform" v-model="platform" class="control" aria-label="目标平台">
+              <option value="">未提供（按通用规则）</option>
+              <optgroup v-for="group in catalog.platforms" :key="group.group" :label="group.group">
+                <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+        <p class="hint">商品上架文案会按市场与平台调整表达；其它材料类型只保留原结构与术语。</p>
+
         <fieldset class="field lang-field">
           <legend class="label">目标语言（最多 3 种，已选 {{ selected.length }}/{{ MAX_LANGS }}）</legend>
           <LoadingState v-if="catalog.loading && !catalog.languages.length" text="语言加载中…" />
@@ -172,6 +194,8 @@ const text = ref('')
 const sourceInput = ref<HTMLTextAreaElement>()
 const sourceLength = computed(() => Array.from(text.value.trim()).length)
 const terms = ref('')
+const market = ref('')
+const platform = ref('')
 const selected = ref<string[]>([])
 
 const phase = ref<Phase>('idle')
@@ -324,7 +348,14 @@ async function onSubmit(): Promise<void> {
   result.value = null
   requested.value = [...selected.value]
   try {
-    result.value = await translate(text.value.trim(), effectiveDocType.value, requested.value, terms.value.trim())
+    result.value = await translate(
+      text.value.trim(),
+      effectiveDocType.value,
+      requested.value,
+      terms.value.trim(),
+      market.value,
+      platform.value,
+    )
     phase.value = 'done'
     selectedLang.value = sections.value[0]?.lang ?? ''
   } catch (err) {
@@ -402,6 +433,13 @@ onMounted(() => {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  min-width: 0;
 }
 
 .label {
@@ -650,6 +688,10 @@ onMounted(() => {
 
 @media (max-width: 767px) {
   .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
