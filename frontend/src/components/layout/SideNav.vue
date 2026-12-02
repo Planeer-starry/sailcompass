@@ -1,11 +1,22 @@
 <template>
-  <nav class="sidenav" aria-label="主导航">
+  <nav ref="rail" class="sidenav" aria-label="主导航" :data-highlight-ready="highlight ? '' : undefined">
+    <Transition name="rail-highlight">
+      <span v-if="highlight" class="rail-highlight" aria-hidden="true"
+        :data-joined="highlight.joined"
+        :style="{
+          '--rail-highlight-x': `${highlight.left}px`,
+          '--rail-highlight-y': `${highlight.top + pull * 7}px`,
+          inlineSize: `${highlight.width}px`,
+          blockSize: `${highlight.height}px`,
+        }"
+      ></span>
+    </Transition>
     <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="sail" /><RevealText text="SailCompass" variant="wordmark" /></a>
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
           class="nav-link nav-underlined"
-          :class="{ 'nav-link--active': isReportDetail(link.to, route?.path, route?.params.section) }"
+          :data-rail-active="activePage === link.to ? '' : undefined"
           :to="link.to"
         >
           <AppIcon :name="link.icon" />
@@ -13,18 +24,22 @@
         </RouterLink>
       </li>
     </ul>
-    <details class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)">
+    <details ref="toolsMenu" class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)" @toggle="measureHighlight">
       <summary class="nav-link nav-underlined"><AppIcon name="menu" /> <span class="nav-underline">更多工具</span> <AppIcon class="summary-arrow" name="chevron" /></summary>
       <ul class="nav-list">
         <li v-for="link in toolLinks" :key="link.to">
-          <RouterLink class="nav-link nav-underlined" :to="link.to"><AppIcon :name="link.icon" /><span class="nav-underline">{{ link.label }}</span></RouterLink>
+          <RouterLink class="nav-link nav-underlined" :to="link.to" :data-rail-active="activePage === link.to ? '' : undefined">
+            <AppIcon :name="link.icon" /><span class="nav-underline">{{ link.label }}</span>
+          </RouterLink>
         </li>
       </ul>
     </details>
     <div class="rail-footer">
-      <RouterLink class="plan-link nav-underlined" :to="plansLink.to"><AppIcon :name="plansLink.icon" /> <span class="nav-underline">{{ plansLink.label }}</span><AppIcon class="plan-arrow" name="chevron" /></RouterLink>
+      <RouterLink class="plan-link nav-underlined" :to="plansLink.to" :data-rail-active="activePage === plansLink.to ? '' : undefined">
+        <AppIcon :name="plansLink.icon" /> <span class="nav-underline">{{ plansLink.label }}</span><AppIcon class="plan-arrow" name="chevron" />
+      </RouterLink>
       <RouterLink class="nav-link settings-link nav-underlined" :to="settingsLink.to"
-        :class="{ 'nav-link--active': route?.path.startsWith('/settings/') }">
+        :data-rail-active="activePage === settingsLink.to ? '' : undefined">
         <AppIcon :name="settingsLink.icon" />
         <span class="nav-underline">{{ settingsLink.label }}</span>
       </RouterLink>
@@ -33,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import RevealText from '@/components/common/RevealText.vue'
@@ -41,8 +56,46 @@ import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
+withDefaults(defineProps<{ pull?: number }>(), { pull: 0 })
 const primaryLinks = [navGroups[0].links[0], reportEntries[0], ...reportHubLinks, reportEntries[4]]
 const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link.to !== '/compare')
+const rail = ref<HTMLElement | null>(null)
+const toolsMenu = ref<HTMLDetailsElement | null>(null)
+const highlight = ref<{ top: number; left: number; width: number; height: number; joined: boolean }>()
+const activePage = computed(() => {
+  const path = route?.path
+  if (path?.startsWith('/settings/')) return settingsLink.to
+  return [...primaryLinks, ...toolLinks, plansLink, settingsLink].find(({ to }) =>
+    to === path || isReportDetail(to, path, route?.params.section),
+  )?.to
+})
+
+function measureHighlight(): void {
+  const nav = rail.value
+  const link = nav?.querySelector<HTMLElement>('[data-rail-active]')
+  if (!nav || !link?.offsetWidth) {
+    highlight.value = undefined
+    return
+  }
+  highlight.value = {
+    top: link.offsetTop,
+    left: link.offsetLeft,
+    width: link.offsetWidth,
+    height: link.offsetHeight,
+    joined: activePage.value !== settingsLink.to && activePage.value !== plansLink.to,
+  }
+}
+
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  measureHighlight()
+  if (typeof ResizeObserver === 'undefined') return
+  resize = new ResizeObserver(measureHighlight)
+  if (rail.value) resize.observe(rail.value)
+  if (toolsMenu.value) resize.observe(toolsMenu.value)
+})
+watch(activePage, measureHighlight, { flush: 'post' })
+onBeforeUnmount(() => resize?.disconnect())
 </script>
 
 <style scoped>
@@ -104,6 +157,7 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 
 .nav-link {
   position: relative;
+  z-index: 1;
   display: flex;
   width: 100%;
   min-height: var(--h-control);
@@ -130,37 +184,53 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   color: #fff;
 }
 
-.nav-link:is(.router-link-active, .nav-link--active) {
+.nav-link[data-rail-active] {
   inline-size: calc(100% + var(--sp-3));
   margin-inline-end: calc(-1 * var(--sp-3));
   border-radius: 13px 0 0 13px;
-  background: linear-gradient(90deg, #bde3ff, var(--workspace-edge));
+  background: transparent;
   color: #143f79;
   font-weight: 700;
 }
 
-.settings-link:is(.router-link-active, .nav-link--active) {
+.settings-link[data-rail-active] {
   inline-size: 100%;
   margin-inline-end: 0;
   border-radius: 13px;
 }
 
-.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::before,
-.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::after {
+.rail-highlight {
+  position: absolute;
+  z-index: 0;
+  inset: 0 auto auto 0;
+  border-radius: 13px;
+  background: linear-gradient(90deg, #bde3ff, var(--workspace-edge));
+  transform: translate3d(var(--rail-highlight-x), var(--rail-highlight-y), 0);
+  pointer-events: none;
+}
+
+.rail-highlight[data-joined="true"] { border-start-end-radius: 0; border-end-end-radius: 0; }
+
+.rail-highlight::before,
+.rail-highlight::after {
   position: absolute;
   inset-inline-end: 0;
   width: 8px;
   height: 8px;
   pointer-events: none;
+  opacity: 0;
   content: '';
 }
 
-.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::before {
+.rail-highlight[data-joined="true"]::before,
+.rail-highlight[data-joined="true"]::after { opacity: 1; }
+
+.rail-highlight::before {
   bottom: 100%;
   background: radial-gradient(circle at 0 0, transparent 7.5px, var(--workspace-edge) 8px);
 }
 
-.nav-link:not(.settings-link):is(.router-link-active, .nav-link--active)::after {
+.rail-highlight::after {
   top: 100%;
   background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--workspace-edge) 8px);
 }
@@ -173,12 +243,14 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 .more-tools .nav-list { padding-inline-start: var(--sp-2); }
 
 .rail-footer { flex: none; display: grid; gap: var(--sp-2); margin-top: auto; }
-.plan-link { display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
+.plan-link { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
 .plan-link span { font-weight: 700; }
 .plan-arrow { margin-inline-start: auto; }
 .plan-link .app-icon { color: #d3ecff; }
 .plan-link:hover { background: #173d6dc4; }
-.plan-link[aria-current="page"] { border-color: #b7dcff; background: #174374c7; }
+.plan-link[data-rail-active] { border-color: transparent; background: transparent; color: #143f79; }
+.plan-link[data-rail-active] .app-icon { color: inherit; }
+.sidenav:not([data-highlight-ready]) [data-rail-active] { background: linear-gradient(90deg, #bde3ff, var(--workspace-edge)); }
 
 .rail-brand:focus-visible,
 .nav-link:focus-visible,
@@ -187,9 +259,19 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
   outline-offset: 2px;
 }
 
-.nav-link:is(.router-link-active, .nav-link--active):focus-visible {
+:is(.nav-link, .plan-link)[data-rail-active]:focus-visible {
   outline-color: var(--c-primary);
   outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-highlight {
+    transition: transform 350ms var(--ease-arrive), inline-size 260ms var(--ease-arrive),
+      block-size 260ms var(--ease-arrive), border-radius 260ms var(--ease-arrive), opacity 150ms ease;
+  }
+
+  .rail-highlight::before, .rail-highlight::after { transition: opacity 240ms var(--ease-arrive); }
+  .rail-highlight-enter-from, .rail-highlight-leave-to { opacity: 0; }
 }
 
 </style>

@@ -1,6 +1,6 @@
 <template>
   <div class="shell" :data-home-intro="introPhase">
-    <SideNav />
+    <SideNav :pull="pull ? pull.direction * pullProgress : 0" />
     <div class="workspace">
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
       <main id="workspace-main" ref="main" class="main" tabindex="-1">
