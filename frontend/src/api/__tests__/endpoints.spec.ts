@@ -363,7 +363,7 @@ describe('api endpoints', () => {
       .mockResolvedValue(jsonResponse({ translation: '# English\nCup', demo: true }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const res = await translate('杯子', '商品上架文案', ['English'], 'cup=杯子')
+    const res = await translate('杯子', '商品上架文案', ['English'], 'cup=杯子', '英国', 'Amazon')
 
     expect(res.translation).toContain('Cup')
     expect(res.demo).toBe(true)
@@ -376,6 +376,8 @@ describe('api endpoints', () => {
         doc_type: '商品上架文案',
         languages: ['English'],
         terms: 'cup=杯子',
+        market: '英国',
+        platform: 'Amazon',
       }),
     )
   })
@@ -387,7 +389,14 @@ describe('api endpoints', () => {
     await translate('杯子', '说明书', ['English'])
 
     expect(callOf(fetchMock).init.body).toBe(
-      JSON.stringify({ text: '杯子', doc_type: '说明书', languages: ['English'], terms: '' }),
+      JSON.stringify({
+        text: '杯子',
+        doc_type: '说明书',
+        languages: ['English'],
+        terms: '',
+        market: '',
+        platform: '',
+      }),
     )
   })
 

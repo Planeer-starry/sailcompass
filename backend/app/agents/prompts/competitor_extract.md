@@ -8,6 +8,12 @@
 
 一段商品页面 HTML 文本（可能被截断到 60000 字符）。页面原始地址由调用方另行提供，不要从 HTML 里猜地址。
 
+### 抽取优先级
+
+1. 优先读取页面公开的结构化商品数据：JSON-LD（`<script type="application/ld+json">` 中 `@type` 为 `Product` 的节点：`name`、`offers.price`、`offers.priceCurrency`、`description`）与 OpenGraph / product 元标签（`og:title`、`product:price:amount`、`product:price:currency`、`og:description`）。
+2. 结构化数据缺失或与可见页面冲突时，再依据页面上明确可见的正文。
+3. 价格必须绑定到页面明确的商品变体、币种与可见报价；出现价格区间、规格不明或无法核实的，一律输出 `null`，不要猜测或取中间值。
+
 ## 三、输出格式（严格遵守）
 
 只输出一个 JSON 对象，不要任何解释、Markdown 代码块围栏或多余文字：

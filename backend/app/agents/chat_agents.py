@@ -2,6 +2,7 @@
 from ..storage import memory as task_manager
 from ..storage.llm_trace import llm_scope
 from .client import build_info_text, call_llm, call_llm_messages, load_prompt
+from .market_copy import build_translation_brief
 
 
 # ---------- 协商改写 ----------
@@ -42,14 +43,27 @@ def ask_conch(question: str, history: list, cfg=None) -> str:
 
 
 # ---------- 05 多语翻译 ----------
-def translate_text(text: str, doc_type: str, languages: list, terms: str = "", cfg=None) -> str:
-    """把说明书/上架文案/合同翻译成目标语言；每种语言附中文对照，保留参数与编号"""
+def translate_text(
+    text: str,
+    doc_type: str,
+    languages: list,
+    terms: str = "",
+    market: str = "",
+    platform: str = "",
+    cfg=None,
+) -> str:
+    """翻译说明书/上架文案/合同；上架文案按市场本地化，每种语言附中文对照"""
     system = load_prompt("translate")
     lang_text = "、".join(languages) if languages else "未指定"
     user = (
         f"材料类型：{doc_type}\n"
+        f"目标市场：{market or '未提供'}\n"
+        f"目标平台：{platform or '未提供'}\n"
         f"目标语言：{lang_text}\n"
         f"术语要求：{terms or '无'}\n\n"
-        f"原文：\n{text}"
     )
+    brief = build_translation_brief(doc_type, market, platform, languages)
+    if brief:
+        user += brief + "\n\n"
+    user += f"原文：\n{text}"
     return call_llm(system, user, temperature=0.2, cfg=cfg)

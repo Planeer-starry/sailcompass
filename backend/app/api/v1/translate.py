@@ -24,10 +24,26 @@ def translate(req: TranslateRequest, request: Request):
     if not languages:
         return JSONResponse(status_code=400, content={"error": "请选择至少 1 种目标语言"})
     if forced or not llm_config.text_ready(cfg):
-        return {"translation": demo_translate.generate_demo_translation(text, req.doc_type, languages, (req.terms or "").strip()), "demo": True}
+        return {
+            "translation": demo_translate.generate_demo_translation(
+                text,
+                req.doc_type,
+                languages,
+                (req.terms or "").strip(),
+                (req.market or "").strip(),
+                (req.platform or "").strip(),
+            ),
+            "demo": True,
+        }
     try:
         result = translate_text(
-            text, req.doc_type, languages, (req.terms or "").strip(), cfg=agent_cfg(cfg)
+            text,
+            req.doc_type,
+            languages,
+            (req.terms or "").strip(),
+            (req.market or "").strip(),
+            (req.platform or "").strip(),
+            cfg=agent_cfg(cfg),
         )
         return {"translation": result}
     except Exception as e:

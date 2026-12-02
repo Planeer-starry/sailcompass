@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Optional
+from urllib.parse import urlsplit
 
 from ..agents import call_llm_messages, load_prompt
 
@@ -20,6 +21,10 @@ MAX_COMPETITORS = 4
 EXTRACT_HTML_LIMIT = 60000
 MAX_CAVEATS = 8
 EVIDENCE_FIELDS = ("quote", "specs", "selling_points")
+# 报告上下文预算：把四段正文作为一个整体裁剪，避免一次性塞满模型上下文。
+REPORT_CONTEXT_BUDGET = 6000
+REPORT_SECTION_CAP = 2500
+REPORT_SECTION_KEYS = ("insight", "listing", "compliance", "quality")
 _SUMMARY_PREFIX = re.compile(r'\s*(?:```(?:json)?\s*)?\{\s*"summary"\s*:\s*"', re.IGNORECASE)
 _JSON_STRING_PART = re.compile(r'(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*')
 _HIGH_SURROGATE = re.compile(r'(?:\\u[dD][89aAbB][0-9a-fA-F]{2})$')
@@ -55,6 +60,9 @@ def _normalize_url(value: object, prefix: str = "") -> Optional[str]:
         return None
     if len(url) > MAX_URL:
         raise FieldValidationError(prefix + "source_url", f"来源链接不能超过 {MAX_URL} 字符")
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise FieldValidationError(prefix + "source_url", "来源链接必须是 HTTP 或 HTTPS 链接")
     return url
 
 
@@ -120,6 +128,23 @@ def build_comparisons(own: dict, competitors: list[dict]) -> list[dict]:
             }
         )
     return comparisons
+
+
+def trim_report_sections(
+    sections: dict,
+    budget: int = REPORT_CONTEXT_BUDGET,
+    cap: int = REPORT_SECTION_CAP,
+) -> dict:
+    """按总预算裁剪报告正文：仅对有内容的段均分预算，且每段不超过 cap。
+
+    结果总长度不超过 budget，保证四段正文不会一起挤爆模型上下文；空段保持空串。
+    """
+    source = {key: str((sections or {}).get(key) or "") for key in REPORT_SECTION_KEYS}
+    filled = [key for key in REPORT_SECTION_KEYS if source[key]]
+    if not filled:
+        return source
+    per_section = min(max(1, budget // len(filled)), cap)
+    return {key: (value[:per_section] if value else "") for key, value in source.items()}
 
 
 _DEMO_PRODUCT = {

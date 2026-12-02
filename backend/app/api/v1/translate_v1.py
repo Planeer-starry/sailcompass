@@ -35,13 +35,19 @@ def translate_v1(req: TranslateRequest, request: Request):
     if not languages:
         raise ApiError("VALIDATION_ERROR", "请选择至少 1 种目标语言", 400)
     terms = (req.terms or "").strip()
+    market = (req.market or "").strip()
+    platform = (req.platform or "").strip()
     if forced or not llm_config.text_ready(cfg):
         return {
-            "translation": demo_translate.generate_demo_translation(text, req.doc_type, languages, terms),
+            "translation": demo_translate.generate_demo_translation(
+                text, req.doc_type, languages, terms, market, platform
+            ),
             "demo": True,
         }
     try:
-        result = translate_text(text, req.doc_type, languages, terms, cfg=agent_cfg(cfg))
+        result = translate_text(
+            text, req.doc_type, languages, terms, market, platform, cfg=agent_cfg(cfg)
+        )
     except Exception as error:
         raise ApiError("TRANSLATE_FAILED", f"翻译失败：{_safe_message(error, cfg.get('api_key') or '')}", 500)
     return {"translation": result}
