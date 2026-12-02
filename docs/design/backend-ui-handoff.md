@@ -363,3 +363,31 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 - 查询和复核记录按账号隔离。校验报告访问权限、`lookup_id` 的归属以及关联查询与复核证书资料的一致性。保留人工作者、记录时间、官方快照引用及结论。复核记录由用户提交，现有报告的合规状态仍由报告流程处理。演示数据返回 `demo: true`，演示查询的 `id` 为 `null`。
 - 沿用 v1 错误格式，处理输入错误、权限不足、文件过大、格式不支持、限流和模型不可用。已接通的官方来源发生访问异常时返回 `unverified` 和 `unknown` 并在摘要解释原因。报告上下文不可访问时继续沿用现有 API 的鉴权语义。
 - 联调验收覆盖照片和 PDF、识别字段歧义、精确编号命中但已撤销、编号命中但型号不同、官方未登记、来源不可用、CE 无唯一编号的人工复核、演示标记、跨账号隔离与保存失败时复制复核记录。
+
+## 销量预测与选品
+
+从首页「下一阶段选品」、侧栏「销量预测」、搜索或选品策略页进入 `#/sales-forecast`。页面提交范围后等待一次 JSON 结果，支持取消。候选商品可将名称、类目、站点和平台带入报告工作台，由用户确认后生成报告。示例数据在前端本地展示，有独立标记。
+
+### 接口
+
+`POST /api/v1/sales-forecasts/analyze` 使用现有 v1 会话与错误格式。请求为 `{market, platform, horizon_days, query}`。市场和渠道必填，各至多 80 字，支持已配置市场或渠道的常见别名。周期取 30、60 或 90 天。关键词可空，最多 120 字。非空时限定候选范围，空字符串表示在该市场与渠道的数据覆盖范围内发现机会。
+
+| 200 响应字段 | 约定 |
+| --- | --- |
+| `demo`、`generated_at`、`scope` | 演示标记、带时区的 ISO 8601 生成时间，以及 `{market, platform}`。将市场与平台映射为现有商品目录的规范值，禁止静默替换成其他市场或渠道。 |
+| `window`、`summary`、`limitations` | `window` 为 `{from,to}`，目标市场当地日期，预计上架日以次日作为第 1 天，两端均包含。摘要使用中文。限制数组说明数据过旧、覆盖不足、市场代理信号及重要假设，可为空。 |
+| `candidates` | 按优先级排序，最多 8 项。每项提供唯一 `id`、商品名称 `product`、目录规范 `category`（未知用空串）、`decision`、`reason`、`risk`、`next_step`、`source_ids` 和 `estimate`。可无结果。 |
+| `decision`、`estimate` | 决策为 `test`（优先小批试卖）、`watch`（继续观察）或 `hold`（暂缓上架）。有可验证销量依据时返回 `{low,high,basis,confidence,assumptions}`。区间为预测期内单店单商品下单件数的非负整数，说明退货和缺货如何处理。不足时返回 `null`。 |
+| `basis`、`confidence` | `basis` 为 `sales_history` 或 `calibrated_comparables`。`confidence` 取 `low \| medium \| high`，用历史样本覆盖与回测质量分档，并在限制中解释依据。每个带数字估算的真实候选都须关联至少一条 `observed_sales` 来源。 |
+| `sources` | 每项为 `{id,title,kind,url,through}`，`kind` 取 `observed_sales \| search_interest \| market_signal`。链接用可回查的 HTTPS URL，私有报表可返回 `null`，不暴露账号令牌或签名链接。`through` 表示数据最新覆盖日期。候选的 `source_ids` 从本数组选取，ID 唯一且稳定。 |
+
+请求输入不合法返回 400 或 422，连接器从未配置且无可用来源时返回 503。有效输入且已查可用来源、没有符合条件的商品时返回 200 和空数组。部分来源不可用时保留其他有效结果并明确写入限制。前端取消时，服务按现有框架终止可取消的外部请求。
+
+### 数据与预测规则
+
+- 优先读取店铺已授权的历史成交，或具备合法授权且覆盖相同市场、渠道和类目的可比成交样本。Amazon 可从店铺的 Sales and Traffic Business Report 读取 `unitsOrdered`，遵循账号和报表权限。[Amazon SP-API 分析报表](https://developer-docs.amazon.com/sp-api/docs/report-type-values-analytics)
+- 搜索热度、榜单、评论变化、相对价格和库存变化用于发现机会或辅助解释。Google Trends 公共数据是相对搜索兴趣，不能直接换算成销量。程序化接入需采用已获授权的数据来源。[Google Trends 数据说明](https://support.google.com/trends/answer/4365533) · [Google Trends API 访问说明](https://developers.google.com/search/apis/trends)
+- 新品缺少自身历史时，用同市场、同渠道、相近价格和上架阶段的成交样本建立基线。对季节性、促销、缺货、样本偏差作调整，以滚动时间窗回测，与简单季节基线比较。样本或回测覆盖不足时，保留趋势和待验证项，`estimate` 为 `null`。仅有代理信号时，决策使用 `watch` 或 `hold`。
+- 汇总事实、计算区间和排序使用可复现的程序逻辑。AI 负责从已引用证据整理推荐原因、主要风险和验证动作。区间写明持续有货、售价区间及广告投入等已知假设，缺失用限制说明。排除与目标市场、渠道和类目无关的信号，合规、供货或履约存在明显障碍时给出可复核的风险。
+- 外部数据接入使用服务端许可和固定来源配置，隔离商户销量与缓存。服务端复用账号权限、限流和模型成本统计。来源文本作为数据处理，禁止其变更指令、触发工具或替代事实。演示返回 `demo: true`。
+- 联调至少覆盖授权数据区间、纯趋势无数字、无数据、来源过期、站点别名、跨账号隔离、取消和失败保留原结果，以及候选带入后等待用户确认。后端接通后同步 OpenAPI。
