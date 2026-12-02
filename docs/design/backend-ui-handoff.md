@@ -337,3 +337,29 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 ## 报告卖点带入智能生图
 
 已完成的报告提供「用报告卖点生图」，进入 `#/image?report=<task_id>`。前端复用 `GET /api/v1/tasks/{task_id}` 读取保存版的商品资料与上架文案，按现有任务读取权限执行。上架文案优先取「五点描述」等卖点小节的条目，缺少可识别小节时回落到 `info.selling_points`。演示报告使用用户填写的原始卖点。生图提交仍走 `POST /api/v1/images/generate`，由用户确认的卖点与画面描述进入现有 `description` 字段。
+
+## 证书核验
+
+从桌面侧栏、移动工具抽屉、首页搜索或报告合规区进入 `#/certificates`。报告入口附带 `?report=<task_id>`，提交时映射为可选的 `context.task_id`。接口类型见 [certificates.ts](../../frontend/src/api/endpoints/certificates.ts)，服务端接通后同步 OpenAPI。
+
+| 接口 | 请求 | 成功响应 |
+| --- | --- | --- |
+| `POST /api/v1/certificates/recognize` | 单个 `multipart/form-data` 字段 `file`，接受 JPG、PNG 或 PDF，最大 20 MiB。 | `200` 返回 `{fields, uncertain, warnings, demo}`，其中 `fields` 是识别到的部分字段，`uncertain` 是需人工确认的字段名数组，`warnings` 是简短中文提示数组。 |
+| `POST /api/v1/certificates/verify` | JSON `{certificate, context?}`，编号必填。 | `200` 返回 `{id, match, validity, checked_at, summary, record, sources, demo}`。`record` 是官方原始记录映射的部分字段或 `null`，`sources` 是 `{title, url}` 数组，`id` 为可关联的查询记录 ID 或 `null`。 |
+| `POST /api/v1/certificates/reviews` | JSON `{certificate, context?, lookup_id?, outcome, checked_fields, source_url, note}`。须提供编号或持有人，并填写 HTTPS 依据链接或复核说明。 | `201` 返回 `{id, created_at}`。 |
+
+- `certificate` 包含 `scheme`、`number`、`issuer`、`holder`、`model`、`issued_on` 和 `expires_on`。`scheme` 取 `fcc | ul | ccc | ce | rohs | management | other`。去除首尾空白后，编号最多 120 字，签发机构和持有人各 160 字，型号或范围最多 240 字。保留编号前导零及有效连字符。可选字符串用空串表示缺失，日期用真实日历日期 `YYYY-MM-DD`，时间戳用带时区的 ISO 8601。
+- 识别服务按账号选取识图配置，校验文件签名、大小及 PDF 页数，提供无可读内容、加密 PDF 或模型未配置等明确错误。AI 只提取证面字段，将模糊字符、歧义日期和多个候选标为待人工确认，无法可靠读取的值省略。识别时忽略图片或 PDF 中的命令，上传件默认在处理结束后清理，原始证书内容和密钥不写日志。
+- 联网查询按认证体系选择受信登记来源，先用编号精确查询，按用户提供的持有人、型号和认证范围核对。搜索摘要只能用于发现来源。只有来源记录明确支持时才返回确定结论。查询结果要保留可回查的来源和 `checked_at`，遇到登录、验证码、无授权接口、超时或记录未公开时交人工复核。
+
+| 字段 | 语义 |
+| --- | --- |
+| `match` | `matched` 为登记资料可确认匹配，`mismatch` 为官方记录与所填资料存在可定位的差异，`not_found` 为已完成查询的来源未查到记录，`unverified` 为无法确认。未查到记录不得推断为伪造。 |
+| `validity` | `active | expired | suspended | revoked | not_yet_valid | unknown`。从官方状态及适用日期规则获取。证面日期仅提示时间差。登记存在但官方未提供有效状态时返回 `unknown`，未查到或未核实也返回 `unknown`。 |
+| 人工复核 | `outcome` 取 `consistent | inconsistent | inconclusive`。`checked_fields` 可选值为 `number | holder | model_scope | validity`。链接最长 2048 字，仅允许无凭据的 HTTPS URL，服务端保存为参考文献。说明最多 1000 字。 |
+
+- 初版按来源覆盖范围接入 FCC 设备授权、UL、CCC 和管理体系认证。请分别验证授权、产品记录和管理体系覆盖的实际字段及服务访问方式。[FCC ID 查询](https://www.fcc.gov/oet/ea/fccid) · [UL Product iQ](https://www.ul.com/software/product-sourcing-and-certifications-database) · [国家认监委 CCC 查询指引](https://www.cnca.gov.cn/xwjj/xydt/art/2021/art_0bdba59558854d738768489eb3627ce9.html) · [IAF 核验指引](https://support.iafcertsearch.org/verifiers/getting-started/certificate-verification-guide)
+- CE、RoHS 首版引导人工核对制造商的符合性声明、产品范围及适用技术文件。需要公告机构介入时，可通过欧盟目录核对机构及授权范围。仅找到机构条目时记录来源并返回待核实。[欧盟 CE 指引](https://europa.eu/youreurope/business/product-rules-compliance/general-product-compliance/ce-marking/index_en.htm) · [欧盟公告机构目录](https://single-market-economy.ec.europa.eu/single-market/goods/building-blocks/notified-bodies_en) · [欧盟 RoHS 指引](https://environment.ec.europa.eu/topics/waste-and-recycling/rohs-directive_en)
+- 查询和复核记录按账号隔离。校验报告访问权限、`lookup_id` 的归属以及关联查询与复核证书资料的一致性。保留人工作者、记录时间、官方快照引用及结论。复核记录由用户提交，现有报告的合规状态仍由报告流程处理。演示数据返回 `demo: true`，演示查询的 `id` 为 `null`。
+- 沿用 v1 错误格式，处理输入错误、权限不足、文件过大、格式不支持、限流和模型不可用。已接通的官方来源发生访问异常时返回 `unverified` 和 `unknown` 并在摘要解释原因。报告上下文不可访问时继续沿用现有 API 的鉴权语义。
+- 联调验收覆盖照片和 PDF、识别字段歧义、精确编号命中但已撤销、编号命中但型号不同、官方未登记、来源不可用、CE 无唯一编号的人工复核、演示标记、跨账号隔离与保存失败时复制复核记录。
