@@ -15,6 +15,7 @@ export const navGroups = [
       { to: '/translate', label: '多语翻译', icon: 'translate' },
       { to: '/image', label: '智能生图', icon: 'image' },
       { to: '/brand-operations', label: '品牌运营', icon: 'spark' },
+      { to: '/certificates', label: '证书核验', icon: 'shield' },
     ],
   },
   {

@@ -454,13 +454,13 @@ watch(
 
 .guide-status {
   padding: 18px;
-  background: radial-gradient(ellipse at top right, #34478d, #172746 72%);
-  color: #fff;
+  background: var(--surface-night);
+  color: var(--c-card);
 }
 
-.guide-status .app-icon { font-size: 24px; color: #b6c6ff; }
+.guide-status .app-icon { font-size: 24px; color: var(--c-brass); }
 .guide-status h2 { margin: 8px 0 4px; font-size: var(--fs-section); }
-.guide-status p { margin: 0; color: #d8e4ff; }
+.guide-status p { margin: 0; color: var(--c-night-muted); }
 .guide-body { padding: 16px; }
 .guide-progress { display: flex; justify-content: space-between; gap: 8px; }
 .guide-body progress { width: 100%; height: 9px; accent-color: var(--c-primary); }

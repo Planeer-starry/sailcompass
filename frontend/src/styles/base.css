@@ -20,6 +20,7 @@ body {
   line-height: var(--lh-body);
   color: var(--c-ink);
   background: var(--c-bg);
+  accent-color: var(--c-primary);
 }
 
 @media (max-width: 767px) {

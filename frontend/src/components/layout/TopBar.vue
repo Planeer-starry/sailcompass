@@ -36,7 +36,7 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   gap: var(--sp-3);
   height: var(--topbar-h);
   padding: 0 clamp(20px, 3vw, 48px);
-  background: rgb(255 255 255 / 94%);
+  background: color-mix(in srgb, var(--c-card) 94%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--c-line);
 }
@@ -64,8 +64,8 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   width: 36px;
   height: 36px;
   border-radius: var(--r-control);
-  background: linear-gradient(145deg, #6579fb, #3c4cd2);
-  color: var(--c-card);
+  background: var(--c-rail);
+  color: var(--c-brass);
   font-size: 19px;
 }
 

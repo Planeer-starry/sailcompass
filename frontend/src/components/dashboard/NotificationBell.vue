@@ -71,7 +71,7 @@ async function mark(id: string): Promise<void> {
 summary { position: relative; display: grid; place-items: center; min-width: var(--h-control); min-height: var(--h-control); border: 1px solid var(--c-line); border-radius: var(--r-control); color: var(--c-primary); list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 .unread { position: absolute; top: 1px; inset-inline-end: 1px; padding: 0 4px; border-radius: 12px; font-size: 10px; line-height: 16px; font-weight: 700; color: var(--c-card); background: var(--c-red); }
-.notification-panel { position: absolute; top: calc(100% + 6px); inset-inline-end: max(12px, 2vw); width: min(350px, calc(100vw - 32px)); max-height: min(70vh, 425px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: 0 16px 34px #14275024; }
+.notification-panel { position: absolute; top: calc(100% + 6px); inset-inline-end: max(12px, 2vw); width: min(350px, calc(100vw - 32px)); max-height: min(70vh, 425px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: var(--shadow-panel); }
 h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); }
 ul { padding: 0; list-style: none; }

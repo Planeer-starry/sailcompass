@@ -7,6 +7,7 @@ export const reportEntries = [
   { label: '合规检测', icon: 'shield', to: '/report?section=compliance', keywords: '风险 合规 认证' },
   { label: '竞品分析', icon: 'compare', to: '/compare', keywords: '竞品 对比' },
   { label: '品牌运营', icon: 'spark', to: '/brand-operations', keywords: '品牌 定位 内容 营销 计划 Agent' },
+  { label: '证书核验', icon: 'shield', to: '/certificates', keywords: '证书 真伪 有效期 认证 FCC CE UL CCC RoHS' },
 ] as const
 
 export function reportSection(value: unknown): TaskSection | undefined {

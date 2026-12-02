@@ -98,9 +98,9 @@ function close(): void {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   padding: 6px max(12px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: rgb(255 255 255 / 96%);
+  background: color-mix(in srgb, var(--c-card) 96%, transparent);
   border-top: 1px solid var(--c-line);
-  box-shadow: 0 -5px 20px rgb(22 28 68 / 7%);
+  box-shadow: 0 -5px 20px rgb(16 38 48 / 7%);
   backdrop-filter: blur(12px);
 }
 
@@ -145,7 +145,7 @@ function close(): void {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgb(11 17 39 / 46%);
+  background: rgb(16 38 48 / 46%);
 }
 
 .drawer {

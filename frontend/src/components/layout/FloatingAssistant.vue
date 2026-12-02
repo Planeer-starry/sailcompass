@@ -329,7 +329,7 @@ defineExpose({ open })
   border-radius: 50%;
   background: var(--c-card);
   color: var(--c-primary);
-  box-shadow: 0 4px 16px rgb(24 38 83 / 12%);
+  box-shadow: 0 4px 16px rgb(16 38 48 / 12%);
   font: inherit;
   font-size: 17px;
   cursor: pointer;
@@ -376,7 +376,7 @@ defineExpose({ open })
   background: var(--c-card);
   font: inherit;
   color: var(--c-ink);
-  box-shadow: 0 6px 20px rgb(24 38 83 / 13%);
+  box-shadow: 0 6px 20px rgb(16 38 48 / 13%);
   font-weight: 650;
   cursor: pointer;
 }
@@ -431,7 +431,7 @@ defineExpose({ open })
   border: 1px solid var(--c-line);
   border-radius: 999px;
   background: var(--c-card);
-  box-shadow: 0 4px 16px rgb(24 38 83 / 12%);
+  box-shadow: 0 4px 16px rgb(16 38 48 / 12%);
   font-size: 12px;
   line-height: 18px;
   white-space: nowrap;
@@ -442,23 +442,23 @@ defineExpose({ open })
   display: grid;
   flex: none;
   place-items: center;
-  color: white;
-  background: radial-gradient(circle at 31% 21%, #7d8dff, #4658de 50%, #3041b2 100%);
+  color: var(--c-card);
+  background: radial-gradient(circle at 31% 21%, var(--c-primary), var(--c-rail));
 }
 
 .launcher-orb {
   width: 58px;
   height: 58px;
-  border: 1px solid #6777ec;
+  border: 1px solid var(--c-night-line);
   border-radius: 50%;
-  box-shadow: inset 0 2px 8px rgb(227 235 255 / 42%), 0 7px 21px rgb(54 70 183 / 38%);
+  box-shadow: 0 7px 18px rgb(16 38 48 / 24%);
   font-size: 28px;
   transition: transform var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .assistant-launcher:hover .launcher-orb {
   transform: translateY(-3px) rotate(-7deg);
-  box-shadow: inset 0 2px 8px rgb(227 235 255 / 45%), 0 10px 25px rgb(54 70 183 / 45%);
+  box-shadow: 0 10px 24px rgb(16 38 48 / 30%);
 }
 
 .assistant-dialog {
@@ -475,7 +475,7 @@ defineExpose({ open })
   border-radius: 22px;
   background: var(--c-card);
   color: var(--c-ink);
-  box-shadow: 0 18px 50px rgb(12 23 56 / 30%);
+  box-shadow: 0 18px 50px rgb(16 38 48 / 30%);
 }
 
 .assistant-dialog[open] {
@@ -489,7 +489,7 @@ defineExpose({ open })
 }
 
 .assistant-dialog::backdrop {
-  background: rgb(14 23 49 / 23%);
+  background: rgb(16 38 48 / 23%);
 }
 
 .assistant-panel {
@@ -535,14 +535,14 @@ defineExpose({ open })
   align-items: center;
   gap: 11px;
   padding: 12px 14px;
-  background: radial-gradient(ellipse at top right, #354aa0, #182647 74%);
+  background: var(--surface-night);
   color: white;
 }
 
 .assistant-avatar {
   width: 42px;
   height: 42px;
-  border: 1px solid #8999fd;
+  border: 1px solid var(--c-night-line);
   border-radius: 13px;
   font-size: 20px;
 }
@@ -560,7 +560,7 @@ defineExpose({ open })
 
 .assistant-identity p {
   margin: 0;
-  color: #dae4fc;
+  color: var(--c-night-muted);
   font-size: 12px;
   line-height: 17px;
 }
@@ -571,7 +571,7 @@ defineExpose({ open })
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid #697aa9;
+  border: 1px solid var(--c-night-line);
   border-radius: 12px;
   background: rgb(255 255 255 / 7%);
   color: white;
@@ -580,14 +580,14 @@ defineExpose({ open })
 }
 
 .assistant-close:hover { background: rgb(255 255 255 / 17%); }
-.assistant-close:focus-visible { outline: 2px solid #d3e0ff; outline-offset: 2px; }
+.assistant-close:focus-visible { outline: 2px solid var(--c-brass-hover); outline-offset: 2px; }
 
 .assistant-scroll {
   overflow: auto;
   overscroll-behavior: contain;
   min-width: 0;
   padding: 17px;
-  background: #f5f7fc;
+  background: var(--c-bg);
 }
 
 .assistant-welcome h3 {
@@ -656,7 +656,7 @@ defineExpose({ open })
   margin: 0;
   padding: 8px 12px;
   border-radius: 14px 14px 3px 14px;
-  background: #e8edff;
+  background: var(--c-selected);
   white-space: pre-wrap;
 }
 

@@ -59,13 +59,18 @@ function draw(): void {
   const limit = max * 1.1
   const x = (index: number) => left + graphWidth * (props.points.length > 1 ? index / (props.points.length - 1) : .5)
   const y = (value: number) => baseline - (baseline - top) * value / limit
+  const theme = getComputedStyle(element)
+  const labelColor = theme.getPropertyValue('--c-ink-2').trim()
+  const gridColor = theme.getPropertyValue('--c-line').trim()
+  const seriesColor = theme.getPropertyValue('--c-primary').trim()
+  const markerColor = theme.getPropertyValue('--c-input-line').trim()
   context.font = '12px system-ui'
-  context.fillStyle = '#53617d'
+  context.fillStyle = labelColor
   for (let tick = 0; tick <= 4; tick += 1) {
     const value = max * tick / 4
     const at = y(value)
     context.beginPath()
-    context.strokeStyle = '#e2e9f5'
+    context.strokeStyle = gridColor
     context.moveTo(left, at)
     context.lineTo(width - right, at)
     context.stroke()
@@ -80,14 +85,14 @@ function draw(): void {
     }
   })
   const gradient = context.createLinearGradient(0, top, 0, baseline)
-  gradient.addColorStop(0, '#6db3ff78')
-  gradient.addColorStop(1, '#6db3ff08')
+  gradient.addColorStop(0, `color-mix(in srgb, ${seriesColor} 20%, transparent)`)
+  gradient.addColorStop(1, 'transparent')
   for (const segment of segments) {
     if (!segment.length) continue
     context.beginPath()
     context.moveTo(segment[0].x, segment[0].y)
     for (const point of segment.slice(1)) context.lineTo(point.x, point.y)
-    context.strokeStyle = '#347dd8'
+    context.strokeStyle = seriesColor
     context.lineWidth = 2.25
     context.stroke()
     context.lineTo(segment.at(-1)!.x, baseline)
@@ -102,15 +107,15 @@ function draw(): void {
     context.beginPath()
     context.moveTo(at, top)
     context.lineTo(at, baseline)
-    context.strokeStyle = '#829ac2'
+    context.strokeStyle = markerColor
     context.lineWidth = 1
     context.stroke()
     context.beginPath()
     context.arc(at, y(current.value), 4.5, 0, Math.PI * 2)
-    context.fillStyle = '#285ec0'
+    context.fillStyle = seriesColor
     context.fill()
   }
-  context.fillStyle = '#53617d'
+  context.fillStyle = labelColor
   const indices = new Set([0, Math.floor((props.points.length - 1) / 2), props.points.length - 1])
   for (const index of indices) {
     const point = props.points[index]
@@ -141,7 +146,7 @@ onBeforeUnmount(() => resize?.disconnect())
 
 <style scoped>
 .trend-chart { display: grid; gap: var(--sp-2); min-width: 0; }
-.plot { min-width: 0; background: linear-gradient(#f3f7ff, #fff); border-radius: var(--r-control); }
+.plot { min-width: 0; background: linear-gradient(var(--c-selected), var(--c-card)); border-radius: var(--r-control); }
 canvas { display: block; width: 100%; height: clamp(160px, 20vw, 226px); }
 .chart-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .chart-selection input { flex: 1; min-width: 90px; min-height: var(--h-control); accent-color: var(--c-primary); }

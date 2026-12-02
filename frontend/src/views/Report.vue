@@ -67,6 +67,9 @@
               {{ recheckingCompliance ? '体检中…' : '重新体检' }}
             </button>
             <a class="btn compare-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
+            <a v-if="task" class="btn compare-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
+              <AppIcon name="shield" /> 证书核验
+            </a>
             <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
           </div>
           <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
@@ -461,8 +464,8 @@ watch(activeSection, () => {
   min-width: 0;
   padding: 16px;
   border-radius: var(--r-card);
-  background: radial-gradient(ellipse at top right, #30477d, #192745 70%);
-  color: #fff;
+  background: var(--surface-night);
+  color: var(--c-card);
 }
 
 .review-head h2 {
@@ -471,7 +474,7 @@ watch(activeSection, () => {
   line-height: 23px;
 }
 
-.review-head p { margin: 2px 0 0; color: #dae4fb; }
+.review-head p { margin: 2px 0 0; color: var(--c-night-muted); }
 
 .review-icon {
   display: grid;
@@ -480,8 +483,8 @@ watch(activeSection, () => {
   height: 40px;
   flex: none;
   border-radius: 12px;
-  background: #344884;
-  color: #d2dfff;
+  background: var(--c-night-lift);
+  color: var(--c-brass);
   font-size: 18px;
 }
 

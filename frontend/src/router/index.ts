@@ -36,6 +36,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/plans', name: 'Plans', component: () => import('@/views/Operations.vue'), props: { kind: 'plans' } },
   { path: '/settings', name: 'Settings', component: Settings },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
+  { path: '/certificates', name: 'CertificateVerification', component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report }) },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },
 ]
 

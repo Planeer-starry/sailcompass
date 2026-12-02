@@ -232,12 +232,12 @@ async function copyPlan(): Promise<void> {
 
 <style scoped>
 .brand-page { display: grid; gap: var(--sp-4); max-width: 1320px; min-width: 0; }
-.brand-hero { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); padding: clamp(20px,4vw,40px); border-radius: var(--r-card); background: radial-gradient(ellipse at top right,#36599b,#172846 70%); color: #fff; }
+.brand-hero { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); padding: clamp(20px,4vw,40px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
 h1,h2,p,pre { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
-h1 .app-icon { color: #a6c7ff; }
+h1 .app-icon { color: var(--c-brass); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
-.brand-hero p { margin-top: var(--sp-2); color: #dbe7ff; }
+.brand-hero p { margin-top: var(--sp-2); color: var(--c-night-muted); }
 .brand-layout { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(0,1.35fr); align-items: start; gap: var(--sp-4); }
 .panel, fieldset, .revision { display: grid; gap: var(--sp-3); min-width: 0; }
 .panel { padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }

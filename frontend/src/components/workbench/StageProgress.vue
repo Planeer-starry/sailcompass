@@ -141,7 +141,7 @@ const statusLabel = computed(() => {
 .step-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid #b9cdfa;
+  border: 2px solid var(--c-selected-line);
   border-top-color: var(--c-primary);
   border-radius: 50%;
   animation: spin 800ms linear infinite;

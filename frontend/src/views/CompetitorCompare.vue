@@ -492,7 +492,7 @@ function showExample(): void {
   min-height: 140px;
   padding: clamp(18px, 3vw, 36px);
   border-radius: var(--r-card);
-  background: radial-gradient(ellipse at 92% 0%, #354d9c, #172745 55%, #111a32);
+  background: var(--surface-night);
   color: var(--c-card);
 }
 
@@ -504,7 +504,7 @@ function showExample(): void {
 
 .compare-hero p {
   margin: var(--sp-2) 0 0;
-  color: #e0e8ff;
+  color: var(--c-night-muted);
 }
 
 .hero-art {
@@ -513,10 +513,10 @@ function showExample(): void {
   place-items: center;
   width: 70px;
   height: 70px;
-  border: 1px solid #687ac0;
+  border: 1px solid var(--c-night-line);
   border-radius: 18px;
-  background: rgb(109 135 234 / 22%);
-  color: #d5e0ff;
+  background: var(--c-night-lift);
+  color: var(--c-brass);
   font-size: 29px;
   transform: rotate(-8deg);
 }
@@ -571,7 +571,7 @@ function showExample(): void {
 }
 
 .product-card--own {
-  border-color: #aebbf3;
+  border-color: var(--c-selected-line);
 }
 
 .product-card legend {
@@ -585,7 +585,7 @@ function showExample(): void {
 }
 
 .product-card--own legend {
-  border-color: #aebbf3;
+  border-color: var(--c-selected-line);
   background: var(--c-selected);
   color: var(--c-primary);
 }

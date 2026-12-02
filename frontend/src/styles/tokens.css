@@ -1,19 +1,30 @@
 :root {
   /* 颜色 */
-  --c-ink: #141e38;
-  --c-ink-2: #53617d;
-  --c-bg: #f0f3fa;
-  --c-card: #FFFFFF;
-  --c-rail: #111a32;
-  --c-primary: #3c4bc9;
-  --c-primary-hover: #2c38aa;
-  --c-line: #d9e1ee;
-  --c-input-line: #7B8A9E;   /* 输入边线 */
-  --c-disabled: #E7ECF3;
-  --c-selected: #edf0ff;
-  --c-red: #AB252D;  --c-red-bg: #FFF0F1;
-  --c-yellow: #925300; --c-yellow-bg: #FFF4DD;
-  --c-green: #216547; --c-green-bg: #E9F6EF;
+  --c-ink: #172d35;
+  --c-ink-2: #50636b;
+  --c-bg: #f4f3ee;
+  --c-card: #fffefa;
+  --c-primary: #205c65;
+  --c-primary-hover: #174a52;
+  --c-line: #d8ded9;
+  --c-input-line: #768880;
+  --c-disabled: #e8ebe6;
+  --c-selected: #e6efed;
+  --c-selected-line: #a8c2bd;
+
+  /* 深色导航、页头与品牌强调 */
+  --c-rail: #102630;
+  --c-night-lift: #2d4d56;
+  --c-night-line: #759298;
+  --c-night-muted: #cadbdc;
+  --c-brass: #e7c994;
+  --c-brass-hover: #f3dab0;
+  --surface-night: radial-gradient(ellipse at top right, var(--c-night-lift), var(--c-rail) 76%);
+
+  /* 风险与结果 */
+  --c-red: #9e353e; --c-red-bg: #f9eaeb;
+  --c-yellow: #825213; --c-yellow-bg: #f8eddb;
+  --c-green: #286449; --c-green-bg: #e8f2e9;
   /* 字号/行高：桌面 */
   --fs-title: 28px; --lh-title: 38px;
   --fs-section: 20px; --lh-section: 28px;
@@ -31,7 +42,7 @@
   /* 布局断点 */
   --sidebar-w: 86px;
   --topbar-h: 62px;
-  --shadow-panel: 0 12px 28px rgb(24 38 83 / 10%);
+  --shadow-panel: 0 12px 28px rgb(16 38 48 / 13%);
   --motion-fast: 160ms ease-out;
   --motion-enter: 260ms cubic-bezier(.2, .65, .3, 1);
 }

@@ -96,10 +96,10 @@ onBeforeUnmount(() => { password.value = '' })
 
 <style scoped>
 .account-page { display: grid; gap: var(--sp-4); max-width: 540px; min-width: 0; }
-.account-head { display: grid; gap: var(--sp-2); padding: clamp(18px, 4vw, 32px); border-radius: var(--r-card); background: radial-gradient(ellipse at top right, #30477d, #192745 70%); color: #fff; }
-.account-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: #344884; color: #d2dfff; font-size: 22px; }
+.account-head { display: grid; gap: var(--sp-2); padding: clamp(18px, 4vw, 32px); border-radius: var(--r-card); background: var(--surface-night); color: var(--c-card); }
+.account-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: var(--c-night-lift); color: var(--c-brass); font-size: 22px; }
 .account-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
-.account-head p { color: #dae4fb; }
+.account-head p { color: var(--c-night-muted); }
 h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .account-card { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }

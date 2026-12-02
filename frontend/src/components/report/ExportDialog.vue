@@ -318,7 +318,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: var(--sp-4);
-  background: rgba(16, 34, 56, 0.45);
+  background: rgb(16 38 48 / 45%);
 }
 
 .dialog {

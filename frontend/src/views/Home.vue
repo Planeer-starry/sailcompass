@@ -58,21 +58,30 @@ import { reportEntries } from '@/data/dashboard'
 <style scoped>
 .home { display: grid; gap: var(--sp-6); min-width: 0; }
 .hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
   min-height: clamp(190px, 24vw, 286px);
   align-items: center;
   padding: clamp(20px, 4vw, 52px);
   overflow: hidden;
   border-radius: 22px;
-  background: linear-gradient(90deg, rgb(4 11 32 / 91%), rgb(4 11 32 / 62%) 48%, transparent 90%),
-    #081229 url('../assets/compass-hero.webp') center / cover no-repeat;
-  box-shadow: 0 16px 32px rgb(22 34 81 / 12%);
+  background: var(--c-rail);
+  box-shadow: var(--shadow-panel);
+}
+.hero::before, .hero::after { position: absolute; inset: 0; z-index: -1; content: ''; }
+.hero::before {
+  background: url('../assets/compass-hero.webp') center / cover no-repeat;
+  filter: saturate(.48) hue-rotate(-22deg);
+}
+.hero::after {
+  background: linear-gradient(90deg, var(--c-rail) 12%, color-mix(in srgb, var(--c-rail) 88%, transparent) 42%, color-mix(in srgb, var(--c-rail) 18%, transparent) 82%);
 }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-.hero h1 { color: #fff; font-size: clamp(29px, 4vw, 56px); font-weight: 800; line-height: 1.2; }
-.hero p { max-width: 36rem; margin: var(--sp-2) 0 var(--sp-4); color: #d9e3fa; }
-.hero-action { display: inline-flex; min-height: var(--h-control); align-items: center; gap: var(--sp-2); padding-inline: var(--sp-3); border-radius: var(--r-control); background: #c2d3ff; color: #101b43; font-weight: 750; text-decoration: none; }
-.hero-action:hover { background: #e0e8ff; }
+.hero h1 { color: var(--c-card); font-size: clamp(29px, 4vw, 56px); font-weight: 800; line-height: 1.2; }
+.hero p { max-width: 36rem; margin: var(--sp-2) 0 var(--sp-4); color: var(--c-night-muted); }
+.hero-action { display: inline-flex; min-height: var(--h-control); align-items: center; gap: var(--sp-2); padding-inline: var(--sp-3); border-radius: var(--r-control); background: var(--c-brass); color: var(--c-rail); font-weight: 750; text-decoration: none; }
+.hero-action:hover { background: var(--c-brass-hover); }
 .report-entries { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .report-entries a { display: inline-flex; align-items: center; min-height: var(--h-control); gap: var(--sp-2); padding: 0 var(--sp-3); }
 .report-entries a, .fill-links a { color: var(--c-ink); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-control); text-decoration: none; }
@@ -81,7 +90,7 @@ h1, h2, p { margin: 0; overflow-wrap: anywhere; }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
 .next-actions, .fill-section { display: grid; min-width: 0; gap: var(--sp-3); }
 .strategy, .plans { display: grid; min-width: 0; align-items: start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); }
-.strategy { background: radial-gradient(ellipse at top right,#cfe7ff, #eef6ff 65%); }
+.strategy { background: var(--c-selected); }
 .strategy > .app-icon { font-size: 24px; color: var(--c-primary); }
 .plans { grid-template-columns: auto minmax(0,1fr); background: var(--c-card); }
 .plans > .app-icon { margin-top: 4px; color: var(--c-primary); }
@@ -92,9 +101,13 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .fill-links { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--sp-3); }
 .fill-links a { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-2); padding: var(--sp-3); }
 a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.hero-action:focus-visible { outline: 2px solid var(--c-brass-hover); outline-offset: 3px; box-shadow: none; }
 @media (max-width: 770px) {
   .home { gap: var(--sp-4); }
   .home-grid, .fill-links { grid-template-columns: minmax(0,1fr); }
-  .hero { background-position: 58% center; }
+  .hero::before { background-position: 82% center; }
+  .hero::after {
+    background: linear-gradient(90deg, var(--c-rail), color-mix(in srgb, var(--c-rail) 78%, transparent));
+  }
 }
 </style>

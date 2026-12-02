@@ -1,6 +1,6 @@
 <template>
   <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="toggle" @keydown.esc.stop="close(true)">
-    <summary ref="trigger" aria-label="搜索工作台"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
+    <summary ref="trigger" aria-label="搜索产品、类目或功能"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
     <div v-if="open" class="search-panel">
       <label for="workspace-query">搜索产品、类目或功能</label>
       <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
@@ -91,7 +91,7 @@ watch([open, query], ([visible, value], _, onCleanup) => {
 <style scoped>
 summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-.search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: 0 16px 34px #14275024; }
+.search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: var(--shadow-panel); }
 label { font-weight: 650; }
 input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
 ul { margin: 0; padding: 0; list-style: none; }
