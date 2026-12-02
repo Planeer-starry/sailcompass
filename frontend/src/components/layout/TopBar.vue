@@ -4,13 +4,22 @@
       <span class="logo"><AppIcon name="compass" /></span>
       <span class="brand-name">出海罗盘 <span class="brand-en">SailCompass</span></span>
     </a>
-    <ModeBadge class="mode" />
+    <div class="account-tools">
+      <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
+      <a class="account-link" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
+        <AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" />
+        <span>{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
+      </a>
+    </div>
   </header>
 </template>
 
 <script setup lang="ts">
 import AppIcon from '@/components/common/AppIcon.vue'
+import type { AccountUser } from '@/api/endpoints/account'
 import ModeBadge from './ModeBadge.vue'
+
+defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean }>()
 </script>
 
 <style scoped>
@@ -73,10 +82,30 @@ import ModeBadge from './ModeBadge.vue'
   font-weight: 600;
 }
 
-.mode {
+.account-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   flex: none;
   margin-left: auto;
 }
+
+.mode { flex: none; }
+.account-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--h-control);
+  padding-inline: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  color: var(--c-primary);
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.account-link:hover { background: var(--c-selected); }
+.account-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 @media (max-width: 767px) {
   .topbar {
@@ -91,5 +120,12 @@ import ModeBadge from './ModeBadge.vue'
     overflow: hidden;
     clip-path: inset(50%);
   }
+
+  .account-link { padding-inline: 7px; }
+}
+
+@media (max-width: 350px) {
+  .account-link .app-icon { display: none; }
+  .topbar { padding-inline: var(--sp-3); }
 }
 </style>

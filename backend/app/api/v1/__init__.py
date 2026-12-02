@@ -17,6 +17,7 @@ from . import (
     images_v1,
     intent,
     intent_v1,
+    photo_intake_v1,
     revisions,
     sections_v1,
     settings,
@@ -59,5 +60,7 @@ router.include_router(competitors.router)
 router.include_router(ask_v1.router)
 # M10：合规规则库读取 / 新建 / 修改
 router.include_router(compliance_rules_v1.router)
+# M11：拍照录入（文档 OCR / 商品资料表识别）
+router.include_router(photo_intake_v1.router)
 
 __all__ = ["router"]

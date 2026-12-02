@@ -73,6 +73,14 @@ describe('TopBar', () => {
     expect(wrapper.text()).toContain('出海罗盘 SailCompass')
     expect(wrapper.find('.mode-badge').exists()).toBe(true)
   })
+
+  it('账号服务在线时模式徽标跟随账号的 AI 权限', async () => {
+    const wrapper = mount(TopBar, { props: { accountPolicy: true, liveAi: true } })
+    expect(wrapper.get('.mode-badge').text()).toBe('真实模型')
+    await wrapper.setProps({ liveAi: false })
+    expect(wrapper.get('.mode-badge').text()).toBe('演示模式')
+    expect(mockedGetHealth).not.toHaveBeenCalled()
+  })
 })
 
 describe('SideNav', () => {

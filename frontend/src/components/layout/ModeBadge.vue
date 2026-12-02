@@ -3,22 +3,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getHealth } from '@/api/endpoints/health'
 
 // 加载中/请求失败时默认按演示模式呈现，不阻断界面。
-const isDemo = ref(true)
+const props = defineProps<{ accountPolicy?: boolean; liveAi?: boolean }>()
+const legacyDemo = ref(true)
+const isDemo = computed(() => props.accountPolicy ? !props.liveAi : legacyDemo.value)
 
 const label = computed(() => (isDemo.value ? '演示模式' : '真实模型'))
 
-onMounted(async () => {
+watch(() => props.accountPolicy, async (active, _, onCleanup) => {
+  if (active) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
   try {
-    const health = await getHealth()
-    isDemo.value = health.mode.demo
+    const health = await getHealth(request.signal)
+    if (!request.signal.aborted) legacyDemo.value = health.mode.demo
   } catch {
-    isDemo.value = true
+    if (!request.signal.aborted) legacyDemo.value = true
   }
-})
+}, { immediate: true })
 </script>
 
 <style scoped>

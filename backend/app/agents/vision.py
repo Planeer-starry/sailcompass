@@ -125,3 +125,82 @@ def _parse_image_json(raw: str) -> Optional[dict]:
         if isinstance(data, dict):
             return data
     return None
+
+def _build_prompt_messages(image_b64: str, mime: str, prompt_name: str, instruction: str) -> list:
+    """按指定提示词构建 vision 消息，复用 data URL 图片格式。"""
+    data_url = f"data:{mime};base64,{image_b64}"
+    return [
+        {"role": "system", "content": load_prompt(prompt_name)},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": instruction},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        },
+    ]
+
+
+def _vision_ready(cfg=None) -> bool:
+    """识图三件套是否齐全：cfg 优先，否则回退环境变量。"""
+    if cfg:
+        return bool(cfg.get("vision_base_url") and cfg.get("vision_api_key") and cfg.get("vision_model"))
+    return vision_configured()
+
+
+def _clean_string_list(value) -> list:
+    """把结果中的提示列表转为非空字符串列表。"""
+    if not isinstance(value, list):
+        return []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _call_vision_json(image_bytes: bytes, mime: str, prompt_name: str, instruction: str, cfg=None) -> Optional[dict]:
+    """调用 vision 模型并解析 JSON；空内容或解析失败返回 None。"""
+    image_b64 = base64.b64encode(image_bytes).decode("ascii")
+    messages = _build_prompt_messages(image_b64, mime, prompt_name, instruction)
+    model = (cfg or {}).get("vision_model") or os.getenv("VISION_MODEL")
+    resp = _get_vision_client(cfg).chat.completions.create(
+        model=model,
+        messages=messages,
+        temperature=0.1,
+    )
+    raw = resp.choices[0].message.content
+    if not raw or not raw.strip():
+        return None
+    return _parse_image_json(raw)
+
+
+def recognize_document_text(image_bytes: bytes, mime: str, cfg=None) -> dict:
+    """文档 OCR 入口：成功返回 {"text","warnings"}，失败返回 {"error"}。"""
+    if not _vision_ready(cfg):
+        raise RuntimeError("识图未配置")
+    data = _call_vision_json(
+        image_bytes, mime, "translate_ocr", "请识别这张图片中的文档文字，只返回 JSON。", cfg
+    )
+    if data is None:
+        return {"error": "识图模型返回空内容或解析失败，请重试"}
+    if data.get("error"):
+        return {"error": str(data["error"]).strip()}
+    return {
+        "text": str(data.get("text", "")),
+        "warnings": _clean_string_list(data.get("warnings")),
+    }
+
+
+def analyze_product_table(image_bytes: bytes, mime: str, cfg=None) -> dict:
+    """商品资料表入口：成功返回 {"products","warnings"}，失败返回 {"error"}。"""
+    if not _vision_ready(cfg):
+        raise RuntimeError("识图未配置")
+    data = _call_vision_json(
+        image_bytes, mime, "product_table", "请识别这张图片中的商品资料表，只返回 JSON。", cfg
+    )
+    if data is None:
+        return {"error": "识图模型返回空内容或解析失败，请重试"}
+    if data.get("error"):
+        return {"error": str(data["error"]).strip()}
+    products = data.get("products") if isinstance(data.get("products"), list) else []
+    return {
+        "products": products,
+        "warnings": _clean_string_list(data.get("warnings")),
+    }

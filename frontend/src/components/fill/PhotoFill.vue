@@ -11,51 +11,51 @@
     </div>
     <ProductTableFill v-if="source === 'table'" :model-value="modelValue" @apply="(fields, uncertain) => emit('apply', fields, uncertain)" />
     <template v-else>
-    <p class="fill-hint">
-      上传产品图（JPG/PNG，≤20MB），识别结果会先和当前表单逐项对比，勾选后才写入。
-    </p>
+      <p class="fill-hint">
+        上传产品图（JPG/PNG，≤20MB），识别结果会先和当前表单逐项对比，勾选后才写入。
+      </p>
 
-    <label class="upload">
-      <input
-        ref="fileRef"
-        type="file"
-        accept="image/jpeg,image/png"
-        :disabled="busy"
-        @change="onFileChange"
-      />
-      <AppIcon name="camera" />
-      <span class="upload-text">{{ busy ? '识别中…' : '选择产品图' }}</span>
-    </label>
+      <label class="upload">
+        <input
+          ref="fileRef"
+          type="file"
+          accept="image/jpeg,image/png"
+          :disabled="busy"
+          @change="onFileChange"
+        />
+        <AppIcon name="camera" />
+        <span class="upload-text">{{ busy ? '识别中…' : '选择产品图' }}</span>
+      </label>
 
-    <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
-    <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
+      <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
+      <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
 
-    <div v-if="diff.length" class="diff">
-      <p class="diff-title">识别结果对比（默认不勾选，勾选后才会写入）</p>
-      <ul class="diff-list">
-        <li v-for="item in diff" :key="item.key" class="diff-row">
-          <label class="diff-check">
-            <input v-model="selected" type="checkbox" :value="item.key" />
-            <span class="diff-label">{{ item.label }}</span>
-          </label>
-          <p class="diff-values">
-            <span class="old">{{ item.before || '（未填）' }}</span>
-            <span class="arrow">→</span>
-            <span class="new">{{ item.after }}</span>
-            <span v-if="item.uncertain" class="uncertain">识别不确定，请核对</span>
-          </p>
-        </li>
-      </ul>
-      <p v-if="demo" class="fill-note">当前为示例识别数据，请核对后再写入。</p>
-      <div class="diff-actions">
-        <button type="button" class="btn-primary" :disabled="!selected.length" @click="confirm">
-          写入勾选字段
-        </button>
-        <button type="button" class="btn-ghost" @click="clear">丢弃结果</button>
+      <div v-if="diff.length" class="diff">
+        <p class="diff-title">识别结果对比（默认不勾选，勾选后才会写入）</p>
+        <ul class="diff-list">
+          <li v-for="item in diff" :key="item.key" class="diff-row">
+            <label class="diff-check">
+              <input v-model="selected" type="checkbox" :value="item.key" />
+              <span class="diff-label">{{ item.label }}</span>
+            </label>
+            <p class="diff-values">
+              <span class="old">{{ item.before || '（未填）' }}</span>
+              <span class="arrow">→</span>
+              <span class="new">{{ item.after }}</span>
+              <span v-if="item.uncertain" class="uncertain">识别不确定，请核对</span>
+            </p>
+          </li>
+        </ul>
+        <p v-if="demo" class="fill-note">当前为示例识别数据，请核对后再写入。</p>
+        <div class="diff-actions">
+          <button type="button" class="btn-primary" :disabled="!selected.length" @click="confirm">
+            写入勾选字段
+          </button>
+          <button type="button" class="btn-ghost" @click="clear">丢弃结果</button>
+        </div>
       </div>
-    </div>
 
-    <p v-if="appliedAt" class="fill-note" role="status" aria-live="polite">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
+      <p v-if="appliedAt" class="fill-note" role="status" aria-live="polite">已写入 {{ appliedCount }} 项，请在下方表单核对。</p>
     </template>
   </section>
 </template>

@@ -1,0 +1,125 @@
+<template>
+  <section class="account-page">
+    <header class="account-head">
+      <span class="account-icon"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
+      <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
+      <p v-if="!session.user">使用已开通的账号登录。管理员可使用平台配置的 AI。</p>
+    </header>
+
+    <p v-if="session.notice" class="notice" role="status">{{ session.notice }}</p>
+    <p v-if="session.status === 'checking' || session.status === 'idle'" role="status">正在确认登录状态…</p>
+    <section v-else-if="session.status === 'unavailable' || session.status === 'error'" class="account-card">
+      <p role="alert">{{ session.status === 'unavailable' ? '当前服务尚未接通账号登录。' : '账号服务暂时无法连接。' }}</p>
+      <button type="button" class="control" @click="session.restore()">重新连接</button>
+    </section>
+    <form v-else-if="!session.user" class="account-card" @submit.prevent="signIn">
+      <label>
+        用户名
+        <input v-model.trim="username" name="username" autocomplete="username" spellcheck="false" required maxlength="64" />
+      </label>
+      <label>
+        密码
+        <input v-model="password" name="password" :type="passwordVisible ? 'text' : 'password'" autocomplete="current-password" required maxlength="256" />
+      </label>
+      <label class="show-password">
+        <input v-model="passwordVisible" type="checkbox" /> 显示密码
+      </label>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <button type="submit" class="control primary" :disabled="session.busy">{{ session.busy ? '正在登录…' : '登录' }}</button>
+    </form>
+    <template v-else>
+      <section class="account-card">
+        <div class="account-identity">
+          <div><p>当前账号</p><strong>{{ session.user.username }}</strong></div>
+          <span class="role">{{ session.isAdmin ? '管理员' : '普通账号' }}</span>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <button type="button" class="control" :disabled="session.busy" @click="signOut">{{ session.busy ? '正在退出…' : '退出登录' }}</button>
+      </section>
+      <section class="account-card" aria-labelledby="account-ai-title">
+        <h2 id="account-ai-title">AI 能力</h2>
+        <p v-if="!session.isAdmin">当前账号可以使用演示模式。</p>
+        <ul v-else class="capabilities">
+          <li v-for="item in AI_CAPABILITIES" :key="item.key">
+            <div><strong>{{ item.label }}</strong><p>{{ item.description }}</p></div>
+            <span :class="{ available: session.session?.ai[item.key] }">
+              {{ session.session?.ai[item.key] ? '可用' : '暂未开通' }}
+            </span>
+          </li>
+        </ul>
+        <a v-if="session.hasLiveAI" href="#/" class="control primary">返回首页使用 AI <AppIcon name="arrow" /></a>
+      </section>
+    </template>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from 'vue'
+import { ApiError } from '@/api/client'
+import { AI_CAPABILITIES } from '@/api/endpoints/account'
+import AppIcon from '@/components/common/AppIcon.vue'
+import { useSessionStore } from '@/stores/session'
+
+const session = useSessionStore()
+const username = ref('')
+const password = ref('')
+const passwordVisible = ref(false)
+const error = ref('')
+
+async function signIn(): Promise<void> {
+  if (!username.value || !password.value || session.busy) return
+  error.value = ''
+  try {
+    await session.login(username.value, password.value)
+  } catch (cause) {
+    const status = cause instanceof ApiError ? cause.status : 0
+    error.value = status === 401 || status === 403 ? '用户名或密码无效。'
+      : status === 429 ? '登录尝试过多，请稍后重试。' : '登录失败，请稍后重试。'
+  } finally {
+    password.value = ''
+    passwordVisible.value = false
+  }
+}
+
+async function signOut(): Promise<void> {
+  error.value = ''
+  try {
+    await session.logout()
+  } catch {
+    error.value = '退出登录失败，请重试。'
+  }
+}
+
+onBeforeUnmount(() => { password.value = '' })
+</script>
+
+<style scoped>
+.account-page { display: grid; gap: var(--sp-4); max-width: 540px; min-width: 0; }
+.account-head { display: grid; gap: var(--sp-2); padding: clamp(18px, 4vw, 32px); border-radius: var(--r-card); background: radial-gradient(ellipse at top right, #30477d, #192745 70%); color: #fff; }
+.account-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; background: #344884; color: #d2dfff; font-size: 22px; }
+.account-head h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
+.account-head p { color: #dae4fb; }
+h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
+.account-card { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+label { display: grid; gap: var(--sp-1); font-weight: 650; }
+label > input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
+.show-password { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); color: var(--c-ink-2); cursor: pointer; font-weight: 500; }
+.notice, .error { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); }
+.notice { background: var(--c-selected); color: var(--c-primary); }
+.error { background: var(--c-red-bg); color: var(--c-red); }
+.account-identity, .capabilities li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.account-identity strong { font-size: var(--fs-section); overflow-wrap: anywhere; }
+.account-identity p, .capabilities p { color: var(--c-ink-2); }
+.role, .capabilities span { padding: 0 var(--sp-2); border-radius: var(--r-control); background: var(--c-bg); color: var(--c-ink-2); white-space: nowrap; }
+.role { background: var(--c-selected); color: var(--c-primary); }
+.capabilities { display: grid; padding: 0; list-style: none; }
+.capabilities li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
+.capabilities span.available { color: var(--c-green); background: var(--c-green-bg); }
+.control { justify-self: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; text-decoration: none; cursor: pointer; }
+.primary { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-card); font-weight: 650; }
+.primary:hover:not(:disabled) { background: var(--c-primary-hover); }
+.control:disabled { border-color: var(--c-line); background: var(--c-disabled); color: var(--c-ink-2); }
+.control:focus-visible, input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+form .primary { width: 100%; }
+</style>

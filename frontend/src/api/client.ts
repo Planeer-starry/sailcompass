@@ -2,6 +2,7 @@
 // X-Request-ID 追踪头、可选 X-App-Key（读取 sessionStorage）。
 
 export const APP_KEY_STORAGE_KEY = 'sailcompass_app_key'
+export const SESSION_EXPIRED_EVENT = 'sailcompass:session-expired'
 
 /** 归一化后的 API 错误，供上层按 code/status 分支处理。 */
 export class ApiError extends Error {
@@ -69,6 +70,9 @@ async function parseError(response: Response): Promise<ApiError> {
       const err = data?.error
       if (err && typeof err === 'object' && typeof err.code === 'string') {
         const message = typeof err.message === 'string' && err.message ? err.message : fallback
+        if (status === 401 && err.code === 'SESSION_EXPIRED' && typeof window !== 'undefined') {
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+        }
         return new ApiError(err.code, message, err.details, status)
       }
     }
