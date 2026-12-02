@@ -44,6 +44,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session
+         * @description 恢复登录态：访客 / 过期 Cookie 一律返回 user:null + ai 全 false。
+         */
+        get: operations["get_session_api_v1_auth_session_get"];
+        put?: never;
+        /**
+         * Login Session
+         * @description 登录：成功设置会话 Cookie 并返回会话结构；无效凭据统一 401。
+         */
+        post: operations["login_session_api_v1_auth_session_post"];
+        /**
+         * Logout Session
+         * @description 注销：撤销服务端会话 + 删除 Cookie，幂等返回 204。
+         */
+        delete: operations["logout_session_api_v1_auth_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -387,9 +415,575 @@ export interface paths {
         put?: never;
         /**
          * Test Config
-         * @description 连通测试：HTTP 200 返回 ok/error，失败原因明文返回
+         * @description 连通测试：管理员用服务端配置；普通账号/访客无权使用；旧机器调用沿用请求体。
          */
         post: operations["test_config_api_test_config_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks V1
+         * @description 任务列表：按创建时间倒序，轻量字段。
+         */
+        get: operations["list_tasks_v1_api_v1_tasks_get"];
+        put?: never;
+        /**
+         * Create Task V1
+         * @description 创建任务并立刻返回任务快照；生成在后台执行（复用旧 /api/generate 逻辑）。
+         */
+        post: operations["create_task_v1_api_v1_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task V1
+         * @description 任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。
+         */
+        get: operations["get_task_v1_api_v1_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Trace V1
+         * @description 任务 LLM 调用证据：按任务读取 llm_call 记录 + result.tool_trace（只读）。
+         */
+        get: operations["get_task_trace_v1_api_v1_tasks__task_id__trace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Usage V1
+         * @description Return only report-linked aggregate billing data.
+         */
+        get: operations["get_task_usage_v1_api_v1_tasks__task_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Task V1
+         * @description 重试：按失败段/显式起始段恢复，前置段只读复用。
+         */
+        post: operations["retry_task_v1_api_v1_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/compliance/{row_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Compliance V1
+         * @description 合规条目状态落库，返回更新行与该任务当前红黄待处理数。
+         */
+        patch: operations["patch_compliance_v1_api_v1_tasks__task_id__compliance__row_key__patch"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Task V1
+         * @description 导出报告：不传 versions 走当前版旧行为，传 versions 按历史正文 + 匹配快照校验。
+         */
+        post: operations["export_task_v1_api_v1_tasks__task_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/intent/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Intent V1
+         * @description 一句话解析：演示模式走规则，正常模式调 intent prompt 并做 JSON 容错。
+         */
+        post: operations["parse_intent_v1_api_v1_intent_parse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Image V1
+         * @description 识图：multipart file 字段，demo 返回内置结果，非 demo 调 vision 模型。
+         */
+        post: operations["analyze_image_v1_api_v1_images_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Image V1
+         * @description 生图：演示模式本地合成，真实模式调生图模型；每张结果落 image_asset。
+         */
+        post: operations["generate_image_v1_api_v1_images_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Images V1
+         * @description 已生成的图片列表：image_asset 按创建时间倒序，limit 夹到 1..60。
+         */
+        get: operations["list_images_v1_api_v1_images_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/sections/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Section V1
+         * @description 整段改写：优先 instruction（模型改写并重算质检），仅 content 时直接替换内容。
+         */
+        patch: operations["patch_section_v1_api_v1_tasks__task_id__sections__section__patch"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/sections/{section}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Revisions V1
+         * @description 某段当前内容与历史版本（升序，含首版）。
+         */
+        get: operations["list_revisions_v1_api_v1_tasks__task_id__sections__section__revisions_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Revisions V1
+         * @description 删除指定历史版本（可多选）；当前版不在历史里，不受影响。
+         */
+        delete: operations["delete_revisions_v1_api_v1_tasks__task_id__sections__section__revisions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/sections/{section}/revisions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Revision V1
+         * @description 回退到历史版本：当前版先补存历史，再恢复目标内容。
+         */
+        post: operations["restore_revision_v1_api_v1_tasks__task_id__sections__section__revisions__version__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/quality/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Quality V1
+         * @description 只重算第 4 段质检，不改前两段；成功后清除 quality 的待复核标记。
+         */
+        post: operations["recheck_quality_v1_api_v1_tasks__task_id__quality_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat V1
+         * @description 小海螺追问：只依据当前段报告内容回答；演示模式固定答案后落库。
+         */
+        post: operations["chat_v1_api_v1_tasks__task_id__chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/compliance/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Compliance V1
+         * @description 重跑合规体检：新增/变化的行回「待处理」，命中的旧状态保留。
+         */
+        post: operations["recheck_compliance_v1_api_v1_tasks__task_id__compliance_recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Translate V1
+         * @description 多语翻译：演示模式返回术语表占位，真实模式调文本模型。
+         */
+        post: operations["translate_v1_api_v1_translate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Settings V1
+         * @description 连通测试：管理员用服务端配置测试；普通账号/访客无权使用；旧机器调用沿用请求体。
+         */
+        post: operations["test_settings_v1_api_v1_settings_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings V1
+         * @description 当前服务端模型配置：managed 由开关决定，providers 只暴露 host / model / configured。
+         */
+        get: operations["get_settings_v1_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Competitor
+         * @description 按链接抓取公开商品页并抽取结构化资料；演示模式不访问外网。
+         */
+        post: operations["import_competitor_api_v1_competitors_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compare Competitors
+         * @description 自家产品与 1–4 个竞品对比，按需追加 AI 分析。
+         */
+        post: operations["compare_competitors_api_v1_competitors_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask V1
+         * @description 小罗盘问答 v1：校验通过后按演示模式或真实模型返回 {answer, demo}。
+         */
+        post: operations["ask_v1_api_v1_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compliance/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Compliance Rules V1
+         * @description 返回含停用记录在内的完整规则列表与当前是否可写。
+         */
+        get: operations["list_compliance_rules_v1_api_v1_compliance_rules_get"];
+        put?: never;
+        /** Create Compliance Rule V1 */
+        post: operations["create_compliance_rule_v1_api_v1_compliance_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/compliance/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Compliance Rule V1 */
+        patch: operations["update_compliance_rule_v1_api_v1_compliance_rules__rule_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/translate/ocr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Translate Ocr V1
+         * @description 拍摄文档 OCR：校验上传 → 演示分支 → 503 判定 → 视觉识别 → 归一化。
+         */
+        post: operations["translate_ocr_v1_api_v1_translate_ocr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/analyze-table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Analyze Table V1
+         * @description 商品资料表识别：校验上传 → 演示分支 → 503 判定 → 视觉识别 → 归一化。
+         */
+        post: operations["analyze_table_v1_api_v1_images_analyze_table_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description 返回 Prometheus 抓取格式：请求数、LLM 调用与耗时、任务状态。
+         */
+        get: operations["metrics_api_v1_metrics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -405,7 +999,7 @@ export interface paths {
         };
         /**
          * Index
-         * @description 首页：读取 frontend/index.html 并替换构建版本号
+         * @description 首页：读构建产物或旧站 index.html，并替换构建版本号
          */
         get: operations["index__get"];
         put?: never;
@@ -440,6 +1034,21 @@ export interface components {
             /** File */
             file?: string | null;
         };
+        /** Body_analyze_image_v1_api_v1_images_analyze_post */
+        Body_analyze_image_v1_api_v1_images_analyze_post: {
+            /** File */
+            file?: string | null;
+        };
+        /** Body_analyze_table_v1_api_v1_images_analyze_table_post */
+        Body_analyze_table_v1_api_v1_images_analyze_table_post: {
+            /** File */
+            file?: string | null;
+        };
+        /** Body_translate_ocr_v1_api_v1_translate_ocr_post */
+        Body_translate_ocr_v1_api_v1_translate_ocr_post: {
+            /** File */
+            file?: string | null;
+        };
         /**
          * ChatRequest
          * @description 追问请求：某个任务某个 Tab 的一句提问
@@ -451,6 +1060,122 @@ export interface components {
             tab: string;
             /** Question */
             question: string;
+        };
+        /**
+         * ChatV1Request
+         * @description M4a v1 追问请求：section 缺省 insight
+         */
+        ChatV1Request: {
+            /**
+             * Section
+             * @default insight
+             */
+            section: string | null;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+        };
+        /**
+         * ComparisonProductModel
+         * @description M8a v1 竞品产品：字段类型宽松，业务校验交给 domain
+         */
+        ComparisonProductModel: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Quote */
+            quote?: {
+                [key: string]: unknown;
+            } | null;
+            /** Specs */
+            specs?: string | null;
+            /** Selling Points */
+            selling_points?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /**
+         * CompetitorCompareRequest
+         * @description M8a v1 竞品对比：自家产品 + 1–4 个竞品 + 是否追加 AI 分析
+         */
+        CompetitorCompareRequest: {
+            /**
+             * @default {
+             *       "name": ""
+             *     }
+             */
+            own_product: components["schemas"]["ComparisonProductModel"];
+            /**
+             * Competitors
+             * @default []
+             */
+            competitors: components["schemas"]["ComparisonProductModel"][];
+            /**
+             * Analyze
+             * @default true
+             */
+            analyze: boolean;
+            report_context?: components["schemas"]["ReportContext"] | null;
+        };
+        /**
+         * CompetitorImportRequest
+         * @description M8a v1 竞品链接导入：只收 url
+         */
+        CompetitorImportRequest: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+        };
+        /**
+         * ComplianceStatusRequest
+         * @description M3a v1 合规处理状态：待处理 / 已整改 / 不适用 / 已确认
+         */
+        ComplianceStatusRequest: {
+            /** Status */
+            status: string;
+        };
+        /** CostAmount */
+        CostAmount: {
+            /** Currency */
+            currency: string;
+            /** Amount Micros */
+            amount_micros: number;
+        };
+        /**
+         * ExportRequest
+         * @description M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖 + 可选段落版本
+         */
+        ExportRequest: {
+            /**
+             * Format
+             * @default docx
+             */
+            format: string;
+            /**
+             * Sections
+             * @default []
+             */
+            sections: string[];
+            /**
+             * Contents
+             * @default {}
+             */
+            contents: {
+                [key: string]: unknown;
+            };
+            /**
+             * Versions
+             * @default {}
+             */
+            versions: {
+                [key: string]: number;
+            };
         };
         /**
          * GenerateImageRequest
@@ -529,6 +1254,22 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * LoginRequest
+         * @description 登录请求：用户名去首尾空白，密码原样校验（长度在路由层校验）。
+         */
+        LoginRequest: {
+            /**
+             * Username
+             * @default
+             */
+            username: string;
+            /**
+             * Password
+             * @default
+             */
+            password: string;
+        };
+        /**
          * ParseIntentRequest
          * @description 一句话需求描述
          */
@@ -543,6 +1284,19 @@ export interface components {
         RecheckRequest: {
             /** Task Id */
             task_id: string;
+        };
+        /** ReportContext */
+        ReportContext: {
+            /** Task Id */
+            task_id: string;
+        };
+        /**
+         * RetryRequest
+         * @description M8b v1 重试请求：from_stage 可选，缺省时按失败段或任务当前 stage 恢复
+         */
+        RetryRequest: {
+            /** From Stage */
+            from_stage?: string | null;
         };
         /** ReviseRequest */
         ReviseRequest: {
@@ -560,6 +1314,111 @@ export interface components {
              * @default []
              */
             versions: number[];
+        };
+        /**
+         * RevisionVersionsRequest
+         * @description M4a v1 删除历史版本：要删除的版本号列表
+         */
+        RevisionVersionsRequest: {
+            /**
+             * Versions
+             * @default []
+             */
+            versions: number[];
+        };
+        /**
+         * RuleWriteRequest
+         * @description M10 规则库写入请求：字段宽松，业务校验与归一交给 domain.rules
+         */
+        RuleWriteRequest: {
+            /** Kind */
+            kind?: string | null;
+            /** Value */
+            value?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Market */
+            market?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+        };
+        /**
+         * SectionPatchRequest
+         * @description M4a v1 段落改写：优先 instruction（模型改写），仅 content 时直接替换
+         */
+        SectionPatchRequest: {
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
+            /** Content */
+            content?: string | null;
+        };
+        /** SectionUsage */
+        SectionUsage: {
+            /** Calls */
+            calls: number;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Costs */
+            costs: components["schemas"]["CostAmount"][];
+            /** Section */
+            section: ("insight" | "listing" | "compliance" | "quality") | null;
+        };
+        /**
+         * TaskCreateRequest
+         * @description M3a v1 创建任务请求：字段与旧 GenerateRequest 一致，product 必填
+         */
+        TaskCreateRequest: {
+            /** Product */
+            product: string;
+            /**
+             * Selling Points
+             * @default
+             */
+            selling_points: string;
+            /**
+             * Params
+             * @default
+             */
+            params: string;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Platform
+             * @default
+             */
+            platform: string;
+            /**
+             * Market
+             * @default
+             */
+            market: string;
+            /**
+             * Languages
+             * @default []
+             */
+            languages: string[];
+        };
+        /** TaskUsageResponse */
+        TaskUsageResponse: {
+            /** Demo */
+            demo: boolean;
+            totals: components["schemas"]["UsageTotals"];
+            /** Breakdown */
+            breakdown: components["schemas"]["SectionUsage"][];
         };
         /**
          * TestConfigRequest
@@ -584,7 +1443,7 @@ export interface components {
         };
         /**
          * TranslateRequest
-         * @description 05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语
+         * @description 05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台
          */
         TranslateRequest: {
             /**
@@ -607,6 +1466,29 @@ export interface components {
              * @default
              */
             terms: string;
+            /**
+             * Market
+             * @default
+             */
+            market: string;
+            /**
+             * Platform
+             * @default
+             */
+            platform: string;
+        };
+        /** UsageTotals */
+        UsageTotals: {
+            /** Calls */
+            calls: number;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Unpriced Calls */
+            unpriced_calls: number;
+            /** Costs */
+            costs: components["schemas"]["CostAmount"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -651,6 +1533,79 @@ export interface operations {
         };
     };
     catalog_api_v1_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_session_api_v1_auth_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    login_session_api_v1_auth_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_session_api_v1_auth_session_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -765,13 +1720,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description JSON SSE events: status, section_delta, section, done */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                    "text/event-stream": string;
                 };
             };
             /** @description Validation Error */
@@ -1286,6 +2242,993 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_v1_api_v1_tasks_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_task_v1_api_v1_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_v1_api_v1_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_trace_v1_api_v1_tasks__task_id__trace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_usage_v1_api_v1_tasks__task_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskUsageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_task_v1_api_v1_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_compliance_v1_api_v1_tasks__task_id__compliance__row_key__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                row_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplianceStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_task_v1_api_v1_tasks__task_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parse_intent_v1_api_v1_intent_parse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParseIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_image_v1_api_v1_images_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_analyze_image_v1_api_v1_images_analyze_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_image_v1_api_v1_images_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateImageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_images_v1_api_v1_images_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_section_v1_api_v1_tasks__task_id__sections__section__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_revisions_v1_api_v1_tasks__task_id__sections__section__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_revisions_v1_api_v1_tasks__task_id__sections__section__revisions_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionVersionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_revision_v1_api_v1_tasks__task_id__sections__section__revisions__version__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                section: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_quality_v1_api_v1_tasks__task_id__quality_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_v1_api_v1_tasks__task_id__chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatV1Request"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_compliance_v1_api_v1_tasks__task_id__compliance_recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_v1_api_v1_translate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_settings_v1_api_v1_settings_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_v1_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    import_competitor_api_v1_competitors_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_competitors_api_v1_competitors_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitorCompareRequest"];
+            };
+        };
+        responses: {
+            /** @description Comparison JSON or analysis SSE: summary_delta, done, error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_v1_api_v1_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_compliance_rules_v1_api_v1_compliance_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_compliance_rule_v1_api_v1_compliance_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_compliance_rule_v1_api_v1_compliance_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    translate_ocr_v1_api_v1_translate_ocr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_translate_ocr_v1_api_v1_translate_ocr_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_table_v1_api_v1_images_analyze_table_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_analyze_table_v1_api_v1_images_analyze_table_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics_api_v1_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
