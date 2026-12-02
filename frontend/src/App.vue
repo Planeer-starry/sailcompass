@@ -53,12 +53,15 @@ void session.restore()
 .workspace {
   flex: 1 1 auto;
   min-width: 0;
+  position: relative;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #f2f8ff, #e9f3ff 68%);
 }
 
 .main {
   max-width: 1640px;
   margin-inline: auto;
-  padding: clamp(20px, 2.5vw, 38px) clamp(20px, 3vw, 48px) 40px;
+  padding: var(--sp-6) var(--workspace-gutter) 40px;
 }
 
 .main > :deep(*) {
@@ -66,14 +69,29 @@ void session.restore()
 }
 
 @media (max-width: 1023px) {
+  .workspace { border-radius: 0; }
   .main {
     padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
 
+@media (min-width: 1024px) {
+  .shell {
+    max-width: 1700px;
+    min-height: calc(100dvh - 48px);
+    margin: 24px auto;
+    width: calc(100% - clamp(44px, 7vw, 120px));
+    border: 1px solid #f3faff;
+    border-radius: 27px;
+    background: #d3e7fc;
+    box-shadow: 0 22px 60px rgb(38 92 159 / 12%);
+  }
+}
+
 @media (max-width: 767px) {
+  .workspace { --workspace-gutter: var(--sp-4); }
   .main {
-    padding-inline: var(--sp-4);
+    padding-top: var(--sp-4);
   }
 }
 </style>

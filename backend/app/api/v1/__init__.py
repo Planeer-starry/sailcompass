@@ -2,6 +2,7 @@
 from fastapi import APIRouter
 
 from . import (
+    account_models,
     ask,
     ask_v1,
     auth,
@@ -12,6 +13,7 @@ from . import (
     compliance_rules_v1,
     compliance_v1,
     competitors,
+    dashboard,
     exports,
     health,
     images,
@@ -64,5 +66,8 @@ router.include_router(ask_v1.router)
 router.include_router(compliance_rules_v1.router)
 # M11：拍照录入（文档 OCR / 商品资料表识别）
 router.include_router(photo_intake_v1.router)
+# M15：个人 API 配置 + 首页运营面板与全局搜索
+router.include_router(account_models.router)
+router.include_router(dashboard.router)
 
 __all__ = ["router"]

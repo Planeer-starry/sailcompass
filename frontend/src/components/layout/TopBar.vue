@@ -1,7 +1,7 @@
 <template>
   <header class="topbar">
     <a class="brand" href="#/">
-      <span class="logo"><AppIcon name="compass" /></span>
+      <span class="logo"><AppIcon name="sail" /></span>
       <span class="brand-name">出海罗盘 <span class="brand-en">SailCompass</span></span>
     </a>
     <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
@@ -9,7 +9,7 @@
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
       <a class="account-link" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
-        <AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" />
+        <span class="account-icon"><AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" /></span>
         <span>{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
       </a>
     </div>
@@ -35,10 +35,11 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   align-items: center;
   gap: var(--sp-3);
   height: var(--topbar-h);
-  padding: 0 clamp(20px, 3vw, 48px);
-  background: color-mix(in srgb, var(--c-card) 94%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--c-line);
+  padding: 0 var(--workspace-gutter);
+  background: #edf6ffed;
+  backdrop-filter: blur(16px);
+  border-radius: inherit;
+  border-bottom: 1px solid #f9fcff;
 }
 
 .brand {
@@ -70,7 +71,8 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 }
 
 @media (min-width: 1024px) {
-  .logo { display: none; }
+  .topbar { top: 24px; border-radius: 24px 24px 0 0; }
+  .brand { display: none; }
 }
 
 .brand-name {
@@ -100,14 +102,14 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   align-items: center;
   gap: var(--sp-1);
   min-height: var(--h-control);
-  padding-inline: var(--sp-2);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
+  padding-inline: var(--sp-1) var(--sp-2);
+  border-radius: 999px;
   color: var(--c-primary);
   font-weight: 650;
   text-decoration: none;
   white-space: nowrap;
 }
+.account-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #edf7ff; border-radius: 50%; background: linear-gradient(145deg, #d4eaff, #abcffa); color: var(--c-primary); }
 .account-link:hover { background: var(--c-selected); }
 .account-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
@@ -129,7 +131,7 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 }
 
 @media (max-width: 350px) {
-  .account-link .app-icon { display: none; }
+  .account-icon { display: none; }
   .topbar { padding-inline: var(--sp-3); }
 }
 

@@ -186,3 +186,14 @@ class RuleWriteRequest(BaseModel):
     category: str | None = None
     enabled: bool | None = None
     expected_revision: int | None = None
+
+class PersonalModelPutRequest(BaseModel):
+    """M15 个人模型配置写入：api_key 只写不读，可省略表示沿用已存密钥。"""
+    base_url: str = ""
+    model: str = ""
+    api_key: str | None = None
+
+
+class UpgradeRequestModel(BaseModel):
+    """M15 套餐升级申请：plan_id 取内置套餐 id。"""
+    plan_id: str = ""

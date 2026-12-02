@@ -18,9 +18,12 @@ from .models import (
     ComplianceSnapshot,
     ImageAsset,
     LlmCall,
+    NotificationRead,
+    PersonalModelConfig,
     SectionRevision,
     Task,
     TaskSection,
+    UpgradeRequest,
     User,
     UserSession,
 )
@@ -41,7 +44,7 @@ PENDING_STATUS = "待处理"
 class TaskRepository(Protocol):
     """任务 / 版本 / 追问读写的统一接口。"""
 
-    def create_task(self) -> str: ...
+    def create_task(self, owner_id: str = "") -> str: ...
 
     def get_task(self, task_id: str) -> Optional[dict]: ...
 
@@ -103,7 +106,7 @@ class TaskRepository(Protocol):
         self, task_id: str, section: str, version: int
     ) -> Optional[str]: ...
 
-    def list_tasks(self, limit: int = 10) -> list: ...
+    def list_tasks(self, limit: int = 10, owner_id: Optional[str] = None) -> list: ...
 
     def cleanup(self) -> None: ...
 
@@ -136,6 +139,29 @@ class TaskRepository(Protocol):
     def get_session_by_token_hash(self, token_hash: str) -> Optional[dict]: ...
 
     def delete_session(self, token_hash: str) -> None: ...
+
+    # M15：个人模型配置（密钥加密后落库，只写不读）
+    def save_personal_model(
+        self, user_id: str, kind: str, base_url: str, model: str, api_key_enc: str
+    ) -> dict: ...
+
+    def get_personal_model(self, user_id: str, kind: str) -> Optional[dict]: ...
+
+    def list_personal_models(self, user_id: str) -> list[dict]: ...
+
+    def delete_personal_model(self, user_id: str, kind: str) -> bool: ...
+
+    # M15：通知已读状态
+    def mark_notification_read(self, user_id: str, notification_id: str) -> None: ...
+
+    def list_read_notifications(self, user_id: str) -> set[str]: ...
+
+    # M15：套餐升级申请（同账号同套餐幂等）
+    def get_upgrade_request(self, user_id: str, plan_id: str) -> Optional[dict]: ...
+
+    def create_upgrade_request(
+        self, request_id: str, user_id: str, plan_id: str, status: str = "pending"
+    ) -> dict: ...
 
 
 def _default_info() -> dict:
@@ -192,6 +218,30 @@ def _user_row_to_dict(row: User) -> dict:
 def _normalize_versions(versions: dict) -> dict:
     """快照版本组合统一成 {str 段名: int 版本}，便于跨仓储按字典相等匹配。"""
     return {str(key): int(value) for key, value in (versions or {}).items()}
+
+
+def _personal_model_to_dict(row: PersonalModelConfig) -> dict:
+    """个人模型配置表行 → dict（含加密密钥列，仅供内部拼摘要/解密，禁止回给前端）。"""
+    return {
+        "user_id": row.user_id,
+        "kind": row.kind,
+        "base_url": row.base_url,
+        "model": row.model,
+        "api_key_enc": row.api_key_enc,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def _upgrade_request_to_dict(row: UpgradeRequest) -> dict:
+    """升级申请表行 → dict。"""
+    return {
+        "request_id": row.request_id,
+        "user_id": row.user_id,
+        "plan_id": row.plan_id,
+        "status": row.status,
+        "created_at": row.created_at,
+    }
 
 
 def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
@@ -275,6 +325,9 @@ class MemoryRepository:
         self._rules_version = 0
         self._users: dict[str, dict] = {}
         self._auth_sessions: dict[str, dict] = {}
+        self._personal_models: dict[tuple[str, str], dict] = {}
+        self._notification_reads: set[tuple[str, str]] = set()
+        self._upgrade_requests: dict[tuple[str, str], dict] = {}
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -315,6 +368,63 @@ class MemoryRepository:
     def delete_session(self, token_hash: str) -> None:
         self._auth_sessions.pop(token_hash, None)
 
+    def save_personal_model(
+        self, user_id: str, kind: str, base_url: str, model: str, api_key_enc: str
+    ) -> dict:
+        key = (user_id, kind)
+        now = time.time()
+        existing = self._personal_models.get(key)
+        record = {
+            "user_id": user_id,
+            "kind": kind,
+            "base_url": base_url,
+            "model": model,
+            "api_key_enc": api_key_enc,
+            "created_at": existing["created_at"] if existing else now,
+            "updated_at": now,
+        }
+        self._personal_models[key] = record
+        return dict(record)
+
+    def get_personal_model(self, user_id: str, kind: str) -> Optional[dict]:
+        record = self._personal_models.get((user_id, kind))
+        return dict(record) if record is not None else None
+
+    def list_personal_models(self, user_id: str) -> list[dict]:
+        items = [
+            dict(record)
+            for (uid, _kind), record in self._personal_models.items()
+            if uid == user_id
+        ]
+        items.sort(key=lambda record: record["kind"])
+        return items
+
+    def delete_personal_model(self, user_id: str, kind: str) -> bool:
+        return self._personal_models.pop((user_id, kind), None) is not None
+
+    def mark_notification_read(self, user_id: str, notification_id: str) -> None:
+        self._notification_reads.add((user_id, notification_id))
+
+    def list_read_notifications(self, user_id: str) -> set[str]:
+        return {nid for uid, nid in self._notification_reads if uid == user_id}
+
+    def get_upgrade_request(self, user_id: str, plan_id: str) -> Optional[dict]:
+        record = self._upgrade_requests.get((user_id, plan_id))
+        return dict(record) if record is not None else None
+
+    def create_upgrade_request(
+        self, request_id: str, user_id: str, plan_id: str, status: str = "pending"
+    ) -> dict:
+        record = {
+            "request_id": request_id,
+            "user_id": user_id,
+            "plan_id": plan_id,
+            "status": status,
+            "created_at": time.time(),
+        }
+        self._upgrade_requests[(user_id, plan_id)] = record
+        return dict(record)
+
     def _new_task(self) -> dict:
         return {
             "status": "running",
@@ -322,6 +432,7 @@ class MemoryRepository:
             "progress": 0,
             "error": "",
             "created": time.time(),
+            "owner_id": "",
             "info": _default_info(),
             "result": {},
             "revisions": {},
@@ -331,9 +442,10 @@ class MemoryRepository:
             "needs_review": [],
         }
 
-    def create_task(self) -> str:
+    def create_task(self, owner_id: str = "") -> str:
         task_id = uuid4().hex
         self._tasks[task_id] = self._new_task()
+        self._tasks[task_id]["owner_id"] = owner_id
         self.cleanup()
         return task_id
 
@@ -605,11 +717,14 @@ class MemoryRepository:
                 return item["content"]
         return None
 
-    def list_tasks(self, limit: int = 10) -> list:
+    def list_tasks(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         count = _clamp_limit(limit)
-        ordered = sorted(
-            self._tasks.items(), key=lambda item: item[1]["created"], reverse=True
-        )[:count]
+        items = [
+            (task_id, task)
+            for task_id, task in self._tasks.items()
+            if owner_id is None or task.get("owner_id", "") == owner_id
+        ]
+        ordered = sorted(items, key=lambda item: item[1]["created"], reverse=True)[:count]
         tasks = []
         for task_id, task in ordered:
             info = _default_info()
@@ -759,6 +874,118 @@ class SqlRepository:
             if row is not None:
                 session.delete(row)
 
+    def save_personal_model(
+        self, user_id: str, kind: str, base_url: str, model: str, api_key_enc: str
+    ) -> dict:
+        now = time.time()
+        with self._session() as session:
+            row = session.exec(
+                select(PersonalModelConfig)
+                .where(PersonalModelConfig.user_id == user_id)
+                .where(PersonalModelConfig.kind == kind)
+            ).first()
+            if row is None:
+                row = PersonalModelConfig(
+                    user_id=user_id,
+                    kind=kind,
+                    base_url=base_url,
+                    model=model,
+                    api_key_enc=api_key_enc,
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(row)
+            else:
+                row.base_url = base_url
+                row.model = model
+                row.api_key_enc = api_key_enc
+                row.updated_at = now
+                session.add(row)
+            result = _personal_model_to_dict(row)
+        return result
+
+    def get_personal_model(self, user_id: str, kind: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(
+                select(PersonalModelConfig)
+                .where(PersonalModelConfig.user_id == user_id)
+                .where(PersonalModelConfig.kind == kind)
+            ).first()
+            return _personal_model_to_dict(row) if row is not None else None
+
+    def list_personal_models(self, user_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(PersonalModelConfig).where(PersonalModelConfig.user_id == user_id)
+            ).all()
+            items = [_personal_model_to_dict(row) for row in rows]
+        items.sort(key=lambda record: record["kind"])
+        return items
+
+    def delete_personal_model(self, user_id: str, kind: str) -> bool:
+        with self._session() as session:
+            row = session.exec(
+                select(PersonalModelConfig)
+                .where(PersonalModelConfig.user_id == user_id)
+                .where(PersonalModelConfig.kind == kind)
+            ).first()
+            if row is None:
+                return False
+            session.delete(row)
+            return True
+
+    def mark_notification_read(self, user_id: str, notification_id: str) -> None:
+        with self._session() as session:
+            existing = session.exec(
+                select(NotificationRead)
+                .where(NotificationRead.user_id == user_id)
+                .where(NotificationRead.notification_id == notification_id)
+            ).first()
+            if existing is None:
+                session.add(NotificationRead(
+                    user_id=user_id,
+                    notification_id=notification_id,
+                    read_at=time.time(),
+                ))
+
+    def list_read_notifications(self, user_id: str) -> set[str]:
+        with self._session() as session:
+            rows = session.exec(
+                select(NotificationRead).where(NotificationRead.user_id == user_id)
+            ).all()
+            return {row.notification_id for row in rows}
+
+    def get_upgrade_request(self, user_id: str, plan_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(
+                select(UpgradeRequest)
+                .where(UpgradeRequest.user_id == user_id)
+                .where(UpgradeRequest.plan_id == plan_id)
+            ).first()
+            return _upgrade_request_to_dict(row) if row is not None else None
+
+    def create_upgrade_request(
+        self, request_id: str, user_id: str, plan_id: str, status: str = "pending"
+    ) -> dict:
+        with self._session() as session:
+            existing = session.exec(
+                select(UpgradeRequest)
+                .where(UpgradeRequest.user_id == user_id)
+                .where(UpgradeRequest.plan_id == plan_id)
+            ).first()
+            if existing is not None:
+                return _upgrade_request_to_dict(existing)
+            row = UpgradeRequest(
+                request_id=request_id,
+                user_id=user_id,
+                plan_id=plan_id,
+                status=status,
+                created_at=time.time(),
+            )
+            session.add(row)
+            result = _upgrade_request_to_dict(row)
+        return result
+
     def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:
         return session.exec(
             select(TaskSection).where(TaskSection.task_id == task_id).where(TaskSection.section == section)
@@ -800,10 +1027,10 @@ class SqlRepository:
             task.meta_result = meta
             session.add(task)
 
-    def create_task(self) -> str:
+    def create_task(self, owner_id: str = "") -> str:
         task_id = uuid4().hex
         with self._session() as session:
-            session.add(Task(id=task_id, status="running", created_at=time.time()))
+            session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time()))
         self.cleanup()
         return task_id
 
@@ -1222,11 +1449,14 @@ class SqlRepository:
             ).first()
             return row.content if row is not None else None
 
-    def list_tasks(self, limit: int = 10) -> list:
+    def list_tasks(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         count = _clamp_limit(limit)
         with self._session() as session:
+            stmt = select(Task)
+            if owner_id is not None:
+                stmt = stmt.where(Task.owner_id == owner_id)
             rows = session.exec(
-                select(Task).order_by(Task.created_at.desc()).limit(count)
+                stmt.order_by(Task.created_at.desc()).limit(count)
             ).all()
             return [
                 {

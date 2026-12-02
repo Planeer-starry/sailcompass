@@ -6,6 +6,7 @@
     <p v-else-if="!items.length">生成报告后，可在这里查看进度。</p>
     <ul v-else>
       <li v-for="item in items" :key="item.id">
+        <span class="activity-emblem"><AppIcon :name="item.status === 'done' ? 'report' : 'bars'" /></span>
         <div>
           <RouterLink v-if="item.task_id" :to="`/report/${encodeURIComponent(item.task_id)}`">{{ item.title }}</RouterLink>
           <strong v-else>{{ item.title }}</strong>
@@ -28,7 +29,7 @@ import { listTasks } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { displayTime } from '@/data/dashboard'
 
-const props = defineProps<{ full?: boolean }>()
+const props = defineProps<{ full?: boolean; limit?: number }>()
 const items = ref<Activity[]>([])
 const cursor = ref<string | null>(null)
 const loading = ref(false)
@@ -41,7 +42,7 @@ async function load(more: boolean): Promise<void> {
   if (loading.value) return
   loading.value = true
   error.value = false
-  const limit = props.full ? 20 : 4
+  const limit = props.full ? 20 : (props.limit ?? 4)
   try {
     const response = await getActivity(limit, more ? cursor.value : null, controller.signal)
     if (!Array.isArray(response?.items)) throw new Error('Invalid activity')
@@ -79,10 +80,10 @@ onBeforeUnmount(() => controller.abort())
 </script>
 
 <style scoped>
-.activity { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); border: 1px solid var(--c-line); border-radius: var(--r-card); background: var(--c-card); }
+.activity { display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-4); border: 1px solid #f7fbff; border-radius: var(--r-card); background: var(--surface-glass); box-shadow: var(--shadow-card); }
 header, li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 h2, p, ul { margin: 0; overflow-wrap: anywhere; }
-h2 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); }
+h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); font-size: var(--fs-section); }
 h2 .app-icon, a, button { color: var(--c-primary); }
 p, li > div span { color: var(--c-ink-2); }
 a, button { min-height: var(--h-control); }
@@ -90,7 +91,8 @@ header a { display: flex; align-items: center; gap: var(--sp-1); }
 ul { display: grid; padding: 0; list-style: none; }
 li { padding: var(--sp-2) 0; border-top: 1px solid var(--c-line); }
 li div { display: grid; min-width: min(160px,100%); flex: 1; }
-li a { display: flex; align-items: center; font-weight: 650; }
+li a { display: flex; align-items: center; min-height: 34px; font-weight: 650; }
+.activity-emblem { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid #f9fcff; border-radius: var(--r-control); background: linear-gradient(140deg, #e0f1ff, #c6e3ff); color: var(--c-primary); }
 .activity-status { border-radius: var(--r-control); padding-inline: var(--sp-2); background: var(--c-bg); color: var(--c-ink-2); }
 .activity-status[data-status="done"] { background: var(--c-green-bg); color: var(--c-green); }
 .activity-status[data-status="failed"] { background: var(--c-red-bg); color: var(--c-red); }

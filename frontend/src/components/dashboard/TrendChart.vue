@@ -1,23 +1,26 @@
 <template>
   <div class="trend-chart">
+    <p class="series-name">{{ label }}<span v-if="unit"> · {{ unit }}</span></p>
     <div ref="plot" class="plot">
       <canvas ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
     </div>
-    <div v-if="points.length" class="chart-selection">
-      <label for="trend-day">查看日期</label>
-      <input id="trend-day" v-model.number="selected" type="range" min="0" :max="points.length - 1" :aria-valuetext="selectedLabel" />
-      <output for="trend-day">{{ selectedLabel }}</output>
-    </div>
-    <details v-if="points.length">
-      <summary>查看数据表</summary>
-      <div class="table-wrap">
-        <table>
-          <caption>{{ label }}</caption>
-          <thead><tr><th scope="col">日期</th><th scope="col">数值</th></tr></thead>
-          <tbody><tr v-for="point in points" :key="point.date"><th scope="row">{{ point.date }}</th><td>{{ valueLabel(point.value) }}</td></tr></tbody>
-        </table>
+    <div v-if="points.length" class="chart-controls">
+      <div class="chart-selection">
+        <label for="trend-day">查看日期</label>
+        <input id="trend-day" v-model.number="selected" type="range" min="0" :max="points.length - 1" :aria-valuetext="selectedLabel" />
+        <output for="trend-day">{{ selectedLabel }}</output>
       </div>
-    </details>
+      <details>
+        <summary>查看数据表</summary>
+        <div class="table-wrap">
+          <table>
+            <caption>{{ label }}</caption>
+            <thead><tr><th scope="col">日期</th><th scope="col">数值</th></tr></thead>
+            <tbody><tr v-for="point in points" :key="point.date"><th scope="row">{{ point.date }}</th><td>{{ valueLabel(point.value) }}</td></tr></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
   </div>
 </template>
 
@@ -30,7 +33,7 @@ const canvas = ref<HTMLCanvasElement>()
 const selected = ref(Math.max(0, props.points.length - 1))
 let resize: ResizeObserver | undefined
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
-const bounds = { left: 46, right: 18, top: 18, bottom: 30 }
+const bounds = { left: 48, right: 23, top: 35, bottom: 32 }
 const selectedLabel = computed(() => {
   const point = props.points[selected.value]
   return point ? `${point.date} · ${valueLabel(point.value)}` : ''
@@ -62,8 +65,8 @@ function draw(): void {
   const theme = getComputedStyle(element)
   const labelColor = theme.getPropertyValue('--c-ink-2').trim()
   const gridColor = theme.getPropertyValue('--c-line').trim()
-  const seriesColor = theme.getPropertyValue('--c-primary').trim()
-  const markerColor = theme.getPropertyValue('--c-input-line').trim()
+  const seriesColor = theme.getPropertyValue('--c-chart-line').trim()
+  const tooltipColor = theme.getPropertyValue('--c-primary').trim()
   context.font = '12px system-ui'
   context.fillStyle = labelColor
   for (let tick = 0; tick <= 4; tick += 1) {
@@ -74,7 +77,7 @@ function draw(): void {
     context.moveTo(left, at)
     context.lineTo(width - right, at)
     context.stroke()
-    context.fillText(new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(value), 0, at + 4)
+    context.fillText(new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 }).format(value), 9, at + 4)
   }
   const segments: { x: number; y: number }[][] = [[]]
   props.points.forEach(({ value }, index) => {
@@ -85,21 +88,33 @@ function draw(): void {
     }
   })
   const gradient = context.createLinearGradient(0, top, 0, baseline)
-  gradient.addColorStop(0, `color-mix(in srgb, ${seriesColor} 20%, transparent)`)
-  gradient.addColorStop(1, 'transparent')
+  gradient.addColorStop(0, 'rgb(109 177 255 / 52%)')
+  gradient.addColorStop(1, 'rgb(109 177 255 / 0%)')
   for (const segment of segments) {
     if (!segment.length) continue
     context.beginPath()
     context.moveTo(segment[0].x, segment[0].y)
     for (const point of segment.slice(1)) context.lineTo(point.x, point.y)
-    context.strokeStyle = seriesColor
-    context.lineWidth = 2.25
-    context.stroke()
     context.lineTo(segment.at(-1)!.x, baseline)
     context.lineTo(segment[0].x, baseline)
     context.closePath()
     context.fillStyle = gradient
     context.fill()
+    context.beginPath()
+    context.moveTo(segment[0].x, segment[0].y)
+    for (const point of segment.slice(1)) context.lineTo(point.x, point.y)
+    context.strokeStyle = seriesColor
+    context.lineWidth = 2.1
+    context.lineJoin = 'round'
+    context.stroke()
+    if (props.points.length <= 14) {
+      context.fillStyle = seriesColor
+      for (const point of segment) {
+        context.beginPath()
+        context.arc(point.x, point.y, 2.75, 0, Math.PI * 2)
+        context.fill()
+      }
+    }
   }
   const current = props.points[selected.value]
   if (current?.value !== null && current) {
@@ -107,16 +122,35 @@ function draw(): void {
     context.beginPath()
     context.moveTo(at, top)
     context.lineTo(at, baseline)
-    context.strokeStyle = markerColor
+    context.strokeStyle = `color-mix(in srgb, ${seriesColor} 50%, transparent)`
     context.lineWidth = 1
+    context.setLineDash([3,3])
     context.stroke()
+    context.setLineDash([])
     context.beginPath()
-    context.arc(at, y(current.value), 4.5, 0, Math.PI * 2)
+    context.arc(at, y(current.value), 5, 0, Math.PI * 2)
     context.fillStyle = seriesColor
     context.fill()
+    context.strokeStyle = '#fff'
+    context.lineWidth = 1.5
+    context.stroke()
+
+    const badge = valueLabel(current.value)
+    context.font = '600 12px system-ui'
+    const badgeWidth = context.measureText(badge).width + 16
+    const badgeX = Math.max(left - 6, Math.min(width - badgeWidth - 7, at - badgeWidth / 2))
+    const badgeY = Math.max(5, y(current.value) - 30)
+    context.beginPath()
+    context.roundRect(badgeX, badgeY, badgeWidth, 23, 7)
+    context.fillStyle = tooltipColor
+    context.fill()
+    context.fillStyle = '#fff'
+    context.fillText(badge, badgeX + 8, badgeY + 15.5)
   }
   context.fillStyle = labelColor
-  const indices = new Set([0, Math.floor((props.points.length - 1) / 2), props.points.length - 1])
+  context.font = '12px system-ui'
+  const axisSteps = width > 510 ? 6 : 3
+  const indices = new Set(Array.from({ length: axisSteps + 1 }, (_, index) => Math.round((props.points.length - 1) * index / axisSteps)))
   for (const index of indices) {
     const point = props.points[index]
     if (!point) continue
@@ -146,14 +180,21 @@ onBeforeUnmount(() => resize?.disconnect())
 
 <style scoped>
 .trend-chart { display: grid; gap: var(--sp-2); min-width: 0; }
-.plot { min-width: 0; background: linear-gradient(var(--c-selected), var(--c-card)); border-radius: var(--r-control); }
-canvas { display: block; width: 100%; height: clamp(160px, 20vw, 226px); }
-.chart-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.chart-selection input { flex: 1; min-width: 90px; min-height: var(--h-control); accent-color: var(--c-primary); }
-output { color: var(--c-primary); font-weight: 650; }
-summary { cursor: pointer; color: var(--c-primary); min-height: var(--h-control); line-height: var(--h-control); }
+.series-name { margin: 0; color: var(--c-ink-2); font-size: 13px; }
+.plot { min-width: 0; background: linear-gradient(160deg, #e8f3ffb0, #f3f9ffd0); border-radius: var(--r-control); }
+canvas { display: block; width: 100%; height: clamp(172px, 19vw, 216px); }
+.chart-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) var(--sp-3); }
+.chart-controls details[open] { grid-column: 1 / -1; }
+.chart-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); color: var(--c-ink-2); }
+.chart-selection input { flex: 1; min-width: 90px; min-height: 32px; accent-color: var(--c-primary); }
+output { color: var(--c-primary); font-weight: 650; font-size: 12px; }
+summary { cursor: pointer; color: var(--c-primary); min-height: 32px; line-height: 32px; font-size: 13px; }
 .table-wrap { max-height: 260px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 td, th { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--c-line); }
 caption { text-align: left; padding-bottom: var(--sp-2); }
+@media (max-width: 640px) {
+  .chart-controls { grid-template-columns: minmax(0, 1fr); }
+  .chart-selection input, summary { min-height: var(--h-control); }
+}
 </style>

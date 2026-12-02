@@ -78,6 +78,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "usage_details" not in {column["name"] for column in inspect(connection).get_columns("llm_call")}:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE llm_call ADD COLUMN {optional}usage_details JSON")
+        # M15：既有安装补 task.owner_id 列（create_all 不会给旧表加列）
+        if "owner_id" not in {column["name"] for column in inspect(connection).get_columns("task")}:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}owner_id VARCHAR DEFAULT ''")
 
 
 def get_session() -> Session:

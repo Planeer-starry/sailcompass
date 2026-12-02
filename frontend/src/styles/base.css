@@ -19,7 +19,7 @@ body {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--c-ink);
-  background: var(--c-bg);
+  background: radial-gradient(ellipse at 90% 0%, #cee5ff, transparent 58%), var(--c-bg);
   accent-color: var(--c-primary);
 }
 

@@ -1,24 +1,28 @@
 :root {
   /* 颜色 */
-  --c-ink: #172d35;
-  --c-ink-2: #50636b;
-  --c-bg: #f4f3ee;
-  --c-card: #fffefa;
-  --c-primary: #205c65;
-  --c-primary-hover: #174a52;
-  --c-line: #d8ded9;
-  --c-input-line: #768880;
-  --c-disabled: #e8ebe6;
-  --c-selected: #e6efed;
-  --c-selected-line: #a8c2bd;
+  --c-ink: #172e54;
+  --c-ink-2: #4b6385;
+  --c-bg: #eaf3ff;
+  --c-card: #f8fbff;
+  --c-primary: #1959ae;
+  --c-primary-hover: #174a92;
+  --c-line: #d1e1f5;
+  --c-input-line: #7b92b1;
+  --c-disabled: #e5edf8;
+  --c-selected: #e1efff;
+  --c-selected-line: #a6c3e8;
+  --c-chart-line: #347edf;
+  --surface-day: linear-gradient(124deg, #f9fcff, #ecf5ff);
+  --surface-glass: linear-gradient(130deg, #f8fbfff2, #eef6ffe0);
+  --surface-action: linear-gradient(110deg, #246ac3, #2261be);
 
   /* 深色导航、页头与品牌强调 */
-  --c-rail: #102630;
-  --c-night-lift: #2d4d56;
-  --c-night-line: #759298;
-  --c-night-muted: #cadbdc;
-  --c-brass: #e7c994;
-  --c-brass-hover: #f3dab0;
+  --c-rail: #1b4377;
+  --c-night-lift: #3267a5;
+  --c-night-line: #80a5d1;
+  --c-night-muted: #e4efff;
+  --c-brass: #d9eeff;
+  --c-brass-hover: #f5faff;
   --surface-night: radial-gradient(ellipse at top right, var(--c-night-lift), var(--c-rail) 76%);
 
   /* 风险与结果 */
@@ -35,14 +39,16 @@
   --fs-body-m: 15px;  --lh-body-m: 24px;
   /* 间距 / 圆角 / 触控 */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
-  --r-control: 10px; --r-card: 16px;
+  --r-control: 11px; --r-card: 18px;
   --h-control: 44px;         /* 按钮及输入目标高 */
   --focus-ring: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--c-primary); /* 2px 外描边 + 2px 间隔 */
-  --font-stack: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-stack: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
   /* 布局断点 */
-  --sidebar-w: 86px;
-  --topbar-h: 62px;
-  --shadow-panel: 0 12px 28px rgb(16 38 48 / 13%);
+  --sidebar-w: clamp(156px, 15vw, 197px);
+  --topbar-h: 66px;
+  --workspace-gutter: clamp(20px, 2.5vw, 36px);
+  --shadow-panel: 0 14px 34px rgb(50 103 171 / 12%);
+  --shadow-card: 0 7px 24px rgb(56 110 185 / 7%);
   --motion-fast: 160ms ease-out;
   --motion-enter: 260ms cubic-bezier(.2, .65, .3, 1);
 }

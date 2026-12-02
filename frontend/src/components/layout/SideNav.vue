@@ -1,11 +1,11 @@
 <template>
   <nav class="sidenav" aria-label="主导航">
-    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="compass" /></a>
+    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="sail" /><span>SailCompass</span></a>
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
           class="nav-link"
-          :class="{ 'nav-link--active': isReportDetail(link.to, route?.path) }"
+          :class="{ 'nav-link--active': isReportDetail(link.to, route?.path, route?.params.section) }"
           :to="link.to"
         >
           <AppIcon :name="link.icon" />
@@ -13,10 +13,21 @@
         </RouterLink>
       </li>
     </ul>
-    <RouterLink class="nav-link settings-link" :to="settingsLink.to">
-      <AppIcon :name="settingsLink.icon" />
-      <span>{{ settingsLink.label }}</span>
-    </RouterLink>
+    <details class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)">
+      <summary class="nav-link"><AppIcon name="menu" /> 更多工具 <AppIcon class="summary-arrow" name="chevron" /></summary>
+      <ul class="nav-list">
+        <li v-for="link in toolLinks" :key="link.to">
+          <RouterLink class="nav-link" :to="link.to"><AppIcon :name="link.icon" /><span>{{ link.label }}</span></RouterLink>
+        </li>
+      </ul>
+    </details>
+    <div class="rail-footer">
+      <RouterLink class="plan-link" to="/plans"><AppIcon name="spark" /> <span>专业版</span><AppIcon name="chevron" /></RouterLink>
+      <RouterLink class="nav-link settings-link" :to="settingsLink.to">
+        <AppIcon :name="settingsLink.icon" />
+        <span>{{ settingsLink.label }}</span>
+      </RouterLink>
+    </div>
   </nav>
 </template>
 
@@ -24,10 +35,12 @@
 import { inject } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
-const primaryLinks = [...navGroups[0].links, ...navGroups[1].links.filter((link) => link.to !== '/ask')]
+const primaryLinks = [navGroups[0].links[0], reportEntries[0], ...reportHubLinks, reportEntries[4]]
+const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link.to !== '/compare')
 </script>
 
 <style scoped>
@@ -38,62 +51,62 @@ const primaryLinks = [...navGroups[0].links, ...navGroups[1].links.filter((link)
 @media (min-width: 1024px) {
   .sidenav {
     position: sticky;
-    top: 0;
+    top: 24px;
     z-index: 23;
     display: flex;
     flex: 0 0 var(--sidebar-w);
     flex-direction: column;
     align-self: flex-start;
-    align-items: center;
-    gap: 24px;
-    height: 100dvh;
+    align-items: stretch;
+    gap: var(--sp-2);
+    height: calc(100dvh - 48px);
     overflow-y: auto;
-    padding: 17px 7px 13px;
-    background: var(--c-rail);
+    padding: var(--sp-4) var(--sp-3);
+    border-radius: 26px 0 0 26px;
+    background: radial-gradient(ellipse at 40% 107%, #5387bd, transparent 57%), linear-gradient(160deg, #2b70b5, #285584 69%);
     color: var(--c-night-muted);
   }
 }
 
 .rail-brand {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 53px;
   flex: none;
-  border: 1px solid var(--c-night-line);
-  border-radius: 15px;
-  background: var(--c-night-lift);
-  color: var(--c-brass);
-  font-size: 24px;
+  margin-bottom: var(--sp-3);
+  padding-inline: var(--sp-2);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 750;
+  text-decoration: none;
 }
 
-.nav-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
+.rail-brand .app-icon { font-size: 25px; }
 
 .nav-list {
   display: grid;
   flex: none;
   align-content: start;
-  gap: 5px;
+  gap: var(--sp-1);
   width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .nav-link {
   position: relative;
-  display: grid;
+  display: flex;
   width: 100%;
-  min-height: 59px;
-  place-content: center;
-  place-items: center;
-  gap: 2px;
-  padding: 6px 2px;
-  border-radius: 12px;
-  color: var(--c-night-muted);
-  font-size: 11px;
-  line-height: 16px;
+  min-height: var(--h-control);
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  border-radius: 13px;
+  color: #f2f7ff;
+  font-size: 13px;
+  line-height: 18px;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -101,39 +114,38 @@ const primaryLinks = [...navGroups[0].links, ...navGroups[1].links.filter((link)
 }
 
 .nav-link .app-icon {
-  width: 21px;
-  height: 21px;
+  width: 17px;
+  height: 17px;
 }
 
 .nav-link:hover {
-  background: color-mix(in srgb, var(--c-night-lift) 55%, var(--c-rail));
-  color: var(--c-card);
+  background: #14396850;
+  color: #fff;
 }
 
 .nav-link.router-link-active,
 .nav-link--active {
-  background: var(--c-night-lift);
-  color: var(--c-card);
+  background: linear-gradient(100deg, #c7e8ff, #a9d3fa);
+  color: #143f79;
+  font-weight: 700;
 }
 
-.nav-link.router-link-active::before,
-.nav-link--active::before {
-  position: absolute;
-  inset-block: 13px;
-  left: 0;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--c-brass);
-  content: '';
-}
+.more-tools { flex: none; border-top: 1px solid #91b9e55c; padding-top: var(--sp-1); }
+.more-tools summary { list-style: none; }
+.more-tools summary::-webkit-details-marker { display: none; }
+.summary-arrow { margin-left: auto; }
+.more-tools[open] .summary-arrow { transform: rotate(90deg); }
+.more-tools .nav-list { padding-inline-start: var(--sp-2); }
 
-.settings-link {
-  flex: none;
-  margin-top: auto;
-}
+.rail-footer { flex: none; display: grid; gap: var(--sp-2); margin-top: auto; }
+.plan-link { display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
+.plan-link span { flex: 1; font-weight: 700; }
+.plan-link .app-icon { color: #d3ecff; }
+.plan-link:hover { background: #173d6dc4; }
 
 .rail-brand:focus-visible,
-.nav-link:focus-visible {
+.nav-link:focus-visible,
+.plan-link:focus-visible {
   outline: 2px solid var(--c-brass-hover);
   outline-offset: 2px;
 }

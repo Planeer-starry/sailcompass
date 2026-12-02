@@ -88,10 +88,10 @@ describe('SideNav', () => {
     const wrapper = mount(SideNav, routerStub)
     const text = wrapper.text()
     expect(text).toContain('首页')
-    expect(text).toContain('报告工作台')
+    expect(text).toContain('产品分析')
     expect(text).toContain('设置')
     expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
-      '/', '/report', '/compare', '/translate', '/image', '/brand-operations', '/certificates', '/settings',
+      '/', '/products', '/insights', '/listing', '/compliance', '/compare', '/sales-forecast', '/translate', '/image', '/brand-operations', '/certificates', '/plans', '/settings',
     ])
     expect(wrapper.get('.settings-link').text()).toBe('设置')
   })

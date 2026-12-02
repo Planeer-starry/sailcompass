@@ -12,6 +12,7 @@ export const navGroups = [
     links: [
       { to: '/ask', label: '小罗盘', icon: 'chat' },
       { to: '/compare', label: '竞品对比', icon: 'compare' },
+      { to: '/sales-forecast', label: '销量预测', icon: 'insight' },
       { to: '/translate', label: '多语翻译', icon: 'translate' },
       { to: '/image', label: '智能生图', icon: 'image' },
       { to: '/brand-operations', label: '品牌运营', icon: 'spark' },
@@ -28,8 +29,12 @@ export const navGroups = [
   },
 ] as const
 
-export function isReportDetail(link: string, path?: string): boolean {
-  return link === '/report' && Boolean(path?.startsWith('/report/'))
+export function isReportDetail(link: string, path?: string, section?: unknown): boolean {
+  if (path === '/report' || path === '/drafts') return link === '/products'
+  if (!path?.startsWith('/report/')) return false
+  const destination = section === 'insight' ? '/insights' : section === 'listing' ? '/listing'
+    : section === 'compliance' ? '/compliance' : '/products'
+  return link === destination || link === '/report'
 }
 
 export function opensAssistant(event: MouseEvent, destination: string): boolean {
