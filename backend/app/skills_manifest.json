@@ -1,6 +1,18 @@
 {
-  "generated_at": "2026-12-02T22:40:34+08:00",
+  "generated_at": "2026-12-02T22:44:10+08:00",
   "skills": [
+    {
+      "name": "agency-trend-researcher",
+      "description": "Expert market intelligence analyst specializing in identifying emerging trends, competitive analysis, and opportunity assessment. Focused on providing actionable insights that drive product strategy and innovation decisions through comprehensive market research and predictive analysis.",
+      "source": "sammysparks000/skillshare（官方 GitHub 取真实 SKILL.md）",
+      "used_in": [
+        {
+          "feature": "市场趋势研究框架（趋势识别/市场规模/竞争威胁）",
+          "prompt": "backend/app/agents/prompts/opportunity_score.md",
+          "endpoint": "GET /api/v1/dashboard/overview"
+        }
+      ]
+    },
     {
       "name": "commercial",
       "description": "Direct individual commercial product images or clips on fal. Use for product placement, reveal shots and product fidelity; use product-ad-campaign for a complete campaign.",
@@ -81,6 +93,18 @@
           "feature": "商品文案翻译按市场本地化",
           "prompt": "backend/app/agents/prompts/translate.md",
           "endpoint": "POST /api/v1/translate"
+        }
+      ]
+    },
+    {
+      "name": "market-opportunity-scout",
+      "description": "Analyze public content to generate ranked market opportunity hypotheses with source attribution. Turns diffuse public content (posts, threads, newsletters, transcripts) into structured, evidence-backed market opportunities by extracting recurring pains, workaround behaviors, and credible jobs-to-be-done.",
+      "source": "按官方发布描述还原（npx 安装未成功）",
+      "used_in": [
+        {
+          "feature": "市场机会五维评分（需求信号/竞争空间/可验证性/证据质量/风险可控）",
+          "prompt": "backend/app/agents/prompts/opportunity_score.md",
+          "endpoint": "GET /api/v1/dashboard/overview"
         }
       ]
     },
