@@ -94,7 +94,7 @@ def quality_check(info: dict, insight: str, listing: str, rows: list, cfg=None) 
 
 # ---------- Agent 5 · 机会评分 ----------
 def opportunity_score(insight: str, info: dict, cfg=None) -> dict | None:
-    """读取提示词、调模型并严格解析 JSON，返回 {score, reason, dimensions}；解析失败返回 None"""
+    """读取提示词、调模型并严格解析 JSON，返回 {score, reason, dimensions, recommendation, uncertain}；解析失败返回 None"""
     system = load_prompt("opportunity_score")
     user = (
         "===== 产品信息 =====\n" + build_info_text(info)
@@ -114,17 +114,31 @@ def _parse_opportunity_score(raw: str) -> dict | None:
             continue
         if not isinstance(data, dict):
             continue
+        raw_score = data.get("score")
+        if isinstance(raw_score, bool):
+            continue
         try:
-            score = int(data["score"])
+            score = int(raw_score)
         except (KeyError, TypeError, ValueError):
             continue
         score = max(1, min(5, score))
         reason = data.get("reason", "")
         dimensions = data.get("dimensions", {})
+        if not isinstance(dimensions, dict):
+            dimensions = {}
+        recommendation = data.get("recommendation")
+        if recommendation not in ("go", "cautious_go", "no_go"):
+            recommendation = None
+        uncertain = data.get("uncertain")
+        if not isinstance(uncertain, list):
+            uncertain = []
+        uncertain = [str(item) for item in uncertain if str(item).strip()]
         return {
             "score": score,
             "reason": str(reason),
-            "dimensions": dimensions if isinstance(dimensions, dict) else {},
+            "dimensions": dimensions,
+            "recommendation": recommendation,
+            "uncertain": uncertain,
         }
     return None
 

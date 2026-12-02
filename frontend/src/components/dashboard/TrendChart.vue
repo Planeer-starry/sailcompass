@@ -34,7 +34,7 @@
     <details class="index-method bento-inset">
       <summary>评分口径</summary>
       <div class="index-method-body">
-        <p>单份报告按需求信号、竞争空间、可验证性、证据质量和风险可控性评为 1–5 分。</p>
+        <p>单份报告按需求（demand）、竞争（competition）、时机（timing）、差异化壁垒（moat）和单位经济（unit economics）评为 1–5 分。</p>
         <p>指数 = 同一天已完成且有评分的报告平均分 × 20。按报告创建日（UTC+8）归组，未评分日期留空。</p>
         <RouterLink :to="{ name: 'Skills', query: { scope: 'market' } }" class="action-button">查看相关 Skill</RouterLink>
       </div>

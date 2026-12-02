@@ -734,6 +734,7 @@ class MemoryRepository:
             "owner_id": "",
             "opportunity_score": None,
             "opportunity_reason": "",
+            "opportunity_recommendation": "",
             "info": _default_info(),
             "result": {},
             "revisions": {},
@@ -775,6 +776,7 @@ class MemoryRepository:
             "needs_review": list(task.get("needs_review") or []),
             "opportunity_score": task.get("opportunity_score"),
             "opportunity_reason": task.get("opportunity_reason", ""),
+            "opportunity_recommendation": task.get("opportunity_recommendation", ""),
         }
 
     def _append_one(self, task: dict, key: str, value) -> None:
@@ -802,7 +804,7 @@ class MemoryRepository:
                 task[key] = value
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
-            elif key in ("opportunity_score", "opportunity_reason"):
+            elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
                 task[key] = value
             elif key == "result" and isinstance(value, dict):
                 task["result"] = {}
@@ -1594,6 +1596,7 @@ class SqlRepository:
                 "needs_review": list(task.needs_review or []),
                 "opportunity_score": task.opportunity_score,
                 "opportunity_reason": task.opportunity_reason or "",
+                "opportunity_recommendation": task.opportunity_recommendation or "",
             }
 
     def _clear_result(self, session: Session, task: Task) -> None:
@@ -1625,7 +1628,7 @@ class SqlRepository:
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
                     session.add(task)
-                elif key in ("opportunity_score", "opportunity_reason"):
+                elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
                     setattr(task, key, value)
                     session.add(task)
                 elif key == "result" and isinstance(value, dict):

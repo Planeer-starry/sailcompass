@@ -94,6 +94,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "opportunity_reason" not in task_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}opportunity_reason TEXT DEFAULT ''")
+        # M20：任务表补机会结论建议列（go / cautious_go / no_go），幂等
+        if "opportunity_recommendation" not in task_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}opportunity_recommendation TEXT DEFAULT ''")
 
 
 def get_session() -> Session:

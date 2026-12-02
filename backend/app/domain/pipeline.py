@@ -119,7 +119,10 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
         if task.get("opportunity_score") is None:
             scored = demo_opportunity_score(data.get("insight", ""))
             task_manager.update_task(
-                task_id, opportunity_score=scored["score"], opportunity_reason=scored["reason"]
+                task_id,
+                opportunity_score=scored["score"],
+                opportunity_reason=scored["reason"],
+                opportunity_recommendation=scored.get("recommendation") or "",
             )
         task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
@@ -213,9 +216,15 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
                     task_id,
                     opportunity_score=scored["score"],
                     opportunity_reason=scored.get("reason", ""),
+                    opportunity_recommendation=scored.get("recommendation") or "",
                 )
             else:
-                task_manager.update_task(task_id, opportunity_score=None, opportunity_reason="")
+                task_manager.update_task(
+                    task_id,
+                    opportunity_score=None,
+                    opportunity_reason="",
+                    opportunity_recommendation="",
+                )
         task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
     except Exception as e:
         task_manager.update_task(task_id, status="failed", error=str(e), failed_stage=current_stage)

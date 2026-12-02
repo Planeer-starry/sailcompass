@@ -29,6 +29,7 @@ class Task(SQLModel, table=True):
     owner_id: str = Field(default="", index=True)
     opportunity_score: Optional[int] = Field(default=None, nullable=True)
     opportunity_reason: str = Field(default="", sa_column=Column(Text))
+    opportunity_recommendation: str = Field(default="", sa_column=Column(Text))
     created_at: float = 0.0
 
 

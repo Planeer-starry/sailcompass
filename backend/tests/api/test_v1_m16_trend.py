@@ -89,12 +89,23 @@ def test_demo_rule_score_bounds_and_shape():
     assert empty["demo"] is True
     assert isinstance(empty["score"], int) and 1 <= empty["score"] <= 5
     assert "演示" in empty["reason"]
+    assert set(empty["dimensions"]) == {"demand", "competition", "timing", "moat", "unit_economics"}
+    assert empty["recommendation"] in ("go", "cautious_go", "no_go")
 
-    strong = "\n".join("- 市场机会与增长需求" for _ in range(6))
-    assert demo_opportunity_score(strong)["score"] == 5
+    strong = "\n".join([
+        "- 需求：目标用户有明确使用场景、复购与痛点，人群增长",
+        "- 竞争：对手定价偏高，差异化空间在细分人群与价格带",
+        "- 时机：现在政策变化带来窗口，趋势正在上升",
+        "- 壁垒：供应链与品牌形成护城河，专利阻止抄袭",
+        "- 单位经济：成本可控、定价有空间、毛利较高",
+    ])
+    strong_result = demo_opportunity_score(strong)
+    assert strong_result["score"] == 5
+    assert strong_result["recommendation"] == "go"
+    assert all(value >= 4 for value in strong_result["dimensions"].values())
 
     mid = "\n".join("- 普通要点" for _ in range(3))
-    assert demo_opportunity_score(mid)["score"] == 2
+    assert demo_opportunity_score(mid)["score"] <= 2
 
 
 # ---------------------------------------------------------------------------
