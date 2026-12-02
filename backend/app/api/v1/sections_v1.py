@@ -13,6 +13,7 @@ from ...domain.revision import (
 )
 from ...storage.repository import MAX_REVISIONS, get_repository
 from ._deps import agent_cfg, force_demo
+from ._access import require_task
 from .errors import ApiError
 from .schemas import RevisionVersionsRequest, SectionPatchRequest
 
@@ -43,6 +44,7 @@ def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, reque
     content = req.content if req.content and str(req.content).strip() else None
     if not instruction and content is None:
         raise ApiError("VALIDATION_ERROR", "请先写一句要怎么改", 400)
+    require_task(request, task_id)
     cfg = llm_config.resolve_llm_config(request)
     demo = force_demo(request) or not llm_config.text_ready(cfg)
     payload = revise_business(
@@ -57,12 +59,10 @@ def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, reque
 
 
 @router.get("/api/v1/tasks/{task_id}/sections/{section}/revisions")
-def list_revisions_v1(task_id: str, section: str):
+def list_revisions_v1(task_id: str, section: str, request: Request):
     """某段当前内容与历史版本（升序，含首版）。"""
     repo = get_repository()
-    task = repo.get_task(task_id)
-    if task is None:
-        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    task = require_task(request, task_id)
     result = task.get("result") or {}
     return {
         "current": result.get(section, ""),
@@ -74,8 +74,9 @@ def list_revisions_v1(task_id: str, section: str):
 
 
 @router.post("/api/v1/tasks/{task_id}/sections/{section}/revisions/{version}/restore")
-def restore_revision_v1(task_id: str, section: str, version: int):
+def restore_revision_v1(task_id: str, section: str, version: int, request: Request):
     """回退到历史版本：当前版先补存历史，再恢复目标内容。"""
+    require_task(request, task_id)
     payload = restore_business(task_id, section, version)
     if payload.get("status"):
         raise_domain_error(payload)
@@ -83,8 +84,9 @@ def restore_revision_v1(task_id: str, section: str, version: int):
 
 
 @router.delete("/api/v1/tasks/{task_id}/sections/{section}/revisions")
-def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest):
+def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest, request: Request):
     """删除指定历史版本（可多选）；当前版不在历史里，不受影响。"""
+    require_task(request, task_id)
     payload = delete_revisions_business(task_id, section, req.versions)
     if payload.get("status"):
         raise_domain_error(payload)
@@ -94,6 +96,7 @@ def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest
 @router.post("/api/v1/tasks/{task_id}/quality/recheck")
 def recheck_quality_v1(task_id: str, request: Request):
     """只重算第 4 段质检，不改前两段；成功后清除 quality 的待复核标记。"""
+    require_task(request, task_id)
     cfg = llm_config.resolve_llm_config(request)
     demo = force_demo(request) or not llm_config.text_ready(cfg)
     payload = recheck_quality_business(task_id, demo=demo, cfg=agent_cfg(cfg))

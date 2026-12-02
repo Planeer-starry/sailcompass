@@ -4,11 +4,12 @@ import time
 from collections.abc import AsyncIterator
 
 import anyio
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from ...domain.report_stream import PREVIEW_KEY
 from ...storage import memory as task_manager
+from ._access import is_visible, viewer
 from ._sse import HEARTBEAT_SECONDS, EventStreamResponse, format_event
 
 router = APIRouter()
@@ -100,8 +101,10 @@ async def _event_stream(task_id: str) -> AsyncIterator[str]:
     200: {"content": {"text/event-stream": {"schema": {"type": "string"}}},
           "description": "JSON SSE events: status, section_delta, section, done"},
 })
-def stream_task(task_id: str):
-    """SSE：任务不存在时在建流之前就返回 404（JSON 错误格式与其它路由一致）。"""
-    if task_manager.get_task(task_id) is None:
+def stream_task(task_id: str, request: Request):
+    """SSE：任务不存在或非当前会话可见时，在建流之前就返回 404。"""
+    viewer(request)
+    task = task_manager.get_task(task_id)
+    if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     return EventStreamResponse(_event_stream(task_id))

@@ -6,7 +6,7 @@
       <button v-if="example || error" class="quiet" type="button" @click="refresh">刷新实际数据</button>
     </header>
     <ul class="metrics">
-      <li v-for="item in cards" :key="item.key" :data-metric="item.key">
+      <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
         <span class="metric-icon"><AppIcon :name="item.icon" /></span>
         <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
           <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
@@ -14,7 +14,7 @@
       </li>
     </ul>
     <div class="overview-grid">
-      <section class="panel trend-panel" aria-labelledby="trend-title">
+      <section class="panel trend-panel" aria-labelledby="trend-title" data-home-reveal>
         <header class="panel-head">
           <h2 id="trend-title"><AppIcon name="bars" /> 市场趋势概览</h2>
           <div class="periods" role="group" aria-label="趋势时间范围">
@@ -26,7 +26,7 @@
         <TrendChart v-if="view?.trend?.points?.length" v-bind="view.trend" />
         <p v-else class="empty" role="status">{{ loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。' : '该时段暂无趋势数据。' }}</p>
       </section>
-      <section class="panel ask-panel" aria-labelledby="overview-ask-title">
+      <section class="panel ask-panel" aria-labelledby="overview-ask-title" data-home-reveal>
         <header class="panel-head"><h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2><RouterLink to="/ask" class="open-ask">打开问答</RouterLink></header>
         <p class="muted">有市场、产品或运营策略的问题？</p>
         <RouterLink v-for="question in questions" :key="question" class="question"
@@ -38,7 +38,7 @@
           <button type="submit" aria-label="前往小罗盘问答" :disabled="!questionInput"><AppIcon name="arrow" /></button>
         </form>
       </section>
-      <ActivityFeed class="recent-panel" :limit="2" />
+      <ActivityFeed class="recent-panel" :limit="2" data-home-reveal />
     </div>
   </section>
 </template>
@@ -164,17 +164,13 @@ a { color: var(--c-primary); }
 .ask-form button:disabled { background: #d2eaff; color: var(--c-primary); cursor: default; }
 .empty { display: grid; place-content: center; min-height: 224px; padding: var(--sp-4); border-radius: var(--r-control); background: #e8f3ff90; color: var(--c-ink-2); }
 :is(button, a, input):focus-visible { outline: none; box-shadow: var(--focus-ring); }
-@media (prefers-reduced-motion: no-preference) {
-  .metrics li, .trend-panel, .ask-panel, .recent-panel {
-    animation: panel-arrival var(--motion-enter) var(--entrance-delay, 0ms) backwards;
-  }
-  .metrics li:nth-child(2) { --entrance-delay: 40ms; }
-  .metrics li:nth-child(3) { --entrance-delay: 80ms; }
-  .metrics li:nth-child(4) { --entrance-delay: 120ms; }
-  .trend-panel { --entrance-delay: 95ms; }
-  .ask-panel { --entrance-delay: 135ms; }
-  .recent-panel { --entrance-delay: 165ms; }
-}
+.metrics li { --home-reveal-delay: 100ms; }
+.metrics li:nth-child(2) { --home-reveal-delay: 142ms; }
+.metrics li:nth-child(3) { --home-reveal-delay: 184ms; }
+.metrics li:nth-child(4) { --home-reveal-delay: 226ms; }
+.trend-panel { --home-reveal-delay: 235ms; }
+.ask-panel { --home-reveal-delay: 272ms; }
+.recent-panel { --home-reveal-delay: 310ms; }
 @media (min-width: 1260px) {
   .metrics { width: 91%; }
   .overview-grid { width: 87%; }

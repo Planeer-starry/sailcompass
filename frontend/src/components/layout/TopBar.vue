@@ -1,8 +1,8 @@
 <template>
   <header class="topbar">
-    <a class="brand" href="#/">
+    <a class="brand" href="#/" aria-label="出海罗盘 SailCompass 首页">
       <span class="logo"><AppIcon name="sail" /></span>
-      <span class="brand-name">出海罗盘 <span class="brand-en">SailCompass</span></span>
+      <span class="brand-name"><RevealText text="出海罗盘" variant="wordmark" /> <RevealText class="brand-en" text="SailCompass" variant="wordmark" /></span>
     </a>
     <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
     <div class="account-tools">
@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import AppIcon from '@/components/common/AppIcon.vue'
+import RevealText from '@/components/common/RevealText.vue'
 import type { AccountUser } from '@/api/endpoints/account'
 import NotificationBell from '@/components/dashboard/NotificationBell.vue'
 import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
@@ -86,10 +87,15 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 }
 
 .brand-en {
+  --wordmark-start: 160ms;
   margin-left: var(--sp-1);
   color: var(--c-ink-2);
   font-size: 13px;
   font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand .logo { animation: panel-arrival var(--motion-enter); }
 }
 
 .account-tools {

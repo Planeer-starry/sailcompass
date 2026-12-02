@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from ...agents import answer_question, llm_config
 from ...storage import memory as task_manager
 from ._deps import agent_cfg, force_demo, load_demo_data
+from ._access import is_visible
 from .schemas import ChatRequest
 
 router = APIRouter()
@@ -31,7 +32,7 @@ def chat(req: ChatRequest, request: Request):
     if not req.question.strip():
         return JSONResponse(status_code=400, content={"error": "问题不能为空"})
     task = task_manager.get_task(req.task_id)
-    if task is None:
+    if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     if forced or not llm_config.text_ready(cfg):
         # 演示模式不读报告上下文、不调模型，返回固定说明

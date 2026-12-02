@@ -163,7 +163,7 @@
     "/api/task/{task_id}": {
       "get": {
         "summary": "Get Task Status",
-        "description": "轮询端点：前端每 1.5 秒查一次",
+        "description": "轮询端点：前端每 1.5 秒查一次；按会话归属校验。",
         "operationId": "get_task_status_api_task__task_id__get",
         "parameters": [
           {
@@ -201,7 +201,7 @@
     "/api/v1/tasks/{task_id}/stream": {
       "get": {
         "summary": "Stream Task",
-        "description": "SSE：任务不存在时在建流之前就返回 404（JSON 错误格式与其它路由一致）。",
+        "description": "SSE：任务不存在或非当前会话可见时，在建流之前就返回 404。",
         "operationId": "stream_task_api_v1_tasks__task_id__stream_get",
         "parameters": [
           {
@@ -907,7 +907,7 @@
       },
       "get": {
         "summary": "List Tasks V1",
-        "description": "任务列表：按创建时间倒序，轻量字段。",
+        "description": "任务列表：按创建时间倒序，按当前会话可见范围过滤。",
         "operationId": "list_tasks_v1_api_v1_tasks_get",
         "parameters": [
           {
@@ -1325,7 +1325,7 @@
     "/api/v1/images": {
       "get": {
         "summary": "List Images V1",
-        "description": "已生成的图片列表：image_asset 按创建时间倒序，limit 夹到 1..60。",
+        "description": "已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。",
         "operationId": "list_images_v1_api_v1_images_get",
         "parameters": [
           {
@@ -2661,6 +2661,43 @@
         }
       }
     },
+    "/api/v1/sales-forecasts/analyze": {
+      "post": {
+        "summary": "Analyze Sales Forecast",
+        "description": "返回演示版候选；不访问任何外部销量来源，不造假 URL。",
+        "operationId": "analyze_sales_forecast_api_v1_sales_forecasts_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",
@@ -3571,6 +3608,33 @@
         "type": "object",
         "title": "RuleWriteRequest",
         "description": "M10 规则库写入请求：字段宽松，业务校验与归一交给 domain.rules"
+      },
+      "SalesForecastRequest": {
+        "properties": {
+          "market": {
+            "type": "string",
+            "title": "Market",
+            "default": ""
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "default": ""
+          },
+          "horizon_days": {
+            "type": "integer",
+            "title": "Horizon Days",
+            "default": 30
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "SalesForecastRequest",
+        "description": "M15 销量预测请求：市场/渠道必填，周期 30/60/90，关键词可空。"
       },
       "SectionPatchRequest": {
         "properties": {

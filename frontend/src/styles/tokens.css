@@ -51,7 +51,15 @@
   --shadow-card: 0 7px 24px rgb(56 110 185 / 7%);
   --ease-arrive: cubic-bezier(.16, 1, .3, 1);
   --ease-leave: cubic-bezier(.4, 0, .84, .6);
+  --ease-spring: var(--ease-arrive);
   --motion-fast: 160ms var(--ease-arrive);
   --motion-enter: 300ms var(--ease-arrive);
   --motion-exit: 170ms var(--ease-leave);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* Constant speed for the first 78 ms, then a damped overshoot. */
+    --ease-spring: linear(0, .44 26%, .71 42%, 1.07 60%, 1.115 68%, .985 86%, 1);
+  }
 }

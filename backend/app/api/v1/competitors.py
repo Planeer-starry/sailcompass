@@ -31,6 +31,7 @@ from ...security_net import UnsafePageError, safe_fetch_page
 from ...storage.llm_trace import llm_scope
 from ...storage.repository import get_repository
 from ._deps import agent_cfg, force_demo
+from ._access import is_visible
 from ._sse import HEARTBEAT_SECONDS, EventStreamResponse, format_event
 from .errors import ApiError
 from .schemas import CompetitorCompareRequest, CompetitorImportRequest
@@ -134,9 +135,9 @@ def _accepts_stream(accept: str) -> bool:
     return False
 
 
-def _report_context(task_id: str) -> tuple[dict, bool]:
+def _report_context(task_id: str, request: Request) -> tuple[dict, bool]:
     task = get_repository().get_task(task_id)
-    if task is None:
+    if task is None or not is_visible(request, task):
         raise ApiError("NOT_FOUND", "来源报告不存在", 404)
     result = task.get("result") or {}
     info = task.get("info") or {}
@@ -236,7 +237,7 @@ def compare_competitors(req: CompetitorCompareRequest, request: Request):
         raise ApiError("VALIDATION_ERROR", "来源报告 ID 无效", 400, {"field": "report_context.task_id"})
     context = None
     if task_id:
-        context, report_demo = _report_context(task_id)
+        context, report_demo = _report_context(task_id, request)
         payload["demo"] = demo or report_demo
     resolved = agent_cfg(cfg)
     if _accepts_stream(request.headers.get("accept", "")):

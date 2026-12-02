@@ -10,6 +10,7 @@ from ...security import sniff_image_kind
 from ...storage.objects import storage_backend
 from ...storage.repository import get_repository
 from ._deps import agent_cfg, force_demo, load_demo_data
+from ._access import owner_key, owner_scope, viewer
 from .errors import ApiError
 from .schemas import GenerateImageRequest
 
@@ -84,6 +85,8 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
     if not product:
         raise ApiError("VALIDATION_ERROR", "请先填写产品名称", 400)
     count = max(1, min(6, req.count))
+    viewer(request)
+    owner = owner_key(request)
     repo = get_repository()
     # 记录实际可用后端（obs 缺凭据时已回落 local，并打印 WARN）
     storage = storage_backend()
@@ -92,7 +95,7 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         images = []
         for _ in range(count):
             item = demo_image.generate_demo_image(product, scene, kind, description)
-            repo.add_image(kind, scene, _item_url(item), True, storage=storage)
+            repo.add_image(kind, scene, _item_url(item), True, storage=storage, owner_id=owner)
             images.append(item)
         return {"images": images, "demo": True}
 
@@ -111,11 +114,11 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         raise ApiError("IMAGE_GENERATE_FAILED", f"生图失败：{_safe_message(e, cfg.get('image_api_key') or '')}", 400)
 
     for item in images:
-        repo.add_image(kind, scene, _item_url(item), False, storage=storage)
+        repo.add_image(kind, scene, _item_url(item), False, storage=storage, owner_id=owner)
     return {"images": images}
 
 
 @router.get("/api/v1/images")
-def list_images_v1(limit: int = DEFAULT_IMAGE_LIMIT):
-    """已生成的图片列表：image_asset 按创建时间倒序，limit 夹到 1..60。"""
-    return {"images": get_repository().list_images(limit)}
+def list_images_v1(request: Request, limit: int = DEFAULT_IMAGE_LIMIT):
+    """已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。"""
+    return {"images": get_repository().list_images(limit, owner_id=owner_scope(request))}

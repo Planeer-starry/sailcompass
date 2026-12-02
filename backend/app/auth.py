@@ -249,6 +249,15 @@ def current_user_id(request) -> str:
     return sess["user"]["id"] if sess else ""
 
 
+def is_stale_session(request) -> bool:
+    """请求携带会话 Cookie 但会话无效/已过期（用于业务路由返回 401 SESSION_EXPIRED）。"""
+    if not auth_enabled():
+        return False
+    if not _cookie_token(request):
+        return False
+    return current_session(request) is None
+
+
 # ---------------------------------------------------------------------------
 # 请求身份判定（权限的唯一来源）
 # ---------------------------------------------------------------------------

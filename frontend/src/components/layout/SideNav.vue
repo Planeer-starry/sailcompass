@@ -1,6 +1,6 @@
 <template>
   <nav class="sidenav" aria-label="主导航">
-    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="sail" /><span>SailCompass</span></a>
+    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="sail" /><RevealText text="SailCompass" variant="wordmark" /></a>
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
@@ -35,6 +35,7 @@
 import { inject } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import RevealText from '@/components/common/RevealText.vue'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, settingsLink } from './navLinks'
 
@@ -84,6 +85,10 @@ const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link
 }
 
 .rail-brand .app-icon { font-size: 25px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-brand > .app-icon { animation: panel-arrival var(--motion-enter); }
+}
 
 .nav-list {
   display: grid;

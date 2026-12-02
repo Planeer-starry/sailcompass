@@ -252,3 +252,10 @@ class CertificateReviewRequest(BaseModel):
     checked_fields: list[str] = Field(default_factory=list)
     source_url: str = ""
     note: str = ""
+
+class SalesForecastRequest(BaseModel):
+    """M15 销量预测请求：市场/渠道必填，周期 30/60/90，关键词可空。"""
+    market: str = ""
+    platform: str = ""
+    horizon_days: int = 30
+    query: str = ""

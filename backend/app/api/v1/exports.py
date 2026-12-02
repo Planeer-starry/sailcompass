@@ -3,12 +3,13 @@ import re
 import time
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from ...exporters import docx as docx_exporter
 from ...exporters import pdf as pdf_exporter
 from ...storage import memory as task_manager
+from ._access import is_visible
 
 router = APIRouter()
 
@@ -45,10 +46,10 @@ def _pdf_response(data: bytes, info: dict):
 
 
 @router.get("/api/export-docx/{task_id}")
-def export_docx_route(task_id: str, sections: str = ""):
+def export_docx_route(task_id: str, request: Request, sections: str = ""):
     """按任务已生成结果导出 Word；sections=insight,listing,... 可只导所选段"""
     task = task_manager.get_task(task_id)
-    if task is None:
+    if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = task.get("result") or {}
     if not result:
@@ -64,12 +65,14 @@ def export_docx_route(task_id: str, sections: str = ""):
 
 
 @router.post("/api/export-docx/{task_id}")
-def export_docx_with_contents(task_id: str, payload: dict = Body(default={})):
+def export_docx_with_contents(task_id: str, request: Request, payload: dict = Body(default={})):
     """按前端选定的版本内容导出 Word；contents 优先于任务当前结果
 
     多语翻译是独立功能，可能没有生成任务：此时允许仅凭 contents 导出。
     """
     task = task_manager.get_task(task_id)
+    if task is not None and not is_visible(request, task):
+        return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = dict(task.get("result") or {}) if task else {}
     contents = payload.get("contents") or {}
     for key in ALLOWED_SECTIONS:
@@ -89,10 +92,10 @@ def export_docx_with_contents(task_id: str, payload: dict = Body(default={})):
 
 
 @router.get("/api/export-pdf/{task_id}")
-def export_pdf_get(task_id: str, sections: str = ""):
+def export_pdf_get(task_id: str, request: Request, sections: str = ""):
     """按任务已生成结果导出 PDF；sections 逗号分隔可只导所选段"""
     task = task_manager.get_task(task_id)
-    if task is None:
+    if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = task.get("result") or {}
     if not result:
@@ -108,9 +111,11 @@ def export_pdf_get(task_id: str, sections: str = ""):
 
 
 @router.post("/api/export-pdf/{task_id}")
-def export_pdf_post(task_id: str, payload: dict = Body(default={})):
+def export_pdf_post(task_id: str, request: Request, payload: dict = Body(default={})):
     """多语翻译可能没有生成任务：允许仅凭 contents 导出"""
     task = task_manager.get_task(task_id)
+    if task is not None and not is_visible(request, task):
+        return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = dict(task.get("result") or {}) if task else {}
     contents = payload.get("contents") or {}
     for key in ALLOWED_SECTIONS:
