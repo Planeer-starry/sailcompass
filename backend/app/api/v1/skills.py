@@ -15,12 +15,14 @@ _USED_IN_KEYS = ("feature", "prompt", "endpoint")
 
 
 def _is_absolute_prompt(prompt: str) -> bool:
-    return Path(prompt).is_absolute() or bool(_WINDOWS_ABS.match(prompt))
+    return (
+        prompt.startswith("/")
+        or Path(prompt).is_absolute()
+        or bool(_WINDOWS_ABS.match(prompt))
+    )
 
 
-def _project_used_in(items) -> list[dict]:
-    if not isinstance(items, list):
-        raise ValueError("used_in is not a list")
+def _project_used_in(items: list) -> list[dict]:
     projected: list[dict] = []
     for item in items:
         if not isinstance(item, dict):
@@ -33,28 +35,28 @@ def _project_used_in(items) -> list[dict]:
                 valid = False
                 break
             entry[key] = value
-        if not valid:
-            continue
-        if _is_absolute_prompt(entry["prompt"]):
+        if not valid or _is_absolute_prompt(entry["prompt"]):
             continue
         projected.append(entry)
     return projected
 
 
-def _project_skill(item) -> dict:
+def _project_skill(item) -> dict | None:
     if not isinstance(item, dict):
-        raise ValueError("skill is not an object")
-    projected: dict = {}
-    for key in _SKILL_KEYS:
-        if key not in item:
-            continue
-        value = item[key]
-        if key == "used_in":
-            projected[key] = _project_used_in(value)
-        elif isinstance(value, str):
-            projected[key] = value
-    return projected
-
+        return None
+    if any(key not in item for key in _SKILL_KEYS):
+        return None
+    if not isinstance(item["used_in"], list):
+        return None
+    for key in ("name", "description", "source"):
+        if not isinstance(item[key], str):
+            return None
+    return {
+        "name": item["name"],
+        "description": item["description"],
+        "source": item["source"],
+        "used_in": _project_used_in(item["used_in"]),
+    }
 
 
 def _response(skills: list[dict], generated_at: str | None = None) -> JSONResponse:
@@ -66,7 +68,7 @@ def _response(skills: list[dict], generated_at: str | None = None) -> JSONRespon
 
 @router.get("/api/v1/skills")
 def list_skills():
-    """返回静态 Skill 清单的字段白名单投影；任何清单问题均降级为空结果。"""
+    """返回静态 Skill 清单的字段白名单投影；顶层清单不可用时降级为空结果。"""
     try:
         with _MANIFEST_PATH.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
@@ -77,9 +79,8 @@ def list_skills():
     skills = data.get("skills")
     if not isinstance(skills, list):
         return _response([])
-    try:
-        projected = [_project_skill(item) for item in skills]
-    except ValueError:
+    projected = [item for item in (_project_skill(raw) for raw in skills) if item is not None]
+    if not projected:
         return _response([])
     generated_at = data.get("generated_at")
     if not isinstance(generated_at, str):

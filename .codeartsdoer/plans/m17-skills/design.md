@@ -79,9 +79,9 @@
   - `GET /api/v1/skills`，无鉴权依赖、无请求参数。
   - 成功响应 200，body 为清单内容的字段白名单投影：`{"skills": [{"name","description","source","used_in":[{"feature","prompt","endpoint"}]}], "total": int, "generated_at": str}`；`total == len(skills)`。
   - 运行时仅读取 `Path(__file__).resolve().parents[2] / "skills_manifest.json"`（即 `backend/app/skills_manifest.json`），不得读取 `.codeartsdoer/`。
-  - 投影规则：每个 skill 只保留上述 4 键；`used_in` 每条只保留 3 键；若 `prompt` 为绝对路径（`Path(prompt).is_absolute()` 或匹配 `^[A-Za-z]:[\\\\/]`），丢弃该 `used_in` 条目；非字符串字段丢弃。
-  - 响应头必须包含 `Cache-Control: no-cache`。
-  - 降级：文件不存在、读取异常、JSON 解析失败、顶层非对象、`skills` 非数组、条目结构非法时，返回 200 与 `{"skills": [], "total": 0}`（不含 `generated_at`），同样带 `Cache-Control: no-cache`。
+  - 投影规则：每个 skill 只保留上述 4 键；`used_in` 每条只保留 3 键。绝对路径判定为 `prompt.startswith("/")` **或** `Path(prompt).is_absolute()` **或**匹配 `^[A-Za-z]:[\\\\/]`；命中则丢弃该 `used_in` 条目（Windows 盘符路径与 POSIX `/` 开头路径都必须丢弃）。
+  - 条目级容错：skill 非对象、缺 `name`/`description`/`source`/`used_in` 任一键、`used_in` 非数组、或 name/description/source 非字符串时，丢弃该 skill；`used_in` 项非对象、缺 `feature`/`prompt`/`endpoint` 任一键或值不是非空字符串时，丢弃该条目；过滤后 `used_in` 为空的 skill 仍保留（`used_in: []`）。
+  - 降级：文件不存在、读取异常、JSON 解析失败、顶层非对象、`skills` 非数组时，返回 200 与 `{"skills": [], "total": 0}`（不含 `generated_at`）；单个条目非法不得导致整体降级。所有响应均带 `Cache-Control: no-cache`。
 - Ownership: `backend/app/api/v1/skills.py` 与 `backend/app/api/v1/__init__.py` 的 include 行（T2）；T2 不得创建或修改清单文件。
 - Failure semantics: 任何清单问题都不得冒泡为 5xx；接口层捕获后降级为空。
 - Interaction semantics / status: READY。接口无状态、每次请求重新读文件，清单更新后下一次请求即可见（配合 no-cache）。
