@@ -138,7 +138,7 @@ def _keep_items(text):
     return sorted(keys)
 
 
-def generate_demo_translation(text, doc_type="商品上架文案", languages=None, terms=""):
+def generate_demo_translation(text, doc_type="商品上架文案", languages=None, terms="", market="", platform=""):
     text = (text or "").strip()
     languages = [x for x in (languages or []) if x]
     if not languages:
@@ -147,6 +147,8 @@ def generate_demo_translation(text, doc_type="商品上架文案", languages=Non
         "演示模式：仅生成术语表与占位结构，配置模型后输出完整译文",
         "",
         f"**材料类型**：{doc_type or '商品上架文案'}",
+        f"**目标市场**：{market or '未提供'}",
+        f"**目标平台**：{platform or '未提供'}",
         "",
     ]
     detected = _detected_terms(text)

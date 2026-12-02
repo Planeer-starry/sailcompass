@@ -42,11 +42,13 @@ class AskRequest(BaseModel):
 
 
 class TranslateRequest(BaseModel):
-    """05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语"""
+    """05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台"""
     text: str = ""
     doc_type: str = "商品上架文案"
     languages: list[str] = []
     terms: str = ""
+    market: str = ""
+    platform: str = ""
 
 
 class ReviseRequest(BaseModel):

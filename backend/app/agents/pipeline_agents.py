@@ -2,6 +2,7 @@
 import json
 
 from .client import _strip_code_fence, build_info_text, call_llm, load_prompt
+from .market_copy import build_listing_market_brief
 
 
 # ---------- Agent 1 · 市场洞察 ----------
@@ -14,9 +15,13 @@ def market_insight(info: dict, cfg=None) -> str:
 
 # ---------- Agent 2 · 上架文案（中文） ----------
 def localize_listing(info: dict, insight: str, cfg=None) -> str:
-    """根据产品信息与市场洞察，为每种目标语言生成 Listing 文案"""
+    """根据产品信息、市场洞察与运行时市场规则，生成目标市场上架文案"""
     system = load_prompt("listing")
-    user = build_info_text(info) + "\n\n===== 市场洞察 =====\n" + insight
+    user = (
+        build_info_text(info)
+        + "\n\n===== 市场洞察 =====\n" + insight
+        + "\n\n" + build_listing_market_brief(info)
+    )
     return call_llm(system, user, cfg=cfg)
 
 
