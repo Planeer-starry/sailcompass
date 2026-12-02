@@ -26,6 +26,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/image', name: 'ImageStudio', component: ImageStudio },
   { path: '/help', name: 'Help', component: Help },
   { path: '/about', name: 'About', component: About },
+  { path: '/account', name: 'Account', component: () => import('@/views/Account.vue') },
   { path: '/settings', name: 'Settings', component: Settings },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },

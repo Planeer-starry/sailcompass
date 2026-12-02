@@ -1,0 +1,32 @@
+import { del, get, post } from '@/api/client'
+
+export const AI_CAPABILITIES = [
+  { key: 'text', label: '文本 AI', description: '报告、问答与翻译' },
+  { key: 'vision', label: '识图 AI', description: '照片、文档与商品表识别' },
+  { key: 'image', label: '生图 AI', description: '商品主图、详情图与场景图' },
+] as const
+
+export interface AccountUser {
+  id: string
+  username: string
+  role: 'admin' | 'user'
+}
+
+export interface AccountSession {
+  user: AccountUser | null
+  ai: Record<(typeof AI_CAPABILITIES)[number]['key'], boolean>
+}
+
+const sessionPath = '/api/v1/auth/session'
+
+export function getAccountSession(): Promise<AccountSession> {
+  return get(sessionPath)
+}
+
+export function loginAccount(username: string, password: string): Promise<AccountSession> {
+  return post(sessionPath, { username, password })
+}
+
+export function logoutAccount(): Promise<void> {
+  return del(sessionPath)
+}

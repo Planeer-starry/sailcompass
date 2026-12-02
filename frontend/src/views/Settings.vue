@@ -3,160 +3,172 @@
     <header class="head">
       <p class="kicker">设置</p>
       <h1 class="title">模型与运行模式</h1>
-      <p class="lead">分别配置文本、识图、生图模型，并选择演示或真实运行模式。</p>
-      <a class="rules-link" href="#/settings/compliance-rules">管理合规规则库</a>
+      <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
+      <a class="rules-link" href="#/settings/compliance-rules">合规规则库</a>
     </header>
 
-    <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
-
-    <LoadingState v-if="bootstrapping" text="正在读取模型配置…" />
-    <ErrorState
-      v-else-if="!store.loaded && store.error"
-      :message="store.error"
-      @retry="load"
-    />
+    <section v-if="!legacySettings" class="mode" aria-labelledby="account-mode-title">
+      <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
+      <p class="section-hint">
+        {{ session.hasLiveAI ? '已启用服务端 AI，打开账号页可查看具体能力。'
+          : session.isAdmin ? '当前管理员账号暂未开通模型能力。'
+          : '管理员登录后可调用已配置的模型。' }}
+      </p>
+      <a class="rules-link" href="#/account">{{ session.user ? '查看账号' : '前往登录' }}</a>
+    </section>
     <template v-else>
-      <section class="mode" aria-labelledby="mode-title">
-        <div class="mode-head">
-          <h2 id="mode-title" class="section-title">运行模式</h2>
-          <p class="section-hint">演示模式使用内置示例数据；正常模式调用下方配置的真实模型。</p>
-        </div>
-        <div class="mode-switch" role="group" aria-label="运行模式">
-          <button
-            v-for="option in MODE_OPTIONS"
-            :key="option.value"
-            type="button"
-            class="mode-option"
-            :class="{ 'mode-option--active': store.mode === option.value }"
-            :aria-pressed="store.mode === option.value"
-            @click="switchMode(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
-        <p v-if="modeNotice" class="mode-notice" role="status">{{ modeNotice }}</p>
-      </section>
+      <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
 
-      <section
-        v-for="provider in PROVIDERS"
-        :key="provider.key"
-        class="provider"
-        :data-provider="provider.key"
-      >
-        <header class="provider-head">
-          <h2 class="provider-title">{{ provider.label }}</h2>
-          <p class="provider-desc">{{ provider.desc }}</p>
-        </header>
-
-        <dl class="provider-meta">
-          <div class="meta-row">
-            <dt>服务端地址</dt>
-            <dd class="provider-host">{{ store.providers[provider.key].base_url_host || '未配置' }}</dd>
+      <LoadingState v-if="bootstrapping" text="正在读取模型配置…" />
+      <ErrorState
+        v-else-if="!store.loaded && store.error"
+        :message="store.error"
+        @retry="load"
+      />
+      <template v-else>
+        <section class="mode" aria-labelledby="mode-title">
+          <div class="mode-head">
+            <h2 id="mode-title" class="section-title">运行模式</h2>
+            <p class="section-hint">演示模式使用内置示例数据；正常模式调用下方配置的真实模型。</p>
           </div>
-          <div class="meta-row">
-            <dt>服务端模型</dt>
-            <dd class="provider-server-model">{{ store.providers[provider.key].model || '未配置' }}</dd>
+          <div class="mode-switch" role="group" aria-label="运行模式">
+            <button
+              v-for="option in MODE_OPTIONS"
+              :key="option.value"
+              type="button"
+              class="mode-option"
+              :class="{ 'mode-option--active': store.mode === option.value }"
+              :aria-pressed="store.mode === option.value"
+              @click="switchMode(option.value)"
+            >
+              {{ option.label }}
+            </button>
           </div>
-          <div class="meta-row">
-            <dt>状态</dt>
-            <dd>{{ store.providers[provider.key].configured ? '已配置' : '未配置' }}</dd>
-          </div>
-        </dl>
+          <p v-if="modeNotice" class="mode-notice" role="status">{{ modeNotice }}</p>
+        </section>
 
-        <div class="fields">
-          <label class="field">
-            <span class="field-label">接口地址</span>
-            <input
-              v-model="forms[provider.key].baseUrl"
-              class="provider-base-url"
-              type="text"
-              inputmode="url"
-              autocomplete="off"
-              placeholder="https://api.example.com/v1"
-              :disabled="store.managed"
-            />
-          </label>
-
-          <div class="field">
-            <label class="field-label" :for="`api-key-${provider.key}`">API 密钥</label>
-            <span class="key-row">
-              <input
-                :id="`api-key-${provider.key}`"
-                :value="store.apiKeys[provider.key]"
-                class="provider-api-key"
-                :type="showKeys[provider.key] ? 'text' : 'password'"
-                autocomplete="off"
-                placeholder="仅存当前浏览器会话"
-                :disabled="store.managed"
-                @input="onKeyInput(provider.key, $event)"
-              />
-              <button
-                type="button"
-                class="key-toggle"
-                :disabled="store.managed"
-                :aria-label="showKeys[provider.key] ? '隐藏密钥' : '显示密钥'"
-                @click="showKeys[provider.key] = !showKeys[provider.key]"
-              >
-                {{ showKeys[provider.key] ? '隐藏' : '显示' }}
-              </button>
-            </span>
-          </div>
-
-          <label class="field">
-            <span class="field-label">模型名称</span>
-            <input
-              v-model="forms[provider.key].model"
-              class="provider-model-input"
-              type="text"
-              autocomplete="off"
-              placeholder="例如 gpt-4o-mini"
-              :disabled="store.managed"
-            />
-          </label>
-        </div>
-
-        <button
-          type="button"
-          class="test-btn"
-          :disabled="store.managed || testState[provider.key].phase === 'loading'"
-          @click="runTest(provider.key)"
+        <section
+          v-for="provider in PROVIDERS"
+          :key="provider.key"
+          class="provider"
+          :data-provider="provider.key"
         >
-          测试连通
-        </button>
+          <header class="provider-head">
+            <h2 class="provider-title">{{ provider.label }}</h2>
+            <p class="provider-desc">{{ provider.desc }}</p>
+          </header>
 
-        <div class="test-state" :data-phase="testState[provider.key].phase">
-          <LoadingState v-if="testState[provider.key].phase === 'loading'" text="检测中…" />
-          <SuccessState
-            v-else-if="testState[provider.key].phase === 'success'"
-            :text="successText(testState[provider.key])"
-          />
-          <ErrorState
-            v-else-if="testState[provider.key].phase === 'error'"
-            :message="testState[provider.key].error || '连通失败'"
-            @retry="runTest(provider.key)"
-          />
-          <EmptyState
-            v-else
-            title="未测试"
-            :desc="
-              store.managed
-                ? '托管模式下由服务端统一验证连通性'
-                : '填写表单后点「测试连通」验证配置可用'
-            "
-          />
-        </div>
-      </section>
+          <dl class="provider-meta">
+            <div class="meta-row">
+              <dt>服务端地址</dt>
+              <dd class="provider-host">{{ store.providers[provider.key].base_url_host || '未配置' }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>服务端模型</dt>
+              <dd class="provider-server-model">{{ store.providers[provider.key].model || '未配置' }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>状态</dt>
+              <dd>{{ store.providers[provider.key].configured ? '已配置' : '未配置' }}</dd>
+            </div>
+          </dl>
+
+          <div class="fields">
+            <label class="field">
+              <span class="field-label">接口地址</span>
+              <input
+                v-model="forms[provider.key].baseUrl"
+                class="provider-base-url"
+                type="text"
+                inputmode="url"
+                autocomplete="off"
+                placeholder="https://api.example.com/v1"
+                :disabled="store.managed"
+              />
+            </label>
+
+            <div class="field">
+              <label class="field-label" :for="`api-key-${provider.key}`">API 密钥</label>
+              <span class="key-row">
+                <input
+                  :id="`api-key-${provider.key}`"
+                  :value="store.apiKeys[provider.key]"
+                  class="provider-api-key"
+                  :type="showKeys[provider.key] ? 'text' : 'password'"
+                  autocomplete="off"
+                  placeholder="仅存当前浏览器会话"
+                  :disabled="store.managed"
+                  @input="onKeyInput(provider.key, $event)"
+                />
+                <button
+                  type="button"
+                  class="key-toggle"
+                  :disabled="store.managed"
+                  :aria-label="showKeys[provider.key] ? '隐藏密钥' : '显示密钥'"
+                  @click="showKeys[provider.key] = !showKeys[provider.key]"
+                >
+                  {{ showKeys[provider.key] ? '隐藏' : '显示' }}
+                </button>
+              </span>
+            </div>
+
+            <label class="field">
+              <span class="field-label">模型名称</span>
+              <input
+                v-model="forms[provider.key].model"
+                class="provider-model-input"
+                type="text"
+                autocomplete="off"
+                placeholder="例如 gpt-4o-mini"
+                :disabled="store.managed"
+              />
+            </label>
+          </div>
+
+          <button
+            type="button"
+            class="test-btn"
+            :disabled="store.managed || testState[provider.key].phase === 'loading'"
+            @click="runTest(provider.key)"
+          >
+            测试连通
+          </button>
+
+          <div class="test-state" :data-phase="testState[provider.key].phase">
+            <LoadingState v-if="testState[provider.key].phase === 'loading'" text="检测中…" />
+            <SuccessState
+              v-else-if="testState[provider.key].phase === 'success'"
+              :text="successText(testState[provider.key])"
+            />
+            <ErrorState
+              v-else-if="testState[provider.key].phase === 'error'"
+              :message="testState[provider.key].error || '连通失败'"
+              @retry="runTest(provider.key)"
+            />
+            <EmptyState
+              v-else
+              title="未测试"
+              :desc="
+                store.managed
+                  ? '托管模式下由服务端统一验证连通性'
+                  : '填写表单后点「测试连通」验证配置可用'
+              "
+            />
+          </div>
+        </section>
+      </template>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import type { ProviderKey } from '@/api/endpoints/settings'
+import { useSessionStore } from '@/stores/session'
 import { useSettingsStore, type SettingsMode } from '@/stores/settings'
 
 interface ProviderMeta {
@@ -183,6 +195,8 @@ const MODE_OPTIONS: { value: SettingsMode; label: string }[] = [
 ]
 
 const store = useSettingsStore()
+const session = useSessionStore()
+const legacySettings = computed(() => session.status === 'idle' || session.status === 'unavailable')
 
 const bootstrapping = ref(true)
 const modeNotice = ref('')
@@ -246,7 +260,7 @@ function switchMode(mode: SettingsMode): void {
   modeNotice.value = '已切换，刷新页面生效'
 }
 
-onMounted(load)
+watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true })
 </script>
 
 <style scoped>
