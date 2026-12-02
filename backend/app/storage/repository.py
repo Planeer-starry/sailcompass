@@ -571,6 +571,8 @@ class MemoryRepository:
             "error": "",
             "created": time.time(),
             "owner_id": "",
+            "opportunity_score": None,
+            "opportunity_reason": "",
             "info": _default_info(),
             "result": {},
             "revisions": {},
@@ -610,6 +612,8 @@ class MemoryRepository:
             "current_versions": dict(task["current_versions"]),
             "section_times": dict(task["section_times"]),
             "needs_review": list(task.get("needs_review") or []),
+            "opportunity_score": task.get("opportunity_score"),
+            "opportunity_reason": task.get("opportunity_reason", ""),
         }
 
     def _append_one(self, task: dict, key: str, value) -> None:
@@ -637,6 +641,8 @@ class MemoryRepository:
                 task[key] = value
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
+            elif key in ("opportunity_score", "opportunity_reason"):
+                task[key] = value
             elif key == "result" and isinstance(value, dict):
                 task["result"] = {}
                 for result_key, result_value in value.items():
@@ -1317,6 +1323,8 @@ class SqlRepository:
                     row.section: row.updated_at for row in section_rows if row.updated_at
                 },
                 "needs_review": list(task.needs_review or []),
+                "opportunity_score": task.opportunity_score,
+                "opportunity_reason": task.opportunity_reason or "",
             }
 
     def _clear_result(self, session: Session, task: Task) -> None:
@@ -1347,6 +1355,9 @@ class SqlRepository:
                     session.add(task)
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
+                    session.add(task)
+                elif key in ("opportunity_score", "opportunity_reason"):
+                    setattr(task, key, value)
                     session.add(task)
                 elif key == "result" and isinstance(value, dict):
                     self._clear_result(session, task)

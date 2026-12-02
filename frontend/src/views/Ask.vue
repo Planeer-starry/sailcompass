@@ -1,9 +1,10 @@
 <template>
-  <section class="ask">
-    <header class="page-head">
-      <p class="kicker">与四段报告无关的自由提问</p>
-      <h1 class="title">自由问答</h1>
-      <p class="desc">认证、平台规则、跨境术语、物流、选品——想到什么就问什么，不需要先填产品资料。</p>
+  <section class="ask workspace-readable">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1 class="title">自由问答</h1>
+        <p class="desc">认证、平台规则、跨境术语、物流、选品——想到什么就问什么，不需要先填产品资料。</p>
+      </div>
     </header>
 
     <section class="examples" aria-label="示例问题">
@@ -13,7 +14,7 @@
           v-for="example in ASK_EXAMPLES"
           :key="example.key"
           type="button"
-          class="example-card"
+          class="example-card action-card bento-card"
           @click="fillExample(example.question)"
         >
           <span class="example-tag">{{ example.key }}</span>
@@ -22,7 +23,7 @@
       </div>
     </section>
 
-    <section class="panel">
+    <section class="panel bento-card">
       <h2 class="panel-title">对话记录</h2>
       <div class="bubbles" aria-live="polite">
         <EmptyState
@@ -120,26 +121,6 @@ defineExpose({ messages, history })
 </script>
 
 <style scoped>
-.ask {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 860px;
-}
-
-.page-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
 .title {
   margin: 0;
   color: var(--c-ink);
@@ -179,9 +160,7 @@ defineExpose({ messages, history })
   gap: var(--sp-1);
   min-width: 0;
   padding: var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
+
   color: var(--c-ink);
   font-family: var(--font-stack);
   font-size: var(--fs-body);
@@ -213,9 +192,7 @@ defineExpose({ messages, history })
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-bg);
+  --bento-surface: var(--c-bg);
 }
 
 .panel-title {

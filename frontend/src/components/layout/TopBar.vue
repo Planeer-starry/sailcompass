@@ -8,9 +8,9 @@
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
-      <a class="account-link" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
+      <a class="account-link action-icon nav-underlined" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
         <span class="account-icon"><AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" /></span>
-        <span>{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
+        <span class="nav-underline">{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
       </a>
     </div>
   </header>

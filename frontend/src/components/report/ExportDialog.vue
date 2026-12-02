@@ -1,5 +1,5 @@
 <template>
-  <section class="export-block">
+  <section class="export-block bento-card">
     <div class="export-summary">
       <div class="export-copy">
         <p class="export-hint">导出完整报告：Word / PDF / Markdown，可勾选要包含的段落。</p>
@@ -218,9 +218,6 @@ onUnmounted(() => {
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .export-summary {

@@ -1,5 +1,5 @@
 <template>
-  <section class="stage-progress" aria-label="生成进度">
+  <section class="stage-progress bento-card" aria-label="生成进度">
     <div class="progress-head" role="status">
       <span>{{ statusLabel }}</span>
       <span class="progress-count">已完成 {{ completed }} / {{ rows.length }} 段</span>
@@ -87,9 +87,6 @@ const statusLabel = computed(() => {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .steps {

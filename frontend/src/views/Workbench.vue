@@ -1,9 +1,9 @@
 <template>
   <section class="workbench">
-    <header class="page-head">
-      <div class="page-intro">
-        <span class="page-icon"><AppIcon name="box" /></span>
-        <div>
+    <header class="workspace-header">
+      <div class="workspace-intro">
+        <span class="workspace-emblem"><AppIcon name="box" /></span>
+        <div class="workspace-heading">
           <h1 class="title">出海四项报告</h1>
           <p class="desc">填写产品资料，生成并审阅报告。</p>
         </div>
@@ -11,7 +11,7 @@
       <a class="example-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
     </header>
 
-    <ol class="workbench-steps" aria-label="报告流程">
+    <ol class="workbench-steps bento-card" aria-label="报告流程">
       <li aria-current="step"><AppIcon name="edit" /> 填写资料</li>
       <li><AppIcon name="spark" /> 生成报告</li>
       <li><AppIcon name="shield" /> 审阅并导出</li>
@@ -32,7 +32,7 @@
               v-for="entry in FILL_ENTRIES"
               :key="entry.key"
               type="button"
-              class="entry-card"
+              class="entry-card bento-card"
               :class="{ active: mode === entry.key }"
               :aria-pressed="mode === entry.key"
               @click="mode = entry.key"
@@ -47,7 +47,7 @@
         <IntentFill v-if="mode === 'intent'" :model-value="info" @apply="onIntentApply" />
         <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table" @apply="onPhotoApply" />
 
-        <section class="form-card" aria-labelledby="product-form-title">
+        <section class="form-card bento-card" aria-labelledby="product-form-title">
           <div class="form-head">
             <h2 id="product-form-title" class="card-title">产品资料</h2>
             <button v-if="productReady" type="button" class="example-button" @click="importIntoComparison">
@@ -75,7 +75,7 @@
         </section>
       </div>
 
-      <aside class="guide" aria-labelledby="guide-title">
+      <aside class="guide bento-card" aria-labelledby="guide-title">
         <div class="guide-status">
           <AppIcon :name="productReady ? 'check' : 'report'" />
           <h2 id="guide-title">资料检查</h2>
@@ -382,13 +382,6 @@ watch(
 </script>
 
 <style scoped>
-.workbench {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 1260px;
-}
-
 .workbench-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
@@ -402,22 +395,6 @@ watch(
   min-width: 0;
 }
 
-.page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: clamp(16px, 2.4vw, 25px);
-  border: 1px solid #f9fcff;
-  border-radius: var(--r-card);
-  background: linear-gradient(110deg, #fafcff, #dceeff);
-  box-shadow: var(--shadow-card);
-}
-
-.page-intro { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.page-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border-radius: 15px; background: linear-gradient(146deg, #e7f4ff, #bdddff); color: var(--c-primary); font-size: 23px; }
-.page-head a { text-decoration: none; }
 
 .title {
   margin: 0;
@@ -436,7 +413,7 @@ watch(
 .entry-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-3);
+  gap: var(--bento-gap);
 }
 
 .workbench-steps {
@@ -445,8 +422,7 @@ watch(
   flex-wrap: wrap;
   gap: var(--sp-2) var(--sp-4);
   margin: 0;
-  padding: var(--sp-2) 0;
-  border-block: 1px solid var(--c-line);
+  padding: var(--sp-2) var(--bento-padding);
   list-style: none;
   color: var(--c-ink-2);
 }
@@ -472,9 +448,7 @@ watch(
   gap: var(--sp-1) var(--sp-2);
   min-height: var(--h-control);
   padding: var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--surface-day);
+  --bento-surface: var(--surface-day);
   color: var(--c-ink);
   font-family: var(--font-stack);
   font-size: var(--fs-body);
@@ -516,10 +490,7 @@ watch(
   flex-direction: column;
   gap: var(--sp-4);
   padding: var(--sp-6);
-  background: var(--surface-glass);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow-card);
+  --bento-surface: var(--surface-glass);
 }
 
 .form-head {
@@ -583,9 +554,6 @@ watch(
   position: sticky;
   top: calc(var(--topbar-h) + 24px);
   overflow: hidden;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
 }
 
 .guide-status {

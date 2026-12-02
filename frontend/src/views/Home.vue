@@ -1,7 +1,7 @@
 <template>
   <section class="home" :data-intro="phase">
-    <header class="hero">
-      <div class="hero-copy" data-home-reveal>
+    <header class="workspace-header hero">
+      <div class="hero-copy workspace-heading" data-home-reveal>
         <h1>您好，欢迎使用 <span class="welcome-word"><span class="welcome-name">SailCompass</span><span class="welcome-scramble" aria-hidden="true"></span></span></h1>
         <p><RevealText text="查看市场趋势，分析商品并生成出海报告。" variant="typewriter" /></p>
       </div>
@@ -16,14 +16,14 @@
     <DashboardOverview />
 
     <aside class="quick-links" aria-label="选品和专业版">
-      <RouterLink to="/sales-forecast"><AppIcon name="insight" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
-      <RouterLink to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink class="bento-card" to="/sales-forecast"><AppIcon name="insight" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink class="bento-card" to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
     </aside>
 
     <section class="fill-section" aria-labelledby="home-fill-title">
       <h2 id="home-fill-title">选择填表方式</h2>
       <div class="fill-links">
-        <RouterLink v-for="entry in FILL_ENTRIES" :key="entry.key"
+        <RouterLink v-for="entry in FILL_ENTRIES" :key="entry.key" class="bento-card"
           :to="{ path: '/report', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
           <AppIcon :name="entry.icon" /><div><strong>{{ entry.title }}</strong><p>{{ entry.description }}</p></div>
           <AppIcon name="arrow" />
@@ -50,29 +50,16 @@ onBeforeUnmount(() => intro?.stop())
 </script>
 
 <style scoped>
-.home { position: relative; isolation: isolate; display: grid; gap: var(--sp-4); min-width: 0; }
-.home::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(-1 * var(--sp-6)) calc(-1 * var(--workspace-gutter)) auto;
-  height: 700px;
-  background: url('../assets/sail-harbor.webp') right bottom / cover no-repeat;
-  mask-image: linear-gradient(#0007, #000 15% 78%, transparent), linear-gradient(90deg, transparent, #000 48px);
-  mask-composite: intersect;
-  content: '';
-  pointer-events: none;
-}
+.home { position: relative; isolation: isolate; }
 .hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: 64px;
+  min-height: 142px;
+  background:
+    linear-gradient(90deg, #f6faff 5%, #edf6ff 32%, #edf6ff70 58%, transparent 77%, #e5f2ff 86%),
+    url('../assets/sail-harbor.webp') right clamp(84px, 11vw, 132px) top 70% / min(78%, 860px) auto no-repeat,
+    #e5f2ff;
 }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-.hero h1 { color: var(--c-ink); font-size: clamp(25px, 2.45vw, 38px); font-weight: 760; line-height: 1.23; }
-.hero p { margin-top: var(--sp-1); color: var(--c-ink-2); }
+.hero h1 { font-weight: 760; }
 .hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .replay-intro { display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 1px solid #f8fcff; border-radius: 50%; background: var(--surface-glass); color: var(--c-primary); box-shadow: var(--shadow-card); font: inherit; cursor: pointer; }
 .replay-intro:hover { background: var(--c-selected); }
@@ -80,8 +67,8 @@ h1, h2, p { margin: 0; overflow-wrap: anywhere; }
 .hero-action:hover { background: var(--c-primary-hover); }
 .welcome-word { position: relative; display: inline-block; white-space: nowrap; }
 .fill-section { display: grid; min-width: 0; gap: var(--sp-3); }
-.quick-links, .fill-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
-.quick-links a, .fill-links a { display: grid; min-width: 0; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); color: var(--c-ink); background: var(--surface-glass); border: 1px solid #f8fcff; border-radius: var(--r-card); text-decoration: none; box-shadow: var(--shadow-card); }
+.quick-links, .fill-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--bento-gap); }
+.quick-links a, .fill-links a { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--bento-padding); color: var(--c-ink); --bento-surface: var(--surface-glass); text-decoration: none; }
 .quick-links a:hover, .fill-links a:hover { background: var(--c-selected); }
 .quick-links .app-icon, .fill-links .app-icon { color: var(--c-primary); }
 .quick-links small { display: block; color: var(--c-ink-2); }
@@ -159,8 +146,13 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
   100% { content: ''; }
 }
 
-@media (max-width: 770px) {
+@media (max-width: 767px) {
   .quick-links, .fill-links { grid-template-columns: minmax(0,1fr); }
-  .home::before { display: none; }
+  .hero {
+    min-height: 0;
+    background-image: linear-gradient(90deg, #f6faff 10%, #edf6ffeb 46%, #eaf4ff48), url('../assets/sail-harbor.webp');
+    background-position: center, right 70%;
+    background-size: auto, auto 180%;
+  }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <section class="product-summary">
+  <section class="product-summary bento-card">
     <button type="button" class="summary-toggle" :aria-expanded="open" @click="open = !open">
       <span class="summary-head">
         <span class="summary-kicker">产品摘要</span>
@@ -51,9 +51,6 @@ const collapsedLine = computed(() => {
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .summary-toggle {

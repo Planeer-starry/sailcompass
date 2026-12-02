@@ -1,5 +1,5 @@
 <template>
-  <section class="analysis-panel" aria-labelledby="competitor-ai-title">
+  <section class="analysis-panel bento-card" aria-labelledby="competitor-ai-title">
     <header class="analysis-header">
       <div class="analysis-heading">
         <span class="analysis-icon"><AppIcon name="spark" /></span>
@@ -8,7 +8,7 @@
           <p>从当前对比发现自家优势、可补强的地方和待核实资料。</p>
         </div>
       </div>
-      <button type="button" :disabled="pending" @click="analyze">
+      <button class="action-button action-button--primary" type="button" :disabled="pending" @click="analyze">
         {{ pending ? '正在分析…' : example ? '查看分析示例' : analysis ? '重新分析' : '生成 AI 分析' }}
       </button>
     </header>
@@ -31,7 +31,7 @@
       <p class="analysis-summary">{{ analysis.summary }}</p>
 
       <div class="analysis-findings">
-        <section v-for="group in findingGroups" :key="group.title">
+        <section v-for="group in findingGroups" :key="group.title" class="bento-inset">
           <h4>{{ group.title }}</h4>
           <ul>
             <li v-for="(finding, index) in group.items" :key="index">
@@ -48,7 +48,7 @@
         <ul><li v-for="(item, index) in analysis.caveats" :key="index">{{ item }}</li></ul>
       </section>
     </div>
-    <button v-if="pending" type="button" class="stop-analysis" @click="stop">停止接收</button>
+    <button v-if="pending" type="button" class="stop-analysis action-button" @click="stop">停止接收</button>
   </section>
 </template>
 
@@ -217,10 +217,7 @@ onUnmounted(reset)
   display: grid;
   gap: var(--sp-3);
   min-width: 0;
-  padding: var(--sp-4);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
+  padding: var(--bento-padding);
 }
 
 .analysis-header,
@@ -261,30 +258,6 @@ onUnmounted(reset)
 .analysis-message { color: var(--c-ink-2); }
 .analysis-error { color: var(--c-red); }
 
-.analysis-header button {
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-primary);
-  border-radius: var(--r-control);
-  background: var(--c-primary);
-  color: var(--c-card);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.analysis-header button:disabled {
-  border-color: var(--c-line);
-  background: var(--c-disabled);
-  color: var(--c-ink-2);
-  cursor: default;
-}
-
-.analysis-header button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 .analysis-content {
   display: grid;
   justify-items: start;
@@ -308,8 +281,7 @@ onUnmounted(reset)
 }
 .analysis-findings section {
   padding: var(--sp-3);
-  border-radius: var(--r-control);
-  background: var(--c-bg);
+  --bento-surface: var(--bento-tint);
 }
 
 .analysis-panel h4 { margin: 0 0 var(--sp-1); }

@@ -1,5 +1,5 @@
 <template>
-  <section class="revision-history">
+  <section class="revision-history bento-card">
     <header class="rh-head">
       <h2 class="rh-title">版本历史</h2>
       <span v-if="state" class="rh-count">{{ state.history.length }} / {{ state.limit }} 版</span>
@@ -208,9 +208,6 @@ async function confirmDelete(): Promise<void> {
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .rh-head {

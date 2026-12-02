@@ -1,5 +1,5 @@
 <template>
-  <section class="state state--empty" role="status">
+  <section class="state state--empty bento-inset" role="status">
     <p class="state-title">{{ title }}</p>
     <p v-if="desc" class="state-desc">{{ desc }}</p>
     <div v-if="$slots.default" class="state-actions"><slot /></div>
@@ -16,9 +16,7 @@ withDefaults(defineProps<{ title: string; desc?: string }>(), { desc: '' })
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-6);
-  border: 1px dashed var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
+  --bento-surface: var(--bento-tint);
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);

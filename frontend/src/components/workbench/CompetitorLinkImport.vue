@@ -1,5 +1,5 @@
 <template>
-  <section class="link-import" :aria-labelledby="`${fieldId}-heading`">
+  <section class="link-import bento-inset" :aria-labelledby="`${fieldId}-heading`">
     <h3 :id="`${fieldId}-heading`"><AppIcon name="link" /> 从链接导入</h3>
     <p class="import-hint">贴入公开商品页链接，核对识别结果后再填入。</p>
     <div class="import-controls">
@@ -15,7 +15,7 @@
         @input="emit('updateSource', ($event.target as HTMLInputElement).value)"
         @keydown.enter.prevent="startImport"
       />
-      <button type="button" :disabled="pending || !product.source.trim()" @click="startImport">
+      <button class="action-button action-button--primary" type="button" :disabled="pending || !product.source.trim()" @click="startImport">
         {{ pending ? '读取中…' : '导入资料' }}
       </button>
     </div>
@@ -24,8 +24,9 @@
     <p v-else-if="error" role="alert" class="import-error">{{ error }}</p>
     <p v-else-if="notice" role="status" class="import-state">{{ notice }}</p>
 
-    <fieldset v-if="preview" class="import-preview">
-      <legend>核对导入资料</legend>
+    <fieldset v-if="preview" class="import-preview bento-inset">
+      <legend class="visually-hidden">核对导入资料</legend>
+      <strong aria-hidden="true">核对导入资料</strong>
       <p>已填写的字段默认保留，勾选后才覆盖。</p>
       <label v-for="choice in choices" :key="choice.key">
         <input v-model="selected" type="checkbox" :value="choice.key" />
@@ -38,8 +39,8 @@
         </span>
       </label>
       <div class="preview-actions">
-        <button type="button" class="apply-button" :disabled="!selected.length" @click="apply">填入所选资料</button>
-        <button type="button" class="discard-button" @click="discardPreview">放弃预览</button>
+        <button type="button" class="action-button action-button--primary" :disabled="!selected.length" @click="apply">填入所选资料</button>
+        <button type="button" class="action-button" @click="discardPreview">放弃预览</button>
       </div>
     </fieldset>
   </section>
@@ -187,13 +188,11 @@ onUnmounted(cancelRequest)
 
 <style scoped>
 .link-import {
+  --bento-surface: var(--bento-tint);
   display: grid;
   gap: var(--sp-2);
   min-width: 0;
   padding: var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
-  background: var(--c-selected);
 }
 
 .link-import h3 {
@@ -230,32 +229,11 @@ onUnmounted(cancelRequest)
   font: inherit;
 }
 
-.link-import button {
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-primary);
-  border-radius: var(--r-control);
-  background: var(--c-primary);
-  color: var(--c-card);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+.import-controls > input[aria-invalid="true"] {
+  border-color: var(--c-red);
 }
 
-.link-import button:disabled {
-  border-color: var(--c-line);
-  background: var(--c-disabled);
-  color: var(--c-ink-2);
-  cursor: default;
-}
-
-.link-import .discard-button {
-  border-color: var(--c-line);
-  background: var(--c-card);
-  color: var(--c-primary);
-}
-
-.link-import :is(input, button):focus-visible {
+.link-import input:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -266,12 +244,8 @@ onUnmounted(cancelRequest)
   min-width: 0;
   margin: 0;
   padding: var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
 }
 
-.import-preview legend { padding: 0 var(--sp-1); font-weight: 750; }
 
 .import-preview label {
   display: flex;

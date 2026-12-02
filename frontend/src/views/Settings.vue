@@ -1,21 +1,22 @@
 <template>
-  <section class="settings">
-    <header class="head">
-      <p class="kicker">设置</p>
-      <h1 class="title">模型与运行模式</h1>
-      <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
-      <a class="rules-link" href="#/settings/compliance-rules">合规规则库</a>
+  <section class="settings workspace-readable">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1 class="title">模型与运行模式</h1>
+        <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
+      </div>
+      <a class="action-button" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
     </header>
 
     <PersonalModels v-if="session.user?.role === 'user'" />
-    <section v-else-if="!legacySettings" class="mode" aria-labelledby="account-mode-title">
+    <section v-else-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
       <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
       <p class="section-hint">
         {{ session.hasLiveAI ? '已启用服务端 AI，打开账号页可查看具体能力。'
           : session.isAdmin ? '当前管理员账号暂未开通模型能力。'
           : '管理员登录后可调用已配置的模型。' }}
       </p>
-      <a class="rules-link" href="#/account">{{ session.user ? '查看账号' : '前往登录' }}</a>
+      <a class="action-button settings-action" href="#/account"><AppIcon name="user" /> {{ session.user ? '查看账号' : '前往登录' }}</a>
     </section>
     <template v-else>
       <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
@@ -27,7 +28,7 @@
         @retry="load"
       />
       <template v-else>
-        <section class="mode" aria-labelledby="mode-title">
+        <section class="mode bento-card" aria-labelledby="mode-title">
           <div class="mode-head">
             <h2 id="mode-title" class="section-title">运行模式</h2>
             <p class="section-hint">演示模式使用内置示例数据；正常模式调用下方配置的真实模型。</p>
@@ -51,7 +52,7 @@
         <section
           v-for="provider in PROVIDERS"
           :key="provider.key"
-          class="provider"
+          class="provider bento-card"
           :data-provider="provider.key"
         >
           <header class="provider-head">
@@ -164,6 +165,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -266,34 +268,8 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
 </script>
 
 <style scoped>
-.rules-link {
+.settings-action {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--h-control);
-  color: var(--c-primary);
-}
-
-.settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 860px;
-  min-width: 0;
-}
-
-.head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
 }
 
 .title {
@@ -329,9 +305,7 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
+
   min-width: 0;
 }
 

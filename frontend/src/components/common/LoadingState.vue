@@ -1,5 +1,5 @@
 <template>
-  <section class="state state--loading" role="status" aria-live="polite">
+  <section class="state state--loading bento-inset" role="status" aria-live="polite">
     <p class="state-title">{{ text }}</p>
   </section>
 </template>
@@ -14,9 +14,7 @@ withDefaults(defineProps<{ text?: string }>(), { text: '加载中…' })
   flex-direction: column;
   gap: var(--sp-2);
   padding: var(--sp-6);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-  background: var(--c-card);
+  --bento-surface: var(--bento-tint);
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);

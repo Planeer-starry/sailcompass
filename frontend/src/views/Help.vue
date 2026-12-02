@@ -1,26 +1,28 @@
 <template>
-  <section class="help">
-    <header class="help-head">
-      <p class="kicker">使用帮助</p>
-      <h1 class="title">三步拿到出海四项报告</h1>
+  <section class="help workspace-readable">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <p class="kicker">使用帮助</p>
+        <h1 class="title">三步拿到出海四项报告</h1>
+      </div>
     </header>
 
     <ol class="steps">
-      <li class="step">
+      <li class="step bento-card">
         <h2 class="step-title">1. 填资料</h2>
         <p class="step-text">在「开始」页填写产品、卖点、目标站点和语言，填得越具体报告越准。</p>
       </li>
-      <li class="step">
+      <li class="step bento-card">
         <h2 class="step-title">2. 生成报告</h2>
         <p class="step-text">提交后依次产出市场洞察、上架文案、合规体检和交叉质检，可实时查看进度。</p>
       </li>
-      <li class="step">
+      <li class="step bento-card">
         <h2 class="step-title">3. 复核与导出</h2>
         <p class="step-text">逐条处理红黄风险，按需改写段落或追问，确认后再导出交付。</p>
       </li>
     </ol>
 
-    <section class="glossary" aria-label="术语表">
+    <section class="glossary bento-card" aria-label="术语表">
       <h2 class="section-title">术语表</h2>
       <p class="section-hint">点术语展开大白话解释。</p>
       <ul class="glossary-list">
@@ -38,19 +40,6 @@ import { GLOSSARY } from '@/data/glossary'
 </script>
 
 <style scoped>
-.help {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  max-width: 860px;
-}
-
-.help-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
 .kicker {
   margin: 0;
   color: var(--c-ink-2);
@@ -77,9 +66,6 @@ import { GLOSSARY } from '@/data/glossary'
 
 .step {
   padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .step-title {

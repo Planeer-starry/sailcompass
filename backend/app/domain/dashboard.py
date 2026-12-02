@@ -9,6 +9,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 
 from . import catalog as domain_catalog
+from .opportunity import demo_opportunity_score
 from ..storage.repository import MAX_TASKS, PENDING_STATUS, RISKY_LEVELS
 
 BUSINESS_TZ = timezone(timedelta(hours=8))
@@ -119,15 +120,27 @@ def _title_for(task: dict, kind: str) -> str:
 # ---------------------------------------------------------------------------
 # 概览
 # ---------------------------------------------------------------------------
+def _demo_insight(offset: int) -> str:
+    """演示洞察样本：要点条数随日期偏移变化，使演示评分有起伏。"""
+    count = 3 + (offset % 5)
+    lines = ["## 市场判断"]
+    lines.extend(f"- 演示洞察要点 {index + 1}" for index in range(count))
+    return "\n".join(lines)
+
+
 def demo_overview(days: int) -> dict:
-    """演示概览：结构合法、change 可为 null，但此处给出示例比率用于展示。"""
+    """演示概览：趋势与真实数据同一公式，基于演示评分生成，change 可为 null。"""
     day_count = days if days in (7, 30, 90) else 7
-    points = []
     today = datetime.now(tz=BUSINESS_TZ).date()
+    demo_tasks = []
     for offset in range(day_count - 1, -1, -1):
         date = today - timedelta(days=offset)
-        value = 38 + (offset % 7) * 3
-        points.append({"date": date.strftime("%Y-%m-%d"), "value": value})
+        created = datetime.combine(date, datetime.min.time(), tzinfo=BUSINESS_TZ).timestamp()
+        demo_tasks.append({
+            "created": created,
+            "opportunity_score": demo_opportunity_score(_demo_insight(offset))["score"],
+        })
+    points = _build_trend(demo_tasks, days)
     return {
         "demo": True,
         "metrics": {
@@ -152,10 +165,15 @@ def build_overview(days: int, user_id: str, repo) -> dict:
     }
 
     opportunities = 0
+    trend_tasks = []
     for task in done:
         full = repo.get_task(task["id"]) or {}
         insight = (full.get("result") or {}).get("insight", "")
         opportunities += count_opportunities(insight)
+        trend_tasks.append({
+            "created": task.get("created"),
+            "opportunity_score": full.get("opportunity_score"),
+        })
 
     risks = 0
     for task in tasks:
@@ -165,7 +183,7 @@ def build_overview(days: int, user_id: str, repo) -> dict:
             ) == PENDING_STATUS:
                 risks += 1
 
-    points = _build_trend(done, days)
+    points = _build_trend(trend_tasks, days)
     return {
         "demo": False,
         "metrics": {
@@ -179,18 +197,29 @@ def build_overview(days: int, user_id: str, repo) -> dict:
 
 
 def _build_trend(done_tasks: list[dict], days: int) -> list[dict]:
-    """按业务时区生成最近 N 自然日的完成数曲线；无完成数据返回空数组，缺测日 value=None。"""
-    if not done_tasks:
-        return []
+    """市场机会指数：当日已完成任务的机会评分均值 × 20（百分制）；无数据为 null。
+
+    仅统计 `opportunity_score` 为 1..5 整数的任务，按业务时区自然日分组；
+    最近 N 天逐日输出，缺测日 value=None，全部无评分时返回空数组。
+    """
     day_count = days if days in (7, 30, 90) else 7
-    counts: dict[str, int] = {}
+    buckets: dict[str, list[int]] = {}
     for task in done_tasks:
-        counts[_local_date(task.get("created") or 0)] = counts.get(_local_date(task.get("created") or 0), 0) + 1
+        score = task.get("opportunity_score")
+        if not isinstance(score, int) or isinstance(score, bool) or not 1 <= score <= 5:
+            continue
+        buckets.setdefault(_local_date(task.get("created") or 0), []).append(score)
+
+    if not buckets:
+        return []
+
     today = datetime.now(tz=BUSINESS_TZ).date()
     points = []
     for offset in range(day_count - 1, -1, -1):
         date = (today - timedelta(days=offset)).strftime("%Y-%m-%d")
-        points.append({"date": date, "value": counts.get(date)})
+        scores = buckets.get(date)
+        value = round(sum(scores) / len(scores) * 20) if scores else None
+        points.append({"date": date, "value": value})
     return points
 
 
