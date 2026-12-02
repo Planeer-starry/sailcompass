@@ -33,7 +33,40 @@ SCHEME_LABELS = {
     "other": "其他认证",
 }
 
-UNVERIFIED_SUMMARY = "该认证体系暂未接入官方查询，请人工核对；未查到记录不代表伪造。"
+# 各认证体系的官方人工查询入口。M19 实测：FCC / CCC 官方查询站点启用反爬
+# （apps.fcc.gov 被 Akamai 直接 403，CNCA 返回 JS 挑战 521），脚本无法自动化访问，
+# 因此 sources 只给官方人工核验入口，绝不接入或编造自动查询结果。
+OFFICIAL_SOURCES: dict[str, tuple[dict, ...]] = {
+    "fcc": (
+        {"title": "FCC ID Search", "url": "https://www.fcc.gov/oet/ea/fccid"},
+    ),
+    "ul": (
+        {"title": "UL Product iQ 证书数据库", "url": "https://www.ul.com/software/product-sourcing-and-certifications-database"},
+    ),
+    "ccc": (
+        {"title": "国家认监委 CCC 证书查询", "url": "https://cx.cnca.cn/CertECloud/index/index/page"},
+    ),
+    "ce": (
+        {
+            "title": "欧盟 CE 标志指引",
+            "url": "https://europa.eu/youreurope/business/product-rules-compliance/general-product-compliance/ce-marking/index_en.htm",
+        },
+        {
+            "title": "欧盟公告机构目录",
+            "url": "https://single-market-economy.ec.europa.eu/single-market/goods/building-blocks/notified-bodies_en",
+        },
+    ),
+    "rohs": (
+        {"title": "欧盟 RoHS 指令指引", "url": "https://environment.ec.europa.eu/topics/waste-and-recycling/rohs-directive_en"},
+    ),
+    "management": (
+        {
+            "title": "IAF CertSearch 证书核验",
+            "url": "https://support.iafcertsearch.org/verifiers/getting-started/certificate-verification-guide",
+        },
+    ),
+    "other": (),
+}
 
 
 class CertificateValidationError(ValueError):
@@ -195,10 +228,21 @@ def demo_recognition() -> dict:
     }
 
 
+def official_sources(scheme: str) -> list:
+    """返回该认证体系的官方人工查询入口（每次新副本，避免调用方改动共享常量）。
+
+    M19 实测：FCC / CCC 官方查询站点启用反爬，脚本无法自动化访问，故本版只提供
+    官方人工核验入口，不接入自动查询，也不编造任何查询结果。
+    """
+    return [dict(item) for item in OFFICIAL_SOURCES.get(scheme, ())]
+
+
 def unverified_summary(scheme: str) -> str:
-    """首版统一结论摘要：明确未接入官方查询，避免误导为伪造。"""
+    """统一结论摘要：明确未自动核实，引导到官方平台人工核验，避免误导为伪造。"""
     label = SCHEME_LABELS.get(scheme, "该认证体系")
-    return f"{label}：{UNVERIFIED_SUMMARY}"
+    if scheme == "fcc":
+        return f"{label}：暂未接入官方查询，请到 FCC 官网人工核验；未查到记录不代表伪造。"
+    return f"{label}：该体系需人工核验，请到官方平台查询；未查到记录不代表伪造。"
 
 
 def query_official(scheme: str, fields: dict):
