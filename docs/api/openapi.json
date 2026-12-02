@@ -2698,6 +2698,23 @@
         }
       }
     },
+    "/api/v1/skills": {
+      "get": {
+        "summary": "List Skills",
+        "description": "返回静态 Skill 清单的字段白名单投影；顶层清单不可用时降级为空结果。",
+        "operationId": "list_skills_api_v1_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",

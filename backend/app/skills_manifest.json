@@ -1,0 +1,122 @@
+{
+  "generated_at": "2026-12-02T22:09:27+08:00",
+  "skills": [
+    {
+      "name": "commercial",
+      "description": "Direct individual commercial product images or clips on fal. Use for product placement, reveal shots and product fidelity; use product-ad-campaign for a complete campaign.",
+      "source": "fal-ai-community/skills",
+      "used_in": [
+        {
+          "feature": "商品主图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品详情图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品场景图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
+      "name": "fal-models-catalog",
+      "description": "Compare fal model families by modality and role. Use for catalog exploration; verify current availability and contracts before execution.",
+      "source": "fal-ai-community/skills",
+      "used_in": [
+        {
+          "feature": "智能生图模型选型",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品详情图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品场景图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
+      "name": "fal-prompting",
+      "description": "Write prompts for a selected fal model family. Use for GPT Image, Kling and Happy Horse parameter-specific prompt craft; select an endpoint before use.",
+      "source": "fal-ai-community/skills",
+      "used_in": [
+        {
+          "feature": "商品主图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "智能生图提示词撰写",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品场景图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
+      "name": "market-localized-copy",
+      "description": "跨境电商分市场上架文案与翻译规范。同一商品按目标市场、平台和语言调整标题切入点、卖点顺序、使用场景、措辞与关键词，同时锁定品牌、型号、SKU、规格与认证编号。用于上架文案生成、商品上架文案翻译、分市场验收。",
+      "source": "本项目自建",
+      "used_in": [
+        {
+          "feature": "上架文案分市场差异化",
+          "prompt": "backend/app/agents/prompts/listing.md",
+          "endpoint": "POST /api/v1/tasks"
+        },
+        {
+          "feature": "商品文案翻译按市场本地化",
+          "prompt": "backend/app/agents/prompts/translate.md",
+          "endpoint": "POST /api/v1/translate"
+        }
+      ]
+    },
+    {
+      "name": "model-routing",
+      "description": "Select fal models by production role when no model is named. Verify current published routing first; static endpoint lists are fallback candidates.",
+      "source": "fal-ai-community/skills",
+      "used_in": [
+        {
+          "feature": "智能生图模型选型",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品主图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        },
+        {
+          "feature": "商品场景图生成",
+          "prompt": "backend/app/agents/prompts/image_agent.md",
+          "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
+      "name": "translate-materials",
+      "description": "跨境电商翻译材料类型规范。当翻译商品上架文案、产品说明书、商务合同、包装标签或自定义材料时，按对应类型的语气、结构、必保留元素和禁做事项处理。每条规范附可核验的官方依据。",
+      "source": "本项目自建",
+      "used_in": [
+        {
+          "feature": "5 种材料类型的翻译规范",
+          "prompt": "backend/app/agents/prompts/translate.md",
+          "endpoint": "POST /api/v1/translate"
+        }
+      ]
+    }
+  ]
+}
