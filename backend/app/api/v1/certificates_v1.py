@@ -130,7 +130,7 @@ def recognize_certificate_v1(request: Request, file: Optional[UploadFile] = File
 
 @router.post("/api/v1/certificates/verify")
 def verify_certificate_v1(req: CertificateVerifyRequest, request: Request):
-    """联网查询：首版未接入官方来源，统一返回 unverified + unknown，交人工复核。"""
+    """联网查询：M19 探测确认 FCC 自动查询被反爬拦截，本版统一 unverified + unknown 并给官方人工入口。"""
     try:
         fields = cert.normalize_certificate(req.certificate.model_dump(), require_number=True)
     except cert.CertificateValidationError as exc:
@@ -138,6 +138,7 @@ def verify_certificate_v1(req: CertificateVerifyRequest, request: Request):
 
     user_id = _user_id(request)
     context_id = _context_task(req.context, user_id)
+    sources = cert.official_sources(fields["scheme"])
 
     if not user_id:
         return {
@@ -147,11 +148,12 @@ def verify_certificate_v1(req: CertificateVerifyRequest, request: Request):
             "checked_at": _now_iso(),
             "summary": cert.unverified_summary(fields["scheme"]),
             "record": None,
-            "sources": [],
+            "sources": sources,
             "demo": True,
         }
 
-    # 首版不接真实官方查询：query_official 返回 None，明确不可核实，绝不推断伪造
+    # M19 探测：FCC 官方接口被 Akamai 反爬 403，query_official 仍返回 None，
+    # 绝不推断伪造，也不编造查询结果，只给官方人工核验入口。
     official = cert.query_official(fields["scheme"], fields)
     if official is not None:  # pragma: no cover - 未来接入真实来源时启用
         return official
@@ -166,7 +168,7 @@ def verify_certificate_v1(req: CertificateVerifyRequest, request: Request):
         _now_iso(),
         cert.unverified_summary(fields["scheme"]),
         None,
-        [],
+        sources,
         False,
         context_id,
     )
@@ -177,7 +179,7 @@ def verify_certificate_v1(req: CertificateVerifyRequest, request: Request):
         "checked_at": record["checked_at"],
         "summary": record["summary"],
         "record": None,
-        "sources": [],
+        "sources": sources,
         "demo": False,
     }
 

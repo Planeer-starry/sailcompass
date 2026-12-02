@@ -177,7 +177,7 @@ def test_verify_visitor_demo_unverified_unknown():
     assert body["match"] == "unverified"
     assert body["validity"] == "unknown"
     assert body["record"] is None
-    assert body["sources"] == []
+    assert body["sources"] == [{"title": "FCC ID Search", "url": "https://www.fcc.gov/oet/ea/fccid"}]
     assert "暂未接入官方查询" in body["summary"]
 
 
@@ -193,7 +193,7 @@ def test_verify_user_unverified_not_mismatch(env):
     assert body["match"] == "unverified"
     assert body["validity"] == "unknown"
     assert body["match"] != "mismatch"
-    assert body["sources"] == []
+    assert body["sources"] and body["sources"][0]["url"].startswith("https://www.fcc.gov/")
 
 
 def test_verify_context_cross_account_returns_404(env):
@@ -305,3 +305,104 @@ def test_review_cross_account_lookup_returns_404(env):
             headers={"Origin": ORIGIN},
         )
     assert resp.status_code == 404
+
+# ---------------------------------------------------------------------------
+# M19：FCC 探测失败 → 各体系 sources 给官方人工入口，结论仍 unverified/unknown
+# ---------------------------------------------------------------------------
+OFFICIAL_ENTRY = {
+    "fcc": "https://www.fcc.gov/oet/ea/fccid",
+    "ul": "https://www.ul.com/software/product-sourcing-and-certifications-database",
+    "ccc": "https://cx.cnca.cn/CertECloud/index/index/page",
+    "ce": "https://europa.eu/youreurope/business/product-rules-compliance/general-product-compliance/ce-marking/index_en.htm",
+    "rohs": "https://environment.ec.europa.eu/topics/waste-and-recycling/rohs-directive_en",
+    "management": "https://support.iafcertsearch.org/verifiers/getting-started/certificate-verification-guide",
+}
+
+
+@pytest.mark.parametrize("scheme,entry", sorted(OFFICIAL_ENTRY.items()))
+def test_verify_user_returns_official_source_per_scheme(env, scheme, entry):
+    auth.create_user("alice", "pw123", role="user")
+    with _client() as client:
+        _login(client, "alice", "pw123")
+        resp = client.post(
+            VERIFY,
+            json={"certificate": _certificate(scheme=scheme)},
+            headers={"Origin": ORIGIN},
+        )
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["match"] == "unverified"
+    assert body["validity"] == "unknown"
+    assert body["match"] != "mismatch"
+    urls = [item["url"] for item in body["sources"]]
+    assert entry in urls
+    for item in body["sources"]:
+        assert set(item) == {"title", "url"}
+        assert item["url"].startswith("https://")
+
+
+def test_verify_ce_includes_notified_bodies_entry(env):
+    auth.create_user("alice", "pw123", role="user")
+    with _client() as client:
+        _login(client, "alice", "pw123")
+        resp = client.post(
+            VERIFY,
+            json={"certificate": _certificate(scheme="ce")},
+            headers={"Origin": ORIGIN},
+        )
+    urls = [item["url"] for item in resp.json()["sources"]]
+    assert (
+        "https://single-market-economy.ec.europa.eu/single-market/goods/building-blocks/notified-bodies_en"
+        in urls
+    )
+    assert len(urls) >= 2
+
+
+def test_verify_other_scheme_has_no_official_source(env):
+    auth.create_user("alice", "pw123", role="user")
+    with _client() as client:
+        _login(client, "alice", "pw123")
+        resp = client.post(
+            VERIFY,
+            json={"certificate": _certificate(scheme="other")},
+            headers={"Origin": ORIGIN},
+        )
+    body = resp.json()
+    assert body["sources"] == []
+    assert body["match"] == "unverified"
+
+
+def test_verify_visitor_other_scheme_source_empty():
+    with _client() as client:
+        resp = client.post(VERIFY, json={"certificate": _certificate(scheme="other")})
+    body = resp.json()
+    assert body["sources"] == []
+    assert body["demo"] is True
+
+
+def test_verify_user_fcc_summary_points_to_official(env):
+    auth.create_user("alice", "pw123", role="user")
+    with _client() as client:
+        _login(client, "alice", "pw123")
+        resp = client.post(
+            VERIFY,
+            json={"certificate": _certificate(scheme="fcc")},
+            headers={"Origin": ORIGIN},
+        )
+    body = resp.json()
+    assert "FCC" in body["summary"]
+    assert "人工核验" in body["summary"]
+
+
+def test_verify_ccc_source_uses_cnca_portal(env):
+    auth.create_user("alice", "pw123", role="user")
+    with _client() as client:
+        _login(client, "alice", "pw123")
+        resp = client.post(
+            VERIFY,
+            json={"certificate": _certificate(scheme="ccc")},
+            headers={"Origin": ORIGIN},
+        )
+    body = resp.json()
+    assert body["match"] == "unverified"
+    assert {"title": "国家认监委 CCC 证书查询", "url": "https://cx.cnca.cn/CertECloud/index/index/page"} in body["sources"]

@@ -22,8 +22,12 @@ MAX_CANDIDATES = 8
 BUSINESS_TZ = timezone(timedelta(hours=8))
 
 LIMITATION_NO_DATA = "当前无店铺授权成交数据源，候选与区间为演示样例，不可作为决策依据"
+LIMITATION_NO_OFFICIAL_API = (
+    "Amazon SP-API 需店铺授权（我们无店铺），Google Trends 无官方公开 API，故本版不接入真实销量数据源"
+)
 LIMITATIONS = (
     LIMITATION_NO_DATA,
+    LIMITATION_NO_OFFICIAL_API,
     "未接入 Amazon SP-API、Google Trends 等授权数据源，sources 为空",
     "estimate 均为 null，未提供销量区间，不给出 test 建议",
     "候选仅用于体验接口与页面流程，不代表真实市场判断",
