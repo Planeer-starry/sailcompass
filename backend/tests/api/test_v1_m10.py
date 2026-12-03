@@ -295,3 +295,41 @@ def test_patch_rule_forbidden_in_read_only_mode(client, monkeypatch) -> None:
     assert _error(response)["code"] == "FORBIDDEN"
     stored = get_repository().get_compliance_rule(created["id"])
     assert stored["enabled"] is True and stored["revision"] == 1
+
+# ---------------------------------------------------------------------------
+# M25 权限收紧回归：访客 / 普通用户写规则库一律 403 且不落库
+# （文档 admin-console-handoff 第 4 节：can_edit 仅在管理员有效会话与部署允许写入时为真）
+# ---------------------------------------------------------------------------
+
+def test_visitor_post_rule_returns_403_and_does_not_persist(visitor_client) -> None:
+    before = len(visitor_client.get(RULES_PATH, headers={"Origin": ORIGIN}).json()["rules"])
+    response = visitor_client.post(
+        RULES_PATH, json=_banned_payload(value="visitor-should-not-write"),
+        headers={"Origin": ORIGIN},
+    )
+    assert response.status_code == 403
+    assert _error(response)["code"] == "FORBIDDEN"
+    after = len(visitor_client.get(RULES_PATH, headers={"Origin": ORIGIN}).json()["rules"])
+    assert after == before
+
+
+def test_normal_user_post_rule_returns_403(env) -> None:
+    auth.create_user("rules_viewer", "pw123", role="user")
+    client = TestClient(app, base_url=ORIGIN, headers={"X-Force-Mode": "demo", "Origin": ORIGIN})
+    login = client.post(
+        "/api/v1/auth/session",
+        json={"username": "rules_viewer", "password": "pw123"},
+        headers={"Origin": ORIGIN},
+    )
+    assert login.status_code == 200, login.text
+    before = len(client.get(RULES_PATH, headers={"Origin": ORIGIN}).json()["rules"])
+    response = client.patch(
+        f"{RULES_PATH}/rule-does-not-matter",
+        json={"enabled": False, "expected_revision": 1},
+        headers={"Origin": ORIGIN},
+    )
+    assert response.status_code == 403
+    assert _error(response)["code"] == "FORBIDDEN"
+    after = len(client.get(RULES_PATH, headers={"Origin": ORIGIN}).json()["rules"])
+    assert after == before
+
