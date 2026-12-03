@@ -424,13 +424,14 @@ def _certificate_review_to_dict(row: CertificateReview) -> dict:
 
 
 def _plan_membership_to_dict(row: PlanMembership) -> dict:
-    """会员权益表行 → dict。"""
+    """会员权益表行 → dict（含 M25 乐观锁版本）。"""
     return {
         "user_id": row.user_id,
         "plan_id": row.plan_id,
         "status": row.status,
         "starts_at": row.starts_at,
         "expires_at": row.expires_at,
+        "version": int(getattr(row, "version", 0) or 1),
         "created_at": row.created_at,
     }
 

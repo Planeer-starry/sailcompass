@@ -9,10 +9,53 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth
 from app.domain import rules as rules_domain
+from app.main import app
 from app.storage.repository import get_repository
 
 RULES_PATH = "/api/v1/compliance/rules"
+
+ORIGIN = "http://testserver"
+
+
+@pytest.fixture
+def env(monkeypatch) -> None:
+    """启用账号系统（M25：规则写路由需要管理员会话）。"""
+    monkeypatch.setenv("SAILCOMPASS_ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("SAILCOMPASS_ADMIN_PASSWORD", "secret")
+    monkeypatch.delenv("SECURITY_APP_KEY", raising=False)
+    monkeypatch.delenv("SECURITY_RATE_LIMIT", raising=False)
+    monkeypatch.delenv("COMPLIANCE_RULES_READONLY", raising=False)
+    return monkeypatch
+
+
+@pytest.fixture
+def admin_client(env) -> TestClient:
+    """登录管理员并保持 X-Force-Mode 头；admin 写请求须经可信同源 Origin（OriginGuard）。"""
+    client = TestClient(app, base_url=ORIGIN, headers={"X-Force-Mode": "demo", "Origin": ORIGIN})
+    resp = client.post(
+        "/api/v1/auth/session",
+        json={"username": "admin", "password": "secret"},
+        headers={"Origin": ORIGIN},
+    )
+    assert resp.status_code == 200, resp.text
+    return client
+
+
+@pytest.fixture
+def client(admin_client) -> TestClient:
+    """M25 模块级覆盖：本文件的规则路由测试默认以管理员身份执行。"""
+    return admin_client
+
+
+@pytest.fixture
+def visitor_client(env) -> TestClient:
+    """访客客户端（can_edit=False 场景专用）。"""
+    return TestClient(app, base_url=ORIGIN, headers={"X-Force-Mode": "demo"})
 
 RULE_FIELDS = {
     "id",
@@ -68,10 +111,10 @@ def test_get_rules_returns_all_including_disabled_with_can_edit(client) -> None:
     assert set(data["rules"][0]) == RULE_FIELDS
 
 
-def test_get_rules_in_read_only_mode_reports_can_edit_false(client, monkeypatch) -> None:
+def test_get_rules_in_read_only_mode_reports_can_edit_false(visitor_client, monkeypatch) -> None:
     _set_read_only(monkeypatch)
 
-    response = client.get(RULES_PATH)
+    response = visitor_client.get(RULES_PATH)
 
     assert response.status_code == 200
     assert response.json()["can_edit"] is False

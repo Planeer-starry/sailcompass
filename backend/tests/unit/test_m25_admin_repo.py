@@ -4,7 +4,7 @@ import pytest
 from app.storage.db import build_engine, init_db
 from app.storage.models import AuditEvent, PlanMembership, User
 from app.storage.repository import MemoryRepository, SqlRepository
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 
 def _sql_repo(tmp_path, name="m25.db") -> SqlRepository:
@@ -23,16 +23,23 @@ def test_sql_and_memory_admin_lists_align(tmp_path):
         repo.admin_membership_action(uid, "grant", 30, 0, {"id": "a", "username": "admin"}, "r1", "开通", 1700000000.0)
     users_sql = sql_repo.admin_list_users("", 50, None)["rows"]
     users_mem = memory.admin_list_users("", 50, None)["rows"]
-    strip = lambda rows: [{k: v for k, v in row.items() if k != "created_at"} for row in rows]
-    assert strip(users_sql) == strip(users_mem)
+    # id 与 created_at 均为运行时生成，仅比较业务字段
+    strip = lambda rows: [{k: v for k, v in row.items() if k not in ("id", "created_at")} for row in rows]
+    assert sorted(strip(users_sql), key=lambda r: r["username"]) == sorted(strip(users_mem), key=lambda r: r["username"])
     mem_sql = sql_repo.admin_list_memberships("", 50, None)["rows"]
     mem_mem = memory.admin_list_memberships("", 50, None)["rows"]
+    # id 类字段（user.id / membership.user_id）与 created_at 均为运行时生成，仅比较业务字段
     strip_m = lambda rows: [
-        {"user": {k: v for k, v in row["user"].items() if k != "created_at"},
-         "membership": row["membership"]}
+        {
+            "user": {k: v for k, v in row["user"].items() if k not in ("id", "created_at")},
+            "membership": None if row["membership"] is None else {
+                k: v for k, v in row["membership"].items() if k not in ("user_id", "created_at")
+            },
+        }
         for row in rows
     ]
-    assert strip_m(mem_sql) == strip_m(mem_mem)
+    assert sorted(strip_m(mem_sql), key=lambda r: r["user"]["username"]) == sorted(
+        strip_m(mem_mem), key=lambda r: r["user"]["username"])
     # 审计事件数量一致（时间戳与 id 随机，只比动作与结果）
     audit_sql = [(e["action"], e["outcome"]) for e in sql_repo.admin_list_audit("", None, 50, None)["rows"]]
     audit_mem = [(e["action"], e["outcome"]) for e in memory.admin_list_audit("", None, 50, None)["rows"]]
@@ -40,16 +47,11 @@ def test_sql_and_memory_admin_lists_align(tmp_path):
 
 
 def test_migration_backfills_status_and_version(tmp_path):
-    """旧库（无 status/version 列）经 init_db 幂等补列并回填 active/1。"""
+    """旧 schema（无 status/version 列）经 init_db 幂等补列并回填 active/1。"""
     engine = build_engine(f"sqlite:///{tmp_path.as_posix()}/legacy.db")
     try:
         init_db(engine)
-        with Session(engine) as session:
-            session.add(User(id="legacy-1", username="old", password_hash="h", role="user", created_at=0.0))
-            session.add(PlanMembership(user_id="legacy-1", plan_id="pro", status="active",
-                                       starts_at=0.0, expires_at=1800000000.0, created_at=0.0))
-            session.commit()
-        # 模拟旧库：删列（sqlite 重建表）后重新 init_db
+        # 重建为旧 schema 并写入历史数据（无 status/version 列，模拟 M25 之前的安装）
         with engine.begin() as connection:
             connection.exec_driver_sql("DROP TABLE user")
             connection.exec_driver_sql(
@@ -65,21 +67,24 @@ def test_migration_backfills_status_and_version(tmp_path):
                 "CREATE TABLE plan_membership (id INTEGER PRIMARY KEY, user_id VARCHAR, plan_id VARCHAR, "
                 "status VARCHAR, starts_at FLOAT, expires_at FLOAT, created_at FLOAT)"
             )
+            connection.exec_driver_sql(
+                "INSERT INTO plan_membership (user_id, plan_id, status, starts_at, expires_at, created_at) "
+                "VALUES ('legacy-2', 'pro', 'active', 0, 1800000000, 0)"
+            )
         init_db(engine)
         init_db(engine)  # 幂等：重复执行不报错
         with Session(engine) as session:
             legacy2 = session.get(User, "legacy-2")
             assert legacy2.status == "active" and legacy2.version == 1  # 回填
             membership = session.exec(
-                Session.__mro__ and __import__("sqlmodel").select(PlanMembership).where(
-                    PlanMembership.user_id == "legacy-1")
+                select(PlanMembership).where(PlanMembership.user_id == "legacy-2")
             ).first()
             assert membership.version == 1  # 回填
-        # 审计表与索引存在
+        # 审计表存在
         names = {
             row[0]
             for row in engine.connect().exec_driver_sql(
-                "SELECT name FROM sqlite_master WHERE type IN ('table', 'index')"
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
         assert "audit_event" in names

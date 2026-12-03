@@ -123,13 +123,14 @@ def test_admin_response_headers(env):
 # ---------------------------------------------------------------------------
 def test_overview_metrics(env):
     repo = get_repository()
-    repo.create_user("admin", "h", role="admin")  # admin 计入 accounts、不计 active_pro
+    # admin 由 ensure_admin_seeded 创建：计入 accounts、不计 active_pro（平台权限）
     alice = repo.create_user("alice", "h", role="user")["id"]
     bob = repo.create_user("bob", "h", role="user")["id"]
     repo.create_user("carol", "h", role="user")
-    repo.admin_update_user_status(bob, "disabled", 1, {"id": "a", "username": "admin"}, "r1", "测试停用", _now())
-    repo.admin_membership_action(alice, "grant", 30, 0, {"id": "a", "username": "admin"}, "r2", "测试开通", _now())
+    # bob：先在启用中开通权益，再停用（停用账号 grant 会被拒绝）
     repo.admin_membership_action(bob, "grant", 30, 0, {"id": "a", "username": "admin"}, "r3", "停用前开通", _now())
+    repo.admin_membership_action(alice, "grant", 30, 0, {"id": "a", "username": "admin"}, "r2", "测试开通", _now())
+    repo.admin_update_user_status(bob, "disabled", 1, {"id": "a", "username": "admin"}, "r1", "测试停用", _now())
     # 任务：1 done（24h 内）、1 failed（24h 内）、1 demo failed、1 超窗 failed、1 软删除 failed
     for tid, status, demo, created, deleted in (
         ("t1", "done", False, _now() - 3600, 0),
@@ -138,7 +139,7 @@ def test_overview_metrics(env):
         ("t4", "failed", False, _now() - 90000, 0),
         ("t5", "failed", False, _now() - 500, 1.0),
     ):
-        repo.create_task() and None
+
         repo._tasks[tid] = {"status": status, "demo": demo, "created": created,
                             "deleted_at": deleted, "owner_id": "", "result": {}}
     with _admin_client() as client:
@@ -161,15 +162,17 @@ def _now() -> float:
 # ---------------------------------------------------------------------------
 def test_users_list_sorted_and_filtered(env):
     repo = get_repository()
-    repo.create_user("admin", "h", role="admin")
     _create_users(repo, 3)
     with _admin_client() as client:
         body = client.get("/api/v1/admin/users").json()
     assert body["next_cursor"] is None
     items = body["items"]
-    assert len(items) == 4 and items[0]["role"] == "admin"  # 最晚创建在前（created_at DESC）
-    keys = [(item["created_at"], item["id"]) for item in items]
-    assert keys == sorted(keys, reverse=True)
+    assert len(items) == 4  # seeded admin（登录时创建，晚于测试内数据）+ 3 个普通账号
+    assert {item["username"] for item in items} >= {"admin", "user00", "user01", "user02"}
+    assert any(item["role"] == "admin" for item in items)
+    # 稳定排序断言：created_at 降序（同秒内顺序由仓储的 float 时间戳决定，响应不观测）
+    created_desc = [item["created_at"] for item in items]
+    assert created_desc == sorted(created_desc, reverse=True)
     assert all(set(item) == {"id", "username", "role", "status", "created_at", "version"} for item in items)
     assert all(item["status"] == "active" and item["version"] == 1 for item in items)
     # q 大小写不敏感 + id 精确
@@ -220,8 +223,9 @@ def test_disable_user_revokes_sessions_and_audits(env):
 
 def test_disabled_user_cannot_login_or_reuse_session(env):
     repo = get_repository()
-    victim = repo.create_user("alice", "h", role="user")["id"]
-    victim_client = _user_client()
+    victim = repo.create_user("alice", auth.hash_password("pw123456"), role="user")["id"]
+    victim_client = _client()
+    assert _login(victim_client, "alice", "pw123456").status_code == 200
     assert _uid(victim_client) == victim
     admin = _admin_client()
     assert admin.patch(f"/api/v1/admin/users/{victim}",
@@ -279,7 +283,7 @@ def test_patch_validation(env):
 # ---------------------------------------------------------------------------
 def test_memberships_list_left_join_and_search(env):
     repo = get_repository()
-    repo.create_user("admin", "h", role="admin")
+
     alice = repo.create_user("alice", "h", role="user")["id"]
     bob = repo.create_user("bob", "h", role="user")["id"]
     repo.admin_membership_action(bob, "grant", 30, 0, {"id": "a", "username": "admin"}, "r1", "测试开通", _now())
@@ -331,12 +335,11 @@ def test_membership_grant_extend_revoke_state_machine(env):
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "extend", "duration_days": 90, "reason": "旧版本重放", "expected_version": 1}, headers=H)
     assert resp.status_code == 409 and resp.json()["error"]["code"] == "VERSION_CONFLICT"
-    audit_actions = [e["action"] for e in admin.get("/api/v1/admin/audit").json()["items"]]
+    audit_actions = [e["action"] for e in admin.get("/api/v1/admin/audit").json()["items"] if e["outcome"] == "success"]
     assert audit_actions.count("membership.grant") == 2 and audit_actions.count("membership.extend") == 1
+    rejected = [e["action"] for e in admin.get("/api/v1/admin/audit").json()["items"] if e["outcome"] == "rejected"]
+    assert "membership.grant" in rejected and "membership.extend" in rejected
 
-
-def test_admin_console_utc(ts):
-    return None  # 占位避免误用；真实换算在下方 helper
 
 
 def admin_console_utc(ts: float) -> str:
@@ -353,19 +356,20 @@ def test_membership_actions_validation(env):
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "grant", "duration_days": 60, "reason": "测试天数校验", "expected_version": 0}, headers=headers)
     assert resp.status_code == 400 and resp.json()["error"]["details"]["field"] == "duration_days"
-    # revoke 不接受 duration_days
-    resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
-                      json={"action": "revoke", "duration_days": 30, "reason": "撤销不该带天数", "expected_version": 0}, headers=headers)
-    assert resp.status_code == 400
     # action 枚举
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "pause", "reason": "测试动作校验", "expected_version": 0}, headers=headers)
     assert resp.status_code == 400
-    # none 状态不能 extend/revoke
+    # none 状态不能 extend/revoke（状态冲突优先于 duration 校验）
     assert admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "extend", "duration_days": 30, "reason": "未开通续期", "expected_version": 0}, headers=headers).status_code == 409
     assert admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "revoke", "reason": "未开通撤销", "expected_version": 0}, headers=headers).status_code == 409
+    # active 权益下 revoke 携带 duration_days → 400
+    repo.admin_membership_action(uid, "grant", 30, 0, {"id": "a", "username": "admin"}, "r-pre", "预置权益", _now())
+    resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
+                      json={"action": "revoke", "duration_days": 30, "reason": "撤销不该带天数", "expected_version": 1}, headers=headers)
+    assert resp.status_code == 400 and resp.json()["error"]["details"]["field"] == "duration_days"
 
 
 def test_membership_rejected_for_disabled_admin_target(env):
@@ -404,7 +408,7 @@ def test_models_readonly_no_provider_probe(env, monkeypatch):
     monkeypatch.setattr(llm_config, "test_llm_config", explode)
     monkeypatch.setenv("API_BASE_URL", "https://llm.example.com/v1")
     monkeypatch.setenv("API_KEY", "sk-secret-value")
-    monkeypatch.setenv("TEXT_MODEL", "demo-text-model")
+    monkeypatch.setenv("MODEL", "demo-text-model")
     with _admin_client() as client:
         resp = client.get("/api/v1/admin/models")
     body = resp.json()
@@ -417,7 +421,7 @@ def test_models_readonly_no_provider_probe(env, monkeypatch):
 
 
 def test_models_unconfigured_returns_empty(env, monkeypatch):
-    for key in ("API_BASE_URL", "API_KEY", "TEXT_MODEL", "VISION_BASE_URL", "VISION_API_KEY",
+    for key in ("API_BASE_URL", "API_KEY", "MODEL", "VISION_BASE_URL", "VISION_API_KEY",
                 "VISION_MODEL", "IMAGE_BASE_URL", "IMAGE_API_KEY", "IMAGE_MODEL"):
         monkeypatch.delenv(key, raising=False)
     with _admin_client() as client:
@@ -439,7 +443,8 @@ def test_audit_query_matches_actor_action_and_target(env):
     assert len(admin.get("/api/v1/admin/audit?q=admin").json()["items"]) == 2
     assert len(admin.get("/api/v1/admin/audit?q=user.disable").json()["items"]) == 1
     assert len(admin.get("/api/v1/admin/audit?q=停用").json()["items"]) == 1
-    assert [e["action"] for e in admin.get(f"/api/v1/admin/audit?q={uid}").json()["items"]] == ["membership.grant"]
+    # target_id 命中：停用与开通的 target 都是同一账号
+    assert sorted(e["action"] for e in admin.get(f"/api/v1/admin/audit?q={uid}").json()["items"]) == ["membership.grant", "user.disable"]
     # 列表白名单：不含 reason / old_value / new_value
     sample = admin.get("/api/v1/admin/audit").json()["items"][0]
     assert set(sample) == {"id", "occurred_at", "actor", "action", "target_id", "outcome", "request_id"}
@@ -459,7 +464,8 @@ def test_audit_failure_rolls_back_business(env, monkeypatch):
     saved = repo_mod.record_audit
     repo_mod.record_audit = boom
     try:
-        with _admin_client() as admin:
+        with TestClient(app, base_url=ORIGIN, raise_server_exceptions=False) as admin:
+            assert _login(admin, "admin", "admin-pass-123").status_code == 200
             resp = admin.patch(f"/api/v1/admin/users/{victim}",
                                json={"status": "disabled", "reason": "审计宕机演练", "expected_version": 1}, headers=H)
             assert resp.status_code >= 500, resp.text

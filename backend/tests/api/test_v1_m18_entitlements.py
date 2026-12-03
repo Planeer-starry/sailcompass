@@ -74,7 +74,8 @@ def test_activate_pro_sets_active_window():
     assert record["expires_at"] == now + 30 * 86400
 
 
-def test_upgrade_request_activates_membership(env):
+def test_upgrade_request_no_longer_activates_membership(env):
+    """M25 行为变更：升级申请不再自动激活专业版权益，等待管理员在后台开通。"""
     auth.create_user("alice", "pw123", role="user")
     with _client() as client:
         assert _login(client, "alice", "pw123").status_code == 200
@@ -85,4 +86,4 @@ def test_upgrade_request_activates_membership(env):
         )
         assert resp.status_code == 200, resp.text
         user_id = client.get("/api/v1/auth/session").json()["user"]["id"]
-    assert entitlements.has_pro_entitlement(user_id) is True
+    assert entitlements.has_pro_entitlement(user_id) is False
