@@ -2927,6 +2927,77 @@
         }
       }
     },
+    "/api/v1/admin/usage": {
+      "get": {
+        "summary": "Admin Usage V1",
+        "description": "全局模型调用用量与成本统计（供后台管理界面使用，本次仅接口）。\n\n- days 只允许 7/30/90（默认 7）；from/to（ISO 日期，业务时区）完整给出时优先于 days；\n- 权限：未登录 401 AUTH_REQUIRED / 失效会话 401 SESSION_EXPIRED / 非管理员 403 FORBIDDEN；\n- 聚合语义与任务级 usage 一致：tokens 缺值传播为 null、成本读落库计费快照；\n  无真实数据或 X-Force-Mode: demo 时返回 demo=true 空结构。",
+        "operationId": "admin_usage_v1_api_v1_admin_usage_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",

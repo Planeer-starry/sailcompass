@@ -4,6 +4,7 @@
 把存储层返回的 ``None`` / ``ValueError`` 转成领域异常，供接口层映射。
 """
 import hashlib
+from typing import Optional
 
 from ..storage.repository import get_repository
 
@@ -148,7 +149,7 @@ def list_rules() -> list[dict]:
     return get_repository().list_compliance_rules()
 
 
-def create_rule(payload: dict) -> dict:
+def create_rule(payload: dict, audit_event: Optional[dict] = None) -> dict:
     """校验 -> 查重 -> 生成稳定 ID -> 落库，返回写入后的完整规则。"""
     fields = normalize_rule_fields(payload)
     key = duplicate_key(
@@ -168,10 +169,12 @@ def create_rule(payload: dict) -> dict:
         "verified_at": float(payload.get("verified_at") or 0.0),
         "note": str(payload.get("note") or ""),
     }
-    return get_repository().create_compliance_rule(rule)
+    if audit_event is not None:
+        audit_event["target_id"] = rule["id"]  # 规则 ID 在本函数生成，路由层构造的审计事件由此补齐目标
+    return get_repository().create_compliance_rule(rule, audit_event=audit_event)
 
 
-def update_rule(rule_id: str, payload: dict) -> dict:
+def update_rule(rule_id: str, payload: dict, audit_event: Optional[dict] = None) -> dict:
     """乐观锁更新：校验版本 -> 查重（排除自身） -> 落库，依据字段保持原值。"""
     repo = get_repository()
     current = repo.get_compliance_rule(rule_id)
@@ -199,7 +202,7 @@ def update_rule(rule_id: str, payload: dict) -> dict:
         if other_key == key:
             raise DuplicateRuleError()
 
-    updated = repo.update_compliance_rule(rule_id, fields, expected)
+    updated = repo.update_compliance_rule(rule_id, fields, expected, audit_event=audit_event)
     if updated is None:
         raise RevisionConflictError()
     return updated

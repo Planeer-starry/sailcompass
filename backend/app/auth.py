@@ -182,12 +182,20 @@ def authenticate(username: str, password: str, repository=None) -> Optional[dict
         return None
     if not verify_password(password, user.get("password_hash", "")):
         return None
+    if (user.get("status") or "active") != "active":
+        # M25：停用账号拒绝登录（与凭据错误同响应，不向调用方泄露账号状态差异）
+        return None
     return user
 
 
 def public_user(user: dict) -> dict:
     """只暴露公开身份字段（绝不含口令哈希）。"""
-    return {"id": user["id"], "username": user["username"], "role": user["role"]}
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "role": user["role"],
+        "status": user.get("status") or "active",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +246,10 @@ def current_session(request) -> Optional[dict]:
         return None
     user = repo.get_user_by_id(record["user_id"])
     if user is None:
+        repo.delete_session(record["token_hash"])
+        return None
+    if (user.get("status") or "active") != "active":
+        # M25：停用账号的会话视为失效（纵深防御——即便会话漏撤销也不能继续使用）
         repo.delete_session(record["token_hash"])
         return None
     return {"user": public_user(user), "session": record}

@@ -265,3 +265,17 @@ class SalesForecastRequest(BaseModel):
 class PlanModelSelectionRequest(BaseModel):
     """M18 专业版 AI 模型选择：selections 三键 text/vision/image，值为 model_id 或 null。"""
     selections: dict = {}
+
+class AdminUserStatusRequest(BaseModel):
+    """M25 账号启停请求：status 枚举 / reason 5-300 / 乐观锁版本；业务校验在路由层。"""
+    status: str
+    reason: str
+    expected_version: int
+
+
+class AdminMembershipActionRequest(BaseModel):
+    """M25 权益动作请求：grant/extend/revoke；grant/extend 必填 duration_days（仓储校验）。"""
+    action: str
+    duration_days: int | None = None
+    reason: str
+    expected_version: int

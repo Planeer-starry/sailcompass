@@ -112,6 +112,23 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "rules_version" not in snapshot_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE compliance_snapshot ADD COLUMN {optional}rules_version INTEGER DEFAULT 0")
+        # M23：llm_call.created_at 索引，加速全局用量统计的范围聚合（新库/旧库均幂等）
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_llm_call_created_at ON llm_call (created_at)"
+        )
+        # M25：user 补启停状态与乐观锁版本列（ALTER ADD COLUMN DEFAULT 对现有行即回填 active/1）
+        user_columns = {column["name"] for column in inspect(connection).get_columns("user")}
+        if "status" not in user_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE user ADD COLUMN {optional}status VARCHAR DEFAULT 'active'")
+        if "version" not in user_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE user ADD COLUMN {optional}version INTEGER DEFAULT 1")
+        # M25：plan_membership 补记录版本列（已有行回填 1；revoked 状态由业务层写入，无需迁移）
+        membership_columns = {column["name"] for column in inspect(connection).get_columns("plan_membership")}
+        if "version" not in membership_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE plan_membership ADD COLUMN {optional}version INTEGER DEFAULT 1")
 
 
 def get_session() -> Session:
