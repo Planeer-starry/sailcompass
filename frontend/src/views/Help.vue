@@ -22,20 +22,12 @@
       </li>
     </ol>
 
-    <section class="glossary bento-card" aria-label="术语表">
-      <h2 class="section-title">术语表</h2>
-      <p class="section-hint">点术语展开大白话解释。</p>
-      <ul class="glossary-list">
-        <li v-for="entry in GLOSSARY" :key="entry.term" class="glossary-item">
-          <GlossaryTip :term="entry.term" :tip="entry.tip" />
-        </li>
-      </ul>
-    </section>
+    <GlossaryPanel title="术语表" :entries="GLOSSARY" />
   </section>
 </template>
 
 <script setup lang="ts">
-import GlossaryTip from '@/components/report/GlossaryTip.vue'
+import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
 import { GLOSSARY } from '@/data/glossary'
 </script>
 
@@ -80,46 +72,5 @@ import { GLOSSARY } from '@/data/glossary'
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-}
-
-.glossary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.section-title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
-}
-
-.section-hint {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.glossary-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.glossary-item {
-  max-width: 100%;
-}
-
-/* ≤767px（含 375）术语单列，避免横向滚动。 */
-@media (max-width: 767px) {
-  .glossary-item {
-    width: 100%;
-  }
 }
 </style>

@@ -30,12 +30,7 @@
         <TaskUsagePanel v-if="task" :key="task.id" :task-id="task.id" :task-status="task.status"
           :workflow-version="task.workflow_version" />
 
-        <section v-if="store.ready" class="glossary-strip" aria-label="关键术语">
-          <h2 class="glossary-strip-title">关键术语</h2>
-          <div class="glossary-strip-items">
-            <GlossaryTip v-for="term in REPORT_KEY_TERMS" :key="term" :term="term" />
-          </div>
-        </section>
+        <GlossaryPanel v-if="store.ready" title="关键术语" :entries="keyTerms" class="glossary-strip" />
 
         <SectionTabs
           :sections="sections"
@@ -56,7 +51,7 @@
           </div>
           <div v-if="streamText && !preview" class="stream-preview">
             <p role="status">{{ streamLabel }}</p>
-            <pre>{{ streamText }}</pre>
+            <StreamText :key="activeSection" :content="streamText" />
           </div>
           <MarkdownView v-else-if="displayContent" :content="displayContent" />
           <p v-else class="section-empty">{{ stateHint }}</p>
@@ -194,10 +189,11 @@ import ReportActions from '@/components/report/ReportActions.vue'
 import TaskUsagePanel from '@/components/report/TaskUsagePanel.vue'
 import SectionTabs from '@/components/report/SectionTabs.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import StreamText from '@/components/common/StreamText.vue'
 import RevisionHistory from '@/components/report/RevisionHistory.vue'
 import ChatPanel from '@/components/report/ChatPanel.vue'
-import GlossaryTip from '@/components/report/GlossaryTip.vue'
-import { REPORT_KEY_TERMS } from '@/data/glossary'
+import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
+import { findGlossaryTerm, REPORT_KEY_TERMS } from '@/data/glossary'
 import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
 import ComplianceReview from '@/components/compliance/ComplianceReview.vue'
 import ExportDialog from '@/components/report/ExportDialog.vue'
@@ -207,6 +203,7 @@ import { useTaskStore } from '@/stores/task'
 import { deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
 import { isSerialWorkflow, reportSection, reportStages, reviewBlockReason } from '@/data/reportWorkflow'
 
+const keyTerms = REPORT_KEY_TERMS.map(findGlossaryTerm).filter((term) => term !== undefined)
 const route = useRoute()
 const router = useRouter()
 const store = useTaskStore()
@@ -549,7 +546,6 @@ watch(activeSection, () => {
 }
 
 .stream-preview p { margin: 0 0 var(--sp-3); color: var(--c-primary); font-weight: 700; }
-.stream-preview pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .return-link {
   align-self: flex-start;
@@ -767,26 +763,6 @@ watch(activeSection, () => {
   color: var(--c-red);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-}
-
-.glossary-strip {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.glossary-strip-title {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.glossary-strip-items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-2);
 }
 
 .compliance-actions {

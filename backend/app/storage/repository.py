@@ -9,13 +9,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Protocol
 from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import delete, and_, func, or_, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from ..domain.admin_audit import record_audit
 from ..settings import get_settings
 from .db import build_engine, get_engine, init_db
 from .models import (
+    AuditEvent,
     CertificateLookup,
     CertificateReview,
     ChatMessage,
@@ -45,8 +47,7 @@ MAX_IMAGES = 60
 DEFAULT_IMAGES = 60
 
 INFO_FIELDS = ("product", "selling_points", "params", "category", "platform", "market", "languages")
-# M24a：product 加入段落白名单首位（v2 五段流程），compliance 保持独立处理路径
-SECTION_FIELDS = ("product", "insight", "listing", "quality")
+SECTION_FIELDS = ("insight", "listing", "quality")
 COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
 RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
@@ -58,6 +59,36 @@ class DuplicateSkillImportError(Exception):
     def __init__(self, digest: str = ""):
         self.digest = digest
         super().__init__("duplicate skill import")
+
+
+class AdminOpError(Exception):
+    """M25 管理操作失败：code/message/status/details 由路由层转换为既有错误结构。
+
+    成功路径的审计与业务写入同事务（record_audit → 同 session/append 提交）；
+    本异常仅在业务拒绝路径抛出，rejected 审计由路由层独立写入。
+    """
+
+    def __init__(self, code: str, message: str, status: int, details: Optional[dict] = None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+        self.details = details or {}
+
+
+DAY_SECONDS = 86400
+GRANTABLE_MEMBERSHIP_STATUSES = ("none", "expired", "revoked")
+VALID_DURATION_DAYS = (30, 90)
+
+
+def _derive_membership_status(membership: Optional[dict], now: float) -> str:
+    """权益状态读时派生：active 且到期等于/早于 now → expired（不写回）。"""
+    if membership is None:
+        return "none"
+    status = membership.get("status") or "none"
+    if status == "active" and (membership.get("expires_at") or 0.0) <= now:
+        return "expired"
+    return status
 
 
 class TaskRepository(Protocol):
@@ -115,9 +146,10 @@ class TaskRepository(Protocol):
 
     def get_compliance_rule(self, rule_id: str) -> Optional[dict]: ...
 
-    def create_compliance_rule(self, rule: dict) -> dict: ...
+    def create_compliance_rule(self, rule: dict, audit_event: Optional[dict] = None) -> dict: ...
 
-    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]: ...
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int,
+                               audit_event: Optional[dict] = None) -> Optional[dict]: ...
 
     def get_rules_version(self) -> int: ...
 
@@ -136,6 +168,25 @@ class TaskRepository(Protocol):
     def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict: ...
 
     def list_llm_calls(self, task_id: str) -> list[dict]: ...
+
+    # M25：管理后台（列表 / 事务写 / 审计）；after_key 为 (排序键, id) 游标位置
+    def admin_list_users(self, q: str, limit: int, after_key) -> dict: ...
+
+    def admin_update_user_status(self, user_id: str, new_status: str, expected_version: int,
+                                 actor: dict, request_id: str, reason: str, now: float) -> dict: ...
+
+    def admin_list_memberships(self, q: str, limit: int, after_key) -> dict: ...
+
+    def admin_membership_action(self, user_id: str, action: str, duration_days,
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict: ...
+
+    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict: ...
+
+    def admin_overview(self, now: float) -> dict: ...
+
+    def append_audit_event(self, event: dict) -> None: ...
+
+    def admin_write_audit_event(self, event: dict) -> None: ...
 
     def add_image(
         self,
@@ -302,6 +353,8 @@ def _user_row_to_dict(row: User) -> dict:
         "username": row.username,
         "password_hash": row.password_hash,
         "role": row.role,
+        "status": getattr(row, "status", None) or "active",
+        "version": int(getattr(row, "version", 0) or 1),
         "created_at": row.created_at,
     }
 
@@ -371,13 +424,14 @@ def _certificate_review_to_dict(row: CertificateReview) -> dict:
 
 
 def _plan_membership_to_dict(row: PlanMembership) -> dict:
-    """会员权益表行 → dict。"""
+    """会员权益表行 → dict（含 M25 乐观锁版本）。"""
     return {
         "user_id": row.user_id,
         "plan_id": row.plan_id,
         "status": row.status,
         "starts_at": row.starts_at,
         "expires_at": row.expires_at,
+        "version": int(getattr(row, "version", 0) or 1),
         "created_at": row.created_at,
     }
 
@@ -587,6 +641,7 @@ class MemoryRepository:
         self._plan_memberships: dict[str, dict] = {}
         self._plan_model_selections: dict[tuple[str, str], dict] = {}
         self._skill_imports: dict[str, dict] = {}
+        self.audit_events: list[dict] = []  # M25：管理操作审计（追加写入）
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -595,6 +650,8 @@ class MemoryRepository:
             "username": username,
             "password_hash": password_hash,
             "role": role,
+            "status": "active",
+            "version": 1,
             "created_at": time.time(),
         }
         self._users[user_id] = record
@@ -838,7 +895,7 @@ class MemoryRepository:
             "error": "",
             "created": time.time(),
             "owner_id": "",
-            # M24a：新建任务默认 v2 五段流程；旧行语义由 get_task 缺省 1 兜底
+            # M24a：新建任务默认 v2 五段流程
             "workflow_version": 2,
             "opportunity_score": None,
             "opportunity_reason": "",
@@ -927,8 +984,6 @@ class MemoryRepository:
                         task["info"][field] = list(value[field]) if field == "languages" else value[field]
             elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                 task[key] = value
-            elif key == "workflow_version":
-                task["workflow_version"] = int(value)
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
             elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
@@ -1073,7 +1128,7 @@ class MemoryRepository:
         rule = self._rules.get(rule_id)
         return copy.deepcopy(rule) if rule is not None else None
 
-    def create_compliance_rule(self, rule: dict) -> dict:
+    def create_compliance_rule(self, rule: dict, audit_event: Optional[dict] = None) -> dict:
         rule_id = rule["id"]
         if rule_id in self._rules:
             raise ValueError("RULE_DUPLICATE")
@@ -1096,10 +1151,13 @@ class MemoryRepository:
             "updated_at": now,
         }
         self._rules[rule_id] = record
+        if audit_event:
+            self.append_audit_event(audit_event)  # M25：与规则写入同事务（内存顺序原子）
         self.bump_rules_version()
         return copy.deepcopy(record)
 
-    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]:
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int,
+                               audit_event: Optional[dict] = None) -> Optional[dict]:
         record = self._rules.get(rule_id)
         if record is None or int(record["revision"]) != int(expected_revision):
             return None
@@ -1108,6 +1166,8 @@ class MemoryRepository:
                 record[field] = bool(patch[field]) if field == "enabled" else patch[field]
         record["revision"] = int(record["revision"]) + 1
         record["updated_at"] = time.time()
+        if audit_event:
+            self.append_audit_event(audit_event)  # M25：与规则写入同事务（内存顺序原子）
         self.bump_rules_version()
         return copy.deepcopy(record)
 
@@ -1203,6 +1263,167 @@ class MemoryRepository:
         rows = [row for row in self.llm_calls if row.get("task_id") == task_id]
         rows.sort(key=lambda row: row.get("created_at") or 0.0)
         return [_llm_call_snapshot(row) for row in rows]
+
+    # ------------------------------------------------------------------
+    # M25 管理后台：内存实现。审计 append 与业务变更按「先审计后落地」顺序，
+    # 审计写入失败时业务变更不落地（与 Sql 事务回滚同语义）。
+    # ------------------------------------------------------------------
+    def append_audit_event(self, event: dict) -> None:
+        self.audit_events.append(dict(event))
+
+    def admin_write_audit_event(self, event: dict) -> None:
+        """独立写一条审计行（rejected 事件等无业务事务场景）。"""
+        self.append_audit_event(event)
+
+    @staticmethod
+    def _admin_user_rows(q: str) -> list[dict]:
+        return []
+
+    def _admin_filter_page(self, rows: list[dict], q: str, limit: int, after_key) -> dict:
+        """共享的 q 过滤 + (created_at, id) 降序分页（M25 账号/权益列表）。"""
+        if q:
+            lowered = q.lower()
+            rows = [r for r in rows if lowered in (r.get("username") or "").lower() or r.get("id") == q]
+        rows.sort(key=lambda r: (r.get("created_at") or 0.0, r.get("id") or ""), reverse=True)
+        if after_key:
+            ts, last_id = after_key
+            rows = [r for r in rows if ((r.get("created_at") or 0.0), r.get("id") or "") < (ts, last_id)]
+        return {"rows": rows[:limit], "has_more": len(rows) > limit}
+
+    def admin_list_users(self, q: str, limit: int, after_key) -> dict:
+        rows = [dict(user) for user in self._users.values()]
+        return self._admin_filter_page(rows, q, limit, after_key)
+
+    def admin_update_user_status(self, user_id: str, new_status: str, expected_version: int,
+                                 actor: dict, request_id: str, reason: str, now: float) -> dict:
+        user = self._users.get(user_id)
+        if user is None:
+            raise AdminOpError("NOT_FOUND", "账号不存在", 404)
+        if user.get("role") == "admin":
+            raise AdminOpError("FORBIDDEN", "管理员账号受保护，无法修改", 403)
+        if int(user.get("version") or 1) != expected_version:
+            raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+        action = "user.disable" if new_status == "disabled" else "user.enable"
+        old = {"status": user.get("status") or "active", "version": int(user.get("version") or 1)}
+        new = {"status": new_status, "version": expected_version + 1}
+        record_audit(actor, action, "user", user_id, "success", request_id,
+                     old_value=old, new_value=new, reason=reason, now=now, repo=self)
+        user["status"] = new_status
+        user["version"] = expected_version + 1
+        # 停用即撤销该账号全部现有会话（与状态更新同一「事务」语义）
+        for token_hash in [h for h, s in self._auth_sessions.items() if s.get("user_id") == user_id]:
+            del self._auth_sessions[token_hash]
+        return {"user": dict(user)}
+
+    def admin_list_memberships(self, q: str, limit: int, after_key) -> dict:
+        users = [dict(user) for user in self._users.values() if user.get("role") == "user"]
+        page = self._admin_filter_page(users, q, limit, after_key)
+        rows = [
+            {
+                "user": user,
+                "membership": dict(self._plan_memberships[user["id"]]) if user["id"] in self._plan_memberships else None,
+            }
+            for user in page.pop("rows")
+        ]
+        page["rows"] = rows
+        return page
+
+    def admin_membership_action(self, user_id: str, action: str, duration_days,
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict:
+        user = self._users.get(user_id)
+        if user is None:
+            raise AdminOpError("NOT_FOUND", "账号不存在", 404)
+        if user.get("role") == "admin":
+            raise AdminOpError("FORBIDDEN", "管理员账号不在权益管理范围内", 403)
+        membership = self._plan_memberships.get(user_id)
+        derived = _derive_membership_status(membership, now)
+        current_version = int(membership.get("version", 1)) if membership is not None else 0
+        if current_version != expected_version:
+            raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+        if action == "grant":
+            if (user.get("status") or "active") != "active":
+                raise AdminOpError("STATE_CONFLICT", "账号已停用，无法开通权益", 409)
+            if derived not in GRANTABLE_MEMBERSHIP_STATUSES:
+                raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许开通", 409)
+            if duration_days not in VALID_DURATION_DAYS:
+                raise AdminOpError("VALIDATION_ERROR", "duration_days 只允许 30 或 90", 400, {"field": "duration_days"})
+        elif action == "extend":
+            if (user.get("status") or "active") != "active":
+                raise AdminOpError("STATE_CONFLICT", "账号已停用，无法续期权益", 409)
+            if derived != "active":
+                raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许续期", 409)
+            if duration_days not in VALID_DURATION_DAYS:
+                raise AdminOpError("VALIDATION_ERROR", "duration_days 只允许 30 或 90", 400, {"field": "duration_days"})
+        else:
+            if derived != "active":
+                raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许撤销", 409)
+            if duration_days is not None:
+                raise AdminOpError("VALIDATION_ERROR", "撤销请求不应携带 duration_days", 400, {"field": "duration_days"})
+        if membership is None:
+            old = {"status": derived, "version": current_version, "expires_at": None}
+        else:
+            old = {"status": derived, "version": current_version, "expires_at": membership.get("expires_at")}
+        if action == "grant":
+            new = {"plan_id": "pro", "status": "active", "version": current_version + 1,
+                   "expires_at": now + duration_days * DAY_SECONDS}
+        elif action == "extend":
+            new = {"plan_id": membership["plan_id"], "status": "active", "version": current_version + 1,
+                   "expires_at": membership["expires_at"] + duration_days * DAY_SECONDS}
+        else:
+            new = {"plan_id": membership["plan_id"], "status": "revoked", "version": current_version + 1,
+                   "expires_at": membership.get("expires_at")}
+        record_audit(actor, f"membership.{action}", "membership", user_id, "success", request_id,
+                     old_value=old, new_value=new, reason=reason, now=now, repo=self)
+        if membership is None:
+            membership = {
+                "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                "expires_at": now + duration_days * DAY_SECONDS, "version": 1, "created_at": now,
+            }
+            self._plan_memberships[user_id] = membership
+        elif action == "grant":
+            membership.update({"plan_id": "pro", "status": "active", "starts_at": now,
+                               "expires_at": now + duration_days * DAY_SECONDS, "version": current_version + 1})
+        elif action == "extend":
+            membership["expires_at"] = membership["expires_at"] + duration_days * DAY_SECONDS
+            membership["version"] = current_version + 1
+        else:
+            membership["status"] = "revoked"
+            membership["version"] = current_version + 1
+        return {"membership": dict(membership), "user": dict(user)}
+
+    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict:
+        rows = [dict(event) for event in self.audit_events]
+        if q:
+            lowered = q.lower()
+            rows = [
+                r for r in rows
+                if lowered in (r.get("actor_username") or "").lower()
+                or lowered in (r.get("action") or "").lower()
+                or r.get("target_id") == q
+                or (bool(actions) and r.get("action") in actions)
+            ]
+        rows.sort(key=lambda r: (r.get("occurred_at") or "", r.get("id") or ""), reverse=True)
+        if after_key:
+            ts, last_id = after_key
+            rows = [r for r in rows if ((r.get("occurred_at") or ""), r.get("id") or "") < (ts, last_id)]
+        return {"rows": rows[:limit], "has_more": len(rows) > limit}
+
+    def admin_overview(self, now: float) -> dict:
+        start = now - DAY_SECONDS
+        accounts = len(self._users)
+        active_pro = sum(
+            1 for uid, m in self._plan_memberships.items()
+            if (self._users.get(uid) or {}).get("role") == "user"
+            and (self._users.get(uid) or {}).get("status", "active") == "active"
+            and m.get("status") == "active" and m.get("expires_at", 0) > now
+        )
+        tasks = [
+            t for t in self._tasks.values()
+            if not t.get("demo") and start < (t.get("created") or 0) <= now
+        ]
+        failed = sum(1 for t in tasks if t.get("status") == "failed")
+        return {"accounts": accounts, "active_pro": active_pro,
+                "tasks_24h": len(tasks), "failed_tasks_24h": failed}
 
     def add_image(
         self,
@@ -1705,8 +1926,7 @@ class SqlRepository:
     def create_task(self, owner_id: str = "") -> str:
         task_id = uuid4().hex
         with self._session() as session:
-            # M24a：唯一创建入口固定写 workflow_version=2（所有新建任务走 v2 五段流程）
-            session.add(Task(id=task_id, status="running", owner_id=owner_id, workflow_version=2, created_at=time.time()))
+            session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time()))
         self.cleanup()
         return task_id
 
@@ -1768,7 +1988,6 @@ class SqlRepository:
                 "error": task.error,
                 "created": task.created_at,
                 "owner_id": task.owner_id,
-                "workflow_version": int(task.workflow_version or 1),
                 "info": info,
                 "result": result,
                 "revisions": revisions,
@@ -1823,9 +2042,6 @@ class SqlRepository:
                     session.add(task)
                 elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                     setattr(task, key, value)
-                    session.add(task)
-                elif key == "workflow_version":
-                    task.workflow_version = int(value)
                     session.add(task)
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
@@ -2040,7 +2256,7 @@ class SqlRepository:
             row = session.get(ComplianceRule, rule_id)
             return _rule_to_dict(row) if row is not None else None
 
-    def create_compliance_rule(self, rule: dict) -> dict:
+    def create_compliance_rule(self, rule: dict, audit_event: Optional[dict] = None) -> dict:
         rule_id = rule["id"]
         now = time.time()
         with self._session() as session:
@@ -2064,11 +2280,14 @@ class SqlRepository:
                 updated_at=now,
             )
             session.add(row)
+            if audit_event:
+                session.add(AuditEvent(**audit_event))  # M25：与规则写入同事务
             result = _rule_to_dict(row)
             self._bump_version(session)
         return result
 
-    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int) -> Optional[dict]:
+    def update_compliance_rule(self, rule_id: str, patch: dict, expected_revision: int,
+                               audit_event: Optional[dict] = None) -> Optional[dict]:
         with self._session() as session:
             row = session.get(ComplianceRule, rule_id)
             if row is None or int(row.revision) != int(expected_revision):
@@ -2079,6 +2298,8 @@ class SqlRepository:
             row.revision = int(row.revision) + 1
             row.updated_at = time.time()
             session.add(row)
+            if audit_event:
+                session.add(AuditEvent(**audit_event))  # M25：与规则写入同事务
             result = _rule_to_dict(row)
             self._bump_version(session)
         return result
@@ -2289,6 +2510,263 @@ class SqlRepository:
             "by_user": _run(by_user_sql),
             "by_capability": _run(by_cap_sql),
         }
+
+    # ------------------------------------------------------------------
+    # M25 管理后台：SQL 实现。写操作在单 session 内完成「业务写入 + 版本递增 +
+    # 会话撤销 + 审计」，任一失败由 _session 上下文统一回滚。
+    # ------------------------------------------------------------------
+    def admin_write_audit_event(self, event: dict) -> None:
+        """独立短事务写一条审计行（rejected 事件等无业务事务场景）。"""
+        with self._session() as session:
+            session.add(AuditEvent(**event))
+
+    def _admin_page_where(self, stmt, after_key, model, ts_column, id_column):
+        """(排序键, id) keyset 分页条件：created_at < ts OR (== AND id < last_id)。"""
+        if after_key:
+            ts, last_id = after_key
+            stmt = stmt.where(or_(ts_column < ts, and_(ts_column == ts, id_column < last_id)))
+        return stmt
+
+    def admin_list_users(self, q: str, limit: int, after_key) -> dict:
+        with self._session() as session:
+            stmt = select(User)
+            if q:
+                stmt = stmt.where(or_(func.lower(User.username).like(f"%{q.lower()}%"), User.id == q))
+            stmt = self._admin_page_where(stmt, after_key, User, User.created_at, User.id)
+            rows = session.exec(
+                stmt.order_by(User.created_at.desc(), User.id.desc()).limit(limit + 1)
+            ).all()
+            return {
+                "rows": [_user_row_to_dict(row) for row in rows[:limit]],
+                "has_more": len(rows) > limit,
+            }
+
+    def admin_update_user_status(self, user_id: str, new_status: str, expected_version: int,
+                                 actor: dict, request_id: str, reason: str, now: float) -> dict:
+        with self._session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AdminOpError("NOT_FOUND", "账号不存在", 404)
+            if user.role == "admin":
+                raise AdminOpError("FORBIDDEN", "管理员账号受保护，无法修改", 403)
+            if user.version != expected_version:
+                raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+            action = "user.disable" if new_status == "disabled" else "user.enable"
+            old = {"status": user.status or "active", "version": user.version}
+            new = {"status": new_status, "version": expected_version + 1}
+            result = session.execute(
+                update(User)
+                .where(User.id == user_id, User.version == expected_version)
+                .values(status=new_status, version=expected_version + 1)
+            )
+            if result.rowcount != 1:
+                raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+            # 停用即撤销该账号全部现有会话（与状态更新同事务）
+            session.execute(delete(UserSession).where(UserSession.user_id == user_id))
+            # 同事务审计：写入失败抛 AuditWriteError → _session 回滚全部业务变更
+            record_audit(actor, action, "user", user_id, "success", request_id,
+                         old_value=old, new_value=new, reason=reason, now=now, session=session)
+            return {
+                "user": {
+                    "id": user.id, "username": user.username, "role": user.role,
+                    "status": new_status, "version": expected_version + 1, "created_at": user.created_at,
+                }
+            }
+
+    def admin_list_memberships(self, q: str, limit: int, after_key) -> dict:
+        with self._session() as session:
+            stmt = (
+                select(User, PlanMembership)
+                .join(PlanMembership, PlanMembership.user_id == User.id, isouter=True)
+                .where(User.role == "user")
+            )
+            if q:
+                stmt = stmt.where(or_(func.lower(User.username).like(f"%{q.lower()}%"), User.id == q))
+            stmt = self._admin_page_where(stmt, after_key, User, User.created_at, User.id)
+            rows = session.exec(
+                stmt.order_by(User.created_at.desc(), User.id.desc()).limit(limit + 1)
+            ).all()
+            page = [
+                {
+                    "user": _user_row_to_dict(user),
+                    "membership": _plan_membership_to_dict(m) if m is not None else None,
+                }
+                for user, m in rows[:limit]
+            ]
+            return {"rows": page, "has_more": len(rows) > limit}
+
+    def admin_membership_action(self, user_id: str, action: str, duration_days,
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict:
+        with self._session() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise AdminOpError("NOT_FOUND", "账号不存在", 404)
+            if user.role == "admin":
+                raise AdminOpError("FORBIDDEN", "管理员账号不在权益管理范围内", 403)
+            membership = session.exec(
+                select(PlanMembership).where(PlanMembership.user_id == user_id)
+            ).first()
+            derived = _derive_membership_status(
+                _plan_membership_to_dict(membership) if membership is not None else None, now,
+            )
+            current_version = membership.version if membership is not None else 0
+            if current_version != expected_version:
+                raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+            if action == "grant":
+                if (user.status or "active") != "active":
+                    raise AdminOpError("STATE_CONFLICT", "账号已停用，无法开通权益", 409)
+                if derived not in GRANTABLE_MEMBERSHIP_STATUSES:
+                    raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许开通", 409)
+                if duration_days not in VALID_DURATION_DAYS:
+                    raise AdminOpError("VALIDATION_ERROR", "duration_days 只允许 30 或 90", 400, {"field": "duration_days"})
+            elif action == "extend":
+                if (user.status or "active") != "active":
+                    raise AdminOpError("STATE_CONFLICT", "账号已停用，无法续期权益", 409)
+                if derived != "active":
+                    raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许续期", 409)
+                if duration_days not in VALID_DURATION_DAYS:
+                    raise AdminOpError("VALIDATION_ERROR", "duration_days 只允许 30 或 90", 400, {"field": "duration_days"})
+            else:
+                if derived != "active":
+                    raise AdminOpError("STATE_CONFLICT", "当前权益状态不允许撤销", 409)
+                if duration_days is not None:
+                    raise AdminOpError("VALIDATION_ERROR", "撤销请求不应携带 duration_days", 400, {"field": "duration_days"})
+            if membership is None:
+                old = {"status": derived, "version": current_version, "expires_at": None}
+            else:
+                old = {"status": derived, "version": current_version, "expires_at": membership.expires_at}
+            row = None
+            if action == "grant" and membership is None:
+                # 首次开通：账号唯一约束保证并发开通只有一次成功（冲突 → 409）
+                row = PlanMembership(
+                    user_id=user_id, plan_id="pro", status="active", starts_at=now,
+                    expires_at=now + duration_days * DAY_SECONDS, version=1, created_at=now,
+                )
+                session.add(row)
+                new = {"plan_id": "pro", "status": "active", "version": 1,
+                       "expires_at": now + duration_days * DAY_SECONDS}
+            elif action == "grant":
+                result = session.execute(
+                    update(PlanMembership)
+                    .where(PlanMembership.user_id == user_id, PlanMembership.version == expected_version)
+                    .values(plan_id="pro", status="active", starts_at=now,
+                            expires_at=now + duration_days * DAY_SECONDS, version=expected_version + 1)
+                )
+                new = {"plan_id": "pro", "status": "active", "version": expected_version + 1,
+                       "expires_at": now + duration_days * DAY_SECONDS}
+            elif action == "extend":
+                # 从原到期时刻追加（保留开始时间）；投影值在 bulk update 前计算——
+                # session.execute(update) 的 synchronize_session 会同步 ORM 缓存，事后读取会双重叠加
+                new_expires = membership.expires_at + duration_days * DAY_SECONDS
+                result = session.execute(
+                    update(PlanMembership)
+                    .where(PlanMembership.user_id == user_id, PlanMembership.version == expected_version)
+                    .values(expires_at=PlanMembership.expires_at + duration_days * DAY_SECONDS,
+                            version=expected_version + 1)
+                )
+                new = {"plan_id": membership.plan_id, "status": "active", "version": expected_version + 1,
+                       "expires_at": new_expires}
+            else:
+                old_expires = membership.expires_at
+                result = session.execute(
+                    update(PlanMembership)
+                    .where(PlanMembership.user_id == user_id, PlanMembership.version == expected_version)
+                    .values(status="revoked", version=expected_version + 1)
+                )
+                new = {"plan_id": membership.plan_id, "status": "revoked", "version": expected_version + 1,
+                       "expires_at": old_expires}
+            if row is None and result.rowcount != 1:
+                raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409, {"field": "expected_version"})
+            record_audit(actor, f"membership.{action}", "membership", user_id, "success", request_id,
+                         old_value=old, new_value=new, reason=reason, now=now, session=session)
+            if row is None:
+                # 已有权益行：bulk 条件更新路径（flush 让约束冲突在事务内转为 409）
+                try:
+                    session.flush()
+                except IntegrityError as exc:
+                    raise AdminOpError("VERSION_CONFLICT", "记录已被更新，请刷新后重试", 409,
+                                       {"field": "expected_version"}) from exc
+                if action == "grant":
+                    projection = {
+                        "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                        "expires_at": now + duration_days * DAY_SECONDS, "version": expected_version + 1,
+                        "created_at": membership.created_at,
+                    }
+                elif action == "extend":
+                    projection = {
+                        "user_id": user_id, "plan_id": membership.plan_id, "status": "active",
+                        "starts_at": membership.starts_at,
+                        "expires_at": new_expires,
+                        "version": expected_version + 1, "created_at": membership.created_at,
+                    }
+                else:
+                    projection = {
+                        "user_id": user_id, "plan_id": membership.plan_id, "status": "revoked",
+                        "starts_at": membership.starts_at, "expires_at": old_expires,
+                        "version": expected_version + 1, "created_at": membership.created_at,
+                    }
+            else:
+                # 首次开通：全新权益行
+                projection = {
+                    "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                    "expires_at": now + duration_days * DAY_SECONDS, "version": 1, "created_at": now,
+                }
+            return {
+                "membership": dict(projection),
+                "user": {
+                    "id": user.id, "username": user.username, "role": user.role,
+                    "status": user.status or "active", "version": user.version,
+                    "created_at": user.created_at,
+                },
+            }
+
+    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict:
+        with self._session() as session:
+            stmt = select(AuditEvent)
+            if q:
+                conds = [
+                    func.lower(AuditEvent.actor_username).like(f"%{q.lower()}%"),
+                    func.lower(AuditEvent.action).like(f"%{q.lower()}%"),
+                    AuditEvent.target_id == q,
+                ]
+                if actions:
+                    conds.append(AuditEvent.action.in_(actions))
+                stmt = stmt.where(or_(*conds))
+            stmt = self._admin_page_where(stmt, after_key, AuditEvent, AuditEvent.occurred_at, AuditEvent.id)
+            rows = session.exec(
+                stmt.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc()).limit(limit + 1)
+            ).all()
+            page = [
+                {
+                    "id": row.id, "occurred_at": row.occurred_at,
+                    "actor_id": row.actor_id, "actor_username": row.actor_username,
+                    "action": row.action, "target_type": row.target_type,
+                    "target_id": row.target_id, "outcome": row.outcome,
+                    "request_id": row.request_id,
+                }
+                for row in rows[:limit]
+            ]
+            return {"rows": page, "has_more": len(rows) > limit}
+
+    def admin_overview(self, now: float) -> dict:
+        with self._session() as session:
+            start = now - DAY_SECONDS
+            accounts = session.exec(select(func.count()).select_from(User)).one()
+            active_pro = session.exec(
+                select(func.count()).select_from(User)
+                .join(PlanMembership, PlanMembership.user_id == User.id)
+                .where(User.role == "user", User.status == "active",
+                       PlanMembership.status == "active", PlanMembership.expires_at > now)
+            ).one()
+            window = [Task.created_at > start, Task.created_at <= now, Task.demo == False]  # noqa: E712
+            tasks_24h = session.exec(select(func.count()).select_from(Task).where(*window)).one()
+            failed_24h = session.exec(
+                select(func.count()).select_from(Task).where(*window, Task.status == "failed")
+            ).one()
+            return {
+                "accounts": int(accounts), "active_pro": int(active_pro),
+                "tasks_24h": int(tasks_24h), "failed_tasks_24h": int(failed_24h),
+            }
 
     def add_image(
         self,

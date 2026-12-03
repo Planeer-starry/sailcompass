@@ -189,6 +189,8 @@ class User(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     password_hash: str = ""
     role: str = "user"
+    status: str = "active"  # M25：active | disabled（旧库迁移回填 active）
+    version: int = 1  # M25：乐观锁版本（旧库迁移回填 1）
     created_at: float = 0.0
 
 
@@ -286,10 +288,34 @@ class PlanMembership(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: str = Field(index=True, unique=True)
     plan_id: str = ""
-    status: str = "none"  # active | expired | none
+    status: str = "none"  # active | expired | none | revoked（M25 允许 revoked）
     starts_at: float = 0.0
     expires_at: float = 0.0
+    version: int = 1  # M25：乐观锁版本（不存在记录时按 0，已有行迁移回填 1）
     created_at: float = 0.0
+
+
+class AuditEvent(SQLModel, table=True):
+    """管理操作审计表（M25）：追加写入，无删除/改写入口。
+
+    绝不记录：Cookie、密码哈希、密钥、模型输入输出、账单明细；
+    操作原因（reason）为受限内部字段，列表接口不回传。
+    """
+
+    __tablename__ = "audit_event"
+
+    id: str = Field(primary_key=True)  # 服务端生成 "audit-" + hex
+    occurred_at: str = Field(index=True)  # UTC ISO 8601（秒级 Z）
+    actor_id: str = Field(index=True)
+    actor_username: str = ""
+    action: str = Field(index=True)  # user.enable | user.disable | membership.grant | ...
+    target_type: str = ""
+    target_id: str = Field(index=True)
+    outcome: str = ""  # success | rejected
+    request_id: str = ""
+    reason: str = Field(default="", sa_column=Column(Text))
+    old_value: Optional[dict] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    new_value: Optional[dict] = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 class SkillImport(SQLModel, table=True):

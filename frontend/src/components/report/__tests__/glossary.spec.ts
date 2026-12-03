@@ -44,7 +44,7 @@ import { getTask, type ComplianceRow, type Task, type TaskInfo, type TaskSection
 import { getRevisions } from '@/api/endpoints/sections'
 import { recheckCompliance } from '@/api/endpoints/compliance'
 import { GLOSSARY, REPORT_KEY_TERMS } from '@/data/glossary'
-import GlossaryTip from '@/components/report/GlossaryTip.vue'
+import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
 import Help from '@/views/Help.vue'
 import Report from '@/views/Report.vue'
 
@@ -143,9 +143,9 @@ describe('glossary 数据', () => {
   })
 })
 
-describe('GlossaryTip 术语可展开行', () => {
+describe('GlossaryPanel 术语卡片', () => {
   it('默认收起，点击展开 tip，再点收起', async () => {
-    const wrapper = mount(GlossaryTip, { props: { term: 'Listing' } })
+    const wrapper = mount(GlossaryPanel, { props: { title: '术语表', entries: GLOSSARY.slice(0, 2) } })
     mounted.push(wrapper)
 
     expect(wrapper.find('.glossary-tip-text').exists()).toBe(false)
@@ -157,16 +157,15 @@ describe('GlossaryTip 术语可展开行', () => {
       '商品详情页，包括标题、五点描述、详情和关键词',
     )
 
-    await wrapper.find('.glossary-term').trigger('click')
-    expect(wrapper.find('.glossary-tip-text').exists()).toBe(false)
-  })
+    const definition = wrapper.get('.glossary-definition').element
+    const terms = wrapper.findAll('.glossary-term')
+    await terms[1].trigger('click')
+    expect(terms[0].attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('.glossary-definition').element).toBe(definition)
+    expect(wrapper.get('.glossary-tip-text').text()).toBe(GLOSSARY[1].tip)
 
-  it('显式传入 tip 时优先使用传入文案', async () => {
-    const wrapper = mount(GlossaryTip, { props: { term: '自定义术语', tip: '自定义释义' } })
-    mounted.push(wrapper)
-
-    await wrapper.find('.glossary-term').trigger('click')
-    expect(wrapper.find('.glossary-tip-text').text()).toBe('自定义释义')
+    await terms[1].trigger('click')
+    expect(wrapper.get('.report-disclosure').attributes('aria-hidden')).toBe('true')
   })
 })
 
@@ -193,7 +192,7 @@ describe('Report 关键术语行', () => {
     mounted.push(wrapper)
     await flushPromises()
 
-    const terms = wrapper.findAll('.glossary-strip-items .glossary-term')
+    const terms = wrapper.findAll('.glossary-strip .glossary-term')
     expect(terms).toHaveLength(REPORT_KEY_TERMS.length)
 
     await terms[2].trigger('click')

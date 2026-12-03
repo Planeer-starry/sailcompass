@@ -64,7 +64,7 @@
         <p v-if="copyMessage" class="hint" role="status">{{ copyMessage }}</p>
         <div v-if="pending" class="preview-pane">
           <p role="status">{{ streamText ? '正在接收方案…' : '品牌运营 Agent 正在整理资料…' }}</p>
-          <pre v-if="streamText">{{ streamText }}</pre>
+          <StreamText v-if="streamText" :content="streamText" />
         </div>
         <template v-else-if="visiblePlan">
           <button v-if="exampleVisible" class="control" type="button" :disabled="pending" @click="fillExample">填入示例资料</button>
@@ -94,6 +94,7 @@ import type { ExportFormat } from '@/api/endpoints/export'
 import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import StreamText from '@/components/common/StreamText.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { brandExampleBrief, brandExamplePlan, brandGoals } from '@/data/brandOperations'
@@ -251,7 +252,7 @@ async function exportPlan(): Promise<void> {
 </script>
 
 <style scoped>
-h1,h2,p,pre { margin: 0; overflow-wrap: anywhere; }
+h1,h2,p { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 h1 .app-icon { color: var(--c-primary); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
@@ -269,7 +270,6 @@ textarea { resize: vertical; }
 .plan-export { display: grid; grid-template-columns: minmax(0, 12rem) auto; gap: var(--sp-2); justify-content: start; }
 .preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
 .preview-pane { display: grid; gap: var(--sp-2); }
-.preview-pane pre { white-space: pre-wrap; font: inherit; }
 .control { justify-self: start; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; cursor: pointer; }
 .primary { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-card); font-weight: 650; }
 .control:hover:not(:disabled) { border-color: var(--c-primary); }

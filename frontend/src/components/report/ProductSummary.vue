@@ -1,140 +1,80 @@
 <template>
-  <section class="product-summary bento-card">
-    <button type="button" class="summary-toggle" :aria-expanded="open" @click="open = !open">
-      <span class="summary-head">
-        <span class="summary-kicker">产品摘要</span>
-        <span class="summary-product">{{ info.product || '未命名产品' }}</span>
-      </span>
-      <span class="summary-action">{{ open ? '收起' : '展开完整资料' }}</span>
-    </button>
-
-    <p v-if="!open" class="summary-line">{{ collapsedLine }}</p>
-
-    <dl v-else class="summary-fields">
-      <template v-for="field in fields" :key="field.key">
-        <dt>{{ field.label }}</dt>
-        <dd>{{ field.value || '—' }}</dd>
-      </template>
-    </dl>
-  </section>
+  <ReportInfoCard title="产品摘要" icon="box" class="product-summary" @header-click="open = !open">
+    <template #subtitle>
+      <p class="summary-product">{{ info.product || '未命名产品' }}</p>
+      <p v-if="summaryMeta" class="summary-meta">{{ summaryMeta }}</p>
+    </template>
+    <template #action>
+      <button type="button" class="summary-toggle action-button" :aria-expanded="open" :aria-controls="detailsId" @click.stop="open = !open">
+        {{ open ? '收起资料' : '展开资料' }} <AppIcon name="chevron" />
+      </button>
+    </template>
+    <ReportDisclosure :id="detailsId" :open="open">
+      <dl class="summary-fields bento-inset">
+        <div v-for="field in fields" :key="field.key" class="summary-field" :data-wide="field.wide || undefined">
+          <dt>{{ field.label }}</dt>
+          <dd>{{ field.value || '—' }}</dd>
+        </div>
+      </dl>
+    </ReportDisclosure>
+  </ReportInfoCard>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
+import ReportDisclosure from './ReportDisclosure.vue'
+import ReportInfoCard from './ReportInfoCard.vue'
 
 const props = defineProps<{ info: TaskInfo }>()
 
 const open = ref(false)
+const detailsId = useId()
 
-const fields = computed<{ key: keyof TaskInfo; label: string; value: string }[]>(() => [
+const fields = computed<{ key: keyof TaskInfo; label: string; value: string; wide?: boolean }[]>(() => [
   { key: 'product', label: '产品名', value: props.info.product },
-  { key: 'selling_points', label: '核心卖点', value: props.info.selling_points },
-  { key: 'params', label: '产品参数', value: props.info.params },
+  { key: 'selling_points', label: '核心卖点', value: props.info.selling_points, wide: true },
+  { key: 'params', label: '产品参数', value: props.info.params, wide: true },
   { key: 'category', label: '产品种类', value: props.info.category },
   { key: 'platform', label: '目标平台', value: props.info.platform },
   { key: 'market', label: '目标站点 / 市场', value: props.info.market },
   { key: 'languages', label: '目标语言', value: props.info.languages.join('、') },
 ])
 
-const collapsedLine = computed(() => {
-  const parts = [props.info.category, props.info.platform, props.info.market, props.info.languages.join('、')]
-    .map((part) => part.trim())
-    .filter(Boolean)
-  return parts.length ? parts.join(' · ') : '点击展开查看 7 项产品资料'
-})
+const summaryMeta = computed(() => [props.info.category, props.info.platform, props.info.market, props.info.languages.join('、')]
+  .map((part) => part.trim()).filter(Boolean).join(' · '))
 </script>
 
 <style scoped>
-.product-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-}
-
-.summary-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  min-height: var(--h-control);
-  padding: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.summary-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.summary-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-
-.summary-kicker {
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.summary-product {
-  color: var(--c-ink);
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
+.summary-product,
+.summary-meta {
+  margin: var(--sp-1) 0 0;
   overflow-wrap: anywhere;
 }
 
-.summary-action {
-  flex: 0 0 auto;
-  color: var(--c-primary);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
+.summary-product { color: var(--c-ink); font-weight: 650; }
+.summary-meta { color: var(--c-ink-2); font-size: var(--fs-body-m); }
 
-.summary-line {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-}
+.product-summary :deep(.info-heading) { cursor: pointer; }
+.summary-toggle { flex: none; white-space: nowrap; scale: none; }
+.summary-toggle .app-icon { rotate: 90deg; }
+.summary-toggle[aria-expanded="true"] .app-icon { rotate: -90deg; }
 
 .summary-fields {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--sp-2) var(--sp-4);
-  margin: 0;
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--c-line);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.summary-fields dt {
-  color: var(--c-ink-2);
-}
-
-.summary-fields dd {
-  margin: 0;
-  color: var(--c-ink);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+  margin: var(--sp-4) 0 0;
+  padding: var(--sp-3) var(--sp-4);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
-  .summary-fields {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-1);
-  }
+.summary-field[data-wide] { grid-column: 1 / -1; }
+.summary-fields dt { color: var(--c-ink-2); font-size: var(--fs-body-m); }
+.summary-fields dd { margin: var(--sp-1) 0 0; color: var(--c-ink); white-space: pre-wrap; }
 
-  .summary-fields dd {
-    margin-bottom: var(--sp-2);
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .summary-toggle .app-icon { transition: rotate 220ms var(--ease-arrive); }
 }
 </style>

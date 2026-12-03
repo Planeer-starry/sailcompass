@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 
 from ... import auth
 from ...domain import dashboard as dash
-from ...domain import entitlements
+
 from ...storage.repository import get_repository
 from .errors import ApiError
 from .schemas import UpgradeRequestModel
@@ -106,6 +106,6 @@ def create_upgrade_request(req: UpgradeRequestModel, request: Request):
     if existing is not None:
         return {"request_id": existing["request_id"], "status": existing["status"]}
     record = repo.create_upgrade_request("upg-" + uuid4().hex[:16], user_id, plan_id, "pending")
-    # 首版：升级申请通过即激活 30 天专业版会员（幂等，重复申请不重复续期）。
-    entitlements.activate_pro(user_id, plan_id, repo=repo)
+    # M25 行为变更：申请不再自动激活专业版权益，等待管理员在后台开通
+    # （旧领取入口不得缩短或重复发放已有权益；同账号同套餐幂等语义保持不变）。
     return {"request_id": record["request_id"], "status": record["status"]}

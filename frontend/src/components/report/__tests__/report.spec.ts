@@ -160,13 +160,13 @@ describe('ProductSummary', () => {
   it('默认折叠，展开后展示 7 项产品资料，可再次收起', async () => {
     const wrapper = mount(ProductSummary, { props: { info: INFO } })
 
-    expect(wrapper.find('.summary-fields').exists()).toBe(false)
+    expect(wrapper.get('.report-disclosure').attributes('aria-hidden')).toBe('true')
     expect(wrapper.find('.summary-toggle').attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).toContain('保温杯')
 
     await wrapper.find('.summary-toggle').trigger('click')
 
-    expect(wrapper.find('.summary-fields').exists()).toBe(true)
+    expect(wrapper.get('.report-disclosure').attributes('aria-hidden')).toBe('false')
     expect(wrapper.findAll('.summary-fields dt')).toHaveLength(7)
     const fields = wrapper.find('.summary-fields').text()
     expect(fields).toContain('12 小时保温、防漏')
@@ -174,7 +174,7 @@ describe('ProductSummary', () => {
     expect(wrapper.find('.summary-toggle').attributes('aria-expanded')).toBe('true')
 
     await wrapper.find('.summary-toggle').trigger('click')
-    expect(wrapper.find('.summary-fields').exists()).toBe(false)
+    expect(wrapper.get('.report-disclosure').attributes('aria-hidden')).toBe('true')
   })
 })
 

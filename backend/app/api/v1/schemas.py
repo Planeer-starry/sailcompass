@@ -333,3 +333,18 @@ class TaskDetailData(BaseModel):
 class TaskDetailOut(BaseModel):
     """任务详情响应：外层 task 包装（详情路由返回 {"task": ...}，响应形状与现状一致）"""
     task: TaskDetailData
+
+
+class AdminUserStatusRequest(BaseModel):
+    """M25 账号启停请求：status 枚举 / reason 5-300 / 乐观锁版本；业务校验在路由层。"""
+    status: str
+    reason: str
+    expected_version: int
+
+
+class AdminMembershipActionRequest(BaseModel):
+    """M25 权益动作请求：grant/extend/revoke；grant/extend 必填 duration_days（仓储校验）。"""
+    action: str
+    duration_days: int | None = None
+    reason: str
+    expected_version: int
