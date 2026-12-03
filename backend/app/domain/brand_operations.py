@@ -46,6 +46,25 @@ def truncate_utf16(text: str, limit: int = MAX_PLAN_UTF16) -> str:
     return encoded.decode("utf-16-le", errors="ignore")
 
 
+def normalize_export_payload(product: str, plan_markdown: str) -> tuple[str, str]:
+    """M24b 导出参数校验：product 可空且 ≤120 字符，方案正文去空白后非空且 ≤16000 UTF-16 单元。
+
+    纯函数；失败抛 BrandValidationError，details 为字段路径 -> 中文原因。
+    """
+    details: dict[str, str] = {}
+    product_text = str(product or "").strip()
+    if len(product_text) > MAX_PRODUCT:
+        details["product"] = f"产品名称不能超过 {MAX_PRODUCT} 字符"
+    plan_text = str(plan_markdown or "").strip()
+    if not plan_text:
+        details["plan_markdown"] = "方案正文不能为空"
+    elif utf16_len(plan_text) > MAX_PLAN_UTF16:
+        details["plan_markdown"] = f"方案正文不能超过 {MAX_PLAN_UTF16} 个 UTF-16 单元"
+    if details:
+        raise BrandValidationError(details)
+    return product_text, plan_text
+
+
 def _text(value, limit: int, field: str, details: dict[str, str]) -> str:
     text = str(value or "").strip()
     if len(text) > limit:

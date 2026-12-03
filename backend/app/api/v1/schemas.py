@@ -223,6 +223,14 @@ class BrandPlanRequest(BaseModel):
     revision: BrandRevisionModel | None = None
 
 
+class BrandPlanExportRequest(BaseModel):
+    """M24b 品牌运营方案导出请求：format 决定渲染目标，内容校验交给 domain.brand_operations。"""
+    format: Literal["docx", "pdf"]
+    product: str = ""
+    plan_markdown: str = ""
+    demo: bool = False
+
+
 class CertificateFieldsModel(BaseModel):
     """M15 证书字段：空串表示缺失，业务校验交给 domain.certificates。"""
     scheme: str = "other"
