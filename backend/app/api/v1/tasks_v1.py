@@ -189,6 +189,8 @@ def get_task_v1(task_id: str, request: Request):
             "demo": bool(result.get("demo", False)),
             "demo_notice": result.get("demo_notice", ""),
             "workflow_version": int(task.get("workflow_version", 1)),
+            # M27：合规核验状态（v2 任务为结构 dict 或 pending 默认，v1 任务为 None）
+            "compliance_review": task.get("compliance_review"),
         }
     }
 
@@ -369,6 +371,24 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
         result = dict(task.get("result") or {})
         result.update(historic)
     else:
+        # M27：v2 当前版导出先校验 compliance_review 状态（先于红黄待处理门槛）；
+        # pending/stale 拦截、current 放行；v1 任务 review 为 None，不加新门槛。
+        if int(task.get("workflow_version", 1)) == 2:
+            review_state = (task.get("compliance_review") or {}).get("state")
+            if review_state == "pending":
+                raise ApiError(
+                    "COMPLIANCE_REVIEW_PENDING",
+                    "等待合规检测完成对前三步的核验",
+                    422,
+                    {"state": "pending"},
+                )
+            if review_state == "stale":
+                raise ApiError(
+                    "COMPLIANCE_REVIEW_STALE",
+                    "前三步内容已更新，请重新核验后导出",
+                    422,
+                    {"state": "stale"},
+                )
         pending = repo.pending_compliance_count(task_id)
         if pending > 0:
             raise ApiError(

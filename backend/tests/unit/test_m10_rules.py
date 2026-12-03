@@ -560,7 +560,8 @@ def test_recheck_uses_current_rules_version_in_new_snapshot(monkeypatch) -> None
     repo = get_repository()
     task_id = repo.create_task()
     repo.update_task(task_id, info=INFO)
-    repo.append_result(task_id, insight="洞察正文", listing="cure 文案")
+    # M27：v2 recheck 前三段（product/insight/listing）齐备才能核验（C-REVIEW-RECHECK@1）
+    repo.append_result(task_id, product="产品正文", insight="洞察正文", listing="cure 文案")
     repo.add_compliance_snapshot(task_id, FULL_V1, [{"item": "旧快照"}])
     before = repo.list_compliance_snapshots(task_id)
 

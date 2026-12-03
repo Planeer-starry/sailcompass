@@ -1,4 +1,5 @@
 """流水线（后台任务体）：纯函数，去掉了 Request/HTTP 关注点；按任务 workflow_version 选择 v1 四段或 v2 五段（product 首段）。"""
+import logging
 import time
 from uuid import uuid4
 
@@ -12,6 +13,8 @@ from .compliance import compliance_markdown
 from .opportunity import demo_opportunity_score
 from .report_stream import PREVIEW_KEY, ReportPreview
 from .rules import active_ruleset
+
+LOGGER = logging.getLogger(__name__)
 
 DEMO_STEP_SECONDS = 0.6      # 每段模拟耗时：四段 2.4 秒，配合前端 1.5 秒轮询可在 3 秒内出结果
 
@@ -34,6 +37,9 @@ STAGE_PREREQUISITES_V2: dict[str, tuple[str, ...]] = {
     "compliance": ("product", "insight", "listing"),
     "quality": ("product", "insight", "listing", "compliance"),
 }
+
+# M27：重试重算这前三段任一后，已核验结论（compliance_review.state=="current"）失效——任务完成时置 stale
+REVIEW_STALE_STAGES: tuple[str, ...] = ("product", "insight", "listing")
 
 
 def stages_for(workflow_version: int) -> tuple[str, ...]:
@@ -62,13 +68,33 @@ def has_result(task: dict, section: str) -> bool:
     return value is not None
 
 
-def write_compliance_snapshot(task_id: str, rules_version: int = 0) -> None:
-    """合规结果落库后追加一条不可变快照，记录当时的四段版本、合规行与该次体检使用的规则集版本。"""
+def write_compliance_snapshot(task_id: str, rules_version: int = 0, checks: dict | None = None) -> None:
+    """合规结果落库后追加一条不可变快照，记录当时的四段版本、合规行与该次体检使用的规则集版本；
+    v2 初次核验时附带三检查（checks），v1/重试路径不传保持现状。"""
     repo = get_repository()
     section_versions = {section: repo.get_current_version(task_id, section) for section in PIPELINE_STAGES}
     repo.add_compliance_snapshot(
-        task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=rules_version
+        task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=rules_version, checks=checks
     )
+
+
+def _stale_compliance_review_on_retry(task_id: str, task: dict, version: int, start: str) -> None:
+    """M27：重试重算前三段后，已核验结论失效——任务完成时对 state=="current" 的 review 单次置 stale（checks 保留）。
+
+    仅 v2 且 start ∈ 前三段触发；pending（尚无核验可失效）与 stale（已失效）幂等不写；
+    写入失败吞并记日志，不阻塞任务完成。
+    """
+    if version != 2 or start not in REVIEW_STALE_STAGES:
+        return
+    review = task.get("compliance_review")
+    if not isinstance(review, dict) or review.get("state") != "current":
+        return
+    try:
+        task_manager.update_task(
+            task_id, compliance_review={"state": "stale", "checks": review.get("checks") or {}}
+        )
+    except Exception as exc:
+        LOGGER.warning("重试置 stale 失败（task=%s），不阻塞任务完成：%s", task_id, exc)
 
 
 def check_prerequisites(task: dict, start_stage: str, workflow_version: int = 1) -> None:
@@ -110,10 +136,23 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
         else:
             task_manager.append_result(task_id, demo=True, demo_notice=data.get("demo_notice", ""))
         rows = [dict(row, action_status="待处理") for row in data.get("compliance", [])]
+        compliance_patch = {"compliance": rows, "compliance_raw": data.get("compliance_raw", "")}
+        if version == 2 and from_stage is None:
+            # M27：v2 初次生成 compliance 段时写入规则生成的核验结论；三 checks 填充当前段版本（demo 初次均为 1）
+            demo_review = data.get("compliance_review")
+            if isinstance(demo_review, dict):
+                compliance_patch["compliance_review"] = {
+                    "state": demo_review.get("state", "current"),
+                    "checks": {
+                        sec: {**check, "version": 1}
+                        for sec, check in (demo_review.get("checks") or {}).items()
+                        if isinstance(check, dict)
+                    },
+                }
         steps = [
             ("insight", {"insight": data.get("insight", "")}),
             ("listing", {"listing": data.get("listing", "")}),
-            ("compliance", {"compliance": rows, "compliance_raw": data.get("compliance_raw", "")}),
+            ("compliance", compliance_patch),
             ("quality", {"quality": data.get("quality", "")}),
         ]
         if version == 2:
@@ -137,7 +176,10 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
             task_manager.set_current_version(task_id, stage, 1)
             task_manager.add_revision(task_id, stage, first_content, "首次直出", version=1)
             if stage == "compliance":
-                write_compliance_snapshot(task_id, rules_version=ruleset["version"])
+                # M27：v2 初次核验时快照透传三检查（与真实路径一致，R1 三个检查对应快照 section_versions）
+                snapshot_checks = compliance_patch.get("compliance_review", {}).get("checks") \
+                    if isinstance(compliance_patch.get("compliance_review"), dict) else None
+                write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=snapshot_checks)
         if task.get("opportunity_score") is None:
             scored = demo_opportunity_score(data.get("insight", ""))
             task_manager.update_task(
@@ -147,6 +189,8 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
                 opportunity_recommendation=scored.get("recommendation") or "",
             )
         task_manager.update_task(task_id, status="done", stage="", progress=len(steps), **{PREVIEW_KEY: None})
+        # M27：重试重算前三段后置 stale（幂等，仅 current→stale）；失败吞并不阻塞完成
+        _stale_compliance_review_on_retry(task_id, task, version, start)
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
         task_manager.update_task(
@@ -227,13 +271,29 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
                     ruleset = active_ruleset()
                 if word_result is None:
                     word_result = tools.check_text(listing, info.get("platform", ""), ruleset)
-                with preview.capture():
-                    rows, raw = compliance_check(info, listing, cfg=cfg, word_result=word_result)
+                review_checks = None
+                if version == 2 and from_stage is None:
+                    # M27：v2 初次生成时逐段核验前三段实际正文取三元组；核验失败沿用 per-stage 失败语义，不写 review
+                    with preview.capture():
+                        rows, raw, checks = compliance_check(
+                            info, listing, cfg=cfg, word_result=word_result,
+                            review_context={"product": product, "insight": insight},
+                        )
+                    repo = get_repository()
+                    review_checks = {
+                        sec: {**check, "version": repo.get_current_version(task_id, sec)}
+                        for sec, check in checks.items()
+                    }
+                else:
+                    with preview.capture():
+                        rows, raw = compliance_check(info, listing, cfg=cfg, word_result=word_result)
                 task_manager.append_result(task_id, compliance=rows, compliance_raw=raw)
                 task_manager.set_section_time(task_id, "compliance")
                 task_manager.set_current_version(task_id, "compliance", 1)
                 task_manager.add_revision(task_id, "compliance", compliance_markdown(rows), "首次直出", version=1)
-                write_compliance_snapshot(task_id, rules_version=ruleset["version"])
+                write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=review_checks)
+                if review_checks is not None:
+                    task_manager.update_task(task_id, compliance_review={"state": "current", "checks": review_checks})
 
             elif stage == "quality":
                 # 交叉质检（rows 复用合规段结果）
@@ -264,5 +324,7 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
                     opportunity_recommendation="",
                 )
         task_manager.update_task(task_id, status="done", stage="", progress=len(stages), **{PREVIEW_KEY: None})
+        # M27：重试重算前三段后置 stale（幂等，仅 current→stale）；失败吞并不阻塞完成
+        _stale_compliance_review_on_retry(task_id, task, version, start)
     except Exception as e:
         task_manager.update_task(task_id, status="failed", error=str(e), failed_stage=current_stage)

@@ -133,6 +133,14 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "version" not in membership_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE plan_membership ADD COLUMN {optional}version INTEGER DEFAULT 1")
+        # M27：任务表补合规核验 review 列（任务级单值当前状态 {"state", "checks"}，JSON 序列化），幂等
+        if "compliance_review_json" not in task_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}compliance_review_json TEXT")
+        # M27：合规快照补 checks_json 列（三检查结果对应快照 section_versions），幂等
+        if "checks_json" not in snapshot_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE compliance_snapshot ADD COLUMN {optional}checks_json TEXT")
 
 
 def get_session() -> Session:

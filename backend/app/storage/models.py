@@ -34,6 +34,8 @@ class Task(SQLModel, table=True):
     opportunity_recommendation: str = Field(default="", sa_column=Column(Text))
     # M24a：工作流版本（1=旧四段流程，2=v2 五段流程含 product）；新建任务由仓储写 2，旧库补列默认 1
     workflow_version: int = Field(default=1)
+    # M27：合规核验 review（任务级单值当前状态 {"state", "checks"} 的 JSON 序列化；NULL/脏串读侧按 pending 回退）
+    compliance_review_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     created_at: float = 0.0
 
 
@@ -94,6 +96,8 @@ class ComplianceSnapshot(SQLModel, table=True):
     section_versions: dict = Field(default_factory=dict, sa_column=Column(JSON))
     rows: list = Field(default_factory=list, sa_column=Column(JSON))
     rules_version: int = 0
+    # M27：三检查结果 JSON（{"product"|"insight"|"listing": {...}}），与 section_versions 对应；NULL=未核验
+    checks_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     created_at: float = 0.0
 
 

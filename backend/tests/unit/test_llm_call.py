@@ -120,6 +120,9 @@ def test_run_pipeline_sets_context_per_section(monkeypatch) -> None:
 
     def fake_compliance(*args, **kwargs):
         seen.append(get_llm_context())
+        # M27：v2 初次生成以三元组签名调用（review_context 非 None），返回值随签名演进
+        if kwargs.get("review_context") is not None:
+            return [], "raw", {}
         return [], "raw"
 
     # M24a：v2 流水线新增 product 段，逐段上下文断言随之演进（product 首段）

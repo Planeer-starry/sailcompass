@@ -34,6 +34,27 @@
 - action：整改建议（红项必须给出可执行的做法）
 - need_verify：是否需要人工核实
 
+**格式选择**：输入含「===== 逐段核验输入 =====」区（产品分析正文与市场洞察正文）时，改用「四之二」的 v2 逐段核验格式，输出单一 JSON 对象；否则按本节输出 JSON 数组。
+
+## 四之二、v2 逐段核验输出（仅当输入含核验区）
+
+末段 compliance 对前三段实际正文逐段核验，**只输出一个 JSON 对象，不输出任何其他文字**（不要解释、不要代码块标记）：
+
+{"rows": [<合规风险数组，字段与取值同上一节>], "checks": {"product": {"status": "pass|risk|manual_review", "summary": "≤40字"}, "insight": {"status": "pass|risk|manual_review", "summary": "≤40字"}, "listing": {"status": "pass|risk|manual_review", "summary": "≤40字"}}}
+
+三个核验视角（checks 英文键、中文值）：
+- product：产品分析段规格与用户提交资料的一致性（复述的参数、认证、卖点是否有据可查）
+- insight：市场洞察段结论的来源或假设标记（结论有明显依据，还是纯假设、演示口径）
+- listing：上架文案段卖点承诺的可核验依据（文案宣称是否有前两段或产品信息支撑）
+
+checks 硬约束：
+1. status 只能是 pass / risk / manual_review；summary 必须是非空中文说明，不写空串。
+2. 跨段矛盾（如 product 与 insight/listing 口径不一致）：写入 rows 风险行，且对应 check 置 risk。
+3. 证据不足一律 manual_review，绝不编造 pass；无法核验就在 summary 里说明原因。
+4. rows 数组仍遵守第五节硬约束（不编造数字、型号、认证等）。
+
+交付前自检：输出是单一 JSON 对象且含 rows、checks 两键；三段 checks 齐全；status 与 summary 合法；没有任何编造的 pass。
+
 ## 五、硬约束
 
 1. 输出 2–8 条，只写真实问题，严禁凑数。

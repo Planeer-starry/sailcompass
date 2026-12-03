@@ -1,6 +1,8 @@
 """任务仓储：Protocol 接口 + 内存实现 + SQLModel 实现 + 单例工厂 + llm_call 记录。"""
 import copy
 import hashlib
+import json
+import logging
 import re
 import threading
 import time
@@ -51,6 +53,10 @@ SECTION_FIELDS = ("insight", "listing", "quality")
 COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
 RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
+LOGGER = logging.getLogger(__name__)
+# M27：recheck 快照的段版本集合（四段），与 domain/compliance.SECTION_NAMES 同值；
+# storage 不 import domain，独立定义既有惯例（同 _BUSINESS_TZ）
+_RECHECK_SNAPSHOT_SECTIONS = ("insight", "listing", "compliance", "quality")
 
 
 class DuplicateSkillImportError(Exception):
@@ -136,11 +142,16 @@ class TaskRepository(Protocol):
 
     def pending_compliance_count(self, task_id: str) -> int: ...
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int: ...
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list,
+                                rules_version: int = 0, checks: dict | None = None) -> int: ...
 
     def list_compliance_snapshots(self, task_id: str) -> list[dict]: ...
 
     def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]: ...
+
+    # M27：recheck 组合提交（合规行 + 段时间 + 快照 + review + 清标记，单锁/单 session 原子）
+    def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
+                                  ruleset_version: int, review: dict) -> None: ...
 
     def list_compliance_rules(self) -> list[dict]: ...
 
@@ -470,6 +481,74 @@ def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
         "rules_version": int(snapshot.rules_version or 0),
         "created_at": snapshot.created_at,
     }
+
+
+def _parse_json_text(raw: Optional[str], default):
+    """TEXT JSON 列安全解析：空值给 default；脏 JSON 记日志（保留原始串，不静默吞异常）后按 default 回退。"""
+    if raw is None or raw == "":
+        return default
+    try:
+        return json.loads(raw)
+    except ValueError:
+        LOGGER.warning("M27: JSON 列解析失败，按默认值回退，原始串: %r", raw)
+        return default
+
+
+def _parse_compliance_review(raw: Optional[str], workflow_version: int) -> Optional[dict]:
+    """task.compliance_review_json → review 输出：v1 恒 None；v2 列空/脏 JSON 回退 pending 默认结构。"""
+    if workflow_version != 2:
+        return None
+    if raw is None or raw == "":
+        return {"state": "pending", "checks": {}}
+    try:
+        return json.loads(raw)
+    except ValueError:
+        LOGGER.warning("M27: compliance_review_json 脏数据，按 pending 回退，原始串: %r", raw)
+        return {"state": "pending", "checks": {}}
+
+
+def _review_from_stored(stored, workflow_version: int) -> Optional[dict]:
+    """内存任务 review 输出形状（与 SQL 列解析同形状）：v1 None；v2 空/None 回退 pending 默认。"""
+    if workflow_version != 2:
+        return None
+    if stored is None:
+        return {"state": "pending", "checks": {}}
+    return copy.deepcopy(stored)
+
+
+def _build_snapshot(
+    task_id: str, section_versions: dict, rows: list, rules_version: int, checks: dict | None
+) -> ComplianceSnapshot:
+    """构造快照行；M27：checks 为 dict 时序列化进 checks_json 列，否则 NULL。"""
+    return ComplianceSnapshot(
+        task_id=task_id,
+        section_versions=_normalize_versions(section_versions),
+        rows=copy.deepcopy(rows or []),
+        rules_version=int(rules_version),
+        checks_json=json.dumps(checks, ensure_ascii=False) if isinstance(checks, dict) else None,
+        created_at=time.time(),
+    )
+
+
+def _compliance_rows_in_session(session: Session, task_id: str) -> list:
+    """给定 session 内读取落库合规行（带 row_key），投影与 get_compliance_rows 完全一致。"""
+    rows = session.exec(
+        select(ComplianceRow)
+        .where(ComplianceRow.task_id == task_id)
+        .order_by(ComplianceRow.idx)
+    ).all()
+    return [
+        {
+            "item": row.item,
+            "risk_level": row.risk_level,
+            "basis": row.basis,
+            "action": row.action,
+            "need_verify": row.need_verify,
+            "action_status": row.status,
+            "row_key": row.row_key or _row_key(row.item, row.basis),
+        }
+        for row in rows
+    ]
 
 
 def _rule_to_dict(row: ComplianceRule) -> dict:
@@ -943,6 +1022,9 @@ class MemoryRepository:
             "opportunity_score": task.get("opportunity_score"),
             "opportunity_reason": task.get("opportunity_reason", ""),
             "opportunity_recommendation": task.get("opportunity_recommendation", ""),
+            "compliance_review": _review_from_stored(
+                task.get("compliance_review"), int(task.get("workflow_version", 1))
+            ),
         }
 
     def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str:
@@ -970,6 +1052,9 @@ class MemoryRepository:
         elif key == "compliance_raw":
             result["compliance_raw"] = value
             result.setdefault("compliance", [])
+        elif key == "compliance_review":
+            # M27：演示流水线初次核验经 append patch 传入——与 update_task 同语义写任务级列，不落 result
+            task["compliance_review"] = copy.deepcopy(value) if value is not None else None
         else:
             result[key] = value
 
@@ -988,6 +1073,9 @@ class MemoryRepository:
                 task["workflow_version"] = int(value)
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
+            elif key == "compliance_review":
+                # M27：内存直存 dict（deepcopy 防外部可变引用）；None 置空（读侧 v2 回退 pending 默认）
+                task["compliance_review"] = copy.deepcopy(value) if value is not None else None
             elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
                 task[key] = value
             elif key == "result" and isinstance(value, dict):
@@ -1180,8 +1268,9 @@ class MemoryRepository:
         self._rules_version += 1
         return self._rules_version
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int:
-        """追加一条快照（只增不改），返回自增 id。"""
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list,
+                                rules_version: int = 0, checks: dict | None = None) -> int:
+        """追加一条快照（只增不改），返回自增 id。M27：checks 为 dict 时随快照保存。"""
         self._snapshot_seq += 1
         self._snapshots.append({
             "id": self._snapshot_seq,
@@ -1189,6 +1278,7 @@ class MemoryRepository:
             "section_versions": _normalize_versions(section_versions),
             "rows": copy.deepcopy(rows or []),
             "rules_version": int(rules_version),
+            "checks": copy.deepcopy(checks) if isinstance(checks, dict) else None,
             "created_at": time.time(),
         })
         return self._snapshot_seq
@@ -1196,17 +1286,46 @@ class MemoryRepository:
     def list_compliance_snapshots(self, task_id: str) -> list[dict]:
         items = [copy.deepcopy(snap) for snap in self._snapshots if snap["task_id"] == task_id]
         items.sort(key=lambda snap: (snap["created_at"], snap["id"]))
+        for snap in items:
+            snap.pop("checks", None)  # M27 checks 为内部字段，列表输出保持既有六键形状
         return items
 
     def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]:
+        """M27：直接过滤内部快照（deepcopy 输出附带 checks 键，未核验为 None）。"""
         wanted = _normalize_versions(versions)
         candidates = [
-            snap for snap in self.list_compliance_snapshots(task_id)
-            if snap["section_versions"] == wanted
+            snap for snap in self._snapshots
+            if snap["task_id"] == task_id and snap["section_versions"] == wanted
         ]
         if not candidates:
             return None
-        return max(candidates, key=lambda snap: (snap["created_at"], snap["id"]))
+        return copy.deepcopy(max(candidates, key=lambda snap: (snap["created_at"], snap["id"])))
+
+    def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
+                                  ruleset_version: int, review: dict) -> None:
+        """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
+
+        整个序列在同一把任务锁内完成（内存顺序原子），任一步异常即中断，不产生部分提交。
+        """
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                return
+            self.append_result(task_id, compliance=rows, compliance_raw=raw)
+            self.set_section_time(task_id, "compliance")
+            section_versions = {
+                section: self.get_current_version(task_id, section)
+                for section in _RECHECK_SNAPSHOT_SECTIONS
+            }
+            self.add_compliance_snapshot(
+                task_id, section_versions, self.get_compliance_rows(task_id),
+                rules_version=ruleset_version, checks=checks,
+            )
+            self.update_task(
+                task_id,
+                compliance_review=review,
+                needs_review=[name for name in (task.get("needs_review") or []) if name != "compliance"],
+            )
 
     def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
         for item in self.get_revisions(task_id, section):
@@ -1919,6 +2038,12 @@ class SqlRepository:
             self._ensure_section_row(session, task.id, "compliance")
         elif key == "compliance_raw":
             self._ensure_section_row(session, task.id, "compliance").raw = value
+        elif key == "compliance_review":
+            # M27：append patch 的核验结论写任务级列（与 update_task 同语义），不落 meta_result
+            task.compliance_review_json = (
+                json.dumps(value, ensure_ascii=False) if value is not None else None
+            )
+            session.add(task)
         else:
             meta = dict(task.meta_result or {})
             meta[key] = value
@@ -2005,6 +2130,9 @@ class SqlRepository:
                 "opportunity_score": task.opportunity_score,
                 "opportunity_reason": task.opportunity_reason or "",
                 "opportunity_recommendation": task.opportunity_recommendation or "",
+                "compliance_review": _parse_compliance_review(
+                    task.compliance_review_json, int(task.workflow_version or 1)
+                ),
             }
 
     def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str:
@@ -2051,6 +2179,12 @@ class SqlRepository:
                     task.workflow_version = int(value)
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
+                    session.add(task)
+                elif key == "compliance_review":
+                    # M27：dict 序列化存列（ensure_ascii=False 保留中文可读），None 置 NULL（读侧列空回退 pending）
+                    task.compliance_review_json = (
+                        json.dumps(value, ensure_ascii=False) if value is not None else None
+                    )
                     session.add(task)
                 elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
                     setattr(task, key, value)
@@ -2109,17 +2243,21 @@ class SqlRepository:
                 return
             self._ensure_section_row(session, task_id, section).current_version = max(int(version), 1)
 
+    def _current_version(self, session: Session, task_id: str, section: str) -> int:
+        """session 内当前版本读取（供 commit_compliance_recheck 单事务复用）。"""
+        row = self._section_row(session, task_id, section)
+        if row is not None and row.current_version:
+            return max(int(row.current_version), 1)
+        history = session.exec(
+            select(SectionRevision)
+            .where(SectionRevision.task_id == task_id)
+            .where(SectionRevision.section == section)
+        ).all()
+        return max((item.version for item in history), default=0) + 1
+
     def get_current_version(self, task_id: str, section: str) -> int:
         with self._session() as session:
-            row = self._section_row(session, task_id, section)
-            if row is not None and row.current_version:
-                return max(int(row.current_version), 1)
-            history = session.exec(
-                select(SectionRevision)
-                .where(SectionRevision.task_id == task_id)
-                .where(SectionRevision.section == section)
-            ).all()
-            return max((item.version for item in history), default=0) + 1
+            return self._current_version(session, task_id, section)
 
     def set_section_time(self, task_id: str, section: str, time_value: Optional[float] = None) -> None:
         with self._session() as session:
@@ -2192,23 +2330,7 @@ class SqlRepository:
 
     def get_compliance_rows(self, task_id: str) -> list:
         with self._session() as session:
-            rows = session.exec(
-                select(ComplianceRow)
-                .where(ComplianceRow.task_id == task_id)
-                .order_by(ComplianceRow.idx)
-            ).all()
-            return [
-                {
-                    "item": row.item,
-                    "risk_level": row.risk_level,
-                    "basis": row.basis,
-                    "action": row.action,
-                    "need_verify": row.need_verify,
-                    "action_status": row.status,
-                    "row_key": row.row_key or _row_key(row.item, row.basis),
-                }
-                for row in rows
-            ]
+            return _compliance_rows_in_session(session, task_id)
 
     def set_compliance_status(self, task_id: str, row_key: str, status: str) -> Optional[dict]:
         with self._session() as session:
@@ -2333,15 +2455,10 @@ class SqlRepository:
         session.flush()
         return new_version
 
-    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list, rules_version: int = 0) -> int:
-        """追加一条快照（只增不改），返回自增主键。"""
-        snapshot = ComplianceSnapshot(
-            task_id=task_id,
-            section_versions=_normalize_versions(section_versions),
-            rows=copy.deepcopy(rows or []),
-            rules_version=int(rules_version),
-            created_at=time.time(),
-        )
+    def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list,
+                                rules_version: int = 0, checks: dict | None = None) -> int:
+        """追加一条快照（只增不改），返回自增主键。M27：checks 为 dict 时随快照保存。"""
+        snapshot = _build_snapshot(task_id, section_versions, rows, rules_version, checks)
         with self._session() as session:
             session.add(snapshot)
             session.flush()
@@ -2358,14 +2475,51 @@ class SqlRepository:
             return [_snapshot_to_dict(row) for row in rows]
 
     def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]:
+        """M27：直接查库匹配（输出附带 checks 键；checks_json 列空/脏串 → None）。"""
         wanted = _normalize_versions(versions)
-        candidates = [
-            snap for snap in self.list_compliance_snapshots(task_id)
-            if snap["section_versions"] == wanted
-        ]
-        if not candidates:
-            return None
-        return max(candidates, key=lambda snap: (snap["created_at"], snap["id"]))
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceSnapshot)
+                .where(ComplianceSnapshot.task_id == task_id)
+                .order_by(ComplianceSnapshot.created_at, ComplianceSnapshot.id)
+            ).all()
+            candidates = [row for row in rows if _normalize_versions(row.section_versions) == wanted]
+            if not candidates:
+                return None
+            selected = max(candidates, key=lambda row: (row.created_at, row.id))
+            snap = _snapshot_to_dict(selected)
+            snap["checks"] = _parse_json_text(selected.checks_json, None)
+            return snap
+
+    def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
+                                  ruleset_version: int, review: dict) -> None:
+        """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
+
+        全部写入在同一 session（单事务）内完成，任一步失败整体回滚，
+        review/快照/合规行三者均不落库。
+        """
+        with self._session() as session:
+            task = session.get(Task, task_id)
+            if task is None:
+                return
+            self._apply_append(session, task, "compliance", rows)
+            self._apply_append(session, task, "compliance_raw", raw)
+            session.flush()  # 重写的合规行在本事务内可见，供快照读取落库后合规行
+            self._ensure_section_row(session, task_id, "compliance").updated_at = time.time()
+            section_versions = {
+                section: self._current_version(session, task_id, section)
+                for section in _RECHECK_SNAPSHOT_SECTIONS
+            }
+            session.add(_build_snapshot(
+                task_id, section_versions, _compliance_rows_in_session(session, task_id),
+                ruleset_version, checks,
+            ))
+            # 与 update_task 同语义：review dict 序列化存列；needs_review 清除 compliance 标记
+            task.compliance_review_json = (
+                json.dumps(review, ensure_ascii=False) if review is not None else None
+            )
+            task.needs_review = [name for name in (task.needs_review or []) if name != "compliance"]
+            session.add(task)
 
     def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
         with self._session() as session:

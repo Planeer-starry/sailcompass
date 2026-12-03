@@ -42,8 +42,16 @@ def _stub_agents(monkeypatch, score_impl):
     def localize_listing(info, insight, cfg=None):
         return "上架文案正文"
 
-    def compliance_check(info, listing, cfg=None, word_result=None):
-        return [{"item": "CE 认证", "risk_level": "红", "basis": "b", "action": "a"}], "raw"
+    def compliance_check(info, listing, cfg=None, word_result=None, review_context=None):
+        rows = [{"item": "CE 认证", "risk_level": "红", "basis": "b", "action": "a"}]
+        # M27：v2 初次生成按 C-REVIEW-GEN@1 三元组签名返回（checks 不含 version）；旧路径二元组不变
+        if review_context is not None:
+            checks = {
+                sec: {"status": "manual_review", "summary": "测试桩无核验依据，需人工核验"}
+                for sec in ("product", "insight", "listing")
+            }
+            return rows, "raw", checks
+        return rows, "raw"
 
     def quality_check(info, insight, listing, rows, cfg=None):
         return "质检正文"

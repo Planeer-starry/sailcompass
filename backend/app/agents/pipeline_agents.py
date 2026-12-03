@@ -36,16 +36,35 @@ def localize_listing(info: dict, insight: str, cfg=None) -> str:
 
 
 # ---------- Agent 3 · 合规体检 ----------
-def compliance_check(info: dict, listing: str, cfg=None, word_result=None) -> tuple[list, str]:
-    """对产品与 Listing 做合规体检，返回 (rows, raw)；JSON 解析失败不抛异常"""
+def compliance_check(
+    info: dict, listing: str, cfg=None, word_result=None, review_context: dict | None = None
+) -> tuple[list, str] | tuple[list, str, dict]:
+    """对产品与 Listing 做合规体检，JSON 解析失败不抛异常。
+
+    review_context=None：旧路径（v1/重试），走旧「纯 JSON 数组」prompt，返回 (rows, raw)；
+    review_context={"product": str, "insight": str}：v2 初次逐段核验，product/insight 正文
+    拼入 user prompt 的核验区（listing 正文经 listing 参数已在 prompt 中），返回 (rows, raw, checks)；
+    checks 只含 {"product": {...}, "insight": {...}, "listing": {...}}，每段 {"status", "summary"}
+    （不含 version，version 由调用方按当前段落版本填充）；解析失败或结构非法的段降级
+    manual_review（说明解析失败需人工核验），绝不编造 pass。
+    """
     system = load_prompt("compliance")
     user = build_info_text(info) + "\n\n===== Listing 文案 =====\n" + listing
     if word_result:
         user += "\n\n===== 违禁词库命中（工具）=====\n" + json.dumps(word_result, ensure_ascii=False)
         user += "\n请逐条确认命中词是否真的违规并给改法；不要因为命中就一律判红。"
+    if review_context is None:
+        raw = call_llm(system, user, cfg=cfg)
+        rows = _parse_compliance_rows(raw)
+        return rows, raw
+    user += (
+        "\n\n===== 逐段核验输入 ====="
+        + "\n----- 产品分析正文 -----\n" + (review_context.get("product") or "")
+        + "\n----- 市场洞察正文 -----\n" + (review_context.get("insight") or "")
+    )
     raw = call_llm(system, user, cfg=cfg)
-    rows = _parse_compliance_rows(raw)
-    return rows, raw
+    rows, checks = _parse_compliance_review(raw)
+    return rows, raw, checks
 
 
 def _extract_brackets(text: str) -> str:
@@ -87,6 +106,56 @@ def _parse_compliance_rows(raw: str) -> list:
         if isinstance(data, dict):
             return [_fix_row(data)]
     return []
+
+
+def _extract_braces(text: str) -> str:
+    """截取首个 { 到最后一个 } 之间的内容（应对模型输出前后带说明文字）"""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return ""
+    return text[start:end + 1]
+
+
+# v2 逐段核验的三个检查段；检查结果非法时一律 manual_review，绝不编造 pass
+_REVIEW_SECTIONS: tuple[str, ...] = ("product", "insight", "listing")
+_REVIEW_SECTION_LABELS = {"product": "产品分析段", "insight": "市场洞察段", "listing": "上架文案段"}
+
+
+def _fix_compliance_check(check, section: str) -> dict:
+    """单段核验结果修补：status/summary 非法时降级 manual_review（说明解析失败，需人工核验）"""
+    if isinstance(check, dict):
+        status = str(check.get("status", "")).strip()
+        summary = str(check.get("summary", "")).strip()
+        if status in ("pass", "risk", "manual_review") and summary:
+            return {"status": status, "summary": summary}
+    return {
+        "status": "manual_review",
+        "summary": f"{_REVIEW_SECTION_LABELS[section]}核验结果解析失败或结构非法，需人工核验",
+    }
+
+
+def _parse_compliance_review(raw: str) -> tuple[list, dict]:
+    """解析 v2 核验输出（单一 JSON 对象 {"rows": [...], "checks": {...}}）；解析不出对象时
+    rows 回退数组四级容错，checks 三段全部降级 manual_review，绝不编造 pass"""
+    candidates = [raw.strip(), _strip_code_fence(raw), _extract_braces(raw)]
+    for text in candidates:
+        try:
+            data = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        rows_data = data.get("rows")
+        rows = [_fix_row(r) for r in rows_data if isinstance(r, dict)] if isinstance(rows_data, list) else []
+        checks_data = data.get("checks")
+        if not isinstance(checks_data, dict):
+            checks_data = {}
+        checks = {sec: _fix_compliance_check(checks_data.get(sec), sec) for sec in _REVIEW_SECTIONS}
+        return rows, checks
+    rows = _parse_compliance_rows(raw)
+    checks = {sec: _fix_compliance_check(None, sec) for sec in _REVIEW_SECTIONS}
+    return rows, checks
 
 
 # ---------- Agent 4 · 交叉质检 ----------

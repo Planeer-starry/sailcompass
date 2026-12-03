@@ -196,8 +196,9 @@ def test_delete_revisions_business() -> None:
 # ---------- recheck_compliance_business ----------
 
 def test_recheck_compliance_preserves_row_key_status_and_clears_flag() -> None:
+    # M27（C-REVIEW-RECHECK@1）：v2 recheck 前三段齐备才能核验，种子补 product 段
     task_id = _make_task(
-        {"insight": "洞察", "listing": "文案", "compliance": [{
+        {"product": "产品正文", "insight": "洞察", "listing": "文案", "compliance": [{
             "item": "旧风险",
             "basis": "旧依据",
             "risk_level": "红",
@@ -228,13 +229,14 @@ def test_recheck_compliance_preserves_row_key_status_and_clears_flag() -> None:
     assert first_key in again["preserved"]
 
 
-def test_recheck_compliance_business_requires_first_two_sections() -> None:
+def test_recheck_compliance_business_requires_first_three_sections() -> None:
+    # M27（C-REVIEW-RECHECK@1）：v2 recheck 前置语义从「前两段」演进为「前三段」（product 也必须生成）
     task_id = _make_task({"quality": "旧质检"})
 
     payload = recheck_compliance_business(task_id, demo=True)
 
     assert payload["status"] == 400
-    assert "前两段" in payload["error"]
+    assert "前三段" in payload["error"]
     assert recheck_compliance_business("missing-task", demo=True)["status"] == 404
 
 

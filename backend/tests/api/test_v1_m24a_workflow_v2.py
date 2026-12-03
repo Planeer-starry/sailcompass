@@ -217,8 +217,9 @@ def test_export_accepts_product_in_versions_whitelist(client):
 def test_markdown_export_renders_product_first(client):
     # 场景：md 导出 selected 含 product 且正文非空时，在最前渲染「## 产品分析」节（不编号），四段编号顺序不变
     # （契约语义为 selected 含 product 才渲染；DEFAULT_SECTIONS 仍为旧四段，v2 全导由调用方显式传 sections）
+    # M27（C-TEST-ADAPT@1）：本用例测渲染行为而非 review 门槛；种子显式降级 v1 避开 v2 导出新门槛
     task_id = task_manager.create_task()
-    task_manager.update_task(task_id, status="done", info={"product": "保温杯"})
+    task_manager.update_task(task_id, status="done", info={"product": "保温杯"}, workflow_version=1)
     task_manager.append_result(
         task_id,
         product="## 产品定位\n- 保温杯，只复述用户资料。",
@@ -243,8 +244,9 @@ def test_markdown_export_renders_product_first(client):
 
 def test_markdown_export_skips_missing_product_section(client):
     # 场景：v1 任务无 product 内容，sections 携带 product 时该节自动跳过，导出成功不报错
+    # M27（C-TEST-ADAPT@1）：被测语义即 v1 任务；新任务默认 v2，种子显式降级保持行为断言不变
     task_id = task_manager.create_task()
-    task_manager.update_task(task_id, status="done", info={"product": "保温杯"})
+    task_manager.update_task(task_id, status="done", info={"product": "保温杯"}, workflow_version=1)
     task_manager.append_result(task_id, insight="洞察正文")
 
     resp = client.post(
