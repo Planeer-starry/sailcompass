@@ -19,7 +19,7 @@ from .schemas import RevisionVersionsRequest, SectionPatchRequest
 
 router = APIRouter()
 
-WRITABLE_SECTIONS = ("insight", "listing", "quality")
+WRITABLE_SECTIONS = ("product", "insight", "listing", "quality")
 REVISION_FIELDS = ("section", "content", "quality", "revision", "previous")
 
 

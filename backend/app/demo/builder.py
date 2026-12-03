@@ -182,6 +182,34 @@ def _demo_product(info):
     ])
 
 
+def demo_compliance_review(info: dict) -> dict:
+    """演示模式的合规核验结论：规则生成三检查，不调用模型、不编造 pass（纯函数、无 IO）。
+
+    product=pass（演示正文只复述用户提交的资料，规格一致）；
+    insight/listing=manual_review（演示数据无来源标注、未接模型，承诺依据需人工确认）。
+    不含 version（version 由流水线按当前段落版本填充）。
+    """
+    info = info or {}
+    product_name = (info.get("product") or "").strip() or "产品"
+    return {
+        "state": "current",
+        "checks": {
+            "product": {
+                "status": "pass",
+                "summary": f"「{product_name}」的规格与卖点均复述自你提交的资料，未发现不一致。",
+            },
+            "insight": {
+                "status": "manual_review",
+                "summary": "演示数据无来源标注，市场判断为规则组装口径，结论需人工核实。",
+            },
+            "listing": {
+                "status": "manual_review",
+                "summary": "演示模式未接模型，卖点承诺的可核验依据需人工确认。",
+            },
+        },
+    }
+
+
 def build_demo_result(info, ruleset=None):
     info = info or {}
     product = (info.get("product") or "你的产品").strip()
@@ -343,6 +371,7 @@ def build_demo_result(info, ruleset=None):
         "listing": listing,
         "compliance": rows,
         "compliance_raw": json.dumps(rows, ensure_ascii=False, indent=2),
+        "compliance_review": demo_compliance_review(info),
         "quality": quality,
         "tool_trace": {
             "word_check": word_check,

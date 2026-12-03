@@ -12,7 +12,10 @@ DEMO_QUALITY = (
     "## 三、建议\n- 导出前先处理红色风险项，再核对标题与五点的参数是否一致（演示占位）\n"
 )
 
-SECTION_ORDER = ("insight", "listing", "compliance", "quality")
+SECTION_ORDER = ("product", "insight", "listing", "compliance", "quality")
+
+# M27 前三段：内容被改写/回退/重算后 compliance_review 置 stale
+STALE_SECTIONS = ("product", "insight", "listing")
 
 
 
@@ -23,16 +26,37 @@ def _is_generated(result: dict, section: str) -> bool:
     return bool(result.get(section))
 
 
-def _mark_downstream(task_id: str, section: str) -> None:
-    """改写成功后把下游已生成段并入 needs_review（去重，保留既有标记）。"""
+def _stale_review(task: dict, section: str) -> dict | None:
+    """v2 前三段内容变化时返回待写入的 stale review（checks 保留原值）。
+
+    仅 current→stale；v1 / pending / 已 stale 时返回 None，幂等不写。
+    """
+    if task.get("workflow_version") != 2 or section not in STALE_SECTIONS:
+        return None
+    review = task.get("compliance_review")
+    if not review or review.get("state") != "current":
+        return None
+    return {"state": "stale", "checks": review.get("checks") or {}}
+
+
+def _mark_downstream(task_id: str, section: str, stale_review: dict | None = None) -> None:
+    """改写成功后把下游已生成段并入 needs_review（去重，保留既有标记）。
+
+    stale_review 非 None 时与 needs_review 在同一次 update_task 原子写入。
+    """
     task = task_manager.get_task(task_id) or {}
     result = task.get("result") or {}
     existing = list(task.get("needs_review") or [])
     index = SECTION_ORDER.index(section)
     marked = [name for name in SECTION_ORDER[index + 1:] if _is_generated(result, name)]
     merged = existing + [name for name in marked if name not in existing]
+    kwargs = {}
     if merged != existing:
-        task_manager.update_task(task_id, needs_review=merged)
+        kwargs["needs_review"] = merged
+    if stale_review is not None:
+        kwargs["compliance_review"] = stale_review
+    if kwargs:
+        task_manager.update_task(task_id, **kwargs)
 
 
 def _clear_needs_review(task_id: str, section: str) -> None:
@@ -78,7 +102,7 @@ def revise(
     `instruction` 优先走模型改写（演示模式回落占位）；仅传 `content` 时直接替换段内容。
     insight/listing 改写后只重跑第 4 段质检，不重跑前两段；演示模式不调模型。
     """
-    if section not in ("insight", "listing", "quality"):
+    if section not in ("product", "insight", "listing", "quality"):
         if section == "compliance":
             return {"status": 400, "ok": False, "error": "合规表是结构化结果，不支持整段改写；可修改上架文案后重新生成"}
         return {"status": 400, "ok": False, "error": "未知段落：" + section}
@@ -128,6 +152,8 @@ def revise(
                 )
         else:
             new_content = content
+            # 直接替换不重算质检的段（如 product）保持原质检内容，避免被清空
+            quality = old_quality
             if section == "quality":
                 quality = new_content
             elif section in ("insight", "listing"):
@@ -151,7 +177,7 @@ def revise(
         task_manager.set_section_time(task_id, section)
         if section in ("insight", "listing") and (not demo or not instruction):
             task_manager.set_section_time(task_id, "quality")
-        _mark_downstream(task_id, section)
+        _mark_downstream(task_id, section, _stale_review(task, section))
         return {
             "ok": True,
             "section": section,
@@ -228,6 +254,9 @@ def restore_business(task_id: str, section: str, version: int) -> dict:
     task_manager.append_result(task_id, **{section: content})
     task_manager.set_current_version(task_id, section, current_version + 1)
     task_manager.set_section_time(task_id, section)
+    stale = _stale_review(task, section)
+    if stale is not None:
+        task_manager.update_task(task_id, compliance_review=stale)
     return {"section": section, "content": content}
 
 

@@ -4823,6 +4823,18 @@
           "workflow_version": {
             "type": "integer",
             "title": "Workflow Version"
+          },
+          "compliance_review": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compliance Review"
           }
         },
         "type": "object",

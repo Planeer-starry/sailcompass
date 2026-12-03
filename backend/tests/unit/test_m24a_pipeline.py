@@ -47,9 +47,17 @@ def _stub_v2_agents(monkeypatch, calls: list, product_text: str = "产品分析�
         calls.append("listing")
         return "文案正文"
 
-    def compliance_check(info, listing, cfg=None, word_result=None):
+    def compliance_check(info, listing, cfg=None, word_result=None, review_context=None):
         calls.append("compliance")
-        return [{"item": "标签", "risk_level": "绿", "basis": "b", "action": "a"}], "raw"
+        rows = [{"item": "标签", "risk_level": "绿", "basis": "b", "action": "a"}]
+        # M27：v2 初次生成按 C-REVIEW-GEN@1 三元组签名返回（checks 不含 version）；旧路径二元组不变
+        if review_context is not None:
+            checks = {
+                sec: {"status": "manual_review", "summary": "测试桩无核验依据，需人工核验"}
+                for sec in ("product", "insight", "listing")
+            }
+            return rows, "raw", checks
+        return rows, "raw"
 
     def quality_check(info, insight, listing, rows, cfg=None):
         calls.append("quality")

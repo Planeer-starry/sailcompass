@@ -344,6 +344,8 @@ class TaskDetailData(BaseModel):
     demo: bool
     demo_notice: str
     workflow_version: int
+    # M27：合规核验状态（v2 任务为 {"state", "checks"} 结构，v1 任务为 None）
+    compliance_review: dict | None = None
 
 
 class TaskDetailOut(BaseModel):

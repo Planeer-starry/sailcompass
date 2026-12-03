@@ -1,0 +1,39 @@
+{
+  "feature": "m27-compliance-review",
+  "prepared_at": "2026-12-03",
+  "prepared_by": "T7 验收准备",
+  "platform": {
+    "os": "win32",
+    "shell": "git-bash (GNU bash 5.3.15)",
+    "python": "3.13.15",
+    "pytest": "9.2.0",
+    "pytest_entry": "C:/Users/Administrator/AppData/Local/Programs/Python/Python313/Scripts"
+  },
+  "build_tool": {
+    "name": "python/pytest",
+    "available": true,
+    "command": "cd backend && python -m pytest tests --tb=short -p no:cacheprovider",
+    "note": "pythonpath=[\".\"] 配置在 backend/pyproject.toml，pytest 必须在 backend 目录下执行；pyproject addopts 已含 -q，命令行不得叠加 -q（叠加会抑制统计行）"
+  },
+  "test_framework": {
+    "name": "pytest",
+    "available": true,
+    "test_dir": "backend/tests",
+    "baseline": "949 passed / 0 failed（task.md 声明的 M27 分支基线）",
+    "expected_after": "949 + 新增 ≥20 = ≥969 passed, 0 failed"
+  },
+  "runtime": {
+    "service_required": false,
+    "note": "行为验收走 fastapi.testclient 进程内执行（复制 tests/conftest.py 隔离：load_dotenv 后清空外部键、REPOSITORY_BACKEND=memory），无外部数据库/LLM 依赖；演示模式由 demo/builder.py 组装内置样例，不调用真实模型。import 探针已验证：_common.py 环境隔离生效、app/TestClient/MemoryRepository 加载正常"
+  },
+  "script_self_test": {
+    "run_pytest.sh": "bash -n 语法通过",
+    "check_openapi.sh": "bash -n 语法通过",
+    "contract_checks.sh": "bash -n 语法通过",
+    "run_all.sh": "bash -n 语法通过",
+    "python_scripts": "_common.py / demo_v2_review_flow.py / v1_task_review_check.py / check_openapi_impl.py 均通过 py_compile",
+    "import_probe": "import _common OK（REPOSITORY_BACKEND=memory 生效，TestClient/app/MemoryRepository 可加载；fitz FutureWarning 为既有依赖告警，与 M27 无关）"
+  },
+  "verdict": "full",
+  "verdict_note": "python + pytest + fastapi.testclient 全部可用：全量 pytest、行为类验收（演示模式 v2 全流程 state 链 / v1 任务对照 / openapi 重导出校验）均可真实执行；contract_checks.sh 为结构性 grep 检查，须在实现合入后由 T8 运行（当前分支部分契约实现未合入时运行必然 FAIL，属预期）"
+}

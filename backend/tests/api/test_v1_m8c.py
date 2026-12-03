@@ -61,9 +61,13 @@ LISTING_V2 = "文案当前版B：全面升级，久用如新"
 
 
 def _seed(repo, *, current_rows, with_listing_v1=True):
-    """搭建一个四段齐全、listing 有 v1/v2 两个版本的任务，返回 task_id。"""
+    """搭建一个四段齐全、listing 有 v1/v2 两个版本的任务，返回 task_id。
+
+    M27（C-TEST-ADAPT@1）：本文件测的是 M8c 既有导出门槛语义；新任务默认 v2 会
+    触发 compliance_review 新门槛，种子显式降级 v1 保持被测行为不变。
+    """
     task_id = repo.create_task()
-    repo.update_task(task_id, info=INFO)
+    repo.update_task(task_id, info=INFO, workflow_version=1)
     repo.append_result(
         task_id,
         insight="洞察当前版",

@@ -21,6 +21,10 @@ def recheck_compliance_v1(task_id: str, request: Request):
         payload = recheck_compliance_business(task_id, demo=demo, cfg=agent_cfg(cfg))
     if payload.get("status"):
         status = int(payload["status"])
-        code = {400: "VALIDATION_ERROR", 404: "NOT_FOUND"}.get(status, "INTERNAL_ERROR")
-        raise ApiError(code, str(payload.get("error") or "重算合规失败"), status)
+        code = {
+            400: "VALIDATION_ERROR",
+            404: "NOT_FOUND",
+            409: "COMPLIANCE_RECHECK_CONFLICT",
+        }.get(status, "INTERNAL_ERROR")
+        raise ApiError(code, str(payload.get("error") or "重算合规失败"), status, payload.get("details"))
     return {"rows": payload["rows"], "preserved": payload["preserved"]}

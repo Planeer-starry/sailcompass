@@ -151,7 +151,8 @@ def test_recheck_appends_one_more_snapshot(monkeypatch) -> None:
     repo = get_repository()
     task_id = repo.create_task()
     repo.update_task(task_id, info=INFO)
-    repo.append_result(task_id, insight="洞察正文", listing="上架文案正文")
+    # M27：v2 recheck 前三段（product/insight/listing）齐备才能核验（C-REVIEW-RECHECK@1）
+    repo.append_result(task_id, product="产品正文", insight="洞察正文", listing="上架文案正文")
     before = len(repo.list_compliance_snapshots(task_id))
 
     result = recheck_compliance_business(task_id, demo=True)
