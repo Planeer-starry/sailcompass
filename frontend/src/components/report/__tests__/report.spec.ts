@@ -108,10 +108,10 @@ describe('SectionTabs', () => {
   it('移动端一行选择器切换段落并 emit change', async () => {
     const wrapper = mount(SectionTabs, { props: { sections, activeSection: 'insight' } })
 
-    const select = wrapper.find('#section-select')
-    expect(select.findAll('option')).toHaveLength(4)
+    const select = wrapper.getComponent({ name: 'FieldSelect' })
+    expect(select.props('options')).toHaveLength(4)
 
-    await select.setValue('listing')
+    select.vm.$emit('update:modelValue', 'listing')
     expect(wrapper.emitted('change')?.[0]).toEqual(['listing'])
   })
 

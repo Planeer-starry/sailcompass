@@ -18,6 +18,7 @@ import { generateImages, listImages } from '@/api/endpoints/images'
 import { getTask, type Task } from '@/api/endpoints/tasks'
 import type { ImageAsset } from '@/api/endpoints/images'
 import Translate from '@/views/Translate.vue'
+import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
 import ImageStudio from '@/views/ImageStudio.vue'
 
 const mockedCatalog = vi.mocked(getCatalog)
@@ -120,8 +121,10 @@ describe('Translate.vue', () => {
     await flushPromises()
 
     await wrapper.find('#tr-text').setValue('保温杯 500ml 保冷 12 小时。')
-    await wrapper.find('#tr-market').setValue('美国')
-    await wrapper.find('#tr-platform').setValue('Amazon')
+    const fields = wrapper.findAllComponents({ name: 'FieldSelect' })
+    fields.find((field) => field.props('inputId') === 'tr-market')!.vm.$emit('update:modelValue', '美国')
+    fields.find((field) => field.props('inputId') === 'tr-platform')!.vm.$emit('update:modelValue', 'Amazon')
+    await flushPromises()
     await pickLanguages(wrapper, ['英语', '德语'])
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -230,6 +233,32 @@ describe('ImageStudio.vue', () => {
     expect(wrapper.find('.hero img').attributes('src')).toBe('https://cdn.example.com/gen.png')
     expect(wrapper.find('.hero').text()).toContain('AI 生成')
     expect(wrapper.find('.hero').text()).toContain('演示')
+  })
+
+  it('按类型保留成功图片，重试只提交失败类型', async () => {
+    mockedGenerate
+      .mockResolvedValueOnce({ images: [{ url: 'https://cdn.example.com/main.png' }] })
+      .mockRejectedValueOnce(new Error('暂时不可用'))
+      .mockResolvedValueOnce({ images: [{ url: 'https://cdn.example.com/detail.png' }] })
+    const wrapper = mount(ImageStudio)
+    await wrapper.get('#im-product').setValue('保温杯')
+    wrapper.getComponent(FieldMultiSelect).vm.$emit('update:modelValue', ['main', 'detail'])
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.findAll('.result-group img').map((image) => image.attributes('src'))).toEqual([
+      'https://cdn.example.com/main.png',
+    ])
+    expect(wrapper.text()).toContain('详情图（1 张）暂时不可用')
+    const retry = wrapper.findAll('button').find((button) => button.text() === '重试未完成')
+    expect(retry).toBeDefined()
+    await retry?.trigger('click')
+    await flushPromises()
+    expect(mockedGenerate.mock.calls.map(([body]) => body.image_kind)).toEqual(['main', 'detail', 'detail'])
+    expect(wrapper.findAll('.result-group img').map((image) => image.attributes('src'))).toEqual([
+      'https://cdn.example.com/main.png', 'https://cdn.example.com/detail.png',
+    ])
+    wrapper.unmount()
   })
 
   it('从报告导入上架文案卖点，并将编辑后的描述交给生图接口', async () => {

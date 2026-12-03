@@ -15,9 +15,7 @@
 
         <div class="field">
           <label class="label" for="tr-doctype">材料类型</label>
-          <select id="tr-doctype" v-model="docType" class="control">
-            <option v-for="item in DOC_TYPES" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <FieldSelect v-model="docType" input-id="tr-doctype" label="材料类型" :options="docTypeOptions" />
           <input
             v-if="docType === '自定义'"
             v-model="customType"
@@ -54,21 +52,13 @@
         <div class="field-row">
           <div class="field">
             <label class="label" for="tr-market">目标市场（可选）</label>
-            <select id="tr-market" v-model="market" class="control" aria-label="目标市场">
-              <option value="">未提供（按通用规则）</option>
-              <optgroup v-for="group in catalog.markets" :key="group.group" :label="group.group">
-                <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
-              </optgroup>
-            </select>
+            <FieldSelect v-model="market" input-id="tr-market" label="目标市场" :options="marketOptions"
+              :menu-max-height="320" />
           </div>
           <div class="field">
             <label class="label" for="tr-platform">目标平台（可选）</label>
-            <select id="tr-platform" v-model="platform" class="control" aria-label="目标平台">
-              <option value="">未提供（按通用规则）</option>
-              <optgroup v-for="group in catalog.platforms" :key="group.group" :label="group.group">
-                <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
-              </optgroup>
-            </select>
+            <FieldSelect v-model="platform" input-id="tr-platform" label="目标平台" :options="platformOptions"
+              :menu-max-height="320" />
           </div>
         </div>
         <p class="hint">商品上架文案会按市场与平台调整表达；其它材料类型只保留原结构与术语。</p>
@@ -151,9 +141,11 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { MAX_TRANSLATION_SOURCE } from '@/api/endpoints/photoIntake'
+import type { CatalogGroup } from '@/api/endpoints/catalog'
 import type { Task } from '@/api/endpoints/tasks'
 import { translate, type TranslateResult } from '@/api/endpoints/translate'
 import EmptyState from '@/components/common/EmptyState.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
@@ -176,6 +168,16 @@ const MAX_LANGS = 3
 const ZH_FALLBACK = '演示模式未输出中文对照；配置文本模型后将输出与译文对应的中文对照。'
 
 const catalog = useCatalogStore()
+const docTypeOptions = DOC_TYPES.map((value) => ({ value, label: value }))
+const marketOptions = computed(() => translationOptions(catalog.markets))
+const platformOptions = computed(() => translationOptions(catalog.platforms))
+
+function translationOptions(groups: CatalogGroup[]) {
+  return [
+    { value: '', label: '未提供（按通用规则）' },
+    ...groups.flatMap(({ group, items }) => items.map((value) => ({ value, label: value, group }))),
+  ]
+}
 
 const docType = ref(DOC_TYPES[0])
 const customType = ref('')

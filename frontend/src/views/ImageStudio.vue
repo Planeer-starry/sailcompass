@@ -35,23 +35,20 @@
         <div class="row">
           <div class="field">
             <label class="label" for="im-kind">输出类型</label>
-            <select id="im-kind" v-model="kind" class="control">
-              <option v-for="opt in KIND_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-            </select>
+            <FieldMultiSelect v-model="kinds" input-id="im-kind" label="输出类型"
+              :options="KIND_OPTIONS" :disabled="genPhase === 'loading'" />
           </div>
           <div class="field">
-            <label class="label" for="im-count">张数</label>
-            <select id="im-count" v-model.number="count" class="control">
-              <option v-for="n in 6" :key="n" :value="n">{{ n }}</option>
-            </select>
+            <label class="label" for="im-count">每种张数</label>
+            <FieldSelect v-model="count" input-id="im-count" label="每种张数" :options="COUNT_OPTIONS"
+              :disabled="genPhase === 'loading'" :menu-max-height="280" />
           </div>
         </div>
 
         <div class="field">
           <label class="label" for="im-scene">场景</label>
-          <select id="im-scene" v-model="scene" class="control">
-            <option v-for="opt in SCENE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </select>
+          <FieldSelect v-model="scene" input-id="im-scene" label="场景" :options="SCENE_OPTIONS"
+            :disabled="genPhase === 'loading'" />
         </div>
 
         <div class="field">
@@ -65,25 +62,42 @@
           />
         </div>
 
-        <div class="field">
-          <label class="label" for="im-ref">参考图（可选，JPG/PNG，≤8MB）</label>
+        <div class="field" role="group" aria-labelledby="im-ref-label">
+          <span id="im-ref-label" class="label">参考图 <small>选填</small></span>
+          <div class="reference-picker bento-inset">
+            <div class="reference-meta">
+              <span class="reference-icon"><AppIcon :name="reference ? 'check' : 'image'" /></span>
+              <div class="reference-copy">
+                <strong :title="referenceName || undefined" aria-live="polite">{{ refLoading ? '正在读取图片…' : referenceName || '未选择参考图' }}</strong>
+                <small id="im-ref-hint">JPG 或 PNG，最大 8 MB</small>
+              </div>
+            </div>
+            <div class="reference-actions">
+              <button ref="referenceButton" type="button" class="action-button reference-button" aria-describedby="im-ref-hint"
+                @click="fileInput?.click()">
+                <AppIcon name="upload" /> {{ reference ? '更换图片' : '选择图片' }}
+              </button>
+              <button v-if="reference" type="button" class="action-button reference-remove" aria-label="移除参考图" @click="clearReference">
+                <AppIcon name="close" /> 移除
+              </button>
+            </div>
+          </div>
           <input
             id="im-ref"
             ref="fileInput"
             type="file"
             accept="image/jpeg,image/png"
-            class="file"
+            hidden
             @change="onReferenceChange"
           />
-          <p v-if="refError" class="form-error" role="alert">{{ refError }}</p>
+          <p v-if="refError" class="form-error reference-error" role="alert"><AppIcon name="alert" /> {{ refError }}</p>
           <figure v-if="reference" class="ref-preview">
             <img :src="reference" alt="参考图预览" />
-            <button type="button" class="ghost-btn" @click="clearReference">移除参考图</button>
           </figure>
         </div>
 
-        <button type="submit" class="primary-btn" :disabled="genPhase === 'loading' || reportLoading">
-          {{ genPhase === 'loading' ? '生成中…' : '开始生成' }}
+        <button type="submit" class="primary-btn" :disabled="genPhase === 'loading' || reportLoading || refLoading || !kinds.length">
+          {{ genPhase === 'loading' ? '生成中…' : kinds.length > 1 ? `生成 ${kinds.length * count} 张图片` : '开始生成' }}
         </button>
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       </form>
@@ -91,20 +105,27 @@
       <section class="panel bento-card" aria-label="生成结果">
         <h2 class="panel-title">结果</h2>
 
-        <EmptyState v-if="genPhase === 'idle'" title="生成后的商品图会显示在这里" />
-        <LoadingState v-else-if="genPhase === 'loading'" text="生成中，通常需要几十秒…" />
-        <ErrorState v-else-if="genPhase === 'error'" :message="genError" @retry="onGenerate" />
-
-        <template v-else>
-          <SuccessState :text="genNotice" />
-          <figure v-if="current" class="hero">
-            <img :src="current.url" :alt="`${product || '产品'}生成图`" />
-            <figcaption class="hero-meta">
-              <span class="ai-badge">AI 生成</span>
-              <span v-if="current.demo" class="demo-badge">演示</span>
-            </figcaption>
-          </figure>
-        </template>
+        <EmptyState
+          v-if="genPhase === 'idle'"
+          title="生成结果会显示在这里"
+          desc="填写产品名后点「开始生成」。"
+        />
+        <LoadingState v-else-if="genPhase === 'loading'" :text="generationProgress" />
+        <SuccessState v-else-if="!failedKinds.length && generatedCount" :text="`已生成 ${generatedCount} 张图片`" />
+        <section v-for="{ kind, images: results } in resultGroups" :key="kind" class="result-group" :aria-label="KIND_LABELS[kind]">
+          <h3>{{ KIND_LABELS[kind] }} <small>{{ results.length }} 张</small></h3>
+          <div class="result-grid">
+            <figure v-for="(result, index) in results" :key="index" class="hero">
+              <img :src="result.url" :alt="`${batch?.params.product ?? '产品'}${KIND_LABELS[kind]} ${index + 1}`" />
+              <figcaption class="hero-meta">
+                <span class="ai-badge">AI 生成</span>
+                <span v-if="result.demo" class="demo-badge">演示</span>
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+        <ErrorState v-if="genPhase === 'done' && failedKinds.length" :message="generationError"
+          retry-label="重试未完成" @retry="retryGeneration" />
 
         <section class="gallery" aria-label="图集">
           <div class="gallery-head">
@@ -164,30 +185,39 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   generateImages,
   listImages,
+  type GenerateImagesBody,
   type ImageAsset,
   type ImageKind,
   type ImageScene,
 } from '@/api/endpoints/images'
 import { getTask, type Task } from '@/api/endpoints/tasks'
 import { reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { reportImagePrompt } from '@/data/reportImagePrompt'
 import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
+import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
-import ReportAutofill from '@/components/report/ReportAutofill.vue'
 
-type GenPhase = 'idle' | 'loading' | 'done' | 'error'
+type GenPhase = 'idle' | 'loading' | 'done'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
+type ImageParameters = Omit<GenerateImagesBody, 'image_kind' | 'count'>
+type ImageJob = { kind: ImageKind; count: number }
+type Batch = { params: ImageParameters; jobs: ImageJob[] }
+type PreviewImage = { url: string; demo: boolean }
 
 const LIMIT = 60
 const MAX_REF_BYTES = 8 * 1024 * 1024
 const REF_TYPES = ['image/jpeg', 'image/png']
+const GENERATION_CONCURRENCY = 2
+const COUNT_OPTIONS = Array.from({ length: 6 }, (_, index) => ({ value: index + 1, label: (index + 1) + ' 张' }))
 
 const KIND_OPTIONS: { value: ImageKind; label: string }[] = [
   { value: 'main', label: '主图' },
@@ -217,25 +247,44 @@ const imported = ref<(ReturnType<typeof reportImagePrompt> & { product: string; 
 const reportLoading = ref(false)
 const reportNotice = ref('')
 const reportError = ref('')
-const kind = ref<ImageKind>('main')
+const kinds = ref<ImageKind[]>(['main'])
 const count = ref(1)
 const scene = ref<ImageScene>('outdoor')
 const description = ref('')
 const reference = ref('')
+const referenceName = ref('')
 const refError = ref('')
+const refLoading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
+const referenceButton = ref<HTMLButtonElement>()
+let referenceReader: FileReader | undefined
+let disposed = false
 
 const formError = ref('')
 const genPhase = ref<GenPhase>('idle')
-const genError = ref('')
-const genNotice = ref('已完成')
-const current = ref<{ url: string; demo: boolean } | null>(null)
+const batch = ref<Batch>()
+const generated = ref<Partial<Record<ImageKind, PreviewImage[]>>>({})
+const failures = ref<Partial<Record<ImageKind, { remaining: number; message: string }>>>({})
+const completedJobs = ref(0)
+const pendingJobs = ref(0)
+const resultGroups = computed(() => batch.value?.jobs.flatMap(({ kind }) => {
+  const images = generated.value[kind]
+  return images?.length ? [{ kind, images }] : []
+}) ?? [])
+const generatedCount = computed(() => resultGroups.value.reduce((total, group) => total + group.images.length, 0))
+const failedKinds = computed(() => batch.value?.jobs.filter(({ kind }) => failures.value[kind]) ?? [])
+const generationProgress = computed(() => `生成中，已处理 ${completedJobs.value} / ${pendingJobs.value} 种。`)
+const generationError = computed(() => failedKinds.value.map(({ kind }) => {
+  const failure = failures.value[kind]
+  return failure ? `${KIND_LABELS[kind]}（${failure.remaining} 张）${failure.message}` : ''
+}).join('，'))
 
 const images = ref<ImageAsset[]>([])
 const galleryPhase = ref<GalleryPhase>('idle')
 const galleryError = ref('')
 const selectedIds = ref<Set<number>>(new Set())
 const batchNotice = ref('')
+let galleryRequest = 0
 
 const productMismatch = computed(() => Boolean(imported.value && product.value.trim() && product.value.trim() !== imported.value.product))
 const canAppend = computed(() => Boolean(
@@ -287,20 +336,23 @@ watch(reportId, async (id, _, onCleanup) => {
 }, { immediate: true })
 
 async function loadGallery(): Promise<void> {
+  const request = ++galleryRequest
   galleryPhase.value = 'loading'
   galleryError.value = ''
   try {
     const res = await listImages(LIMIT)
+    if (disposed || request !== galleryRequest) return
     images.value = res.images.slice(0, LIMIT)
     galleryPhase.value = images.value.length ? 'done' : 'idle'
   } catch (err) {
+    if (disposed || request !== galleryRequest) return
     galleryPhase.value = 'error'
     galleryError.value = err instanceof Error ? err.message : String(err)
   }
 }
 
 async function onGenerate(): Promise<void> {
-  if (reportLoading.value || genPhase.value === 'loading') return
+  if (reportLoading.value || refLoading.value || genPhase.value === 'loading' || !kinds.value.length) return
   formError.value = ''
   batchNotice.value = ''
   if (!product.value.trim()) {
@@ -308,63 +360,114 @@ async function onGenerate(): Promise<void> {
     return
   }
 
+  const params = {
+    product: product.value.trim(),
+    scene: scene.value,
+    description: description.value.trim() || undefined,
+    reference_image: reference.value || undefined,
+  }
+  const jobs = KIND_OPTIONS.filter(({ value }) => kinds.value.includes(value))
+    .map(({ value }) => ({ kind: value, count: count.value }))
+  batch.value = { params, jobs }
+  generated.value = {}
+  failures.value = {}
+  await runGeneration(params, jobs)
+}
+
+async function retryGeneration(): Promise<void> {
+  if (!batch.value || genPhase.value === 'loading') return
+  const jobs = failedKinds.value.flatMap(({ kind }) => {
+    const failure = failures.value[kind]
+    return failure ? [{ kind, count: failure.remaining }] : []
+  })
+  if (jobs.length) await runGeneration(batch.value.params, jobs)
+}
+
+async function runGeneration(params: ImageParameters, jobs: ImageJob[]): Promise<void> {
   genPhase.value = 'loading'
-  genError.value = ''
-  current.value = null
+  completedJobs.value = 0
+  pendingJobs.value = jobs.length
+  const before = generatedCount.value
+  for (let index = 0; index < jobs.length && !disposed; index += GENERATION_CONCURRENCY) {
+    await Promise.all(jobs.slice(index, index + GENERATION_CONCURRENCY).map((job) => generateKind(params, job)))
+  }
+  if (disposed) return
+  if (generatedCount.value > before) await loadGallery()
+  if (!disposed) genPhase.value = 'done'
+}
+
+async function generateKind(params: ImageParameters, { kind, count }: ImageJob): Promise<void> {
   try {
-    const res = await generateImages({
-      product: product.value.trim(),
-      image_kind: kind.value,
-      scene: scene.value,
-      description: description.value.trim() || undefined,
-      reference_image: reference.value || undefined,
-      count: count.value,
+    const result = await generateImages({ ...params, image_kind: kind, count })
+    if (disposed) return
+    const previews = result.images.flatMap((item) => {
+      const url = item?.url
+      return typeof url === 'string' && url.trim() ? [{ url: url.trim(), demo: Boolean(result.demo) }] : []
     })
-    const first = res.images.find((item) => typeof item.url === 'string' && item.url)
-    if (first?.url) {
-      current.value = { url: String(first.url), demo: Boolean(res.demo) }
-      genNotice.value = `已生成 ${res.images.length} 张${res.demo ? '（演示）' : ''}`
-      genPhase.value = 'done'
-    } else {
-      genPhase.value = 'error'
-      genError.value = '生成结果没有可显示的图片'
-    }
-    await loadGallery()
+    if (previews.length) generated.value[kind] = [...(generated.value[kind] ?? []), ...previews]
+    const remaining = count - previews.length
+    if (remaining > 0) failures.value[kind] = { remaining, message: '未返回可显示的图片' }
+    else delete failures.value[kind]
   } catch (err) {
-    genPhase.value = 'error'
-    genError.value = err instanceof Error ? err.message : String(err)
+    if (!disposed) failures.value[kind] = { remaining: count, message: err instanceof Error ? err.message : '生成失败' }
+  } finally {
+    if (!disposed) completedJobs.value += 1
   }
 }
 
 function onReferenceChange(event: Event): void {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  refError.value = ''
   if (!file) return
+  input.value = ''
+  referenceReader?.abort()
+  referenceReader = undefined
+  refLoading.value = false
+  refError.value = ''
   if (!REF_TYPES.includes(file.type)) {
     refError.value = '参考图只支持 JPG / PNG'
-    input.value = ''
+    return
+  }
+  if (!file.size) {
+    refError.value = '参考图内容为空，请重新选择'
     return
   }
   if (file.size > MAX_REF_BYTES) {
     refError.value = '参考图不能超过 8MB'
-    input.value = ''
     return
   }
   const reader = new FileReader()
+  referenceReader = reader
+  refLoading.value = true
   reader.onload = () => {
-    reference.value = typeof reader.result === 'string' ? reader.result : ''
+    if (referenceReader !== reader) return
+    if (typeof reader.result !== 'string') {
+      refError.value = '参考图读取失败，请重试'
+      return
+    }
+    reference.value = reader.result
+    referenceName.value = file.name
   }
   reader.onerror = () => {
-    refError.value = '参考图读取失败，请重试'
+    if (referenceReader === reader) refError.value = '参考图读取失败，请重试'
+  }
+  reader.onloadend = () => {
+    if (referenceReader !== reader) return
+    referenceReader = undefined
+    refLoading.value = false
   }
   reader.readAsDataURL(file)
 }
 
 function clearReference(): void {
+  referenceReader?.abort()
+  referenceReader = undefined
+  refLoading.value = false
   reference.value = ''
+  referenceName.value = ''
   refError.value = ''
   if (fileInput.value) fileInput.value.value = ''
+  void nextTick(() => referenceButton.value?.focus())
 }
 
 function toggleSelect(id: number): void {
@@ -413,6 +516,10 @@ function deleteSelected(): void {
 
 onMounted(() => {
   void loadGallery()
+})
+onBeforeUnmount(() => {
+  disposed = true
+  referenceReader?.abort()
 })
 </script>
 
@@ -506,18 +613,30 @@ onMounted(() => {
   resize: vertical;
 }
 
-.control:focus-visible,
-.file:focus-visible {
+.control:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
 
-.file {
-  min-height: var(--h-control);
-  padding: var(--sp-2) 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
+.reference-picker {
+  --bento-surface: var(--bento-tint);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
 }
+.reference-meta, .reference-actions { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.reference-meta { flex: 1 1 145px; }
+.reference-icon { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--c-selected); color: var(--c-primary); }
+.reference-copy { display: grid; gap: 2px; min-width: 0; }
+.reference-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reference-copy small, #im-ref-label small { color: var(--c-ink-2); font-weight: 400; }
+.reference-actions { flex-wrap: wrap; }
+.reference-button { background-color: #fff; }
+.reference-remove { border-color: transparent; background-color: transparent; box-shadow: none; }
+.reference-error { display: flex; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--r-control); background: var(--c-red-bg); }
 
 .form-error {
   margin: 0;
@@ -536,6 +655,8 @@ onMounted(() => {
 .ref-preview img {
   display: block;
   max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
   height: auto;
   border: 1px solid var(--c-line);
   border-radius: var(--r-card);
@@ -571,6 +692,10 @@ onMounted(() => {
   box-shadow: var(--focus-ring);
 }
 
+.result-group { display: grid; gap: var(--sp-2); min-width: 0; }
+.result-group h3 { display: flex; gap: var(--sp-2); align-items: baseline; margin: 0; color: var(--c-ink); font-size: var(--fs-body); }
+.result-group h3 small { color: var(--c-ink-2); font-weight: 400; }
+.result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); }
 .hero {
   display: flex;
   flex-direction: column;

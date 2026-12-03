@@ -21,7 +21,7 @@
       <div v-else-if="products.length > 1" class="product-select">
         <label for="ptf-row">选择本次要填入的商品</label>
         <FieldSelect v-model="activeIndex" input-id="ptf-row" label="选择本次要填入的商品"
-          :options="productOptions" :menu-max-height="320" :menu-max-width="540" shared-transition />
+          :options="productOptions" :menu-max-height="320" :menu-max-width="540" />
       </div>
 
       <template v-if="product">

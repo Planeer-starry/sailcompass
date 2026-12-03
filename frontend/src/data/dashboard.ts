@@ -6,6 +6,7 @@ export const reportEntries = [
   { label: '竞品分析', icon: 'compare', to: '/compare', keywords: '竞品 对比' },
   { label: '品牌运营', icon: 'spark', to: '/brand-operations', keywords: '品牌 定位 内容 营销 计划 Agent' },
   { label: '证书核验', icon: 'shield', to: '/certificates', keywords: '证书 真伪 有效期 认证 FCC CE UL CCC RoHS' },
+  { label: '合规变化 Agent', icon: 'shield', to: '/settings/compliance-watch', keywords: '认证变化 合规条目 知识库 Skill 更新' },
 ] as const
 
 export const reportHubLinks = reportEntries.slice(1, 4)

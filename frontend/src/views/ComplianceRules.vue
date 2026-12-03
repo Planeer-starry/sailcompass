@@ -28,19 +28,14 @@
           <p v-if="!canEdit" class="muted">当前账户拥有查看权限。</p>
           <div class="rules-filters">
             <label>搜索规则<input v-model.trim="search" type="search" placeholder="关键词、平台、市场或类目" /></label>
-            <label>规则类型
-              <select v-model="kindFilter">
-                <option value="">全部类型</option>
-                <option v-for="(label, kind) in KIND_LABELS" :key="kind" :value="kind">{{ label }}</option>
-              </select>
-            </label>
-            <label>状态
-              <select v-model="statusFilter">
-                <option value="">全部状态</option>
-                <option value="enabled">已启用</option>
-                <option value="disabled">已停用</option>
-              </select>
-            </label>
+            <div class="rule-field">
+              <label for="rule-kind-filter">规则类型</label>
+              <FieldSelect v-model="kindFilter" input-id="rule-kind-filter" label="规则类型筛选" :options="kindFilterOptions" />
+            </div>
+            <div class="rule-field">
+              <label for="rule-status-filter">状态</label>
+              <FieldSelect v-model="statusFilter" input-id="rule-status-filter" label="状态筛选" :options="statusOptions" />
+            </div>
           </div>
           <p v-if="!filtered.length" class="muted">{{ rules.length ? '没有符合筛选条件的规则。' : '规则库暂无记录。' }}</p>
           <ul v-else class="rule-list">
@@ -63,26 +58,28 @@
         <h2 id="editor-title" ref="editorHeading" tabindex="-1">{{ editing ? '编辑规则' : '新增规则' }}</h2>
         <form @submit.prevent="save">
           <fieldset :disabled="busy">
-            <label>规则类型
-              <select v-model="draft.kind">
-                <option v-for="(label, kind) in KIND_LABELS" :key="kind" :value="kind">{{ label }}</option>
-              </select>
-            </label>
+            <div class="rule-field">
+              <label for="rule-kind">规则类型</label>
+              <FieldSelect v-model="draft.kind" input-id="rule-kind" label="规则类型" :options="kindOptions" :disabled="busy" />
+            </div>
             <label>{{ VALUE_LABELS[draft.kind] }}
               <input v-model.trim="draft.value" required maxlength="120" />
             </label>
-            <label v-if="wordRule">平台
-              <input v-model.trim="draft.platform" list="rule-platforms" required maxlength="100" />
-            </label>
-            <label v-if="draft.kind === 'certification'">市场
-              <input v-model.trim="draft.market" list="rule-markets" required maxlength="100" />
-            </label>
-            <label v-if="!wordRule">类目{{ draft.kind === 'certification' ? '（留空为通用认证）' : '' }}
-              <input v-model.trim="draft.category" list="rule-categories" :required="draft.kind === 'category_risk'" maxlength="100" />
-            </label>
-            <datalist id="rule-platforms"><option v-for="value in platformOptions" :key="value" :value="value" /></datalist>
-            <datalist id="rule-markets"><option v-for="value in marketOptions" :key="value" :value="value" /></datalist>
-            <datalist id="rule-categories"><option v-for="value in categoryOptions" :key="value" :value="value" /></datalist>
+            <div v-if="wordRule" class="rule-field">
+              <label for="rule-platform">平台</label>
+              <FieldSuggestions :model-value="draft.platform ?? ''" input-id="rule-platform" label="平台" :options="platformOptions"
+                required :maxlength="100" @update:model-value="draft.platform = $event" />
+            </div>
+            <div v-if="draft.kind === 'certification'" class="rule-field">
+              <label for="rule-market">市场</label>
+              <FieldSuggestions :model-value="draft.market ?? ''" input-id="rule-market" label="市场" :options="marketOptions"
+                required :maxlength="100" @update:model-value="draft.market = $event" />
+            </div>
+            <div v-if="!wordRule" class="rule-field">
+              <label for="rule-category">类目{{ draft.kind === 'certification' ? '（留空为通用认证）' : '' }}</label>
+              <FieldSuggestions :model-value="draft.category ?? ''" input-id="rule-category" label="类目" :options="categoryOptions"
+                :required="draft.kind === 'category_risk'" :maxlength="100" @update:model-value="draft.category = $event" />
+            </div>
             <label class="enable-rule"><input v-model="draft.enabled" type="checkbox" /> 启用此规则</label>
             <p class="muted">保存后，新生成的报告或重新体检会使用更新后的规则。</p>
             <p v-if="editError" class="feedback" role="alert">{{ editError }}</p>
@@ -103,6 +100,8 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { getRules, saveRule, type ComplianceRule, type RuleFields, type RuleKind } from '@/api/endpoints/complianceRules'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
+import FieldSuggestions from '@/components/common/FieldSuggestions.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
 const KIND_LABELS: Record<RuleKind, string> = {
@@ -112,6 +111,13 @@ const VALUE_LABELS: Record<RuleKind, string> = {
   banned_word: '禁用词条', risky_word: '风险词条', certification: '认证名称', category_risk: '风险事项',
 }
 const BLANK: RuleFields = { kind: 'banned_word', value: '', platform: null, market: null, category: null, enabled: true }
+const kindOptions = (Object.keys(KIND_LABELS) as RuleKind[]).map((value) => ({ value, label: KIND_LABELS[value] }))
+const kindFilterOptions = [{ value: '', label: '全部类型' }, ...kindOptions]
+const statusOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'enabled', label: '已启用' },
+  { value: 'disabled', label: '已停用' },
+]
 
 const catalog = useCatalogStore()
 const rules = ref<ComplianceRule[]>([])
@@ -183,7 +189,10 @@ function closeEditor(): void {
 
 async function save(): Promise<void> {
   if (!draft.value || busy.value || !canEdit.value) return
-  const { kind, value, platform, market, category, enabled } = draft.value
+  const { kind, value, enabled } = draft.value
+  const platform = draft.value.platform?.trim() || null
+  const market = draft.value.market?.trim() || null
+  const category = draft.value.category?.trim() || null
   if (!value || (wordRule.value && !platform) || (kind === 'certification' && !market) || (kind === 'category_risk' && !category)) {
     editError.value = '请填写当前规则类型的必填项。'
     return
@@ -232,8 +241,8 @@ h2 small { margin-left: var(--sp-1); color: var(--c-ink-2); font-size: var(--fs-
 .rules-panel { display: grid; gap: var(--sp-3); min-width: 0; padding: var(--sp-4);  }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
 .rules-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--sp-2); }
-label { display: grid; gap: var(--sp-1); min-width: 0; color: var(--c-ink-2); }
-input:not([type="checkbox"]), select { min-height: var(--h-control); min-width: 0; width: 100%; padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
+label, .rule-field { display: grid; gap: var(--sp-1); min-width: 0; color: var(--c-ink-2); }
+input:not([type="checkbox"]) { min-height: var(--h-control); min-width: 0; width: 100%; padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 .rule-list { display: grid; gap: var(--sp-2); max-height: 560px; overflow-y: auto; margin: 0; padding: var(--sp-1); list-style: none; }
 .rule-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); overflow-wrap: anywhere; }
 .rule-row.selected { background: var(--c-selected); }
@@ -252,7 +261,7 @@ input:not([type="checkbox"]), select { min-height: var(--h-control); min-width: 
 .feedback, .saved-notice { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); }
 .feedback { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); background: var(--c-red-bg); color: var(--c-red); }
 .saved-notice { justify-self: start; }
-input:focus-visible, select:focus-visible, .rule-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+input:focus-visible, .rule-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (min-width: 860px) {
   .rules-layout:has(.rule-editor) { grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); }
   .rule-editor { grid-row: auto; }

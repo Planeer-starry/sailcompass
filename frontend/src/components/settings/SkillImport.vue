@@ -48,11 +48,16 @@
 
     <div v-if="items.length" class="import-history">
       <h3>我的导入</h3>
+      <button type="button" class="action-button" :disabled="uploading || access === 'loading'" @click="load">
+        <AppIcon name="refresh" /> 刷新导入清单
+      </button>
       <ul>
         <li v-for="item in items" :key="item.id" class="bento-inset">
           <strong>{{ item.name }}</strong>
           <p>{{ item.description }}</p>
           <small>{{ item.original_filename }}</small>
+          <SkillStatusControl v-if="item.lifecycle" :skill="item.lifecycle" :name="item.name"
+            scope="personal" :can-manage="canManage" @updated="updateLifecycle" />
         </li>
       </ul>
     </div>
@@ -64,15 +69,17 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
-import { getSkillImports, importSkill, type ImportedSkill } from '@/api/endpoints/skills'
+import { getSkillImports, importSkill, type ImportedSkill, type SkillLifecycle } from '@/api/endpoints/skills'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
+import SkillStatusControl from './SkillStatusControl.vue'
 
 const { owner } = defineProps<{ owner?: string }>()
 const session = useSessionStore()
 const controller = new AbortController()
 const access = ref<'loading' | 'allowed' | 'locked' | 'unavailable' | 'error'>('loading')
 const items = ref<ImportedSkill[]>([])
+const canManage = ref(false)
 const fileInput = ref<HTMLInputElement>()
 const preview = shallowRef<{ file: File; text: string }>()
 const reading = ref(false)
@@ -96,12 +103,17 @@ async function load(): Promise<void> {
     }
     if (controller.signal.aborted) return
     items.value = response.items
+    canManage.value = response.can_manage === true
     access.value = response.can_import ? 'allowed' : 'locked'
   } catch (cause) {
     if (controller.signal.aborted) return
     const status = cause instanceof ApiError ? cause.status : 0
     access.value = [404, 501].includes(status) ? 'unavailable' : status === 403 ? 'locked' : 'error'
   }
+}
+
+function updateLifecycle(lifecycle: SkillLifecycle): void {
+  items.value = items.value.map((item) => item.lifecycle?.id === lifecycle.id ? { ...item, lifecycle } : item)
 }
 
 async function pickFile(event: Event): Promise<void> {

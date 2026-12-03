@@ -2,6 +2,33 @@ import { test, expect } from '@playwright/test'
 
 // M5b 全栈 E2E（demo 后端服务 dist，baseURL http://127.0.0.1:8010；sqlite 落库）。
 
+test('窄屏生图可以多选类型并一次提交', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.route('**/api/v1/images?*', (route) => route.fulfill({ json: { images: [] } }))
+  const kinds: string[] = []
+  await page.route('**/api/v1/images/generate', (route) => {
+    const { image_kind } = route.request().postDataJSON()
+    kinds.push(image_kind)
+    return route.fulfill({ json: { images: [{ url: '/icon.svg' }], demo: true } })
+  })
+  await page.goto('/#/image')
+  const outputType = page.locator('#im-kind')
+  const menu = page.getByRole('dialog', { name: '输出类型', exact: true })
+
+  await outputType.click()
+  await expect(menu.getByRole('checkbox')).toHaveCount(5)
+  const bounds = await menu.boundingBox()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375)
+  await menu.getByRole('checkbox', { name: '详情图', exact: true }).check()
+  await menu.getByRole('button', { name: '完成' }).click()
+  await expect(outputType).toHaveText('主图、详情图')
+  await page.locator('#im-product').fill('保温杯')
+  await page.getByRole('button', { name: '生成 2 张图片' }).click()
+  await expect(page.locator('.result-group')).toHaveCount(2)
+  expect(kinds.sort()).toEqual(['detail', 'main'])
+})
+
 test('问答：示例填入→发送→回答气泡（演示）', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 950 })
   await page.goto('/#/ask')
@@ -32,7 +59,8 @@ test('生图：演示生成→图集→刷新后仍在（落库）', async ({ pa
   await page.setViewportSize({ width: 1280, height: 950 })
   await page.goto('/#/image')
   await page.locator('#im-product').fill('不锈钢保温杯 500ml')
-  await page.locator('#im-scene').selectOption('home')
+  await page.getByRole('combobox', { name: '场景', exact: true }).click()
+  await page.getByRole('option', { name: '家居', exact: true }).click()
   await page.getByRole('button', { name: '开始生成' }).click()
   await expect(page.locator('.gallery-item').first()).toBeVisible({ timeout: 30000 })
   await expect(page.locator('.gallery-item .ai-badge').first()).toBeVisible()

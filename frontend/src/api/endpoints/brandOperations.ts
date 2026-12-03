@@ -1,5 +1,6 @@
-import { ApiError, post } from '@/api/client'
+import { ApiError, post, requestBlob } from '@/api/client'
 import { readSse } from '@/api/sse'
+import type { ExportFormat } from './export'
 
 export const BRAND_PLAN_LIMIT = 16_000
 
@@ -21,6 +22,19 @@ export interface BrandPlanRequest {
 export interface BrandPlan {
   plan_markdown: string
   demo: boolean
+}
+
+export function exportBrandPlan(
+  plan: BrandPlan,
+  product: string,
+  format: Exclude<ExportFormat, 'md'>,
+  signal: AbortSignal,
+) {
+  return requestBlob('/api/v1/agents/brand-operations/export', {
+    method: 'POST',
+    body: { ...plan, format, product },
+    signal,
+  })
 }
 
 function readPlan(value: unknown): BrandPlan {

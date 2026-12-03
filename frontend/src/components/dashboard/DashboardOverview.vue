@@ -13,11 +13,14 @@
       <span v-if="view?.demo" class="tag">示例数据</span>
     </header>
     <ul class="metrics">
-      <li v-for="item in cards" :key="item.key" :data-metric="item.key" class="bento-card" data-home-reveal>
-        <span class="metric-icon"><AppIcon :name="item.icon" /></span>
-        <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
-          <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
-        </div>
+      <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
+        <RouterLink class="metric-card bento-card action-card" :to="item.to">
+          <span class="metric-icon"><AppIcon :name="item.icon" /></span>
+          <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
+            <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
+          </div>
+          <AppIcon class="metric-arrow" name="chevron" />
+        </RouterLink>
       </li>
     </ul>
     <div class="overview-grid">
@@ -77,10 +80,10 @@ const refreshing = ref(false)
 const questionInput = ref('')
 const router = useRouter()
 const cards = [
-  { label: '今日分析产品', key: 'products', icon: 'box' },
-  { label: '市场机会', key: 'opportunities', icon: 'bars' },
-  { label: '合规风险', key: 'risks', icon: 'shield' },
-  { label: '平均评分', key: 'rating', icon: 'star' },
+  { label: '今日分析产品', key: 'products', icon: 'box', to: '/products' },
+  { label: '市场机会', key: 'opportunities', icon: 'bars', to: '/insights' },
+  { label: '合规风险', key: 'risks', icon: 'shield', to: '/compliance' },
+  { label: '平均评分', key: 'rating', icon: 'star', to: { path: '/insights', query: { metric: 'rating' } } },
 ] as const
 const questions = [
   '当前类目的竞争情况如何？',
@@ -153,15 +156,21 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
   --metric-accent: #1d65c4;
   --metric-start: #e5f4ff;
   --metric-end: #bcdfff;
+  min-width: 0;
+}
+.metric-card {
   display: flex;
   gap: var(--sp-3);
   align-items: center;
   min-width: 0;
   min-height: 104px;
+  height: 100%;
   padding: var(--sp-4);
+  text-decoration: none;
   --bento-surface: radial-gradient(ellipse 38% 28% at 91% 107%, var(--metric-end), transparent 99%),
     radial-gradient(ellipse 28% 21% at 67% 109%, var(--metric-end), transparent 99%), var(--surface-glass);
 }
+.metric-arrow { flex: none; margin-inline-start: auto; color: var(--metric-accent); }
 .metrics [data-metric="opportunities"] { --metric-accent: #1c69b7; --metric-start: #def3ff; --metric-end: #b8e2ff; }
 .metrics [data-metric="risks"] { --metric-accent: #6547bf; --metric-start: #f0eaff; --metric-end: #d7cbff; }
 .metrics [data-metric="rating"] { --metric-accent: #94510c; --metric-start: #fff7e7; --metric-end: #ffe2bd; }
@@ -201,7 +210,7 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
 .recent-panel { --home-reveal-delay: 310ms; }
 @media (max-width: 767px) {
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .metrics li { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
+  .metric-card { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
   .overview-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "trend" "ask" "recent"; }
   .periods button { min-height: var(--h-control); }
 }

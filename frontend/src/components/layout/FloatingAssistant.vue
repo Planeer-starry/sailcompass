@@ -6,12 +6,13 @@
       :style="dockStyle"
       :data-dragging="dragging || undefined"
       :data-shortcuts-below="shortcutsBelow || undefined"
-      :data-shortcuts-left="shortcutsAlignLeft || undefined"
+      :data-dock-side="dockSide"
       @pointerenter="onDockEnter"
       @pointerleave="onDockLeave"
       @focusout="onDockFocusOut"
     >
       <button
+        v-show="!isOpen"
         ref="shortcutsButton"
         type="button"
         class="shortcuts-toggle"
@@ -46,7 +47,7 @@
       <button
         type="button"
         class="assistant-launcher"
-        aria-label="打开小罗盘"
+        :aria-label="isOpen ? '收起小罗盘' : '打开小罗盘'"
         aria-haspopup="dialog"
         :aria-expanded="isOpen"
         aria-controls="compass-assistant"
@@ -60,7 +61,7 @@
         @keydown="moveWithKeyboard"
         @click="onLauncherClick"
       >
-        <span class="launcher-orb"><AppIcon name="compass" /></span>
+        <span ref="launcherOrb" class="launcher-orb"><AppIcon name="compass" /></span>
         <span class="launcher-label">小罗盘</span>
       </button>
     </div>
@@ -71,9 +72,8 @@
     ref="dialog"
     class="assistant-dialog"
     :class="{ 'assistant-dialog--compact': currentShortcut }"
+    :data-closing="closing || undefined"
     aria-labelledby="assistant-title"
-    :style="viewportStyle"
-    @click.self="close"
     @close="onClose"
   >
     <div class="assistant-panel">
@@ -180,9 +180,14 @@ type ShortcutRoute = (typeof shortcuts)[number]['to']
 type DockPosition = { x: number; y: number }
 const DOCK_POSITION_KEY = 'sailcompass:assistant-position'
 const DRAG_THRESHOLD = 6
+const EDGE_SNAP_DISTANCE = 32
 const KEYBOARD_STEP = 24
+const PANEL_GAP = 12
+const VIEWPORT_GUTTER = 12
+const MIN_STACKED_HEIGHT = 220
 const dockArea = ref<HTMLElement | null>(null)
 const dock = ref<HTMLElement | null>(null)
+const launcherOrb = ref<HTMLElement | null>(null)
 const room = ref({ width: 0, height: 0 })
 const position = ref<DockPosition | null>(null)
 const dragging = ref(false)
@@ -190,6 +195,7 @@ let drag: { id: number; x: number; y: number; origin: DockPosition } | undefined
 let suppressPointerClick = false
 let touchTap = false
 let dockResize: ResizeObserver | undefined
+let snapMotion: Animation | undefined
 const dockOffset = computed(() => ({
   x: (position.value?.x ?? 1) * room.value.width,
   y: (position.value?.y ?? 1) * room.value.height,
@@ -198,7 +204,7 @@ const dockStyle = computed(() => position.value ? {
   left: `${dockOffset.value.x}px`, top: `${dockOffset.value.y}px`, right: 'auto', bottom: 'auto',
 } : undefined)
 const shortcutsBelow = computed(() => Boolean(position.value && dockOffset.value.y < 116))
-const shortcutsAlignLeft = computed(() => Boolean(position.value && dockOffset.value.x + (dock.value?.offsetWidth ?? 0) < 168))
+const dockSide = computed(() => (position.value?.x ?? 1) < .5 ? 'left' : 'right')
 const shortcutsNav = ref<HTMLElement | null>(null)
 const shortcutsButton = ref<HTMLButtonElement | null>(null)
 const shortcutMode = ref<'closed' | 'hover' | 'manual'>('closed')
@@ -208,17 +214,21 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 const transcript = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
+const closing = ref(false)
 const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
-const viewportHeight = ref(0)
-const keyboardOffset = ref(0)
 const { question, messages, pending, submit, retry } = useAskConversation()
 
 let opener: HTMLElement | null = null
+let panelMotion: Animation | undefined
+let panelFrame = 0
 
-const viewportStyle = computed(() => ({
-  '--assistant-visible-height': viewportHeight.value ? `${viewportHeight.value}px` : undefined,
-  '--assistant-keyboard-offset': `${keyboardOffset.value}px`,
-}))
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, max))
+}
+
+function canAnimate(element: HTMLElement): boolean {
+  return typeof element.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 function restorePosition(): void {
   try {
@@ -245,14 +255,41 @@ function measureDock(): void {
     width: Math.max(0, dockArea.value.clientWidth - dock.value.offsetWidth),
     height: Math.max(0, dockArea.value.clientHeight - dock.value.offsetHeight),
   }
+  schedulePanelPosition()
 }
 
 function moveDock(x: number, y: number): void {
   const { width, height } = room.value
   position.value = {
-    x: width ? Math.max(0, Math.min(1, x / width)) : position.value?.x ?? 1,
-    y: height ? Math.max(0, Math.min(1, y / height)) : position.value?.y ?? 1,
+    x: width ? clamp(x / width, 0, 1) : position.value?.x ?? 1,
+    y: height ? clamp(y / height, 0, 1) : position.value?.y ?? 1,
   }
+  schedulePanelPosition()
+}
+
+async function settleDock(): Promise<void> {
+  const element = dock.value
+  if (!element) return
+  const from = dockOffset.value.x
+  const toRight = room.value.width - from
+  if (Math.min(from, toRight) > EDGE_SNAP_DISTANCE) {
+    savePosition()
+    return
+  }
+
+  const side = from <= toRight ? 0 : 1
+  snapMotion?.cancel()
+  position.value = { x: side, y: position.value?.y ?? 1 }
+  savePosition()
+  await nextTick()
+  const distance = from - dockOffset.value.x
+  if (dock.value === element && !dragging.value && Math.abs(distance) > 1 && canAnimate(element)) {
+    snapMotion = element.animate([{ translate: `${distance}px 0` }, { translate: '0 0' }], {
+      duration: 340,
+      easing: 'cubic-bezier(.16, 1, .3, 1)',
+    })
+  }
+  schedulePanelPosition()
 }
 
 function startDrag(event: PointerEvent): void {
@@ -260,7 +297,10 @@ function startDrag(event: PointerEvent): void {
   suppressPointerClick = false
   touchTap = false
   measureDock()
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: dockOffset.value }
+  const bounds = dock.value?.getBoundingClientRect()
+  const area = dockArea.value?.getBoundingClientRect()
+  const origin = bounds && area ? { x: bounds.left - area.left, y: bounds.top - area.top } : dockOffset.value
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, origin }
   if (event.pointerType !== 'touch' && event.target instanceof Element) {
     event.target.setPointerCapture(event.pointerId)
   }
@@ -272,6 +312,7 @@ function moveDrag(event: PointerEvent): void {
   const dy = event.clientY - drag.y
   if (!dragging.value) {
     if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+    snapMotion?.cancel()
     dragging.value = true
     dismissShortcuts()
   }
@@ -282,13 +323,16 @@ function finishDrag(event: PointerEvent): void {
   const current = drag
   if (current?.id !== event.pointerId) return
   drag = undefined
-  touchTap = !dragging.value && event.pointerType === 'touch' && event.type === 'pointerup'
-  if (dragging.value) {
-    if (event.type === 'pointerup') {
-      moveDock(current.origin.x + event.clientX - current.x, current.origin.y + event.clientY - current.y)
-    }
-    suppressPointerClick = true
-    dragging.value = false
+  const released = event.type === 'pointerup'
+  touchTap = !dragging.value && event.pointerType === 'touch' && released
+  if (!dragging.value) return
+
+  suppressPointerClick = true
+  dragging.value = false
+  if (released) {
+    moveDock(current.origin.x + event.clientX - current.x, current.origin.y + event.clientY - current.y)
+    void settleDock()
+  } else {
     savePosition()
   }
 }
@@ -308,20 +352,24 @@ function onLauncherClick(event: MouseEvent): void {
     event.preventDefault()
     return
   }
-  open()
+  if (isOpen.value) close()
+  else open()
 }
 
 function moveWithKeyboard(event: KeyboardEvent): void {
-  const directions: Record<string, [number, number]> = {
-    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
-  }
-  const direction = directions[event.key]
-  if (!direction || drag || event.ctrlKey || event.altKey || event.metaKey) return
+  const key = event.key
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)
+      || drag || event.ctrlKey || event.altKey || event.metaKey) return
   event.preventDefault()
+  snapMotion?.cancel()
   measureDock()
   dismissShortcuts()
   const { x, y } = dockOffset.value
-  moveDock(x + direction[0] * KEYBOARD_STEP, y + direction[1] * KEYBOARD_STEP)
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    moveDock(x + (key === 'ArrowLeft' ? -KEYBOARD_STEP : KEYBOARD_STEP), y)
+  } else {
+    moveDock(x, y + (key === 'ArrowUp' ? -KEYBOARD_STEP : KEYBOARD_STEP))
+  }
   savePosition()
 }
 
@@ -351,56 +399,155 @@ function dismissShortcuts(): void {
 }
 
 function onOutsidePointer(event: PointerEvent): void {
-  if (showShortcuts.value && event.target instanceof Node && !dock.value?.contains(event.target)) {
-    dismissShortcuts()
-  }
+  const target = event.target
+  if (!(target instanceof Node) || dock.value?.contains(target) || dialog.value?.contains(target)) return
+  if (isOpen.value) close()
+  if (showShortcuts.value) dismissShortcuts()
 }
 
 function onEscape(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || !showShortcuts.value || event.defaultPrevented) return
+  if (event.key !== 'Escape' || event.defaultPrevented || (!isOpen.value && !showShortcuts.value)) return
   event.preventDefault()
+  if (isOpen.value) {
+    close()
+    return
+  }
   if (shortcutsNav.value?.contains(document.activeElement)) shortcutsButton.value?.focus()
   dismissShortcuts()
 }
 
-function syncViewport(): void {
+function placePanel(element: HTMLDialogElement, orb: DOMRect): void {
   const viewport = window.visualViewport
-  if (!viewport) return
-  viewportHeight.value = viewport.height
-  keyboardOffset.value = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+  const left = (viewport?.offsetLeft ?? 0) + VIEWPORT_GUTTER
+  const top = (viewport?.offsetTop ?? 0) + VIEWPORT_GUTTER
+  const right = left + (viewport?.width ?? document.documentElement.clientWidth) - 2 * VIEWPORT_GUTTER
+  const bottom = top + (viewport?.height ?? document.documentElement.clientHeight) - 2 * VIEWPORT_GUTTER
+  element.style.setProperty('--assistant-max-width', `${Math.max(1, right - left)}px`)
+
+  const width = element.offsetWidth
+  const centerX = orb.left + orb.width / 2
+  const centerY = orb.top + orb.height / 2
+  const leftOfOrb = orb.left - PANEL_GAP
+  const rightOfOrb = orb.right + PANEL_GAP
+  const fitsLeft = leftOfOrb - left >= width
+  const fitsRight = right - rightOfOrb >= width
+  const preferRight = centerX < (left + right) / 2
+  let x = centerX - width / 2
+  let maxHeight = bottom - top
+  let fixedY: number | undefined
+  let bottomAligned = false
+
+  if (fitsLeft || fitsRight) {
+    x = fitsRight && (preferRight || !fitsLeft) ? rightOfOrb : leftOfOrb - width
+  } else {
+    const above = orb.top - PANEL_GAP - top
+    const below = bottom - orb.bottom - PANEL_GAP
+    const stackAbove = above >= below
+    const space = stackAbove ? above : below
+    if (space >= MIN_STACKED_HEIGHT) {
+      maxHeight = Math.min(maxHeight, space)
+      fixedY = stackAbove ? orb.top - PANEL_GAP : orb.bottom + PANEL_GAP
+      bottomAligned = stackAbove
+    }
+  }
+
+  element.style.setProperty('--assistant-max-height', `${Math.max(1, maxHeight)}px`)
+  const height = element.offsetHeight
+  const y = fixedY === undefined ? centerY - height / 2 : fixedY - (bottomAligned ? height : 0)
+  element.style.left = `${clamp(x, left, right - width)}px`
+  element.style.top = `${clamp(y, top, bottom - height)}px`
+}
+
+function schedulePanelPosition(): void {
+  if (!dialog.value?.open || panelFrame) return
+  panelFrame = requestAnimationFrame(() => {
+    panelFrame = 0
+    const element = dialog.value
+    const orb = launcherOrb.value?.getBoundingClientRect()
+    if (!element?.open || !orb) return
+    placePanel(element, orb)
+    if (snapMotion?.playState === 'running') schedulePanelPosition()
+  })
+}
+
+function orbFrame(element: HTMLDialogElement, orb: DOMRect): Keyframe {
+  return {
+    transform: `translate(${orb.left - element.offsetLeft}px, ${orb.top - element.offsetTop}px) scale(${orb.width / element.offsetWidth}, ${orb.height / element.offsetHeight})`,
+    borderRadius: '50%',
+    opacity: .18,
+  }
 }
 
 function open(): void {
-  openPanel('chat')
+  void openPanel('chat')
 }
 
-function openPanel(panel: 'chat' | ShortcutRoute): void {
-  if (!dialog.value || dialog.value.open) return
+async function openPanel(panel: 'chat' | ShortcutRoute): Promise<void> {
+  const element = dialog.value
+  if (!element || element.open) return
   activePanel.value = panel
   const activeElement = document.activeElement
   opener = panel === 'chat' && activeElement instanceof HTMLElement ? activeElement : shortcutsButton.value
   dismissShortcuts()
-  syncViewport()
-  dialog.value.showModal()
+  await nextTick()
+  if (dialog.value !== element || element.open) return
+  element.show()
+  const orb = launcherOrb.value?.getBoundingClientRect()
+  if (orb) {
+    placePanel(element, orb)
+    if (canAnimate(element)) {
+      panelMotion = element.animate([
+        orbFrame(element, orb),
+        { transform: 'none', borderRadius: getComputedStyle(element).borderRadius, opacity: 1 },
+      ], { duration: 440, easing: 'cubic-bezier(.22, 1, .36, 1)' })
+    }
+  }
   isOpen.value = true
-  window.visualViewport?.addEventListener('resize', syncViewport)
-  window.visualViewport?.addEventListener('scroll', syncViewport)
+  schedulePanelPosition()
+  window.visualViewport?.addEventListener('resize', schedulePanelPosition)
+  window.visualViewport?.addEventListener('scroll', schedulePanelPosition)
 }
 
 function close(): void {
-  dialog.value?.close()
+  const element = dialog.value
+  if (!element?.open || closing.value) return
+  const orb = launcherOrb.value?.getBoundingClientRect()
+  if (!orb || !canAnimate(element)) {
+    element.close()
+    return
+  }
+  const style = getComputedStyle(element)
+  const current = { transform: style.transform, borderRadius: style.borderRadius, opacity: style.opacity }
+  panelMotion?.cancel()
+  closing.value = true
+  panelMotion = element.animate([current, orbFrame(element, orb)], {
+    duration: 220,
+    easing: 'cubic-bezier(.4, 0, .6, 1)',
+    fill: 'forwards',
+  })
+  panelMotion.onfinish = () => element.close()
 }
 
 function stopViewportSync(): void {
-  window.visualViewport?.removeEventListener('resize', syncViewport)
-  window.visualViewport?.removeEventListener('scroll', syncViewport)
+  cancelAnimationFrame(panelFrame)
+  panelFrame = 0
+  window.visualViewport?.removeEventListener('resize', schedulePanelPosition)
+  window.visualViewport?.removeEventListener('scroll', schedulePanelPosition)
 }
 
 function onClose(): void {
   if (dialog.value?.open) return
+  panelMotion?.cancel()
+  panelMotion = undefined
+  closing.value = false
   isOpen.value = false
   stopViewportSync()
-  if (opener?.isConnected) opener.focus({ preventScroll: true })
+  const previousFocus = opener
+  void nextTick(() => {
+    if (document.activeElement === document.body && previousFocus?.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
+  })
   opener = null
 }
 
@@ -426,6 +573,7 @@ onMounted(() => {
     dockResize = new ResizeObserver(measureDock)
     dockResize.observe(dockArea.value)
     dockResize.observe(dock.value)
+    if (dialog.value) dockResize.observe(dialog.value)
   }
   window.addEventListener('resize', measureDock)
   document.addEventListener('pointerdown', onOutsidePointer)
@@ -433,6 +581,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  snapMotion?.cancel()
+  panelMotion?.cancel()
   dockResize?.disconnect()
   window.removeEventListener('resize', measureDock)
   stopViewportSync()
@@ -449,7 +599,7 @@ defineExpose({ open })
   left: max(12px, env(safe-area-inset-left));
   right: max(24px, env(safe-area-inset-right));
   bottom: max(24px, env(safe-area-inset-bottom));
-  z-index: 29;
+  z-index: 36;
   pointer-events: none;
 }
 .assistant-dock {
@@ -457,9 +607,6 @@ defineExpose({ open })
   right: 0;
   bottom: 0;
   width: max-content;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   pointer-events: auto;
 }
 
@@ -481,8 +628,10 @@ defineExpose({ open })
 .assistant-dock[data-dragging] .assistant-launcher { scale: 1; filter: none; transition: none; cursor: grabbing; }
 
 .shortcuts-toggle {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 8px);
   display: grid;
-  align-self: flex-start;
   width: var(--h-control);
   height: var(--h-control);
   place-items: center;
@@ -498,6 +647,20 @@ defineExpose({ open })
   cursor: pointer;
 }
 
+.assistant-dock[data-dock-side="left"] .shortcuts-toggle {
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+.shortcuts-toggle::after {
+  position: absolute;
+  inset: 0 -9px 0 auto;
+  width: 9px;
+  content: '';
+}
+
+.assistant-dock[data-dock-side="left"] .shortcuts-toggle::after { left: -9px; right: auto; }
+
 .shortcuts-toggle:hover,
 .shortcuts-toggle[aria-expanded='true'] {
   background: var(--c-selected);
@@ -512,6 +675,7 @@ defineExpose({ open })
 }
 
 .assistant-shortcuts {
+  --shortcut-offset: 10px;
   position: absolute;
   right: 0;
   bottom: 100%;
@@ -519,13 +683,14 @@ defineExpose({ open })
   padding-bottom: var(--sp-3);
 }
 .assistant-dock[data-shortcuts-below] .assistant-shortcuts {
+  --shortcut-offset: -10px;
   top: 100%;
   bottom: auto;
   padding-top: var(--sp-3);
   padding-bottom: 0;
 }
-.assistant-dock[data-shortcuts-left] .assistant-shortcuts { left: 0; right: auto; }
-.assistant-dock[data-shortcuts-left] .assistant-shortcuts ul { justify-items: start; }
+.assistant-dock[data-dock-side="left"] .assistant-shortcuts { left: 0; right: auto; }
+.assistant-dock[data-dock-side="left"] .assistant-shortcuts ul { justify-items: start; }
 
 .assistant-shortcuts ul {
   display: grid;
@@ -568,12 +733,15 @@ defineExpose({ open })
   font-size: 16px;
 }
 
-.shortcuts-enter-active { transition: opacity 235ms var(--ease-arrive); }
+.shortcuts-enter-active { transition: opacity 300ms var(--ease-arrive); }
 .shortcuts-leave-active { transition: opacity var(--motion-exit); }
 
-.shortcuts-enter-active li,
+.shortcuts-enter-active li {
+  transition: transform 245ms var(--ease-arrive), opacity 170ms var(--ease-arrive);
+}
+
 .shortcuts-leave-active li {
-  transition: transform var(--motion-fast), opacity var(--motion-fast);
+  transition: transform var(--motion-exit), opacity var(--motion-exit);
 }
 
 .shortcuts-enter-active li:nth-child(2) {
@@ -591,7 +759,7 @@ defineExpose({ open })
 
 .shortcuts-enter-from li,
 .shortcuts-leave-to li {
-  transform: translateY(9px) scale(.96);
+  transform: translateY(var(--shortcut-offset)) scale(.84, .7);
   opacity: 0;
 }
 
@@ -626,14 +794,16 @@ defineExpose({ open })
 
 .assistant-dialog {
   position: fixed;
-  inset: auto 24px calc(24px + var(--assistant-keyboard-offset, 0px)) auto;
-  width: min(420px, calc(100vw - 48px));
-  height: min(612px, calc(var(--assistant-visible-height, 100dvh) - 48px));
-  max-width: none;
-  max-height: none;
+  inset: 0 auto auto 0;
+  z-index: 35;
+  width: 420px;
+  height: 612px;
+  max-width: var(--assistant-max-width, calc(100vw - 24px));
+  max-height: var(--assistant-max-height, calc(100dvh - 24px));
   margin: 0;
   padding: 0;
   overflow: hidden;
+  transform-origin: top left;
   border: 1px solid var(--c-line);
   border-radius: 22px;
   background: var(--c-card);
@@ -641,21 +811,12 @@ defineExpose({ open })
   box-shadow: 0 18px 50px rgb(16 38 48 / 30%);
 }
 
-.assistant-dialog[open] {
-  animation: assistant-in var(--motion-enter) both;
-}
-
-.assistant-dialog[open]::backdrop { animation: backdrop-arrival var(--motion-enter); }
-
 .assistant-dialog--compact {
   height: auto;
-  max-height: calc(var(--assistant-visible-height, 100dvh) - 48px);
   overflow-y: auto;
 }
 
-.assistant-dialog::backdrop {
-  background: rgb(16 38 48 / 23%);
-}
+.assistant-dialog[data-closing] { pointer-events: none; }
 
 .assistant-panel {
   display: grid;
@@ -917,13 +1078,6 @@ defineExpose({ open })
   outline-offset: -2px;
 }
 
-:global(body:has(.assistant-dialog[open])) { overflow: hidden; }
-
-@keyframes assistant-in {
-  from { opacity: 0; transform: translateY(10px) scale(.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes assistant-pulse {
   from { opacity: .38; }
   to { opacity: 1; }
@@ -940,16 +1094,11 @@ defineExpose({ open })
 
 @media (max-width: 550px) {
   .assistant-dialog {
-    inset: auto 10px calc(max(10px, env(safe-area-inset-bottom)) + var(--assistant-keyboard-offset, 0px)) 10px;
-    width: auto;
-    height: min(570px, calc(var(--assistant-visible-height, 100dvh) - 24px));
+    height: 570px;
     border-radius: 19px;
   }
 
-  .assistant-dialog--compact {
-    height: auto;
-    max-height: calc(var(--assistant-visible-height, 100dvh) - 24px);
-  }
+  .assistant-dialog--compact { height: auto; }
 
   .launcher-orb {
     width: 52px;
@@ -964,7 +1113,7 @@ defineExpose({ open })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shortcuts-enter-active li:first-child { transition-delay: 0ms; }
+  .shortcuts-enter-active li:nth-child(2) { transition-delay: 0ms; }
   .shortcuts-enter-from li,
   .shortcuts-leave-to li { transform: none; }
 }

@@ -4,8 +4,7 @@
       <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
       <div class="workspace-heading">
         <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
-        <p v-if="!session.user">{{ route.query.from === 'plans' ? '登录后将返回专业版页面。'
-          : route.query.from === 'skills' ? '登录后将返回项目 Skill 导入。' : '登录后可查看和使用账号可用的 AI 能力。' }}</p>
+        <p v-if="!session.user">{{ loginDescription }}</p>
       </div>
     </header>
 
@@ -40,6 +39,7 @@
             </div>
             <p v-if="error" class="error" role="alert">{{ error }}</p>
             <button type="button" class="control" :disabled="session.busy" @click="signOut">{{ session.busy ? '正在退出…' : '退出登录' }}</button>
+            <a v-if="session.isAdmin" href="#/admin" class="control primary" @click="onNavigate">后台管理 <AppIcon name="arrow" /></a>
           </section>
           <section class="account-card bento-card" aria-labelledby="account-ai-title">
             <h2 id="account-ai-title">AI 能力</h2>
@@ -75,6 +75,14 @@ const emit = defineEmits<{ navigate: [] }>()
 const viewState = computed(() => session.status + ':' + (session.user?.id ?? 'guest'))
 const route = useRoute()
 const router = useRouter()
+const loginDescription = computed(() => {
+  switch (route.query.from) {
+    case 'plans': return '登录后将返回专业版页面。'
+    case 'skills': return '登录后将返回项目 Skill 导入。'
+    case 'admin': return '请使用管理员账号登录后台。'
+    default: return '登录后可查看和使用账号可用的 AI 能力。'
+  }
+})
 const username = ref('')
 const password = ref('')
 const passwordVisible = ref(false)
@@ -92,6 +100,7 @@ async function signIn(): Promise<void> {
     if (!props.drawer && session.user && route.name === 'Account') {
       if (route.query.from === 'plans') await router.replace({ name: 'Plans' })
       if (route.query.from === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
+      if (route.query.from === 'admin') await router.replace({ name: 'AdminConsole' })
     }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0

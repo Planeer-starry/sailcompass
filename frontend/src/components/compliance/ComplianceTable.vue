@@ -33,16 +33,7 @@
             <td class="cell-text">{{ row.action || '—' }}</td>
             <td class="cell-text">{{ row.need_verify || '—' }}</td>
             <td>
-              <select
-                class="status-select"
-                :aria-label="`处理状态：${row.item || '未命名风险项'}`"
-                :data-row-key="row.row_key"
-                :value="row.action_status"
-                :disabled="updatingKey === row.row_key"
-                @change="onChange(row, $event)"
-              >
-                <option v-for="status in STATUSES" :key="status" :value="status">{{ status }}</option>
-              </select>
+              <ComplianceStatusSelect :row="row" :disabled="updatingKey === row.row_key" @change-status="changeStatus" />
             </td>
           </tr>
         </tbody>
@@ -54,7 +45,7 @@
         <ComplianceCard
           :row="row"
           :disabled="updatingKey === row.row_key"
-          @change-status="onCardChange"
+          @change-status="changeStatus"
         />
       </li>
     </ul>
@@ -67,8 +58,8 @@ import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ComplianceCard from './ComplianceCard.vue'
+import ComplianceStatusSelect from './ComplianceStatusSelect.vue'
 
-const STATUSES: ComplianceStatus[] = ['待处理', '已整改', '不适用', '已确认']
 const RISKY_LEVELS = ['红', '黄']
 const PENDING_STATUS = '待处理'
 
@@ -100,24 +91,20 @@ function rowClass(row: ComplianceRow): string {
   return ''
 }
 
-function onChange(row: ComplianceRow, event: Event): void {
-  emit('change-status', row.row_key, (event.target as HTMLSelectElement).value as ComplianceStatus)
-}
-
-function onCardChange(rowKey: string, status: ComplianceStatus): void {
+function changeStatus(rowKey: string, status: ComplianceStatus): void {
   emit('change-status', rowKey, status)
 }
 
-/** 滚动并聚焦首条未处理行；宽/窄屏各渲染一份 select，取实际可见的那个。 */
+/** 滚动并聚焦当前布局下首条待处理风险的状态控件。 */
 function locateFirst(): void {
   const first = props.rows.find(
     (row) => RISKY_LEVELS.includes(row.risk_level) && row.action_status === PENDING_STATUS,
   )
   if (!first) return
   const candidates = Array.from(
-    rootEl.value?.querySelectorAll<HTMLSelectElement>('select[data-row-key]') ?? [],
-  ).filter((select) => select.dataset.rowKey === first.row_key)
-  const target = candidates.find((select) => select.getClientRects().length > 0) ?? candidates[0]
+    rootEl.value?.querySelectorAll<HTMLButtonElement>('button[data-row-key]') ?? [],
+  ).filter((button) => button.dataset.rowKey === first.row_key)
+  const target = candidates.find((button) => button.getClientRects().length > 0) ?? candidates[0]
   if (!target) return
   if (typeof target.scrollIntoView === 'function') {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -245,22 +232,6 @@ defineExpose({ locateFirst })
 .basis-text {
   margin: var(--sp-2) 0 0;
   color: var(--c-ink-2);
-}
-
-.status-select {
-  width: 100%;
-  min-height: var(--h-control);
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font-size: var(--fs-body);
-}
-
-.status-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
 }
 
 .cards {

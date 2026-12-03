@@ -42,6 +42,7 @@ export function useFocusTrap(
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return
     if (event.key === 'Escape') {
       event.preventDefault()
       onEscape()

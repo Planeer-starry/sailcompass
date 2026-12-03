@@ -27,12 +27,14 @@
             <label>运营渠道
               <input v-model.trim="brief.channel" maxlength="100" placeholder="例如 TikTok Shop" />
             </label>
-            <label>运营目标
-              <select v-model="brief.goal"><option v-for="goal in brandGoals" :key="goal.value" :value="goal.value">{{ goal.label }}</option></select>
-            </label>
-            <label>计划周期
-              <select v-model.number="brief.days"><option :value="7">7 天</option><option :value="30">30 天</option><option :value="90">90 天</option></select>
-            </label>
+            <div class="choice-field">
+              <label for="brand-goal">运营目标</label>
+              <FieldSelect v-model="brief.goal" input-id="brand-goal" label="运营目标" :options="brandGoals" :disabled="pending" />
+            </div>
+            <div class="choice-field">
+              <label for="brand-days">计划周期</label>
+              <FieldSelect v-model="brief.days" input-id="brand-days" label="计划周期" :options="periodOptions" :disabled="pending" />
+            </div>
           </div>
           <label>补充资料
             <textarea v-model.trim="brief.notes" maxlength="800" rows="4" placeholder="商品卖点、预算、内容产能、可用素材等" />
@@ -52,6 +54,13 @@
           <span v-if="visiblePlan?.demo" class="demo">示例方案</span>
           <button v-if="visiblePlan && !pending" class="control" type="button" @click="copyPlan">复制 Markdown</button>
         </header>
+        <div v-if="visiblePlan && !pending" class="plan-export">
+          <FieldSelect v-model="exportFormat" label="导出格式" :options="exportFormats" :disabled="exporting" />
+          <button class="action-button action-button--primary" type="button" :disabled="exporting" @click="exportPlan">
+            <AppIcon name="download" /> {{ exporting ? '正在导出…' : '导出方案' }}
+          </button>
+        </div>
+        <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
         <p v-if="copyMessage" class="hint" role="status">{{ copyMessage }}</p>
         <div v-if="pending" class="preview-pane">
           <p role="status">{{ streamText ? '正在接收方案…' : '品牌运营 Agent 正在整理资料…' }}</p>
@@ -80,16 +89,25 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { ApiError } from '@/api/client'
-import { generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
+import { exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
+import type { ExportFormat } from '@/api/endpoints/export'
 import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { brandExampleBrief, brandExamplePlan, brandGoals } from '@/data/brandOperations'
 import { fillReportBlanks, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
+import { downloadBlob } from '@/utils/downloadBlob'
 
 const props = defineProps<{ report?: unknown }>()
 const sourceId = computed(() => typeof props.report === 'string' ? props.report : '')
+const periodOptions = ([7, 30, 90] as const).map((value) => ({ value, label: `${value} 天` }))
+const exportFormats: readonly { label: string; value: ExportFormat }[] = [
+  { label: 'Markdown (.md)', value: 'md' },
+  { label: 'Word (.docx)', value: 'docx' },
+  { label: 'PDF (.pdf)', value: 'pdf' },
+]
 const brief = reactive<BrandBrief>({ product: '', brand: '', market: '', channel: '', goal: 'launch', days: 30, notes: '' })
 const completed = shallowRef<{ plan: BrandPlan; brief: BrandBrief }>()
 const exampleVisible = ref(false)
@@ -101,9 +119,16 @@ const error = ref('')
 const message = ref('')
 const copyMessage = ref('')
 const copyFallback = ref(false)
+const exportFormat = ref<ExportFormat>('md')
+const exportError = ref('')
+const exporting = ref(false)
+const exportController = new AbortController()
 const planHeading = ref<HTMLElement>()
 let active: AbortController | undefined
-onBeforeUnmount(() => active?.abort())
+onBeforeUnmount(() => {
+  active?.abort()
+  exportController.abort()
+})
 
 function applyReport({ info }: Task): ReportFillResult {
   const product = info.product.trim().slice(0, 120)
@@ -117,7 +142,7 @@ function applyReport({ info }: Task): ReportFillResult {
 }
 
 function clearMessages(): void {
-  error.value = message.value = copyMessage.value = ''
+  error.value = message.value = copyMessage.value = exportError.value = ''
   copyFallback.value = false
 }
 
@@ -198,6 +223,31 @@ async function copyPlan(): Promise<void> {
     copyMessage.value = '请在 Markdown 原文中手动复制。'
   }
 }
+
+async function exportPlan(): Promise<void> {
+  const plan = visiblePlan.value
+  if (!plan || pending.value || exporting.value) return
+  const format = exportFormat.value
+  const source = exampleVisible.value ? '示例' : completed.value?.brief.product ?? ''
+  const name = source.replace(/[<>:"/\\|?*]/g, '-').trim().slice(0, 60)
+  const filename = `${name ? name + '-' : ''}品牌运营方案.${format}`
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const blob = format === 'md'
+      ? new Blob([plan.plan_markdown], { type: 'text/markdown;charset=utf-8' })
+      : (await exportBrandPlan(plan, source, format, exportController.signal)).blob
+    if (exportController.signal.aborted) return
+    if (!blob.size) throw new Error('Empty export')
+    downloadBlob(blob, filename)
+  } catch (cause) {
+    if (exportController.signal.aborted) return
+    exportError.value = cause instanceof ApiError && [404, 501].includes(cause.status)
+      ? 'Word 和 PDF 导出服务尚未接入。可先导出 Markdown。' : '导出失败，请稍后重试。'
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -211,10 +261,12 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sp-2); }
 label { display: grid; min-width: 0; gap: var(--sp-1); font-weight: 650; }
 label:first-child .required { color: var(--c-ink-2); font-size: 12px; font-weight: 500; }
-:is(input,select,textarea) { width: 100%; min-width: 0; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
+.choice-field { display: grid; gap: var(--sp-1); min-width: 0; }
+:is(input,textarea) { width: 100%; min-width: 0; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 textarea { resize: vertical; }
 .actions,.plan-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .plan-head h2 { flex: 1 1 110px; scroll-margin-top: var(--topbar-h); }
+.plan-export { display: grid; grid-template-columns: minmax(0, 12rem) auto; gap: var(--sp-2); justify-content: start; }
 .preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
 .preview-pane { display: grid; gap: var(--sp-2); }
 .preview-pane pre { white-space: pre-wrap; font: inherit; }
@@ -227,6 +279,6 @@ textarea { resize: vertical; }
 .hint { color: var(--c-ink-2); }
 .demo { padding-inline: var(--sp-2); border-radius: var(--r-control); color: var(--c-yellow); background: var(--c-yellow-bg); }
 .revision { padding-top: var(--sp-3); border-top: 1px solid var(--c-line); }
-:is(input,select,textarea,button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+:is(input,textarea,button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 360px) { .field-grid { grid-template-columns: minmax(0,1fr); } }
 </style>

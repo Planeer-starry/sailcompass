@@ -31,11 +31,8 @@
 
     <div class="tabs-mobile">
       <label class="tabs-mobile-label" for="section-select">当前段落</label>
-      <select id="section-select" class="section-select" :value="activeSection" @change="onSelect">
-        <option v-for="item in items" :key="item.section" :value="item.section">
-          {{ item.review ? `${item.label}（待复核）` : item.label }}
-        </option>
-      </select>
+      <FieldSelect :model-value="activeSection" input-id="section-select" label="当前段落"
+        :options="sectionOptions" @update:model-value="select" />
     </div>
   </section>
 </template>
@@ -43,6 +40,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import type { SectionState } from '@/composables/useTaskStream'
 import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 
@@ -69,13 +67,13 @@ const items = computed(() => {
     review: props.needsReview.includes(section),
   }))
 })
+const sectionOptions = computed(() => items.value.map(({ section, label, review }) => ({
+  value: section,
+  label: review ? `${label}（待复核）` : label,
+})))
 
 function select(section: TaskSection): void {
   if (section !== props.activeSection) emit('change', section)
-}
-
-function onSelect(event: Event): void {
-  select((event.target as HTMLSelectElement).value as TaskSection)
 }
 
 function stepClass(item: { section: TaskSection; done: boolean }): string {
@@ -221,30 +219,14 @@ function stepClass(item: { section: TaskSection; done: boolean }): string {
   line-height: var(--lh-body);
 }
 
-.section-select {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font-size: var(--fs-body);
-}
-
-.section-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 @media (max-width: 767px) {
   .tabs-desktop {
     display: none;
   }
 
   .tabs-mobile {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: var(--sp-2);
   }

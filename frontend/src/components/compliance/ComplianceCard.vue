@@ -17,18 +17,10 @@
       <dd>{{ row.need_verify || '—' }}</dd>
     </dl>
 
-    <label class="card-status">
+    <div class="card-status">
       <span class="status-label">处理状态</span>
-      <select
-        class="status-select"
-        :data-row-key="row.row_key"
-        :value="row.action_status"
-        :disabled="disabled"
-        @change="onChange"
-      >
-        <option v-for="status in STATUSES" :key="status" :value="status">{{ status }}</option>
-      </select>
-    </label>
+      <ComplianceStatusSelect :row="row" :disabled="disabled" @change-status="(key, status) => emit('change-status', key, status)" />
+    </div>
   </article>
 </template>
 
@@ -36,8 +28,7 @@
 import { computed } from 'vue'
 import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
-
-const STATUSES: ComplianceStatus[] = ['待处理', '已整改', '不适用', '已确认']
+import ComplianceStatusSelect from './ComplianceStatusSelect.vue'
 
 const props = defineProps<{ row: ComplianceRow; disabled?: boolean }>()
 const emit = defineEmits<{ (e: 'change-status', rowKey: string, status: ComplianceStatus): void }>()
@@ -49,9 +40,6 @@ const levelClass = computed(() => {
   return 'level-ok'
 })
 
-function onChange(event: Event): void {
-  emit('change-status', props.row.row_key, (event.target as HTMLSelectElement).value as ComplianceStatus)
-}
 </script>
 
 <style scoped>
@@ -160,7 +148,8 @@ function onChange(event: Event): void {
 }
 
 .card-status {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-3);
   font-size: var(--fs-body);
@@ -171,20 +160,4 @@ function onChange(event: Event): void {
   color: var(--c-ink-2);
 }
 
-.status-select {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: var(--h-control);
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font-size: var(--fs-body);
-}
-
-.status-select:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
 </style>

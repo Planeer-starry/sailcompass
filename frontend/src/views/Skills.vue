@@ -10,6 +10,7 @@
       </div>
       <div class="skills-actions">
         <RouterLink class="action-button" :to="{ name: 'Settings' }"><AppIcon name="settings" /> 返回设置</RouterLink>
+        <RouterLink class="action-button" :to="{ name: 'ComplianceWatch' }"><AppIcon name="shield" /> 合规变化 Agent</RouterLink>
         <button type="button" class="action-button action-button--primary" :aria-expanded="showImport"
           aria-controls="skill-import-panel" @click="toggleImport">
           <AppIcon :name="showImport ? 'close' : 'upload'" /> {{ showImport ? '收起导入' : '导入 Skill' }}
@@ -46,6 +47,8 @@
       <div class="catalog-meta">
         <p class="catalog-count" role="status">显示 {{ visible.length }} / {{ catalog.total }} 个 Skill</p>
         <span v-if="updatedAt" class="catalog-date">清单更新于 {{ updatedAt }}</span>
+        <button v-if="session.isAdmin" type="button" class="action-button" @click="load"><AppIcon name="refresh" /> 刷新清单</button>
+        <span v-if="session.isAdmin && catalog.can_manage === undefined" class="muted">Skill 状态管理服务尚未接入。</span>
       </div>
       <EmptyState v-if="!visible.length" title="未找到匹配的 Skill" desc="可以更换关键词或筛选条件。">
         <button class="action-button" type="button" @click="clearFilters">清除筛选</button>
@@ -60,6 +63,8 @@
             </div>
           </header>
           <p class="description">{{ skill.description }}</p>
+          <SkillStatusControl v-if="skill.lifecycle" :key="skill.lifecycle.id" :skill="skill.lifecycle"
+            :name="skill.name" scope="project" :can-manage="catalog.can_manage" @updated="updateLifecycle" />
           <div v-if="skill.used_in.length" class="skill-usage">
             <ul class="features" aria-label="应用场景">
               <li v-for="item in skill.used_in" :key="item.feature + item.prompt + item.endpoint">{{ item.feature }}</li>
@@ -87,12 +92,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { getSkills } from '@/api/endpoints/skills'
+import { getSkills, type SkillLifecycle } from '@/api/endpoints/skills'
 import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SkillImport from '@/components/settings/SkillImport.vue'
+import SkillStatusControl from '@/components/settings/SkillStatusControl.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useSessionStore } from '@/stores/session'
 
@@ -153,6 +159,14 @@ function toggleImport(): void {
 function clearFilters(): void {
   query.value = ''
   setScope('all')
+}
+
+function updateLifecycle(lifecycle: SkillLifecycle): void {
+  if (!catalog.value) return
+  catalog.value = {
+    ...catalog.value,
+    skills: catalog.value.skills.map((skill) => skill.lifecycle?.id === lifecycle.id ? { ...skill, lifecycle } : skill),
+  }
 }
 
 onMounted(load)

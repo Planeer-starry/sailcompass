@@ -42,12 +42,3 @@
   }
 }
 textarea.field-control { line-height: 1.5; resize: vertical; }
-.field-selection-transfer {
-  position: fixed;
-  z-index: 46;
-  inset: 0 auto auto 0;
-  pointer-events: none;
-  white-space: nowrap;
-}
-.field-selection-landing { color: transparent !important; caret-color: var(--c-primary); }
-

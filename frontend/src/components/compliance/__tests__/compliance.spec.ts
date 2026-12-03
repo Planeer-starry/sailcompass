@@ -17,6 +17,7 @@ import { ApiError } from '@/api/client'
 import type { ComplianceRow, Task, TaskInfo, TaskSections } from '@/api/endpoints/tasks'
 import { useTaskStore } from '@/stores/task'
 import { useComplianceGate } from '@/composables/useComplianceGate'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
 import ComplianceCard from '@/components/compliance/ComplianceCard.vue'
 import ExportDialog from '@/components/report/ExportDialog.vue'
@@ -168,7 +169,7 @@ describe('ComplianceTable', () => {
 
     await wrapper.find('.locate-btn').trigger('click')
 
-    const tableSelect = wrapper.find(`select[data-row-key="${RED_ROW.row_key}"]`)
+    const tableSelect = wrapper.find(`button[data-row-key="${RED_ROW.row_key}"]`)
     expect(tableSelect.element).toBe(document.activeElement)
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
 
@@ -186,7 +187,7 @@ describe('ComplianceTable', () => {
 
     expect(wrapper.find('.basis-text').text()).toBe('尚无可核实依据')
 
-    await wrapper.find(`select[data-row-key="${YELLOW_ROW.row_key}"]`).setValue('已整改')
+    wrapper.getComponent(FieldSelect).vm.$emit('update:modelValue', '已整改')
 
     expect(wrapper.emitted('change-status')?.[0]).toEqual([YELLOW_ROW.row_key, '已整改'])
   })

@@ -45,7 +45,7 @@
       <label class="field-label" for="pf-category">产品种类</label>
       <FieldSelect input-id="pf-category" label="产品种类" described-by="pf-category-help"
         :model-value="modelValue.category" :options="categoryOptions"
-        :menu-max-height="320" :menu-max-width="540" shared-transition @update:model-value="patch('category', $event)" />
+        :menu-max-height="320" :menu-max-width="540" @update:model-value="patch('category', $event)" />
       <p id="pf-category-help" class="field-help">拿不准就选「{{ RECOMMEND_CATEGORY }}」</p>
     </div>
 
@@ -54,14 +54,14 @@
         <label class="field-label" for="pf-platform">目标平台</label>
         <FieldSelect input-id="pf-platform" label="目标平台" described-by="pf-platform-help"
           :model-value="modelValue.platform" :options="platformOptions" :menu-max-height="320"
-          shared-transition @update:model-value="patch('platform', $event)" />
+          @update:model-value="patch('platform', $event)" />
         <p id="pf-platform-help" class="field-help">在哪个渠道卖，例如 Amazon</p>
       </div>
       <div class="field">
         <label class="field-label" for="pf-market">目标站点 / 市场</label>
         <FieldSelect input-id="pf-market" label="目标站点 / 市场" described-by="pf-market-help"
           :model-value="modelValue.market" :options="marketOptions" :menu-max-height="320"
-          shared-transition @update:model-value="patch('market', $event)" />
+          @update:model-value="patch('market', $event)" />
         <p id="pf-market-help" class="field-help">卖给哪个国家或地区，例如美国</p>
       </div>
     </div>

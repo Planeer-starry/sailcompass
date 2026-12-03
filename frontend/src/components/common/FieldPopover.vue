@@ -1,7 +1,7 @@
 <template>
   <div ref="anchor" class="field-anchor">
     <slot />
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <Transition name="field-pop">
         <div v-if="open" :id="id" ref="panel" class="field-popover"
           :role="role" :aria-label="label" :style="position"
@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, type CSSProperties } from 'vue'
+import { computed, ref, watch, type CSSProperties } from 'vue'
 
 const props = withDefaults(defineProps<{
   id: string
@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ escape: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const anchor = ref<HTMLElement>()
+const portalTarget = computed(() => anchor.value?.closest('dialog, [role="dialog"][aria-modal="true"]') ?? 'body')
 const panel = ref<HTMLElement>()
 const above = ref(false)
 const position = ref<CSSProperties>({ visibility: 'hidden' })
@@ -62,6 +63,7 @@ watch(open, (visible, _, cleanup) => {
   positionPanel()
   const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(positionPanel)
   if (panel.value) resize?.observe(panel.value)
+  if (anchor.value) resize?.observe(anchor.value)
   const controller = new AbortController()
   const options = { signal: controller.signal }
   const dismissOutside = (event: Event) => {
@@ -77,11 +79,11 @@ watch(open, (visible, _, cleanup) => {
   document.addEventListener('pointerdown', dismissOutside, options)
   document.addEventListener('focusin', dismissOutside, options)
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return
+    if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
     open.value = false
     emit('escape')
-  }, options)
+  }, { ...options, capture: true })
   cleanup(() => {
     resize?.disconnect()
     controller.abort()

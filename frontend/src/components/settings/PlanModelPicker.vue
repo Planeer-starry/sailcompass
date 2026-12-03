@@ -33,13 +33,9 @@
             <AppIcon :name="icons[capability.key]" /> {{ capability.label }}
           </label>
           <p :id="'plan-model-hint-' + capability.key">{{ capability.description }}</p>
-          <select :id="'plan-model-' + capability.key" v-model="draft[capability.key]"
-            :aria-describedby="'plan-model-hint-' + capability.key" :disabled="saving || !catalog.options[capability.key].length">
-            <option :value="null">使用默认配置</option>
-            <option v-for="option in catalog.options[capability.key]" :key="option.id" :value="option.id">
-              {{ option.label }}{{ option.provider_label ? ' · ' + option.provider_label : '' }}
-            </option>
-          </select>
+          <FieldSelect v-model="draft[capability.key]" :input-id="'plan-model-' + capability.key" :label="capability.label"
+            :described-by="'plan-model-hint-' + capability.key" :options="modelOptions(capability.key)"
+            :disabled="saving || !catalog.options[capability.key].length" :menu-max-height="280" />
           <small v-if="!catalog.options[capability.key].length">暂无可选平台模型</small>
         </div>
       </div>
@@ -58,9 +54,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
-import { AI_CAPABILITIES } from '@/api/endpoints/account'
+import { AI_CAPABILITIES, type AICapability } from '@/api/endpoints/account'
 import { getPlanModels, savePlanModels, type PlanModelCatalog, type PlanModelSelections } from '@/api/endpoints/planModels'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import { useSessionStore } from '@/stores/session'
 
 const { owner } = defineProps<{ owner?: string }>()
@@ -74,6 +71,16 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 const changed = computed(() => AI_CAPABILITIES.some(({ key }) => draft.value[key] !== catalog.value?.selections[key]))
+
+function modelOptions(key: AICapability) {
+  return [
+    { value: null, label: '使用默认配置' },
+    ...(catalog.value?.options[key] ?? []).map((model) => ({
+      value: model.id,
+      label: model.provider_label ? `${model.label} · ${model.provider_label}` : model.label,
+    })),
+  ]
+}
 
 function validSelections(selections: PlanModelSelections, options: PlanModelCatalog['options']): boolean {
   return AI_CAPABILITIES.every(({ key }) =>
@@ -155,8 +162,6 @@ p, small { color: var(--c-ink-2); }
 .model-option label { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); font-weight: 700; }
 .model-option .app-icon { color: var(--c-primary); }
 .model-option p { font-size: 13px; }
-.model-option select { width: 100%; min-width: 0; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--surface-glass); color: var(--c-ink); font: inherit; }
-.model-option select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .model-error { color: var(--c-red); }
 .model-notice { color: var(--c-green); }
 @media (prefers-reduced-motion: no-preference) {

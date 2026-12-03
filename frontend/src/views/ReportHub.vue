@@ -8,6 +8,17 @@
       <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
+    <section v-if="showRating" class="panel bento-card" aria-labelledby="hub-rating">
+      <h2 id="hub-rating"><AppIcon name="star" /> 平均评分</h2>
+      <p v-if="trendLoading">正在读取评分…</p>
+      <p v-else-if="trendError">暂时无法读取评分。</p>
+      <template v-else-if="overview?.metrics.rating?.value != null">
+        <strong class="result-number">{{ overview.metrics.rating.value.toFixed(1) }}</strong>
+        <span v-if="overview.demo" class="tag">示例数据</span>
+      </template>
+      <p v-else>暂无评分数据。</p>
+    </section>
+
     <template v-if="section === 'product'">
       <dl class="product-metrics" aria-label="近期报告数据">
         <div v-for="metric in metrics" :key="metric.label" class="panel bento-card">
@@ -93,7 +104,7 @@
         </div>
         <ul v-else class="task-list">
           <li v-for="item in visibleTasks" :key="item.id">
-            <RouterLink v-if="section === 'insight' || section === 'product'" class="task-row" :to="reportTarget(item.id)">
+            <RouterLink v-if="section !== 'listing'" class="task-row" :to="reportTarget(item.id)">
               <span class="task-title"><strong>{{ item.info.product || '未命名报告' }}</strong><small>{{ taskMeta(item) }}</small></span>
               <span class="tag" :data-state="item.status">{{ statusLabel(item.status) }}</span><AppIcon name="chevron" />
             </RouterLink>
@@ -116,7 +127,7 @@
       <aside v-if="section === 'listing' || section === 'compliance'" class="panel hub-aside bento-card" :aria-label="section === 'listing' ? '文案状态' : '合规概况'">
         <div class="status-icon"><AppIcon :name="section === 'listing' ? 'report' : 'shield'" /></div>
         <h2>{{ section === 'listing' ? '文案状态' : '合规概况' }}</h2>
-        <p v-if="activeTask" class="selected-product">{{ activeTask.info.product || '未命名报告' }}</p>
+        <p v-if="activeTask" class="selected-product">{{ section === 'compliance' ? '列表首份 · ' : '' }}{{ activeTask.info.product || '未命名报告' }}</p>
         <template v-if="section === 'compliance' && activeTask">
           <template v-if="activeTask.status !== 'done' && activeTask.status !== 'failed'">
             <progress :value="progress" max="100" aria-label="报告生成进度"></progress>
@@ -134,6 +145,7 @@
         <div v-if="section === 'compliance'" class="aside-links">
           <RouterLink class="action-button" to="/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</RouterLink>
           <RouterLink class="action-button" to="/certificates"><AppIcon name="shield" /> 证书核验</RouterLink>
+          <RouterLink class="action-button" :to="{ name: 'ComplianceWatch' }"><AppIcon name="refresh" /> 合规变化 Agent</RouterLink>
         </div>
       </aside>
     </div>
@@ -142,7 +154,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -155,6 +167,8 @@ import { useMarketTrend } from '@/composables/useMarketTrend'
 import { displayTime } from '@/data/dashboard'
 
 const props = defineProps<{ section: 'product' | 'insight' | 'listing' | 'compliance' }>()
+const route = useRoute()
+const showRating = computed(() => props.section === 'insight' && route.query.metric === 'rating')
 const pages = {
   product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', icon: 'box' },
   insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', icon: 'insight' },

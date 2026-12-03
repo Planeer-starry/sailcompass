@@ -11,6 +11,11 @@
     </header>
 
     <section class="settings-links" aria-label="项目设置">
+      <a v-if="session.isAdmin" class="settings-shortcut bento-card action-card" href="#/admin">
+        <AppIcon name="shield" />
+        <div><strong>后台管理</strong><p>管理账号、专业版权益和平台运行。</p></div>
+        <AppIcon name="chevron" />
+      </a>
       <a class="settings-shortcut bento-card action-card" :href="'#' + skillsLink.to">
         <AppIcon :name="skillsLink.icon" />
         <div><strong>{{ skillsLink.label }}</strong><p>浏览内置技能和导入的 Skill。</p></div>
@@ -19,6 +24,11 @@
       <a class="settings-shortcut bento-card action-card" href="#/settings/compliance-rules">
         <AppIcon name="shield" />
         <div><strong>合规规则库</strong><p>查看与管理合规检测规则。</p></div>
+        <AppIcon name="chevron" />
+      </a>
+      <a class="settings-shortcut bento-card action-card" href="#/settings/compliance-watch">
+        <AppIcon name="refresh" />
+        <div><strong>合规变化 Agent</strong><p>检查认证变化，同步受影响的知识库 Skill。</p></div>
         <AppIcon name="chevron" />
       </a>
     </section>

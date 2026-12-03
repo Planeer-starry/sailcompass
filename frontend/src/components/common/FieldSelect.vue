@@ -1,11 +1,12 @@
 <template>
   <FieldPopover v-model:open="open" :id="id" :label="label" role="listbox"
     :max-width="menuMaxWidth" :max-height="menuMaxHeight">
-    <button :id="inputId" type="button" class="field-control select-trigger" role="combobox"
+    <button v-bind="$attrs" :id="inputId" type="button" class="field-control select-trigger" role="combobox"
+      :disabled="disabled || !options.length"
       :aria-label="label" :aria-describedby="describedBy" :aria-expanded="open" :aria-controls="open ? id : undefined"
       :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined"
       @click="open ? (open = false) : show()" @keydown="onKey">
-      <span ref="selectedLabel">{{ options.find((entry) => entry.value === model)?.label ?? model }}</span>
+      <span>{{ options.find((entry) => entry.value === model)?.label ?? model }}</span>
       <AppIcon name="chevron" />
     </button>
     <template #panel>
@@ -15,26 +16,26 @@
         <div v-for="{ option, index } in group.entries" :id="optionId(index)" :key="index" role="option"
           class="field-option" :data-active="index === active" :aria-selected="option.value === model"
           @pointermove="active = index" @mousedown.prevent @click="choose(index)">
-          <span data-option-label>{{ option.label }}</span><AppIcon v-if="option.value === model" name="check" />
+          <span>{{ option.label }}</span><AppIcon v-if="option.value === model" name="check" />
         </div>
       </div>
     </template>
   </FieldPopover>
 </template>
 
-<script setup lang="ts" generic="T extends string | number">
-import { computed, nextTick, ref, useId } from 'vue'
-import { useFieldSelectionMotion } from '@/composables/useFieldSelectionMotion'
+<script setup lang="ts" generic="T extends string | number | null">
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FieldPopover from './FieldPopover.vue'
 
 type Option = { value: T; label: string; group?: string }
+defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   label: string
   inputId?: string
   describedBy?: string
   options: readonly Option[]
-  sharedTransition?: boolean
+  disabled?: boolean
   menuMaxWidth?: number
   menuMaxHeight?: number
 }>()
@@ -42,7 +43,9 @@ const model = defineModel<T>({ required: true })
 const id = useId()
 const open = ref(false)
 const active = ref(-1)
-const selectedLabel = ref<HTMLElement>()
+watch(() => props.disabled || !props.options.length, (disabled) => {
+  if (disabled) open.value = false
+})
 const groups = computed(() => {
   const result: { label?: string; entries: { option: Option; index: number }[] }[] = []
   props.options.forEach((option, index) => {
@@ -55,7 +58,6 @@ const groups = computed(() => {
   })
   return result
 })
-const motion = useFieldSelectionMotion()
 let query = ''
 let lastKey = 0
 const optionId = (index: number) => id + '-' + index
@@ -67,7 +69,6 @@ function reveal(): void {
 }
 
 function show(): void {
-  motion.cancel()
   active.value = Math.max(0, props.options.findIndex(({ value }) => value === model.value))
   query = ''
   open.value = true
@@ -77,12 +78,8 @@ function show(): void {
 function choose(index: number): void {
   const option = props.options[index]
   open.value = false
-  if (!option) return
-  const source = props.sharedTransition && model.value !== option.value
-    ? document.getElementById(optionId(index))?.querySelector<HTMLElement>('[data-option-label]')
-    : null
+  if (!option || props.disabled) return
   model.value = option.value
-  if (source) motion.transfer(source, () => selectedLabel.value, option.label)
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -122,6 +119,7 @@ function onKey(event: KeyboardEvent): void {
   cursor: pointer;
 }
 .select-trigger span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.select-trigger:disabled { cursor: default; }
 .select-trigger .app-icon { flex: none; color: var(--c-primary); transform: rotate(90deg); }
 .select-trigger[aria-expanded="true"] .app-icon { transform: rotate(-90deg); }
 .field-option-group + .field-option-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--c-line); }

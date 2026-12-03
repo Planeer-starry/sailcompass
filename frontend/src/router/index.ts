@@ -33,6 +33,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/about', name: 'About', component: About },
   { path: '/skills', redirect: { name: 'Skills' } },
   { path: '/account', name: 'Account', component: () => import('@/views/Account.vue') },
+  { path: '/admin', name: 'AdminConsole', component: () => import('@/views/AdminConsole.vue') },
   { path: '/activity', name: 'Activity', component: () => import('@/views/Operations.vue'), props: { kind: 'activity' } },
   { path: '/strategies', name: 'Strategies', component: () => import('@/views/Operations.vue'), props: { kind: 'strategies' } },
   { path: '/sales-forecast', name: 'SalesForecast', component: () => import('@/views/SalesForecast.vue') },
@@ -44,6 +45,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/settings', name: 'Settings', component: Settings },
   { path: '/settings/skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
+  { path: '/settings/compliance-watch', name: 'ComplianceWatch', component: () => import('@/views/ComplianceWatch.vue') },
   { path: '/certificates', name: 'CertificateVerification', component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report }) },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },
 ]

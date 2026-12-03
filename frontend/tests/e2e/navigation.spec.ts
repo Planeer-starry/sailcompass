@@ -55,3 +55,56 @@ test('头像和查看账号在当前页打开同一个抽屉', async ({ page }) 
   await expect(drawer).toHaveCount(0)
   await expect(page).toHaveURL(/#\/settings$/)
 })
+
+test('小罗盘在中间自由停放，靠近边缘才吸附，面板跟随悬浮球', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/help')
+
+  const dock = page.locator('.assistant-dock')
+  const orb = page.locator('.launcher-orb')
+  const panel = page.getByRole('dialog', { name: '小罗盘', exact: true })
+  await page.getByRole('button', { name: '打开小罗盘' }).click()
+  await expect(panel).toBeVisible()
+  await expect.poll(async () => {
+    const [ball, bounds] = await Promise.all([orb.boundingBox(), panel.boundingBox()])
+    return Math.abs(ball!.x - bounds!.x - bounds!.width - 12)
+  }).toBeLessThanOrEqual(2)
+
+  const initial = (await orb.boundingBox())!
+  await page.mouse.move(initial.x + initial.width / 2, initial.y + initial.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(initial.x + initial.width / 2, 270, { steps: 6 })
+  await expect.poll(async () => (await panel.boundingBox())!.y).toBeLessThan(60)
+  await page.mouse.move(300, 270, { steps: 10 })
+  await page.mouse.up()
+
+  await expect.poll(async () => {
+    const ball = (await orb.boundingBox())!
+    return Math.abs(ball.x + ball.width / 2 - 300)
+  }).toBeLessThanOrEqual(2)
+  await expect(panel).toBeVisible()
+
+  await page.reload()
+  await expect.poll(async () => {
+    const ball = (await orb.boundingBox())!
+    return Math.abs(ball.x + ball.width / 2 - 300)
+  }).toBeLessThanOrEqual(2)
+  await page.getByRole('button', { name: '打开小罗盘' }).click()
+  const parked = (await orb.boundingBox())!
+  await page.mouse.move(parked.x + parked.width / 2, parked.y + parked.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(62, 270, { steps: 8 })
+  await page.mouse.up()
+
+  await expect(dock).toHaveAttribute('data-dock-side', 'left')
+  await expect.poll(async () => Math.abs((await orb.boundingBox())!.x - 12)).toBeLessThanOrEqual(2)
+  await expect.poll(async () => {
+    const [ball, bounds] = await Promise.all([orb.boundingBox(), panel.boundingBox()])
+    return Math.abs(bounds!.x - ball!.x - ball!.width - 12)
+  }).toBeLessThanOrEqual(2)
+  await expect(panel).toBeVisible()
+
+  await page.reload()
+  await expect(dock).toHaveAttribute('data-dock-side', 'left')
+  await expect.poll(async () => Math.round((await orb.boundingBox())!.x)).toBe(12)
+})

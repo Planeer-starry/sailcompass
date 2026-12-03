@@ -15,7 +15,7 @@
       <div v-for="(option, index) in matches" :id="optionId(index)" :key="option" role="option"
         class="suggestion-option" :data-active="index === active" :aria-selected="option === model"
         @pointermove="active = index" @mousedown.prevent @click="choose(index)">
-        <span data-option-label>{{ option }}</span><AppIcon v-if="option === model" name="check" />
+        <span>{{ option }}</span><AppIcon v-if="option === model" name="check" />
       </div>
     </template>
   </FieldPopover>
@@ -23,7 +23,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import { useFieldSelectionMotion } from '@/composables/useFieldSelectionMotion'
 import AppIcon from './AppIcon.vue'
 import FieldPopover from './FieldPopover.vue'
 
@@ -41,7 +40,6 @@ const input = ref<HTMLInputElement>()
 const open = ref(false)
 const showAll = ref(false)
 const active = ref(-1)
-const motion = useFieldSelectionMotion()
 const query = computed(() => model.value.trim().toLocaleLowerCase())
 const matches = computed(() => props.options.filter((value) =>
   showAll.value || value.toLocaleLowerCase().includes(query.value),
@@ -53,7 +51,6 @@ watch(matches, (items) => {
 })
 
 function toggle(): void {
-  motion.cancel()
   input.value?.focus()
   showAll.value = true
   active.value = -1
@@ -61,7 +58,6 @@ function toggle(): void {
 }
 
 function onInput(event: Event): void {
-  motion.cancel()
   model.value = (event.target as HTMLInputElement).value
   showAll.value = false
   active.value = -1
@@ -77,10 +73,8 @@ function showMatches(): void {
 function choose(index: number): void {
   const value = matches.value[index]
   if (!value) return
-  const source = document.getElementById(optionId(index))?.querySelector<HTMLElement>('[data-option-label]')
   model.value = value
   open.value = false
-  motion.transfer(source ?? null, () => input.value, value)
   input.value?.focus()
 }
 

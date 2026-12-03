@@ -82,6 +82,7 @@ import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 import { useComplianceGate } from '@/composables/useComplianceGate'
 import { useTaskStore } from '@/stores/task'
+import { downloadBlob } from '@/utils/downloadBlob'
 
 const props = defineProps<{
   taskId: string
@@ -189,17 +190,6 @@ function showToast(message: string, kind: 'success' | 'error' = 'success'): void
     toastMessage.value = ''
     toastTimer = null
   }, 4000)
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }
 
 /** 将导出的业务错误码映射为面向用户的中文提示；未知错误回退后端 message。 */

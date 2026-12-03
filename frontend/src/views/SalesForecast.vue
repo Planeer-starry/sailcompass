@@ -24,7 +24,7 @@
         </div>
         <div class="forecast-field">
           <span>预测周期</span>
-          <FieldSelect v-model="criteria.horizon_days" label="预测周期" :options="periods" shared-transition />
+          <FieldSelect v-model="criteria.horizon_days" label="预测周期" :options="periods" />
         </div>
         <label>类目或关键词 <small>可选</small>
           <input v-model.trim="criteria.query" class="field-control" placeholder="例如宠物出行" maxlength="120" />

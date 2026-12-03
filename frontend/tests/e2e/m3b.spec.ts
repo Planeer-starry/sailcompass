@@ -4,8 +4,8 @@ import { test, expect } from '@playwright/test'
 // 后端以 REPOSITORY_BACKEND=memory 启动、服务 frontend/dist，baseURL=http://127.0.0.1:8010。
 
 const RISKY_SELECT =
-  'tr.row-red select[data-row-key]:visible, tr.row-yellow select[data-row-key]:visible, ' +
-  '.compliance-card.level-red select[data-row-key]:visible, .compliance-card.level-yellow select[data-row-key]:visible'
+  'tr.row-red button[data-row-key]:visible, tr.row-yellow button[data-row-key]:visible, ' +
+  '.compliance-card.level-red button[data-row-key]:visible, .compliance-card.level-yellow button[data-row-key]:visible'
 
 test('1280 主场景：填写→生成→合规归零→导出 md/docx/pdf', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -43,8 +43,11 @@ test('1280 主场景：填写→生成→合规归零→导出 md/docx/pdf', asy
   const count = await risky.count()
   expect(count).toBeGreaterThan(0)
   for (let i = 0; i < count; i += 1) {
-    await risky.nth(i).selectOption('已整改')
-    await page.waitForTimeout(150)
+    const trigger = risky.nth(i)
+    await trigger.click()
+    const menuId = await trigger.getAttribute('aria-controls')
+    await page.locator(`[id="${menuId}"]`).getByRole('option', { name: '已整改', exact: true }).click()
+    await expect(trigger).toHaveText('已整改')
   }
   await expect(page.locator('.pending-bar')).toHaveCount(0, { timeout: 15000 })
   await page.screenshot({ path: '../docs/screenshots/M3/1280-report-compliance-cleared.png', fullPage: true })
