@@ -36,10 +36,10 @@
             <span class="nav-underline">{{ filter.label }}</span>
           </button>
         </div>
-        <label class="catalog-search">
+        <label class="catalog-search field-control">
           <AppIcon name="search" />
           <span class="visually-hidden">搜索 Skill</span>
-          <input v-model="query" type="search" placeholder="搜索名称、来源或功能" />
+          <input v-model="query" type="search" data-field-part placeholder="搜索名称、来源或功能" />
         </label>
       </div>
 

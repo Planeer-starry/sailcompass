@@ -5,6 +5,9 @@
         <h1 class="title">设置</h1>
         <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
       </div>
+      <AccountDrawerTrigger v-if="!legacySettings" class="action-button settings-action">
+        <AppIcon name="user" /> {{ session.user ? '查看账号' : '前往登录' }}
+      </AccountDrawerTrigger>
     </header>
 
     <section class="settings-links" aria-label="项目设置">
@@ -28,7 +31,6 @@
           : session.isAdmin ? '当前管理员账号暂未开通模型能力。'
           : '管理员登录后可调用已配置的模型。' }}
       </p>
-      <a class="action-button settings-action" href="#/account"><AppIcon name="user" /> {{ session.user ? '查看账号' : '前往登录' }}</a>
     </section>
     <template v-else>
       <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
@@ -178,6 +180,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'

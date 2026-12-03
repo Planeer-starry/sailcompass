@@ -5,26 +5,26 @@
     </summary>
     <section class="notification-panel" aria-label="通知">
       <h2>通知</h2>
-      <p v-if="loading" role="status">正在读取通知…</p>
-      <div v-else-if="!data && error" class="notification-actions">
+      <p v-if="loading && !data" role="status">正在读取通知…</p>
+      <div v-if="error" class="notification-actions">
         <p role="status">暂时无法读取通知。</p>
-        <button class="action-button" type="button" @click="load"><AppIcon name="refresh" /> 重试</button>
+        <button class="action-button" type="button" :disabled="marking" @click="refresh"><AppIcon name="refresh" /> 重试</button>
       </div>
-      <p v-else-if="!data?.items?.length">暂无通知。</p>
-      <ul v-else>
+      <p v-if="!loading && !error && !data?.items.length">暂无通知。</p>
+      <ul v-if="data?.items.length">
         <li v-for="item in data.items" :key="item.id">
           <strong>{{ item.title }}</strong><p>{{ item.message }}</p><small>{{ displayTime(item.created_at) }}</small>
-          <div class="notification-actions">
-            <RouterLink v-if="item.task_id" class="action-button" :to="`/report/${encodeURIComponent(item.task_id)}`" @click="close()">
+          <div v-if="item.task_id" class="notification-actions">
+            <RouterLink class="action-button" :to="`/report/${encodeURIComponent(item.task_id)}`" @click="close()">
               <AppIcon name="report" /> 查看报告
             </RouterLink>
-            <button v-if="!item.read" class="action-button" type="button" :disabled="Boolean(marking)" @click="mark(item.id)">
-              <AppIcon name="check" /> {{ marking === item.id ? '正在标记…' : '标记已读' }}
-            </button>
           </div>
         </li>
       </ul>
-      <p v-if="markError" class="problem" role="alert">标记失败，请重试。</p>
+      <div v-if="markError" class="notification-actions">
+        <p class="problem" role="alert">部分通知未能标为已读。</p>
+        <button class="action-button" type="button" :disabled="marking || loading" @click="markVisible">重试</button>
+      </div>
     </section>
   </details>
 </template>
@@ -39,11 +39,19 @@ import { displayTime } from '@/data/dashboard'
 
 const disclosure = ref<HTMLDetailsElement>()
 const trigger = ref<HTMLElement>()
-const marking = ref('')
+const marking = ref(false)
+const pendingReads = ref(new Set<string>())
 const markError = ref(false)
 const update = new AbortController()
-const { data, loading, error, load } = useDashboardResource(getNotifications)
-const unread = computed(() => data.value?.unread_count ?? 0)
+const { data, loading, error, load } = useDashboardResource(
+  (signal) => getNotifications(signal, disclosure.value?.open ? 50 : 8),
+  { keepPreviousData: true },
+)
+const unread = computed(() => {
+  if (!data.value) return 0
+  const pending = data.value.items.filter(({ id, read }) => !read && pendingReads.value.has(id)).length
+  return Math.max(0, data.value.unread_count - pending)
+})
 onMounted(load)
 onBeforeUnmount(() => update.abort())
 
@@ -53,23 +61,41 @@ function close(refocus = false): void {
 }
 
 function toggle(event: Event): void {
-  if ((event.currentTarget as HTMLDetailsElement).open && !marking.value && !loading.value) void load()
+  if ((event.currentTarget as HTMLDetailsElement).open) void refresh()
 }
 
-async function mark(id: string): Promise<void> {
-  if (marking.value || !data.value) return
-  marking.value = id
+async function refresh(): Promise<void> {
+  if (marking.value) return
+  await load()
+  if (!loading.value) await markVisible()
+}
+
+async function markVisible(): Promise<void> {
+  if (marking.value || !data.value || update.signal.aborted) return
+  const ids = [...new Set(data.value.items.filter(({ read }) => !read).map(({ id }) => id))]
   markError.value = false
+  if (!ids.length) return
+  marking.value = true
+  pendingReads.value = new Set(ids)
   try {
-    const response = await readNotification(id, update.signal)
-    if (!update.signal.aborted && data.value) data.value = {
-      unread_count: response.unread_count,
-      items: data.value.items.map((item) => item.id === id ? { ...item, read: true } : item),
+    for (const id of ids) {
+      try {
+        const { unread_count } = await readNotification(id, update.signal)
+        if (update.signal.aborted) return
+        data.value = {
+          unread_count,
+          items: data.value.items.map((item) => item.id === id ? { ...item, read: true } : item),
+        }
+      } catch {
+        if (update.signal.aborted) return
+        markError.value = true
+      } finally {
+        pendingReads.value.delete(id)
+      }
     }
-  } catch {
-    if (!update.signal.aborted) markError.value = true
   } finally {
-    marking.value = ''
+    pendingReads.value.clear()
+    marking.value = false
   }
 }
 </script>

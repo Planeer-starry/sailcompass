@@ -47,6 +47,7 @@
         </button>
       </header>
 
+      <ReportAutofill :key="route.fullPath" :available="canFillFromReport" :disabled="importing" :apply="applyReport" />
       <form v-if="!importing" ref="form" novalidate @submit.prevent="compareProducts">
         <div class="product-grid">
           <fieldset
@@ -77,6 +78,7 @@
                 <span class="source-label"><AppIcon name="link" /> 资料来源链接</span>
                 <span class="source-hint">选填，用于在对比结果中回看来源。</span>
                 <input
+                  class="field-control"
                   v-model="product.source"
                   type="url"
                   aria-label="资料来源链接"
@@ -94,6 +96,7 @@
             <label class="field">
               <span>商品名称 <span class="required">*</span></span>
               <input
+                class="field-control"
                 v-model="product.name"
                 type="text"
                 maxlength="100"
@@ -111,6 +114,7 @@
               <label class="field">
                 <span>报价</span>
                 <input
+                  class="field-control"
                   v-model="product.price"
                   type="text"
                   :inputmode="product.currency === 'JPY' ? 'numeric' : 'decimal'"
@@ -120,12 +124,10 @@
                   :aria-describedby="fieldErrors[product.id]?.price ? `compare-price-error-${product.id}` : undefined"
                 />
               </label>
-              <label class="field">
+              <div class="field">
                 <span>币种</span>
-                <select v-model="product.currency">
-                  <option v-for="currency in COMPETITOR_CURRENCIES" :key="currency" :value="currency">{{ currency }}</option>
-                </select>
-              </label>
+                <FieldSelect v-model="product.currency" label="币种" :options="currencyOptions" />
+              </div>
             </div>
             <p v-if="fieldErrors[product.id]?.price" :id="`compare-price-error-${product.id}`" class="field-error">
               {{ fieldErrors[product.id]?.price }}
@@ -133,11 +135,11 @@
 
             <label class="field">
               <span>核心规格</span>
-              <textarea v-model="product.specs" rows="2" maxlength="240" placeholder="例如：容量、材质、重量"></textarea>
+              <textarea v-model="product.specs" class="field-control" rows="2" maxlength="240" placeholder="例如：容量、材质、重量"></textarea>
             </label>
             <label class="field">
               <span>主要卖点</span>
-              <textarea v-model="product.sellingPoints" rows="2" maxlength="240" placeholder="例如：防漏杯盖、双层隔热"></textarea>
+              <textarea v-model="product.sellingPoints" class="field-control" rows="2" maxlength="240" placeholder="例如：防漏杯盖、双层隔热"></textarea>
             </label>
           </fieldset>
         </div>
@@ -247,14 +249,22 @@ import { COMPETITOR_CURRENCIES, type ComparisonProduct, type ComparisonRequest }
 import { getTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import CompetitorAnalysis from '@/components/workbench/CompetitorAnalysis.vue'
 import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import { formatPrice, priceInMinorUnits, sourceUrl, type ProductDraft } from '@/data/competitorProducts'
+import { fillReportBlanks, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { isSerialWorkflow, LEGACY_STAGE_LABELS, reportStages, STAGE_LABELS } from '@/data/reportWorkflow'
 import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 const MAX_COMPETITORS = 4
+const currencyNames = {
+  USD: '美元', EUR: '欧元', GBP: '英镑', JPY: '日元',
+  CAD: '加元', AUD: '澳元', CNY: '人民币', HKD: '港币',
+}
+const currencyOptions = COMPETITOR_CURRENCIES.map((value) => ({ value, label: value + ' · ' + currencyNames[value] }))
 
 interface PriceGap {
   label: string
@@ -288,6 +298,10 @@ function blankProduct(): ProductDraft {
 }
 
 const products = ref<ProductDraft[]>([blankProduct(), blankProduct()])
+const canFillFromReport = computed(() => {
+  const own = products.value[0]
+  return [own.name, own.specs, own.sellingPoints].some((value) => !value.trim())
+})
 const submitted = ref(false)
 const result = ref<{ kind: 'manual' | 'example'; items: ComparisonItem[]; comparison: ComparisonRequest } | null>(null)
 const form = ref<HTMLFormElement | null>(null)
@@ -307,7 +321,7 @@ const overflowFields = computed(() => {
     { label: '商品名称', value: info.product, limit: 100 },
     { label: '核心规格', value: info.params, limit: 240 },
     { label: '主要卖点', value: info.selling_points, limit: 240 },
-  ].filter(({ value, limit }) => value.trim().length > limit)
+  ].filter(({ value, limit }) => value?.trim().length > limit)
 })
 const importedSections = computed(() => {
   const task = sourceReport.value
@@ -315,15 +329,24 @@ const importedSections = computed(() => {
     .map((key) => ({ key, content: task.sections[key] ?? '' })).filter(({ content }) => content) : []
 })
 
-function applyImport(info: TaskInfo): void {
-  const own = blankProduct()
-  own.name = info.product.trim().slice(0, 100)
-  own.specs = info.params.trim().slice(0, 240)
-  own.sellingPoints = info.selling_points.trim().slice(0, 240)
-  products.value[0] = own
-  importedInfo.value = info
-  result.value = null
-  submitted.value = false
+function applyImport(info: TaskInfo, task: Task | null, linkSource = false): ReportFillResult {
+  const own = products.value[0]
+  const name = info.product.trim().slice(0, 100)
+  if (!reportMatchesProduct(own.name, name)) return 'different-product'
+  const filled = fillReportBlanks(own, {
+    name, specs: info.params?.trim().slice(0, 240), sellingPoints: info.selling_points?.trim().slice(0, 240),
+  })
+  if (filled || linkSource) {
+    importedInfo.value = info
+    sourceReport.value = task
+    result.value = null
+    submitted.value = false
+  }
+  return filled
+}
+
+function applyReport(task: Task): ReportFillResult {
+  return applyImport(task.info, task)
 }
 
 watch([() => route.query.report, () => route.query.draft], async ([reportId, draft], _, onCleanup) => {
@@ -339,9 +362,10 @@ watch([() => route.query.report, () => route.query.draft], async ([reportId, dra
     try {
       const task = taskStore.current?.id === reportId ? taskStore.current : (await getTask(reportId, request.signal)).task
       if (request.signal.aborted) return
-      if (!task.info.product.trim()) throw new Error('Missing product')
-      sourceReport.value = task
-      applyImport(task.info)
+      if (task.id !== reportId || !task.info.product.trim()) throw new Error('Missing product')
+      if (applyImport(task.info, task, true) === 'different-product') {
+        importError.value = '来源报告的商品与当前自家商品不同，已保留表单资料。'
+      }
     } catch {
       if (!request.signal.aborted) importError.value = '报告资料读取失败，可返回原报告重试或手动录入。'
     } finally {
@@ -349,7 +373,11 @@ watch([() => route.query.report, () => route.query.draft], async ([reportId, dra
     }
   } else if (draft === '1') {
     const info = prefillStore.comparisonDraft
-    if (info) applyImport(info)
+    if (info) {
+      if (applyImport(info, null, true) === 'different-product') {
+        importError.value = '工作台草稿的商品与当前自家商品不同，已保留表单资料。'
+      }
+    }
     else importError.value = '此页面已失去工作台草稿，可返回工作台重新导入或手动录入。'
   }
 }, { immediate: true })
@@ -547,28 +575,13 @@ function showExample(): void {
   font-weight: 650;
 }
 
-.field input,
-.field select,
-.field textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--h-control);
-  padding: 8px 10px;
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font: inherit;
+.field > .field-control {
   scroll-margin-top: calc(var(--topbar-h) + var(--sp-4));
-}
-
-.field textarea {
-  resize: vertical;
 }
 
 .price-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(78px, 100px);
+  grid-template-columns: minmax(0, 1fr) minmax(min(42%, 112px), 138px);
   gap: var(--sp-3);
 }
 

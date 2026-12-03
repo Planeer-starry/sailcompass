@@ -5,7 +5,7 @@
         <span class="workspace-emblem"><AppIcon :name="page.icon" /></span>
         <div class="workspace-heading"><h1>{{ page.title }}</h1><p>{{ page.description }}</p></div>
       </div>
-      <RouterLink class="button primary" :to="{ name: 'Workbench', query: { section } }"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
+      <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
     <template v-if="section === 'product'">
@@ -22,11 +22,13 @@
           <template v-else>
             <p>按最近 {{ tasks.length }} 份报告中的创建日期统计。</p>
             <ol class="week-bars">
-              <li v-for="day in reportWeek" :key="day.date">
+              <li v-for="(day, index) in reportWeek" :key="day.date" :data-selected="selectedReportDay === index"
+                @pointerenter="selectReportDay($event, index)" @click="selectedReportDay = index">
                 <span class="bar-track"><span :style="{ height: day.height + '%' }"></span><strong>{{ day.count }}</strong></span>
                 <time :datetime="day.date">{{ day.label }}</time>
               </li>
             </ol>
+            <TrendDateSlider v-model="selectedReportDay" :max="reportWeek.length - 1" :value-text="reportDayLabel" />
           </template>
         </section>
         <section class="panel product-status bento-card" aria-labelledby="product-status-title">
@@ -52,7 +54,11 @@
         </header>
         <p v-if="overview?.demo" class="tag">示例数据</p>
         <TrendChart v-bind="overview?.trend" :status="trendStatus"
-          :empty-message="trendLoading ? '正在读取市场趋势…' : trendError ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'" />
+          :empty-message="trendLoading ? '正在读取市场趋势…' : trendError ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'">
+          <template v-if="overview && !overview.demo && !trendLoading && !trendError" #empty>
+            <GenerationPrompt message="市场机会指数来自已完成并评分的报告。" action="去分析市场" :to="workbenchTarget" />
+          </template>
+        </TrendChart>
       </section>
       <section class="panel categories bento-card" aria-labelledby="hub-categories">
         <h2 id="hub-categories"><AppIcon name="box" /> 最近分析的类目</h2>
@@ -80,8 +86,10 @@
         <div v-else-if="tasksError" class="empty-state" role="status">
           <p>暂时无法读取报告。</p><button class="button" type="button" @click="loadTasks">重试</button>
         </div>
+        <GenerationPrompt v-else-if="taskData && !tasks.length" message="还没有报告，生成后可在这里查看。"
+          :action="page.action" :to="workbenchTarget" />
         <div v-else-if="!visibleTasks.length" class="empty-state">
-          <p>{{ tasks.length ? '这个筛选条件下暂无报告。' : '生成一份出海报告，即可在这里查看。' }}</p>
+          <p>这个筛选条件下暂无报告。</p>
         </div>
         <ul v-else class="task-list">
           <li v-for="item in visibleTasks" :key="item.id">
@@ -138,7 +146,9 @@ import { RouterLink } from 'vue-router'
 import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
+import TrendDateSlider from '@/components/dashboard/TrendDateSlider.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useMarketTrend } from '@/composables/useMarketTrend'
@@ -152,6 +162,7 @@ const pages = {
   compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', icon: 'shield' },
 } as const
 const page = computed(() => pages[props.section])
+const workbenchTarget = computed(() => ({ name: 'Workbench', query: { section: props.section } }))
 const ranges: TrendDays[] = [7, 30, 90]
 const period = ref<TrendDays>(30)
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'running', label: '进行中' }, { value: 'done', label: '已完成' }] as const
@@ -189,13 +200,15 @@ const metrics = computed(() => [
   { label: '覆盖类目', value: new Set(tasks.value.map(({ info }) => info.category?.trim()).filter(Boolean)).size, icon: 'box' },
 ] as const)
 const dateKey = (date: Date) => date.toLocaleDateString('sv-SE')
+const REPORT_WEEK_LENGTH = 7
+const selectedReportDay = ref(REPORT_WEEK_LENGTH - 1)
 const reportWeek = computed(() => {
   const totals = new Map<string, number>()
   for (const task of tasks.value) {
     const date = dateKey(taskDate(task))
     totals.set(date, (totals.get(date) ?? 0) + 1)
   }
-  const points = Array.from({ length: 7 }, (_, index) => {
+  const points = Array.from({ length: REPORT_WEEK_LENGTH }, (_, index) => {
     const date = new Date()
     date.setDate(date.getDate() - 6 + index)
     const key = dateKey(date)
@@ -204,6 +217,14 @@ const reportWeek = computed(() => {
   const max = Math.max(1, ...points.map(({ count }) => count))
   return points.map((point) => ({ ...point, height: point.count / max * 76 }))
 })
+const reportDayLabel = computed(() => {
+  const day = reportWeek.value[selectedReportDay.value]
+  return day ? `${day.date} · ${day.count} 份报告` : ''
+})
+
+function selectReportDay(event: PointerEvent, index: number): void {
+  if (event.pointerType !== 'touch') selectedReportDay.value = index
+}
 
 onMounted(loadTasks)
 watch([() => props.section, period], ([section]) => {
@@ -258,7 +279,10 @@ p, small { color: var(--c-ink-2); }
 .product-metrics dd { font-size: 25px; font-weight: 750; }
 .metric-emblem { display: grid; flex: none; place-items: center; width: 37px; height: 37px; border-radius: 50%; background: linear-gradient(140deg,#e2f3ff,#c4dfff); color: var(--c-primary); }
 .week-bars { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: var(--sp-2); padding: var(--sp-3) 2px 0; list-style: none; }
-.week-bars li { display: grid; justify-items: center; min-width: 0; gap: var(--sp-1); }
+.week-bars li { display: grid; justify-items: center; min-width: 0; gap: var(--sp-1); border-radius: var(--r-control); cursor: crosshair; }
+.week-bars li[data-selected="true"] { background: var(--bento-tint); }
+.week-bars li[data-selected="true"] .bar-track { border-bottom-color: var(--c-primary); }
+.week-bars li[data-selected="true"] time { color: var(--c-primary); font-weight: 750; }
 .week-bars time { color: var(--c-ink-2); font-size: 12px; white-space: nowrap; }
 .bar-track { position: relative; display: flex; align-items: end; justify-content: center; width: min(100%,28px); height: 135px; border-bottom: 1px solid #c5ddf5; }
 .bar-track span { position: absolute; inset-inline: 0; bottom: 0; border-radius: 5px 5px 0 0; background: linear-gradient(#408fee,#b4ddfc); }

@@ -57,8 +57,8 @@ export const getActivity = (limit: number, cursor: string | null, signal: AbortS
   get<{ items: Activity[]; next_cursor: string | null }>(
     `/api/v1/dashboard/activity?limit=${limit}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, { signal },
   )
-export const getNotifications = (signal: AbortSignal) =>
-  get<{ items: Notification[]; unread_count: number }>('/api/v1/notifications?limit=8', { signal })
+export const getNotifications = (signal: AbortSignal, limit = 8) =>
+  get<{ items: Notification[]; unread_count: number }>(`/api/v1/notifications?limit=${limit}`, { signal })
 export const readNotification = (id: string, signal: AbortSignal) =>
   patch<{ unread_count: number }>(`/api/v1/notifications/${encodeURIComponent(id)}/read`, { read: true }, { signal })
 export const getStrategies = (signal: AbortSignal) =>

@@ -5,5 +5,6 @@ import router from './router'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/action-motion.css'
+import './styles/field-controls.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')

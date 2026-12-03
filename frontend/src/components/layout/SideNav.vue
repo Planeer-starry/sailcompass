@@ -5,7 +5,7 @@
         :data-joined="highlight.joined"
         :style="{
           '--rail-highlight-x': `${highlight.left}px`,
-          '--rail-highlight-y': `${highlight.top + pull * 7}px`,
+          '--rail-highlight-y': `${highlight.top}px`,
           inlineSize: `${highlight.width}px`,
           blockSize: `${highlight.height}px`,
         }"
@@ -25,7 +25,11 @@
       </li>
     </ul>
     <details ref="toolsMenu" class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)" @toggle="measureHighlight">
-      <summary class="nav-link nav-underlined"><AppIcon name="menu" /> <span class="nav-underline">更多工具</span> <AppIcon class="summary-arrow" name="chevron" /></summary>
+      <summary class="nav-link nav-underlined" @click="nudgeToolsArrow">
+        <AppIcon name="menu" />
+        <span class="nav-underline">更多工具</span>
+        <AppIcon class="summary-arrow" name="chevron" />
+      </summary>
       <ul class="nav-list">
         <li v-for="link in toolLinks" :key="link.to">
           <RouterLink class="nav-link nav-underlined" :to="link.to" :data-rail-active="activePage === link.to ? '' : undefined">
@@ -56,7 +60,6 @@ import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
-withDefaults(defineProps<{ pull?: number }>(), { pull: 0 })
 const primaryLinks = [navGroups[0].links[0], reportEntries[0], ...reportHubLinks, reportEntries[4]]
 const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link.to !== '/compare')
 const rail = ref<HTMLElement | null>(null)
@@ -86,6 +89,21 @@ function measureHighlight(): void {
   }
 }
 
+let arrowMotion: Animation | undefined
+function nudgeToolsArrow(event: MouseEvent): void {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const arrow = (event.currentTarget as HTMLElement).querySelector('.summary-arrow')
+  if (!arrow || typeof arrow.animate !== 'function') return
+  const current = getComputedStyle(arrow).translate
+  arrowMotion?.cancel()
+  arrowMotion = arrow.animate([
+    { translate: current === 'none' ? '0px' : current, easing: 'cubic-bezier(.2,.8,.3,1)' },
+    { translate: '5px', offset: .27, easing: 'cubic-bezier(.22,.85,.34,1)' },
+    { translate: '-.65px', offset: .78 },
+    { translate: '0px' },
+  ], { duration: 270 })
+}
+
 let resize: ResizeObserver | undefined
 onMounted(() => {
   measureHighlight()
@@ -95,7 +113,10 @@ onMounted(() => {
   if (toolsMenu.value) resize.observe(toolsMenu.value)
 })
 watch(activePage, measureHighlight, { flush: 'post' })
-onBeforeUnmount(() => resize?.disconnect())
+onBeforeUnmount(() => {
+  resize?.disconnect()
+  arrowMotion?.cancel()
+})
 </script>
 
 <style scoped>
@@ -265,6 +286,9 @@ onBeforeUnmount(() => resize?.disconnect())
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .summary-arrow { transition: transform 210ms var(--ease-arrive) 72ms; }
+  [data-rail-active] .nav-underline { animation: rail-label-enter 290ms var(--ease-spring); }
+
   .rail-highlight {
     transition: transform 350ms var(--ease-arrive), inline-size 260ms var(--ease-arrive),
       block-size 260ms var(--ease-arrive), border-radius 260ms var(--ease-arrive), opacity 150ms ease;
@@ -272,6 +296,11 @@ onBeforeUnmount(() => resize?.disconnect())
 
   .rail-highlight::before, .rail-highlight::after { transition: opacity 240ms var(--ease-arrive); }
   .rail-highlight-enter-from, .rail-highlight-leave-to { opacity: 0; }
+}
+
+@keyframes rail-label-enter {
+  from { transform: translateX(-4px); opacity: .64; }
+  to { transform: none; opacity: 1; }
 }
 
 </style>

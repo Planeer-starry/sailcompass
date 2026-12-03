@@ -1,6 +1,7 @@
 """任务仓储：Protocol 接口 + 内存实现 + SQLModel 实现 + 单例工厂 + llm_call 记录。"""
 import copy
 import hashlib
+import threading
 import time
 from contextlib import contextmanager
 from typing import Optional, Protocol
@@ -61,6 +62,8 @@ class TaskRepository(Protocol):
     def create_task(self, owner_id: str = "") -> str: ...
 
     def get_task(self, task_id: str) -> Optional[dict]: ...
+
+    def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str: ...
 
     def update_task(self, task_id: str, **kwargs) -> None: ...
 
@@ -463,6 +466,8 @@ class MemoryRepository:
     """纯内存实现：进程重启即清空。"""
 
     def __init__(self) -> None:
+        # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
+        self._lock = threading.RLock()
         self._tasks: dict[str, dict] = {}
         self.llm_calls: list[dict] = []
         self._images: list[dict] = []
@@ -753,7 +758,7 @@ class MemoryRepository:
 
     def get_task(self, task_id: str) -> Optional[dict]:
         task = self._tasks.get(task_id)
-        if task is None:
+        if task is None or task.get("deleted_at", 0):
             return None
         info = _default_info()
         info.update(task["info"])
@@ -778,6 +783,22 @@ class MemoryRepository:
             "opportunity_reason": task.get("opportunity_reason", ""),
             "opportunity_recommendation": task.get("opportunity_recommendation", ""),
         }
+
+    def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str:
+        """软删除任务：归属 + 状态 + 写 deleted_at 在同一把锁内原子完成。
+
+        返回 "deleted" / "not_found"（不存在、已删或非本人）/ "busy"（非 done/failed）。
+        """
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None or task.get("deleted_at", 0):
+                return "not_found"
+            if owner_id is not None and task.get("owner_id", "") != owner_id:
+                return "not_found"
+            if task.get("status") not in ("done", "failed"):
+                return "busy"
+            task["deleted_at"] = time.time()
+            return "deleted"
 
     def _append_one(self, task: dict, key: str, value) -> None:
         result = task["result"]
@@ -1030,7 +1051,8 @@ class MemoryRepository:
         items = [
             (task_id, task)
             for task_id, task in self._tasks.items()
-            if owner_id is None or task.get("owner_id", "") == owner_id
+            if not task.get("deleted_at", 0)
+            and (owner_id is None or task.get("owner_id", "") == owner_id)
         ]
         ordered = sorted(items, key=lambda item: item[1]["created"], reverse=True)[:count]
         tasks = []
@@ -1529,7 +1551,7 @@ class SqlRepository:
     def get_task(self, task_id: str) -> Optional[dict]:
         with self._session() as session:
             task = session.get(Task, task_id)
-            if task is None:
+            if task is None or (task.deleted_at or 0) > 0:
                 return None
             section_rows = session.exec(
                 select(TaskSection).where(TaskSection.task_id == task_id)
@@ -1598,6 +1620,20 @@ class SqlRepository:
                 "opportunity_reason": task.opportunity_reason or "",
                 "opportunity_recommendation": task.opportunity_recommendation or "",
             }
+
+    def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str:
+        """软删除任务：归属校验 + 状态校验 + 写 deleted_at 在同一事务内完成。"""
+        with self._session() as session:
+            task = session.get(Task, task_id)
+            if task is None or (task.deleted_at or 0) > 0:
+                return "not_found"
+            if owner_id is not None and (task.owner_id or "") != owner_id:
+                return "not_found"
+            if task.status not in ("done", "failed"):
+                return "busy"
+            task.deleted_at = time.time()
+            session.add(task)
+        return "deleted"
 
     def _clear_result(self, session: Session, task: Task) -> None:
         for row in session.exec(
@@ -1951,7 +1987,7 @@ class SqlRepository:
     def list_tasks(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         count = _clamp_limit(limit)
         with self._session() as session:
-            stmt = select(Task)
+            stmt = select(Task).where(Task.deleted_at == 0)
             if owner_id is not None:
                 stmt = stmt.where(Task.owner_id == owner_id)
             rows = session.exec(

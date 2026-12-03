@@ -1,5 +1,3 @@
-import { reportEntries, reportHubLinks } from '@/data/dashboard'
-
 export const settingsLink = { to: '/settings', label: '设置', icon: 'settings' } as const
 export const plansLink = { to: '/plans', label: '专业版', icon: 'spark' } as const
 export const skillsLink = { to: '/settings/skills', label: '项目 Skill', icon: 'book' } as const
@@ -32,17 +30,6 @@ export const navGroups = [
     ],
   },
 ] as const
-
-export const scrollPages = [
-  navGroups[0].links[0],
-  reportEntries[0],
-  ...reportHubLinks,
-  navGroups[0].links[1],
-  ...navGroups[1].links.slice(1),
-  ...navGroups[2].links.slice(0, 2),
-  plansLink,
-  settingsLink,
-]
 
 export function isReportDetail(link: string, path?: string, section?: unknown): boolean {
   if (path === '/report' || path === '/drafts') return link === '/products'

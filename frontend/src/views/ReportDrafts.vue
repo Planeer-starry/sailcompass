@@ -11,7 +11,8 @@
     <p v-if="checking" class="panel bento-card" role="status">正在确认账号…</p>
     <template v-else>
       <p v-if="notice" class="panel bento-card" role="status">{{ notice }}</p>
-      <p v-if="!items.length && !notice" class="panel empty bento-card">草稿箱还是空的。编辑报告资料时会自动保存。</p>
+      <GenerationPrompt v-if="!items.length && !notice" message="编辑报告资料时会自动保存草稿。"
+        action="去填写报告资料" :to="{ name: 'Workbench' }" />
       <ul v-if="items.length" class="items">
         <li v-for="draft in items" :key="draft.id" class="panel row bento-card">
           <AppIcon class="item-icon" name="report" />
@@ -39,6 +40,7 @@
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { draftPrefix, listReportDrafts, removeReportDraft, type ReportDraft } from '@/data/reportDrafts'
 
@@ -93,7 +95,6 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 .panel { padding: var(--sp-4);  }
-.empty { padding: var(--sp-8); text-align: center; color: var(--c-ink-2); }
 .summary { flex: 1 1 230px; min-width: 0; }
 .summary h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .summary p, time { color: var(--c-ink-2); }

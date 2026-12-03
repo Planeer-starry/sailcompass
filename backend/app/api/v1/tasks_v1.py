@@ -8,7 +8,7 @@ import threading
 import time
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from fastapi.responses import StreamingResponse
 
 from ...agents import llm_config
@@ -387,3 +387,28 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
     except ValueError as e:
         raise ApiError("VALIDATION_ERROR", str(e), 400)
     raise ApiError("VALIDATION_ERROR", "不支持的导出格式", 400)
+
+@router.delete("/api/v1/tasks/{task_id}", status_code=204)
+def delete_task_v1(task_id: str, request: Request):
+    """删除本人 done/failed 报告（软删除）：成功 204。
+
+    - 访客（未登录）401 AUTH_REQUIRED；失效会话由 viewer 抛 401 SESSION_EXPIRED；
+    - 不存在 / 非本人 / 重复删除 404 NOT_FOUND；
+    - 生成中或与重试并发占用 409 TASK_BUSY。
+    归属、状态与写 deleted_at 由仓储在同一事务/锁内完成；忙标记与重试复用同一把任务级锁。
+    """
+    identity = viewer(request)
+    if identity == "visitor":
+        raise ApiError("AUTH_REQUIRED", "请先登录后再删除报告", 401)
+    owner = owner_scope(request)
+    if not try_begin_retry(task_id):
+        raise ApiError("TASK_BUSY", "该报告正在生成或处理中，请稍后再试", 409)
+    try:
+        result = get_repository().delete_task(task_id, owner_id=owner)
+    finally:
+        end_retry(task_id)
+    if result == "not_found":
+        raise ApiError("NOT_FOUND", "任务不存在", 404)
+    if result == "busy":
+        raise ApiError("TASK_BUSY", "报告正在生成或处理中，请稍后再试", 409)
+    return Response(status_code=204)

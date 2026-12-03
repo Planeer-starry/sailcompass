@@ -43,53 +43,34 @@
 
     <div class="field">
       <label class="field-label" for="pf-category">产品种类</label>
-      <select id="pf-category" class="control" :value="modelValue.category" @change="onSelect('category', $event)">
-        <option value="">{{ RECOMMEND_CATEGORY }}</option>
-        <option v-for="category in catalog.categories" :key="category" :value="category">
-          {{ category }}
-        </option>
-      </select>
-      <p class="field-help">拿不准就选「{{ RECOMMEND_CATEGORY }}」</p>
+      <FieldSelect input-id="pf-category" label="产品种类" described-by="pf-category-help"
+        :model-value="modelValue.category" :options="categoryOptions"
+        :menu-max-height="320" :menu-max-width="540" shared-transition @update:model-value="patch('category', $event)" />
+      <p id="pf-category-help" class="field-help">拿不准就选「{{ RECOMMEND_CATEGORY }}」</p>
     </div>
 
     <div class="field-row">
       <div class="field">
         <label class="field-label" for="pf-platform">目标平台</label>
-        <select id="pf-platform" class="control" :value="modelValue.platform" @change="onSelect('platform', $event)">
-          <option value="">未选（按站点推断）</option>
-          <optgroup v-for="group in catalog.platforms" :key="group.group" :label="group.group">
-            <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
-          </optgroup>
-        </select>
-        <p class="field-help">在哪个渠道卖，例如 Amazon</p>
+        <FieldSelect input-id="pf-platform" label="目标平台" described-by="pf-platform-help"
+          :model-value="modelValue.platform" :options="platformOptions" :menu-max-height="320"
+          shared-transition @update:model-value="patch('platform', $event)" />
+        <p id="pf-platform-help" class="field-help">在哪个渠道卖，例如 Amazon</p>
       </div>
       <div class="field">
         <label class="field-label" for="pf-market">目标站点 / 市场</label>
-        <select id="pf-market" class="control" :value="modelValue.market" @change="onSelect('market', $event)">
-          <option value="">未选</option>
-          <optgroup v-for="group in catalog.markets" :key="group.group" :label="group.group">
-            <option v-for="item in group.items" :key="item" :value="item">{{ item }}</option>
-          </optgroup>
-        </select>
-        <p class="field-help">卖给哪个国家或地区，例如美国</p>
+        <FieldSelect input-id="pf-market" label="目标站点 / 市场" described-by="pf-market-help"
+          :model-value="modelValue.market" :options="marketOptions" :menu-max-height="320"
+          shared-transition @update:model-value="patch('market', $event)" />
+        <p id="pf-market-help" class="field-help">卖给哪个国家或地区，例如美国</p>
       </div>
     </div>
 
     <fieldset class="field languages">
-      <legend class="field-label">目标语言</legend>
-      <div class="lang-grid">
-        <label v-for="lang in catalog.languages" :key="lang.value" class="lang-option">
-          <input
-            type="checkbox"
-            :value="lang.value"
-            :checked="isSelected(lang.value)"
-            :disabled="!isSelected(lang.value) && atLimit"
-            @change="toggleLanguage(lang.value)"
-          />
-          <span>{{ lang.zh }}</span>
-        </label>
-      </div>
-      <p class="field-help">最多选 3 种（已选 {{ modelValue.languages.length }}/{{ MAX_LANGUAGES }}）</p>
+      <legend class="field-label">目标语言（最多 {{ MAX_LANGUAGES }} 种，已选 {{ modelValue.languages.length }}/{{ MAX_LANGUAGES }}）</legend>
+      <LanguageChips :languages="catalog.languages" :selected="modelValue.languages"
+        :limit="MAX_LANGUAGES" @toggle="toggleLanguage" />
+      <p v-if="atLimit" class="field-help">已达到 {{ MAX_LANGUAGES }} 种语言上限，取消一个后可再选。</p>
     </fieldset>
 
     <div class="actions">
@@ -119,7 +100,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import type { CatalogGroup } from '@/api/endpoints/catalog'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
+import LanguageChips from '@/components/common/LanguageChips.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useCatalogStore } from '@/stores/catalog'
 
@@ -137,6 +121,12 @@ const emit = defineEmits<{
 }>()
 
 const catalog = useCatalogStore()
+const categoryOptions = computed(() => [
+  { value: '', label: RECOMMEND_CATEGORY },
+  ...catalog.categories.map((value) => ({ value, label: value })),
+])
+const platformOptions = computed(() => groupedOptions(catalog.platforms, '未选（按站点推断）'))
+const marketOptions = computed(() => groupedOptions(catalog.markets, '未选'))
 const error = ref('')
 const clearOpen = ref(false)
 const productRef = ref<HTMLInputElement | null>(null)
@@ -172,10 +162,6 @@ const params = computed({
 
 const atLimit = computed(() => props.modelValue.languages.length >= MAX_LANGUAGES)
 
-function isSelected(value: string): boolean {
-  return props.modelValue.languages.includes(value)
-}
-
 function toggleLanguage(value: string): void {
   const selected = props.modelValue.languages
   if (selected.includes(value)) {
@@ -188,8 +174,11 @@ function toggleLanguage(value: string): void {
   }
 }
 
-function onSelect(key: 'category' | 'platform' | 'market', event: Event): void {
-  patch(key, (event.target as HTMLSelectElement).value)
+function groupedOptions(groups: CatalogGroup[], initialLabel: string) {
+  return [
+    { value: '', label: initialLabel },
+    ...groups.flatMap(({ group, items }) => items.map((value) => ({ value, label: value, group }))),
+  ]
 }
 
 async function onSubmit(): Promise<void> {
@@ -310,36 +299,6 @@ function confirmClear(): void {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.lang-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: var(--sp-2);
-}
-
-.lang-option {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-control);
-  padding: var(--sp-2);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-control);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  cursor: pointer;
-}
-
-.lang-option:has(input:checked) {
-  border-color: var(--c-primary);
-  background: var(--c-selected);
-}
-
-.lang-option:has(input:disabled) {
-  color: var(--c-ink-2);
-  background: var(--c-disabled);
-  cursor: not-allowed;
 }
 
 .actions {

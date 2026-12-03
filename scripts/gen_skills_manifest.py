@@ -26,8 +26,8 @@ SKILL_SOURCES: dict[str, str] = {
     "model-routing": "fal-ai-community/skills",
     "market-localized-copy": "本项目自建",
     "translate-materials": "本项目自建",
-    # M16 加入的两个市场分析 skill（npx 安装失败，来源如实标注）
-    "market-opportunity-scout": "按官方发布描述还原（npx 安装未成功）",
+    # M20 换成真实原文的 scanner（scout 官方原文已不可得，已移除）
+    "market-opportunity-scanner": "codejunkie99/prompt-skills（真实原文 26 行）",
     "agency-trend-researcher": "sammysparks000/skillshare（官方 GitHub 取真实 SKILL.md）",
 }
 
@@ -72,9 +72,9 @@ SKILL_USAGE: dict[str, list[dict[str, str]]] = {
             "endpoint": "POST /api/v1/translate",
         },
     ],
-    "market-opportunity-scout": [
+    "market-opportunity-scanner": [
         {
-            "feature": "市场机会五维评分（需求信号/竞争空间/可验证性/证据质量/风险可控）",
+            "feature": "市场机会五维评分（需求/竞争/时机/护城河/单位经济）",
             "prompt": "backend/app/agents/prompts/opportunity_score.md",
             "endpoint": "GET /api/v1/dashboard/overview",
         },

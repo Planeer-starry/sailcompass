@@ -8,10 +8,10 @@
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
-      <a class="account-link action-icon nav-underlined" href="#/account" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
+      <AccountDrawerTrigger class="account-link action-icon nav-underlined" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
         <span class="account-icon"><AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" /></span>
         <span class="nav-underline">{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
-      </a>
+      </AccountDrawerTrigger>
     </div>
   </header>
 </template>
@@ -23,6 +23,7 @@ import type { AccountUser } from '@/api/endpoints/account'
 import NotificationBell from '@/components/dashboard/NotificationBell.vue'
 import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import ModeBadge from './ModeBadge.vue'
+import AccountDrawerTrigger from './AccountDrawerTrigger.vue'
 
 defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean }>()
 </script>

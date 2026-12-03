@@ -16,6 +16,7 @@ const { routeState } = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: routeState }),
+  useRouter: () => ({ replace: vi.fn() }),
 }))
 
 import { getTask } from '@/api/endpoints/tasks'

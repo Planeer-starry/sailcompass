@@ -38,20 +38,21 @@
           <p v-if="recognitionNotice" role="status">{{ recognitionNotice }}</p>
         </details>
 
-        <form class="panel bento-card" @submit.prevent="verify">
+        <form ref="certificateForm" class="panel bento-card" @submit.prevent="verify">
           <h2>确认查询资料</h2>
           <div class="fields">
-            <label>证书类型
-              <select v-model="certificate.scheme"><option v-for="(label, key) in certificateSchemes" :key="key" :value="key">{{ label }}</option></select>
-            </label>
+            <div class="certificate-field">
+              <span>证书类型</span>
+              <FieldSelect v-model="certificate.scheme" label="证书类型" :options="schemeOptions" />
+            </div>
             <label>证书编号 / FCC ID
-              <input v-model.trim="certificate.number" maxlength="120" autocomplete="off" placeholder="保留字母、数字与连字符" />
+              <input id="certificate-number" v-model.trim="certificate.number" class="field-control" maxlength="120" autocomplete="off" placeholder="保留字母、数字与连字符" />
             </label>
-            <label>签发机构 <small>可选</small><input v-model.trim="certificate.issuer" maxlength="160" /></label>
-            <label>持有人 <small>可选</small><input v-model.trim="certificate.holder" maxlength="160" /></label>
-            <label class="full-row">商品型号或认证范围 <small>可选</small><input v-model.trim="certificate.model" maxlength="240" /></label>
-            <label>证面签发日期 <small>可选</small><input v-model="certificate.issued_on" type="date" /></label>
-            <label>证面截止日期 <small>可选</small><input v-model="certificate.expires_on" type="date" /></label>
+            <label>签发机构 <small>可选</small><input v-model.trim="certificate.issuer" class="field-control" maxlength="160" /></label>
+            <label>持有人 <small>可选</small><input v-model.trim="certificate.holder" class="field-control" maxlength="160" /></label>
+            <label class="full-row">商品型号或认证范围 <small>可选</small><input v-model.trim="certificate.model" class="field-control" maxlength="240" /></label>
+            <div class="certificate-field">证面签发日期 <small>可选</small><FieldDate v-model="certificate.issued_on" label="证面签发日期" /></div>
+            <div class="certificate-field">证面截止日期 <small>可选</small><FieldDate v-model="certificate.expires_on" label="证面截止日期" /></div>
           </div>
           <p v-if="printedDate" class="subpanel">{{ printedDate }}。联网结果以来源记录为准。</p>
           <div class="actions">
@@ -81,7 +82,8 @@
               <li v-for="(source, index) in lookupSources" :key="index"><a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a></li>
             </ul>
           </div>
-          <p v-else class="hint" role="status">{{ checking ? '正在查询来源记录并核对资料…' : '填写编号后可查询。也可以打开官方入口手动核对。' }}</p>
+          <p v-else-if="checking" class="hint" role="status">正在查询来源记录并核对资料…</p>
+          <p v-else-if="!lookupError" class="hint">填写证书编号后可在线查询记录和有效期。</p>
           <div class="subpanel">
             <h3>官方查询入口</h3>
             <ul v-if="portals.length" class="source-list">
@@ -100,20 +102,19 @@
             <legend>已核对项目</legend>
             <label v-for="item in manualChecks" :key="item.key"><input v-model="review.checked_fields" type="checkbox" :value="item.key" /> {{ item.label }}</label>
           </fieldset>
-          <label>人工结论
-            <select v-model="review.outcome">
-              <option value="inconclusive">材料不足，待复核</option><option value="consistent">已查资料一致</option><option value="inconsistent">发现不一致</option>
-            </select>
-          </label>
-          <label>依据链接 <small>可选</small><input v-model.trim="review.source_url" maxlength="2048" type="url" placeholder="签发机构或监管机构的 HTTPS 链接" /></label>
-          <label>复核说明 <small>可选</small><textarea v-model.trim="review.note" rows="3" maxlength="1000" placeholder="记录证书范围、差异或向签发机构核实的情况" /></label>
+          <div class="certificate-field">
+            <span>人工结论</span>
+            <FieldSelect v-model="review.outcome" label="人工结论" :options="reviewOptions" />
+          </div>
+          <label>依据链接 <small>可选</small><input v-model.trim="review.source_url" class="field-control" maxlength="2048" type="url" placeholder="签发机构或监管机构的 HTTPS 链接" /></label>
+          <label>复核说明 <small>可选</small><textarea v-model.trim="review.note" class="field-control" rows="3" maxlength="1000" placeholder="记录证书范围、差异或向签发机构核实的情况" /></label>
           <div class="actions">
             <button class="btn primary" type="submit" :disabled="saving">{{ saving ? '正在提交…' : '记录复核' }}</button>
             <button v-if="recordText" class="btn" type="button" @click="copyReview">复制复核记录</button>
           </div>
           <p v-if="reviewError" class="error" role="alert">{{ reviewError }}</p>
           <p v-if="reviewNotice" role="status">{{ reviewNotice }}</p>
-          <textarea v-if="showReviewText" :value="recordText" rows="6" readonly aria-label="复核记录原文" />
+          <textarea v-if="showReviewText" class="field-control" :value="recordText" rows="6" readonly aria-label="复核记录原文" />
         </form>
       </div>
     </div>
@@ -127,6 +128,8 @@ import {
   lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
 } from '@/api/endpoints/certificates'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldDate from '@/components/common/FieldDate.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import PhotoPicker from '@/components/common/PhotoPicker.vue'
 import { usePhotoRecognition } from '@/composables/usePhotoRecognition'
 import { certificateSchemes, httpsEvidence, matchLabels, officialSources, validityLabels } from '@/data/certificates'
@@ -143,12 +146,17 @@ const manualChecks = [
   { key: 'model_scope', label: '型号和适用范围' }, { key: 'validity', label: '有效状态' },
 ] as const
 const manualLabels = { consistent: '已查资料一致', inconsistent: '发现不一致', inconclusive: '材料不足，待复核' }
+const schemeOptions = (Object.keys(certificateSchemes) as CertificateFields['scheme'][])
+  .map((value) => ({ value, label: certificateSchemes[value] }))
+const reviewOptions = (['inconclusive', 'consistent', 'inconsistent'] as const)
+  .map((value) => ({ value, label: manualLabels[value] }))
 const review = reactive<Pick<CertificateReview, 'outcome' | 'checked_fields' | 'source_url' | 'note'>>({
   outcome: 'inconclusive', checked_fields: [], source_url: '', note: '',
 })
 const { photo, result: recognition, busy: recognizing, error: recognitionError, run: recognize, cancel: cancelRecognition } =
   usePhotoRecognition(recognizeCertificate, '当前服务尚未接通证书识别。请手动填入证书资料。', '证书')
 const cameraOpen = ref(false)
+const certificateForm = ref<HTMLFormElement>()
 const pdfInput = ref<HTMLInputElement>()
 const fileError = ref('')
 const recognitionNotice = ref('')
@@ -282,6 +290,10 @@ async function verify(): Promise<void> {
 async function recordReview(): Promise<void> {
   if (saving.value) return
   reviewNotice.value = reviewError.value = ''
+  if (certificateForm.value && !certificateForm.value.reportValidity()) {
+    reviewError.value = '请先更正证面日期。'
+    return
+  }
   if (!certificate.number && !certificate.holder) {
     reviewError.value = '请填写证书编号或持有人，便于识别这次复核。'
     return
@@ -345,11 +357,9 @@ summary { min-height:var(--h-control); line-height:var(--h-control); color:var(-
 summary .app-icon { margin-inline:var(--sp-1); }
 .fields,.outcomes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-3); }
 .full-row { grid-column:1 / -1; }
-label { display:grid; gap:var(--sp-1); min-width:0; font-weight:650; }
+label,.certificate-field { display:grid; gap:var(--sp-1); min-width:0; font-weight:650; }
 small,.hint,.subpanel,dt { color:var(--c-ink-2); }
-label small { font-weight:400; }
-input:not([type="checkbox"]),select,textarea { width:100%; min-width:0; min-height:var(--h-control); padding:var(--sp-2) var(--sp-3); border:1px solid var(--c-input-line); border-radius:var(--r-control); background:var(--c-card); color:var(--c-ink); font:inherit; }
-textarea { resize:vertical; }
+label small,.certificate-field small { font-weight:400; }
 .outcomes > div,.subpanel { display:grid; gap:var(--sp-1); padding:var(--sp-3); border-radius:var(--r-control); background:var(--c-bg); }
 .outcomes strong { color:var(--c-ink); }
 .details-list { display:grid; gap:var(--sp-1); }

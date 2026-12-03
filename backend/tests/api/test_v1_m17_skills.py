@@ -57,9 +57,26 @@ EXPECTED_USAGE = {
     "translate-materials": {
         "5 种材料类型的翻译规范": ("backend/app/agents/prompts/translate.md", "POST /api/v1/translate"),
     },
+    "market-opportunity-scanner": {
+        "市场机会五维评分（需求/竞争/时机/护城河/单位经济）": (
+            "backend/app/agents/prompts/opportunity_score.md",
+            "GET /api/v1/dashboard/overview",
+        ),
+    },
+    "agency-trend-researcher": {
+        "市场趋势研究框架（趋势识别/市场规模/竞争威胁）": (
+            "backend/app/agents/prompts/opportunity_score.md",
+            "GET /api/v1/dashboard/overview",
+        ),
+    },
 }
 
-ALLOWED_SOURCES = {"fal-ai-community/skills", "本项目自建"}
+ALLOWED_SOURCES = {
+    "fal-ai-community/skills",
+    "本项目自建",
+    "codejunkie99/prompt-skills（真实原文 26 行）",
+    "sammysparks000/skillshare（官方 GitHub 取真实 SKILL.md）",
+}
 GENERATED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
 ENDPOINT_RE = re.compile(r"^[A-Z]+ /\S+$")
 WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
