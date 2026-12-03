@@ -80,6 +80,19 @@
             <img :src="reference" alt="参考图预览" />
             <button type="button" class="ghost-btn" @click="clearReference">移除参考图</button>
           </figure>
+          <div class="ref-source" role="status" aria-label="参考来源">
+            <span class="ref-source-label">参考来源</span>
+            <span v-if="reference" class="ref-badge">用户上传</span>
+            <template v-else-if="photoSource.active">
+              <span class="ref-badge">拍照原图</span>
+              <button type="button" class="ghost-btn ref-clear" @click="clearPhotoSource">清除拍照原图参考</button>
+            </template>
+            <span v-else-if="count > 1" class="ref-badge">首图</span>
+            <span v-else class="ref-none">无</span>
+          </div>
+          <figure v-if="!reference && photoSource.previewUrl" class="ref-preview">
+            <img :src="photoSource.previewUrl" alt="拍照原图预览" />
+          </figure>
         </div>
 
         <button type="submit" class="primary-btn" :disabled="genPhase === 'loading' || reportLoading">
@@ -97,6 +110,7 @@
 
         <template v-else>
           <SuccessState :text="genNotice" />
+          <p v-if="degradedNote" class="degrade-note" role="alert">{{ degradedNote }}</p>
           <figure v-if="current" class="hero">
             <img :src="current.url" :alt="`${product || '产品'}生成图`" />
             <figcaption class="hero-meta">
@@ -181,6 +195,7 @@ import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
+import { usePhotoSourceStore } from '@/stores/photoSource'
 
 type GenPhase = 'idle' | 'loading' | 'done' | 'error'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
@@ -236,6 +251,14 @@ const galleryPhase = ref<GalleryPhase>('idle')
 const galleryError = ref('')
 const selectedIds = ref<Set<number>>(new Set())
 const batchNotice = ref('')
+
+const photoSource = usePhotoSourceStore()
+const degradedNote = ref('')
+
+/** 无手动参考且已拍照时生图携带拍照原图 id（后端字段为字符串）。 */
+const photoSourceRefId = computed(() =>
+  reference.value || photoSource.sourceAssetId === null ? '' : String(photoSource.sourceAssetId),
+)
 
 const productMismatch = computed(() => Boolean(imported.value && product.value.trim() && product.value.trim() !== imported.value.product))
 const canAppend = computed(() => Boolean(
@@ -311,6 +334,7 @@ async function onGenerate(): Promise<void> {
   genPhase.value = 'loading'
   genError.value = ''
   current.value = null
+  degradedNote.value = ''
   try {
     const res = await generateImages({
       product: product.value.trim(),
@@ -318,12 +342,14 @@ async function onGenerate(): Promise<void> {
       scene: scene.value,
       description: description.value.trim() || undefined,
       reference_image: reference.value || undefined,
+      source_asset_id: photoSourceRefId.value || undefined,
       count: count.value,
     })
     const first = res.images.find((item) => typeof item.url === 'string' && item.url)
     if (first?.url) {
       current.value = { url: String(first.url), demo: Boolean(res.demo) }
       genNotice.value = `已生成 ${res.images.length} 张${res.demo ? '（演示）' : ''}`
+      degradedNote.value = res.consistency_degraded ? res.note ?? '' : ''
       genPhase.value = 'done'
     } else {
       genPhase.value = 'error'
@@ -365,6 +391,11 @@ function clearReference(): void {
   reference.value = ''
   refError.value = ''
   if (fileInput.value) fileInput.value.value = ''
+}
+
+/** 清除拍照原图参考后，多张图回到首图参考模式。 */
+function clearPhotoSource(): void {
+  photoSource.clear()
 }
 
 function toggleSelect(id: number): void {
@@ -600,7 +631,8 @@ onMounted(() => {
 }
 
 .ai-badge,
-.demo-badge {
+.demo-badge,
+.ref-badge {
   display: inline-block;
   padding: 0 var(--sp-2);
   border-radius: var(--r-control);
@@ -608,7 +640,8 @@ onMounted(() => {
   line-height: var(--lh-body);
 }
 
-.ai-badge {
+.ai-badge,
+.ref-badge {
   background: var(--c-selected);
   color: var(--c-primary);
   border: 1px solid var(--c-primary);
@@ -680,7 +713,8 @@ onMounted(() => {
   box-shadow: var(--focus-ring);
 }
 
-.limit-note {
+.limit-note,
+.degrade-note {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
   color: var(--c-yellow);
@@ -689,6 +723,21 @@ onMounted(() => {
   border-radius: var(--r-card);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
+}
+
+.ref-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ref-source-label,
+.ref-none {
+  color: var(--c-ink-2);
 }
 
 .gallery-grid {

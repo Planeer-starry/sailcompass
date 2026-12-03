@@ -85,6 +85,8 @@ class GenerateImageRequest(BaseModel):
     description: str = ""
     image_kind: str = "scene"
     reference_image: str = ""
+    source_asset_id: str = ""
+    auto_source: bool = False
     count: int = 1
 
 

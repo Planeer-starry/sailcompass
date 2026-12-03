@@ -1,7 +1,8 @@
 """v1 图片路由：识图（M3a）+ 生图 / 图片列表（M5a），错误走统一模型。"""
+import base64
 from typing import Optional
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, Response, UploadFile
 
 from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
@@ -51,7 +52,12 @@ def analyze_image_v1(request: Request, file: Optional[UploadFile] = File(None)):
         raise ApiError("VALIDATION_ERROR", str(e), 400)
     except Exception as e:
         raise ApiError("IMAGE_ANALYZE_FAILED", f"识图失败：{e}", 400)
-    return result
+    # 非 demo 识别成功：原图随记录保存（kind="source"）；DB 异常直接冒泡为 500，不吞识别结果
+    asset = get_repository().add_image(
+        kind="source", scene="", url="", demo=False, task_id="",
+        storage=storage_backend(), owner_id=owner_key(request), data=image_bytes,
+    )
+    return {**result, "source_asset_id": asset["id"]}
 
 
 def _safe_message(error: Exception, api_key: str) -> str:
@@ -67,6 +73,43 @@ def _item_url(item) -> str:
     if not isinstance(item, dict):
         return ""
     return item.get("url") or item.get("image_path") or item.get("image_url") or item.get("image_b64") or ""
+
+
+def _source_data_url(data: bytes) -> str:
+    """source 原图字节转 base64 data URL：mime 按魔数嗅探，未识别视为 png。"""
+    return f"data:image/{sniff_image_kind(data[:16]) or 'png'};base64," + base64.b64encode(data).decode("ascii")
+
+
+def _resolve_reference(repo, req: GenerateImageRequest, request) -> str:
+    """生图参考图三级解析：① 手动参考 ② 指定 source ③ 最近 source，未命中返回空串。
+
+    校验错误在任何生图调用之前抛出（无半次生成）；③ 未命中静默回落首图参考。
+    """
+    if req.reference_image:
+        return req.reference_image
+    scope = owner_scope(request)
+    if req.source_asset_id:
+        try:
+            asset_id = int(req.source_asset_id)
+        except ValueError:
+            raise ApiError("VALIDATION_ERROR", "source_asset_id 非法", 400)
+        asset = repo.get_image(asset_id)
+        if (
+            asset is None
+            or asset.get("kind") != "source"
+            or (scope is not None and scope != asset.get("owner_id"))
+        ):
+            raise ApiError("NOT_FOUND", "拍照原图不存在", 404)
+        if not asset.get("data"):
+            raise ApiError("VALIDATION_ERROR", "拍照原图数据缺失", 400)
+        return _source_data_url(asset["data"])
+    if req.auto_source:
+        items = repo.list_source_images(limit=1, owner_id=scope)
+        if items:
+            asset = repo.get_image(items[0]["id"])
+            if asset and asset.get("data"):
+                return _source_data_url(asset["data"])
+    return ""
 
 
 @router.post("/api/v1/images/generate")
@@ -99,14 +142,28 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
             images.append(item)
         return {"images": images, "demo": True}
 
+    # 三级参考命中则每张都带同一参考；空串且 count>1 时首图作第 2..N 张参考
+    reference_image = _resolve_reference(repo, req, request)
+    degraded = False
+    note = ""
     try:
         images = []
-        for _ in range(count):
+        first_ref = ""
+        for index in range(count):
+            item_ref = reference_image or (first_ref if index > 0 else "")
             item = image_gen.generate_scene_image(
-                product, scene, description, kind, req.reference_image, cfg=agent_cfg(cfg)
+                product, scene, description, kind, item_ref, cfg=agent_cfg(cfg)
             )
             if isinstance(item, dict):
                 item.setdefault("url", _item_url(item))
+            # 首图参考：第 1 张生成成功后提取字节作后续参考；error dict / 提取失败降级纯文生图
+            if not reference_image and index == 0 and count > 1:
+                data = image_gen.extract_reference_bytes(item) if isinstance(item, dict) else None
+                if data:
+                    first_ref = _source_data_url(data)
+                else:
+                    degraded = True
+                    note = "首图生成失败，后续图已降级为文生图，主体一致性不保证"
             images.append(item)
     except RuntimeError as e:
         raise ApiError("VALIDATION_ERROR", str(e), 400)
@@ -115,10 +172,44 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
 
     for item in images:
         repo.add_image(kind, scene, _item_url(item), False, storage=storage, owner_id=owner)
-    return {"images": images}
+    response = {"images": images, "consistency_degraded": degraded}
+    if degraded:
+        response["note"] = note
+    return response
 
 
 @router.get("/api/v1/images")
 def list_images_v1(request: Request, limit: int = DEFAULT_IMAGE_LIMIT):
     """已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。"""
     return {"images": get_repository().list_images(limit, owner_id=owner_scope(request))}
+
+@router.get("/api/v1/images/sources")
+def list_source_images_v1(request: Request, limit: int = 10):
+    """拍照原图（source）列表：当前会话可见范围过滤，limit 夹到 1..60，url 指向 content 端点。"""
+    limit = max(1, min(60, limit))
+    items = get_repository().list_source_images(limit=limit, owner_id=owner_scope(request))
+    return {
+        "sources": [
+            {
+                "id": it["id"],
+                "url": f"/api/v1/images/sources/{it['id']}/content",
+                "created_at": it["created_at"],
+            }
+            for it in items
+        ]
+    }
+
+
+@router.get("/api/v1/images/sources/{asset_id}/content")
+def source_image_content_v1(request: Request, asset_id: int):
+    """拍照原图内容：归属校验后返回原图字节；不存在 / 非本人一律 404 不泄露存在性。"""
+    asset = get_repository().get_image(asset_id)
+    scope = owner_scope(request)
+    if (
+        asset is None
+        or asset.get("kind") != "source"
+        or (scope is not None and scope != asset.get("owner_id"))
+    ):
+        raise ApiError("NOT_FOUND", "图片不存在", 404)
+    data = asset.get("data") or b""
+    return Response(content=data, media_type=f"image/{sniff_image_kind(data[:16]) or 'png'}")
