@@ -191,3 +191,95 @@ def _safe_filename(name: str) -> str:
     """文件名安全化：Windows 非法字符一律替换为下划线"""
     cleaned = re.sub(r'[/\\:*?"<>|]', "_", name or "").strip()
     return cleaned or "未命名产品"
+
+DEMO_COLOR = RGBColor(0xB4, 0x53, 0x09)   # 示例方案标注 · 琥珀 #B45309
+
+
+def _fill_runs(paragraph, text: str, size=10.5) -> None:
+    """按 **加粗** 分段写入 runs：捕获组（奇数下标）为加粗；无标记时单 run 普通样式"""
+    for index, part in enumerate(re.split(r"\*\*([^*]+)\*\*", text or "")):
+        if not part:
+            continue
+        run = paragraph.add_run(_clean(part))
+        _style_run(run, size=size, bold=index % 2 == 1)
+
+
+def _add_plan_table(doc: Document, rows: list) -> None:
+    """Markdown 表格转 Word 表格：首行表头加粗，列数按最长行补齐"""
+    if not rows:
+        return
+    columns = max(len(row) for row in rows)
+    table = doc.add_table(rows=0, cols=columns)
+    table.style = "Table Grid"
+    for row_index, row in enumerate(rows):
+        cells = table.add_row().cells
+        for col_index in range(columns):
+            value = row[col_index] if col_index < len(row) else ""
+            _write_cell(cells[col_index], value, bold=row_index == 0)
+
+
+def _add_plan_markdown(doc: Document, text: str) -> None:
+    """品牌方案 Markdown 渲染：标题分级/加粗/列表/表格/换行；HTML 行与远程图片整行忽略（不访问网络）"""
+    lines = (text or "").splitlines()
+    index = 0
+    while index < len(lines):
+        stripped = lines[index].strip()
+        if not stripped or stripped.startswith("<"):
+            index += 1  # 空行跳过；原始 HTML（含 <img> 远程图片标签）整行忽略
+            continue
+        if stripped.startswith("|") and stripped.endswith("|"):
+            rows: list = []
+            while index < len(lines) and lines[index].strip().startswith("|"):
+                cells = [c.strip() for c in lines[index].strip().strip("|").split("|")]
+                if not all(set(c) <= set("-: ") for c in cells):
+                    rows.append(cells)
+                index += 1
+            _add_plan_table(doc, rows)
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if heading:
+            level = min(len(heading.group(1)), 3)
+            sizes = {1: 16, 2: 13, 3: 11.5}
+            paragraph = doc.add_heading(_clean(heading.group(2)), level=level)
+            for run in paragraph.runs:
+                _style_run(run, size=sizes[level], bold=True)
+            index += 1
+            continue
+        if re.match(r"^[-*]\s+", stripped):
+            paragraph = doc.add_paragraph(style="List Bullet")
+            _fill_runs(paragraph, re.sub(r"^[-*]\s+", "", stripped))
+            index += 1
+            continue
+        numbered = re.match(r"^\d+[.、]\s+(.*)$", stripped)
+        if numbered:
+            paragraph = doc.add_paragraph(style="List Number")
+            _fill_runs(paragraph, numbered.group(1))
+            index += 1
+            continue
+        _fill_runs(doc.add_paragraph(), stripped)
+        index += 1
+
+
+def build_plan_docx(plan_markdown: str, product: str, demo: bool = False) -> bytes:
+    """M24b 品牌运营方案 Word 导出：纯文本排版（复用报告字体/页脚基建），不访问网络、不调用模型
+
+    demo=True 时首页标题下标注「示例方案」；product 用于副行展示与文件名。
+    """
+    doc = Document()
+    _init_styles(doc)
+    stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time()))
+
+    _style_run(doc.add_paragraph().add_run("品牌运营方案"), size=20, bold=True, color=BRAND)
+    _style_run(doc.add_paragraph().add_run(
+        " · ".join(filter(None, [str(product or "").strip(), stamp, "信风队 Tradewind"]))),
+        size=10.5, color=GRAY)
+    if demo:
+        _style_run(doc.add_paragraph().add_run("示例方案"), size=12, bold=True, color=DEMO_COLOR)
+    _style_run(doc.add_paragraph().add_run("—" * 40), size=10.5, color=GRAY)
+
+    _add_plan_markdown(doc, plan_markdown)
+    _add_footer(doc)
+
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    return buffer.getvalue()

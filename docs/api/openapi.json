@@ -2667,6 +2667,55 @@
         }
       }
     },
+    "/api/v1/agents/brand-operations/export": {
+      "post": {
+        "summary": "Brand Operations Export",
+        "description": "M24b 品牌运营方案导出：Word / PDF 二进制；纯排版渲染，绝不调用模型。\n\n权限口径（与生成接口对齐的折中）：失效会话 401 SESSION_EXPIRED；\nlegacy / machine 机器身份 403；访客与账号会话（user / admin）可导出。",
+        "operationId": "brand_operations_export_api_v1_agents_brand_operations_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandPlanExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Brand plan binary export: Word or PDF",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/certificates/recognize": {
       "post": {
         "summary": "Recognize Certificate V1",
@@ -3643,6 +3692,39 @@
         "type": "object",
         "title": "BrandBriefModel",
         "description": "M15 品牌运营 brief：字符串字段宽松，业务校验交给 domain.brand_operations。"
+      },
+      "BrandPlanExportRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "docx",
+              "pdf"
+            ],
+            "title": "Format"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "default": ""
+          },
+          "plan_markdown": {
+            "type": "string",
+            "title": "Plan Markdown",
+            "default": ""
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "format"
+        ],
+        "title": "BrandPlanExportRequest",
+        "description": "M24b 品牌运营方案导出请求：format 决定渲染目标，内容校验交给 domain.brand_operations。"
       },
       "BrandPlanRequest": {
         "properties": {

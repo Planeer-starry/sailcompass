@@ -6,23 +6,33 @@
 """
 import asyncio
 from contextlib import suppress
+from urllib.parse import quote
 
 import anyio
 from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
 
+from ... import auth
 from ...agents import llm_config
 from ...agents.client import call_llm_messages, load_prompt, stream_llm_messages
 from ...domain import brand_operations as bo
+from ...exporters import docx as docx_exporter
+from ...exporters import pdf as pdf_exporter
 from ._deps import demo_for
 from ._sse import HEARTBEAT_SECONDS, EventStreamResponse, format_event
 from .errors import ApiError
-from .schemas import BrandPlanRequest
+from .exports import _safe_filename_docx
+from .schemas import BrandPlanExportRequest, BrandPlanRequest
 
 router = APIRouter()
 
 PATH = "/api/v1/agents/brand-operations/plan"
+EXPORT_PATH = "/api/v1/agents/brand-operations/export"
 TEMPERATURE = 0.4
 CHUNK_SIZE = 120
+PLAN_DOC_SUFFIX = "-品牌运营方案"
+DEFAULT_PLAN_NAME = "品牌运营方案"
+FILE_NAME_LIMIT = 60
 
 
 def _accepts_stream(accept: str) -> bool:
@@ -139,3 +149,52 @@ def brand_operations_plan(req: BrandPlanRequest, request: Request):
     if not plan:
         raise ApiError("LLM_UNAVAILABLE", "模型返回空内容，请稍后重试", 503)
     return {"plan_markdown": plan, "demo": False}
+
+def _export_filename(product: str, fmt: str) -> str:
+    """M24b 下载文件名：{产品名}-品牌运营方案.{fmt}；product 为空用默认名。
+
+    复用报告导出的非法字符清洗（_safe_filename_docx），长度与前端切片一致（60 字符）；
+    HTTP 层统一走 RFC 5987 percent-encoding（filename*=UTF-8''...）。
+    """
+    name = _safe_filename_docx(product)[:FILE_NAME_LIMIT].strip() if product else ""
+    if not name:
+        return "%s.%s" % (DEFAULT_PLAN_NAME, fmt)
+    return "%s%s.%s" % (name, PLAN_DOC_SUFFIX, fmt)
+
+
+@router.post(EXPORT_PATH, responses={
+    200: {"content": {
+        docx_exporter.DOCX_MIME: {"schema": {"type": "string", "format": "binary"}},
+        pdf_exporter.PDF_MIME: {"schema": {"type": "string", "format": "binary"}},
+    }, "description": "Brand plan binary export: Word or PDF"},
+})
+def brand_operations_export(req: BrandPlanExportRequest, request: Request):
+    """M24b 品牌运营方案导出：Word / PDF 二进制；纯排版渲染，绝不调用模型。
+
+    权限口径（与生成接口对齐的折中）：失效会话 401 SESSION_EXPIRED；
+    legacy / machine 机器身份 403；访客与账号会话（user / admin）可导出。
+    """
+    if auth.is_stale_session(request):
+        raise ApiError("SESSION_EXPIRED", "登录已失效，请重新登录", 401)
+    if auth.principal(request) in ("legacy", "machine"):
+        raise ApiError("FORBIDDEN", "品牌运营方案导出仅限页面账号会话使用", 403)
+
+    try:
+        product, plan = bo.normalize_export_payload(req.product, req.plan_markdown)
+    except bo.BrandValidationError as exc:
+        raise ApiError("VALIDATION_ERROR", "导出参数不合法", 422, exc.details)
+
+    try:
+        if req.format == "docx":
+            data = docx_exporter.build_plan_docx(plan, product, req.demo)
+        else:
+            data = pdf_exporter.build_plan_pdf(plan, product, req.demo)
+    except ApiError:
+        raise
+    except Exception as exc:
+        raise ApiError("EXPORT_RENDER_FAILED", "方案文档渲染失败，请稍后重试", 500) from exc
+
+    filename = _export_filename(product, req.format)
+    media_type = docx_exporter.DOCX_MIME if req.format == "docx" else pdf_exporter.PDF_MIME
+    headers = {"Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(filename)}
+    return StreamingResponse(iter([data]), media_type=media_type, headers=headers)
