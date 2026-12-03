@@ -57,7 +57,12 @@ const summaryMeta = computed(() => [props.info.category, props.info.platform, pr
 .summary-meta { color: var(--c-ink-2); font-size: var(--fs-body-m); }
 
 .product-summary :deep(.info-heading) { cursor: pointer; }
-.summary-toggle { flex: none; white-space: nowrap; scale: none; }
+.summary-toggle.action-button {
+  flex: none;
+  white-space: nowrap;
+  scale: none;
+  filter: none;
+}
 .summary-toggle .app-icon { rotate: 90deg; }
 .summary-toggle[aria-expanded="true"] .app-icon { rotate: -90deg; }
 

@@ -46,7 +46,13 @@ function select(entry: GlossaryEntry): void {
   list-style: none;
 }
 .glossary-list li { min-width: 0; max-width: 100%; }
-.glossary-term { min-height: 40px; text-align: start; overflow-wrap: anywhere; scale: none; }
+.glossary-term.action-button {
+  min-height: 40px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  scale: none;
+  filter: none;
+}
 .glossary-term[aria-expanded="true"] { border-color: var(--c-primary); background: var(--c-selected); }
 .glossary-definition {
   min-block-size: 82px;

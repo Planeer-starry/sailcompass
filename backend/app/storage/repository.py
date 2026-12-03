@@ -984,6 +984,8 @@ class MemoryRepository:
                         task["info"][field] = list(value[field]) if field == "languages" else value[field]
             elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                 task[key] = value
+            elif key == "workflow_version":
+                task["workflow_version"] = int(value)
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
             elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
@@ -1926,7 +1928,8 @@ class SqlRepository:
     def create_task(self, owner_id: str = "") -> str:
         task_id = uuid4().hex
         with self._session() as session:
-            session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time()))
+            session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time(),
+                              workflow_version=2))
         self.cleanup()
         return task_id
 
@@ -1988,6 +1991,7 @@ class SqlRepository:
                 "error": task.error,
                 "created": task.created_at,
                 "owner_id": task.owner_id,
+                "workflow_version": int(task.workflow_version or 1),
                 "info": info,
                 "result": result,
                 "revisions": revisions,
@@ -2043,6 +2047,8 @@ class SqlRepository:
                 elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                     setattr(task, key, value)
                     session.add(task)
+                elif key == "workflow_version":
+                    task.workflow_version = int(value)
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
                     session.add(task)
