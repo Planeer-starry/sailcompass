@@ -1,55 +1,69 @@
 <template>
-  <div
-    ref="dock"
-    class="assistant-dock"
-    @pointerenter="onDockEnter"
-    @pointerleave="onDockLeave"
-    @focusout="onDockFocusOut"
-  >
-    <button
-      ref="shortcutsButton"
-      type="button"
-      class="shortcuts-toggle"
-      aria-label="快捷入口"
-      :aria-expanded="showShortcuts"
-      aria-controls="compass-shortcuts"
-      @click="toggleShortcuts"
+  <div ref="dockArea" class="assistant-area">
+    <div
+      ref="dock"
+      class="assistant-dock"
+      :style="dockStyle"
+      :data-dragging="dragging || undefined"
+      :data-shortcuts-below="shortcutsBelow || undefined"
+      :data-shortcuts-left="shortcutsAlignLeft || undefined"
+      @pointerenter="onDockEnter"
+      @pointerleave="onDockLeave"
+      @focusout="onDockFocusOut"
     >
-      <AppIcon name="more" />
-    </button>
-
-    <Transition name="shortcuts">
-      <nav
-        v-show="showShortcuts"
-        id="compass-shortcuts"
-        ref="shortcutsNav"
-        class="assistant-shortcuts"
-        aria-label="小罗盘快捷入口"
-        :inert="!showShortcuts"
+      <button
+        ref="shortcutsButton"
+        type="button"
+        class="shortcuts-toggle"
+        aria-label="快捷入口"
+        :aria-expanded="showShortcuts"
+        aria-controls="compass-shortcuts"
+        @click="toggleShortcuts"
       >
-        <ul>
-          <li v-for="link in shortcuts" :key="link.to">
-            <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="openPanel(link.to)">
-              <span>{{ link.label }}</span>
-              <span class="shortcut-icon"><AppIcon :name="link.icon" /></span>
-            </button>
-          </li>
-        </ul>
-      </nav>
-    </Transition>
+        <AppIcon name="more" />
+      </button>
 
-    <button
-      type="button"
-      class="assistant-launcher"
-      aria-label="打开小罗盘"
-      aria-haspopup="dialog"
-      :aria-expanded="isOpen"
-      aria-controls="compass-assistant"
-      @click="open"
-    >
-      <span class="launcher-orb"><AppIcon name="compass" /></span>
-      <span class="launcher-label">小罗盘</span>
-    </button>
+      <Transition name="shortcuts">
+        <nav
+          v-show="showShortcuts"
+          id="compass-shortcuts"
+          ref="shortcutsNav"
+          class="assistant-shortcuts"
+          aria-label="小罗盘快捷入口"
+          :inert="!showShortcuts"
+        >
+          <ul>
+            <li v-for="link in shortcuts" :key="link.to">
+              <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="openPanel(link.to)">
+                <span>{{ link.label }}</span>
+                <span class="shortcut-icon"><AppIcon :name="link.icon" /></span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+      </Transition>
+
+      <button
+        type="button"
+        class="assistant-launcher"
+        aria-label="打开小罗盘"
+        aria-haspopup="dialog"
+        :aria-expanded="isOpen"
+        aria-controls="compass-assistant"
+        aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+        @pointerdown="startDrag"
+        @pointermove="moveDrag"
+        @pointerup="finishDrag"
+        @pointercancel="finishDrag"
+        @lostpointercapture="finishDrag"
+        @touchend.prevent="openTouchTap"
+        @keydown="moveWithKeyboard"
+        @click="onLauncherClick"
+      >
+        <span class="launcher-orb"><AppIcon name="compass" /></span>
+        <span class="launcher-label">小罗盘</span>
+      </button>
+    </div>
   </div>
 
   <dialog
@@ -163,7 +177,28 @@ import { navGroups } from './navLinks'
 
 const shortcuts = navGroups[2].links.filter((link) => link.to === '/help' || link.to === '/about')
 type ShortcutRoute = (typeof shortcuts)[number]['to']
+type DockPosition = { x: number; y: number }
+const DOCK_POSITION_KEY = 'sailcompass:assistant-position'
+const DRAG_THRESHOLD = 6
+const KEYBOARD_STEP = 24
+const dockArea = ref<HTMLElement | null>(null)
 const dock = ref<HTMLElement | null>(null)
+const room = ref({ width: 0, height: 0 })
+const position = ref<DockPosition | null>(null)
+const dragging = ref(false)
+let drag: { id: number; x: number; y: number; origin: DockPosition } | undefined
+let suppressPointerClick = false
+let touchTap = false
+let dockResize: ResizeObserver | undefined
+const dockOffset = computed(() => ({
+  x: (position.value?.x ?? 1) * room.value.width,
+  y: (position.value?.y ?? 1) * room.value.height,
+}))
+const dockStyle = computed(() => position.value ? {
+  left: `${dockOffset.value.x}px`, top: `${dockOffset.value.y}px`, right: 'auto', bottom: 'auto',
+} : undefined)
+const shortcutsBelow = computed(() => Boolean(position.value && dockOffset.value.y < 116))
+const shortcutsAlignLeft = computed(() => Boolean(position.value && dockOffset.value.x + (dock.value?.offsetWidth ?? 0) < 168))
 const shortcutsNav = ref<HTMLElement | null>(null)
 const shortcutsButton = ref<HTMLButtonElement | null>(null)
 const shortcutMode = ref<'closed' | 'hover' | 'manual'>('closed')
@@ -185,8 +220,113 @@ const viewportStyle = computed(() => ({
   '--assistant-keyboard-offset': `${keyboardOffset.value}px`,
 }))
 
+function restorePosition(): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DOCK_POSITION_KEY) ?? 'null')
+    if (saved && [saved.x, saved.y].every((value) => typeof value === 'number' && value >= 0 && value <= 1)) {
+      position.value = { x: saved.x, y: saved.y }
+    }
+  } catch {
+    // 存储不可用时仍可在当前页面移动悬浮球。
+  }
+}
+
+function savePosition(): void {
+  try {
+    localStorage.setItem(DOCK_POSITION_KEY, JSON.stringify(position.value))
+  } catch {
+    // 位置已保留在当前页面。
+  }
+}
+
+function measureDock(): void {
+  if (!dockArea.value || !dock.value) return
+  room.value = {
+    width: Math.max(0, dockArea.value.clientWidth - dock.value.offsetWidth),
+    height: Math.max(0, dockArea.value.clientHeight - dock.value.offsetHeight),
+  }
+}
+
+function moveDock(x: number, y: number): void {
+  const { width, height } = room.value
+  position.value = {
+    x: width ? Math.max(0, Math.min(1, x / width)) : position.value?.x ?? 1,
+    y: height ? Math.max(0, Math.min(1, y / height)) : position.value?.y ?? 1,
+  }
+}
+
+function startDrag(event: PointerEvent): void {
+  if (!event.isPrimary || event.button !== 0 || drag) return
+  suppressPointerClick = false
+  touchTap = false
+  measureDock()
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: dockOffset.value }
+  if (event.pointerType !== 'touch' && event.target instanceof Element) {
+    event.target.setPointerCapture(event.pointerId)
+  }
+}
+
+function moveDrag(event: PointerEvent): void {
+  if (!drag || drag.id !== event.pointerId) return
+  const dx = event.clientX - drag.x
+  const dy = event.clientY - drag.y
+  if (!dragging.value) {
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+    dragging.value = true
+    dismissShortcuts()
+  }
+  moveDock(drag.origin.x + dx, drag.origin.y + dy)
+}
+
+function finishDrag(event: PointerEvent): void {
+  const current = drag
+  if (current?.id !== event.pointerId) return
+  drag = undefined
+  touchTap = !dragging.value && event.pointerType === 'touch' && event.type === 'pointerup'
+  if (dragging.value) {
+    if (event.type === 'pointerup') {
+      moveDock(current.origin.x + event.clientX - current.x, current.origin.y + event.clientY - current.y)
+    }
+    suppressPointerClick = true
+    dragging.value = false
+    savePosition()
+  }
+}
+
+function openTouchTap(event: TouchEvent): void {
+  if (!touchTap) return
+  touchTap = false
+  // 触屏手势自行区分拖动与轻点，避免依赖浏览器补发点击。
+  const launcher = event.currentTarget as HTMLButtonElement
+  launcher.focus({ preventScroll: true })
+  launcher.click()
+}
+
+function onLauncherClick(event: MouseEvent): void {
+  if (suppressPointerClick && event.detail !== 0) {
+    suppressPointerClick = false
+    event.preventDefault()
+    return
+  }
+  open()
+}
+
+function moveWithKeyboard(event: KeyboardEvent): void {
+  const directions: Record<string, [number, number]> = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+  }
+  const direction = directions[event.key]
+  if (!direction || drag || event.ctrlKey || event.altKey || event.metaKey) return
+  event.preventDefault()
+  measureDock()
+  dismissShortcuts()
+  const { x, y } = dockOffset.value
+  moveDock(x + direction[0] * KEYBOARD_STEP, y + direction[1] * KEYBOARD_STEP)
+  savePosition()
+}
+
 function onDockEnter(event: PointerEvent): void {
-  if (event.pointerType === 'mouse' && !isOpen.value && shortcutMode.value === 'closed') {
+  if (event.pointerType === 'mouse' && !dragging.value && !isOpen.value && shortcutMode.value === 'closed') {
     shortcutMode.value = 'hover'
   }
 }
@@ -280,11 +420,21 @@ watch([isOpen, () => messages.value.length, pending], () => {
 }, { flush: 'post' })
 
 onMounted(() => {
+  measureDock()
+  restorePosition()
+  if (dockArea.value && dock.value && typeof ResizeObserver !== 'undefined') {
+    dockResize = new ResizeObserver(measureDock)
+    dockResize.observe(dockArea.value)
+    dockResize.observe(dock.value)
+  }
+  window.addEventListener('resize', measureDock)
   document.addEventListener('pointerdown', onOutsidePointer)
   document.addEventListener('keydown', onEscape)
 })
 
 onUnmounted(() => {
+  dockResize?.disconnect()
+  window.removeEventListener('resize', measureDock)
   stopViewportSync()
   document.removeEventListener('pointerdown', onOutsidePointer)
   document.removeEventListener('keydown', onEscape)
@@ -293,14 +443,24 @@ defineExpose({ open })
 </script>
 
 <style scoped>
-.assistant-dock {
+.assistant-area {
   position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
   right: max(24px, env(safe-area-inset-right));
   bottom: max(24px, env(safe-area-inset-bottom));
   z-index: 29;
+  pointer-events: none;
+}
+.assistant-dock {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: max-content;
   display: flex;
   align-items: center;
   gap: 8px;
+  pointer-events: auto;
 }
 
 .assistant-launcher {
@@ -314,8 +474,11 @@ defineExpose({ open })
   color: var(--c-ink);
   font: inherit;
   font-weight: 700;
-  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
 }
+.assistant-dock[data-dragging] .assistant-launcher { scale: 1; filter: none; transition: none; cursor: grabbing; }
 
 .shortcuts-toggle {
   display: grid;
@@ -355,6 +518,14 @@ defineExpose({ open })
   width: max(100%, 168px);
   padding-bottom: var(--sp-3);
 }
+.assistant-dock[data-shortcuts-below] .assistant-shortcuts {
+  top: 100%;
+  bottom: auto;
+  padding-top: var(--sp-3);
+  padding-bottom: 0;
+}
+.assistant-dock[data-shortcuts-left] .assistant-shortcuts { left: 0; right: auto; }
+.assistant-dock[data-shortcuts-left] .assistant-shortcuts ul { justify-items: start; }
 
 .assistant-shortcuts ul {
   display: grid;
@@ -759,7 +930,7 @@ defineExpose({ open })
 }
 
 @media (max-width: 1023px) {
-  .assistant-dock {
+  .assistant-area {
     right: max(14px, env(safe-area-inset-right));
     bottom: calc(72px + env(safe-area-inset-bottom));
   }

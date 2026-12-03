@@ -9,28 +9,25 @@
     </header>
 
     <form class="criteria panel bento-card" @submit.prevent="analyze">
+      <ReportAutofill :available="!criteria.market.trim() || !criteria.platform.trim() || !criteria.query?.trim()"
+        :disabled="busy" :apply="applyReport" />
       <div class="fields">
-        <label>目标市场
-          <input v-model.trim="criteria.market" list="forecast-markets" placeholder="例如美国" required maxlength="80" />
-        </label>
-        <datalist id="forecast-markets">
-          <option v-for="market in markets" :key="market" :value="market" />
-        </datalist>
-        <label>销售渠道
-          <input v-model.trim="criteria.platform" list="forecast-platforms" placeholder="例如 Amazon" required maxlength="80" />
-        </label>
-        <datalist id="forecast-platforms">
-          <option v-for="platform in platforms" :key="platform" :value="platform" />
-        </datalist>
-        <label>预测周期
-          <select v-model="criteria.horizon_days">
-            <option :value="30">未来 30 天</option>
-            <option :value="60">未来 60 天</option>
-            <option :value="90">未来 90 天</option>
-          </select>
-        </label>
+        <div class="forecast-field">
+          <span>目标市场</span>
+          <FieldSuggestions v-model="criteria.market" input-id="forecast-market" label="目标市场" :options="markets"
+            placeholder="例如美国" required :maxlength="80" />
+        </div>
+        <div class="forecast-field">
+          <span>销售渠道</span>
+          <FieldSuggestions v-model="criteria.platform" input-id="forecast-platform" label="销售渠道" :options="platforms"
+            placeholder="例如 Amazon" required :maxlength="80" />
+        </div>
+        <div class="forecast-field">
+          <span>预测周期</span>
+          <FieldSelect v-model="criteria.horizon_days" label="预测周期" :options="periods" shared-transition />
+        </div>
         <label>类目或关键词 <small>可选</small>
-          <input v-model.trim="criteria.query" placeholder="例如宠物出行" maxlength="120" />
+          <input v-model.trim="criteria.query" class="field-control" placeholder="例如宠物出行" maxlength="120" />
         </label>
       </div>
       <div class="actions">
@@ -99,9 +96,8 @@
         <ul v-if="report.data.limitations.length"><li v-for="(item, index) in report.data.limitations" :key="index">{{ item }}</li></ul>
       </section>
     </section>
-    <section v-else class="panel empty bento-card">
-      <AppIcon name="insight" />
-      <h2>先选一个市场与渠道</h2>
+    <section v-else-if="!busy && !error" class="panel empty bento-card">
+      <h2>销量预测结果</h2>
       <p>留空类目可发现候选方向。只有搜索热度或其他市场信号时，结果会提供趋势参考。</p>
     </section>
   </section>
@@ -112,8 +108,13 @@ import { computed, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { runSalesForecast, type ForecastCandidate, type ForecastRequest, type ForecastResponse } from '@/api/endpoints/forecast'
+import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
+import FieldSuggestions from '@/components/common/FieldSuggestions.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { sourceUrl } from '@/data/competitorProducts'
+import { fillReportBlanks } from '@/data/reportAutofill'
 import { forecastExample, forecastExampleInput } from '@/data/forecast'
 import { useCatalogStore } from '@/stores/catalog'
 import { usePrefillStore } from '@/stores/prefill'
@@ -122,6 +123,7 @@ const decisionLabels = { test: '优先小批试卖', watch: '继续观察', hold
 const basisLabels = { sales_history: '基于历史成交', calibrated_comparables: '基于同类成交校准' }
 const confidenceLabels = { low: '低置信', medium: '中置信', high: '高置信' }
 const sourceLabels = { observed_sales: '成交记录', search_interest: '搜索热度', market_signal: '市场信号' }
+const periods = ([30, 60, 90] as const).map((value) => ({ value, label: '未来 ' + value + ' 天' }))
 const criteria = reactive<ForecastRequest>({ market: '', platform: '', horizon_days: 30, query: '' })
 const report = shallowRef<{ input: ForecastRequest; data: ForecastResponse }>()
 const busy = ref(false)
@@ -132,8 +134,8 @@ const router = useRouter()
 let request: AbortController | undefined
 
 void catalog.load()
-const markets = computed(() => catalog.markets.flatMap(({ items }) => items))
-const platforms = computed(() => catalog.platforms.flatMap(({ items }) => items))
+const markets = computed(() => [...new Set(catalog.markets.flatMap(({ items }) => items))])
+const platforms = computed(() => [...new Set(catalog.platforms.flatMap(({ items }) => items))])
 const sources = computed(() => (report.value?.data.sources ?? []).map((source, index) => {
   const href = sourceUrl(source.url ?? '')
   return { ...source, index: index + 1, href: href.startsWith('https:') ? href : '' }
@@ -177,13 +179,24 @@ function showExample(): void {
   report.value = { input: forecastExampleInput, data: forecastExample }
 }
 
+function applyReport({ info }: Task): boolean {
+  const next = { market: criteria.market, platform: criteria.platform, query: criteria.query ?? '' }
+  if (!fillReportBlanks(next, {
+    market: info.market?.trim().slice(0, 80),
+    platform: info.platform?.trim().slice(0, 80),
+    query: (info.category?.trim() || info.product.trim()).slice(0, 120),
+  })) return false
+  Object.assign(criteria, next)
+  return true
+}
+
 async function analyze(): Promise<void> {
   if (busy.value) return
-  if (!criteria.market || !criteria.platform) {
+  const input = { ...criteria, market: criteria.market.trim(), platform: criteria.platform.trim() }
+  if (!input.market || !input.platform) {
     error.value = '请填写目标市场和销售渠道。'
     return
   }
-  const input = { ...criteria }
   const current = new AbortController()
   request = current
   busy.value = true
@@ -228,9 +241,10 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 h3 { font-size: 19px; }
 .panel { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: clamp(16px, 2.4vw, 24px);  }
 .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
-label { display: block; font-weight: 650; }
+.fields > * { min-width: 0; font-weight: 650; }
+.forecast-field { display: grid; gap: var(--sp-1); }
 label small { color: var(--c-ink-2); font-weight: 400; }
-input, select { display: block; width: 100%; min-width: 0; min-height: var(--h-control); margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); color: var(--c-ink); background: var(--c-card); font: inherit; }
+.fields > label .field-control { display: block; margin-top: var(--sp-1); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .button { display: inline-flex; align-items: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; font-weight: 650; cursor: pointer; }
 .button:hover { background: var(--c-selected); }
@@ -240,7 +254,6 @@ input, select { display: block; width: 100%; min-width: 0; min-height: var(--h-c
 .muted { color: var(--c-ink-2); }
 .error { color: var(--c-red); }
 .empty { justify-items: center; padding-block: clamp(36px, 7vw, 70px); text-align: center; color: var(--c-ink-2); }
-.empty .app-icon { color: var(--c-primary); font-size: 28px; }
 .result-header, .notes { display: grid; gap: var(--sp-2); }
 .scope { font-weight: 650; }
 .sample, .decision { justify-self: start; display: inline-block; padding: 2px var(--sp-2); border-radius: 6px; background: var(--c-yellow-bg); color: var(--c-yellow); font-weight: 700; }

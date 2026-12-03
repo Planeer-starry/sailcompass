@@ -6,15 +6,9 @@
       </a>
       <div class="report-heading">
         <h1 class="title">{{ task?.info.product || '出海四项报告' }}</h1>
-        <a v-if="task?.info.product.trim()" class="btn compare-link" :href="'#/compare?report=' + encodeURIComponent(task.id)">
-          <AppIcon name="compare" /> 导入竞品对比
-        </a>
-        <a v-if="task && store.ready" class="btn compare-link" :href="'#/brand-operations?report=' + encodeURIComponent(task.id)">
-          <AppIcon name="spark" /> 品牌运营
-        </a>
-        <a v-if="task && store.ready" class="btn compare-link" :href="'#/image?report=' + encodeURIComponent(task.id)">
-          <AppIcon name="image" /> 用报告卖点生图
-        </a>
+        <ReportActions v-if="task" :key="task.id" :task="task"
+          :busy="store.loading || recheckingCompliance || rechecking || revising || Boolean(complianceUpdating)"
+          @deleted="onReportDeleted" />
       </div>
       <p v-if="task?.status === 'done'" class="report-opportunity">
         <AppIcon name="bars" /> 市场机会评分
@@ -76,10 +70,11 @@
               :disabled="recheckingCompliance"
               @click="onRecheckCompliance"
             >
+              <AppIcon name="refresh" />
               {{ serial ? recheckingCompliance ? '核验中…' : '重新核验前三步' : recheckingCompliance ? '体检中…' : '重新体检' }}
             </button>
-            <a class="btn compare-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
-            <a v-if="task" class="btn compare-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
+            <a class="compliance-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
+            <a v-if="task" class="compliance-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
               <AppIcon name="shield" /> 证书核验
             </a>
             <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
@@ -189,12 +184,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getTask, type Task, type TaskSection, type TaskSections } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
 import AppIcon from '@/components/common/AppIcon.vue'
 import StageProgress from '@/components/workbench/StageProgress.vue'
 import ProductSummary from '@/components/report/ProductSummary.vue'
+import ReportActions from '@/components/report/ReportActions.vue'
 import TaskUsagePanel from '@/components/report/TaskUsagePanel.vue'
 import SectionTabs from '@/components/report/SectionTabs.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
@@ -212,6 +208,7 @@ import { deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
 import { isSerialWorkflow, reportSection, reportStages, reviewBlockReason } from '@/data/reportWorkflow'
 
 const route = useRoute()
+const router = useRouter()
 const store = useTaskStore()
 
 const loaded = ref(false)
@@ -329,6 +326,17 @@ async function onRetry(fromStage?: string): Promise<void> {
 
 function onSectionChange(section: TaskSection): void {
   store.section = section
+}
+
+function onReportDeleted(id: string): void {
+  if (taskId.value !== id) return
+  const overview = {
+    product: 'ProductOverview', insight: 'MarketInsights', listing: 'ListingOverview',
+    compliance: 'ComplianceOverview', quality: 'ProductOverview',
+  }[activeSection.value]
+  streamTaskId.value = null
+  store.$reset()
+  void router.replace({ name: overview })
 }
 
 const complianceRows = computed<ComplianceRow[]>(() => task.value?.compliance_rows ?? [])
@@ -528,11 +536,9 @@ watch(activeSection, () => {
 
 .legacy-workflow-note { margin: 0; color: var(--c-ink-2); font-size: 13px; }
 
-.report-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
-.report-heading h1 { flex: 1 1 220px; min-width: 0; }
+.report-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.report-heading h1 { min-width: 0; overflow-wrap: anywhere; }
 .report-opportunity { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-control); background: var(--c-selected); color: var(--c-primary); }
-.compare-link { display: inline-flex; align-items: center; gap: var(--sp-2); text-decoration: none; }
-.compare-link .app-icon { color: var(--c-primary); }
 
 .stream-preview {
   min-width: 0;
@@ -787,8 +793,20 @@ watch(activeSection, () => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-1) var(--sp-2);
 }
+
+.recheck-btn, .compliance-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: var(--sp-2);
+}
+.recheck-btn .app-icon, .compliance-link .app-icon { color: var(--c-primary); }
+.compliance-link { border-radius: var(--r-control); color: var(--c-primary); text-decoration: none; }
+.compliance-link:hover { background: var(--c-selected); }
+.compliance-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .recheck-notice {
   margin: 0;

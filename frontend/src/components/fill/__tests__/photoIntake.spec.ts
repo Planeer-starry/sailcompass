@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { recognizeDocument, recognizeProductTable } from '@/api/endpoints/photoIntake'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import ProductTableFill from '@/components/fill/ProductTableFill.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
@@ -78,7 +79,8 @@ describe('照片资料导入', () => {
     await click('识别表格')
     await flushPromises()
     expect(wrapper.findAll('.field-row')).toHaveLength(0)
-    await wrapper.find('select').setValue('1')
+    wrapper.getComponent(FieldSelect).vm.$emit('update:modelValue', '1')
+    await flushPromises()
     const checked = wrapper.findAll<HTMLInputElement>('.field-row input').filter((item) => item.element.checked)
     expect(checked.map((item) => item.element.value)).toEqual(['params'])
     expect(wrapper.text()).toContain('容量 800 mL')

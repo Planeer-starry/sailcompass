@@ -1,4 +1,4 @@
-import { get, post } from '@/api/client'
+import { del, get, post } from '@/api/client'
 
 /** 任务资料 7 字段（产品名/卖点/参数/类目/平台/市场/语言）。 */
 export interface TaskInfo {
@@ -96,9 +96,15 @@ export function getTask(id: string, signal?: AbortSignal): Promise<{ task: Task 
   return get<{ task: Task }>(`/api/v1/tasks/${encodeURIComponent(id)}`, { signal })
 }
 
+/** DELETE /api/v1/tasks/{id} → 删除已结束的报告，成功后返回 204。 */
+export function deleteTask(id: string, signal?: AbortSignal): Promise<void> {
+  return del<void>(`/api/v1/tasks/${encodeURIComponent(id)}`, { signal })
+}
+
 /** GET /api/v1/tasks?limit= → 按创建时间倒序的任务列表。 */
-export function listTasks(limit = 10): Promise<{ tasks: TaskLite[] }> {
-  return get<{ tasks: TaskLite[] }>(`/api/v1/tasks?limit=${encodeURIComponent(String(limit))}`)
+export function listTasks(limit = 10, signal?: AbortSignal): Promise<{ tasks: TaskLite[] }> {
+  const path = `/api/v1/tasks?limit=${encodeURIComponent(String(limit))}`
+  return signal ? get<{ tasks: TaskLite[] }>(path, { signal }) : get<{ tasks: TaskLite[] }>(path)
 }
 
 /** POST /api/v1/tasks/{id}/retry → 沿用原资料重跑并返回任务快照。 */

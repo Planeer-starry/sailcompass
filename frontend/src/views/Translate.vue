@@ -10,6 +10,7 @@
     <div class="workspace-split">
       <form class="panel bento-card" @submit.prevent="onSubmit">
         <h2 class="panel-title">原文</h2>
+        <ReportAutofill :available="canFillFromReport" :disabled="phase === 'loading'" :apply="applyReport" />
         <DocumentPhotoImport :original="text" :disabled="phase === 'loading'" @apply="applyPhotoText" />
 
         <div class="field">
@@ -73,7 +74,7 @@
         <p class="hint">商品上架文案会按市场与平台调整表达；其它材料类型只保留原结构与术语。</p>
 
         <fieldset class="field lang-field">
-          <legend class="label">目标语言（最多 3 种，已选 {{ selected.length }}/{{ MAX_LANGS }}）</legend>
+          <legend class="label">目标语言（最多 {{ MAX_LANGS }} 种，已选 {{ selected.length }}/{{ MAX_LANGS }}）</legend>
           <LoadingState v-if="catalog.loading && !catalog.languages.length" text="语言加载中…" />
           <ErrorState
             v-else-if="catalog.error && !catalog.languages.length"
@@ -81,21 +82,8 @@
             @retry="reloadCatalog"
           />
           <EmptyState v-else-if="!catalog.languages.length" title="暂无可选语言" desc="请稍后重试。" />
-          <ul v-else class="lang-chips">
-            <li v-for="lang in catalog.languages" :key="lang.value">
-              <button
-                type="button"
-                class="lang-chip"
-                :class="{ active: selected.includes(lang.value) }"
-                :aria-pressed="selected.includes(lang.value)"
-                :disabled="selected.length >= MAX_LANGS && !selected.includes(lang.value)"
-                @click="toggleLang(lang.value)"
-              >
-                {{ lang.zh }}
-              </button>
-            </li>
-          </ul>
-          <p v-if="selected.length >= MAX_LANGS" class="hint">已达到 3 种语言上限，取消一个后可再选。</p>
+          <LanguageChips v-else :languages="catalog.languages" :selected="selected" :limit="MAX_LANGS" @toggle="toggleLang" />
+          <p v-if="selected.length >= MAX_LANGS" class="hint">已达到 {{ MAX_LANGS }} 种语言上限，取消一个后可再选。</p>
         </fieldset>
 
         <button type="submit" class="primary-btn" :disabled="phase === 'loading'">
@@ -106,11 +94,7 @@
       <section class="panel bento-card" aria-label="翻译结果">
         <h2 class="panel-title">译文</h2>
 
-        <EmptyState
-          v-if="phase === 'idle'"
-          title="译文会显示在这里"
-          desc="粘贴或拍照识别原文，选择目标语言后开始翻译。"
-        />
+        <EmptyState v-if="phase === 'idle'" title="译文会显示在这里" />
         <LoadingState v-else-if="phase === 'loading'" text="翻译中…" />
         <ErrorState v-else-if="phase === 'error'" :message="error" @retry="onSubmit" />
 
@@ -167,10 +151,14 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { MAX_TRANSLATION_SOURCE } from '@/api/endpoints/photoIntake'
+import type { Task } from '@/api/endpoints/tasks'
 import { translate, type TranslateResult } from '@/api/endpoints/translate'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
+import { fillReportBlanks, reportCatalogValue, reportLanguages } from '@/data/reportAutofill'
+import LanguageChips from '@/components/common/LanguageChips.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
@@ -198,6 +186,9 @@ const terms = ref('')
 const market = ref('')
 const platform = ref('')
 const selected = ref<string[]>([])
+const canFillFromReport = computed(() =>
+  (docType.value === DOC_TYPES[0] && !text.value.trim()) || !market.value || !platform.value || !selected.value.length,
+)
 
 const phase = ref<Phase>('idle')
 const error = ref('')
@@ -286,6 +277,31 @@ function applyPhotoText(source: string): void {
   result.value = null
   phase.value = 'idle'
   void nextTick(() => sourceInput.value?.focus())
+}
+
+function applyReport(task: Task): boolean {
+  const next = { text: text.value, market: market.value, platform: platform.value }
+  const { info } = task
+  const original = task.sections?.listing?.trim() || info.selling_points?.trim()
+  const validSource = original && Array.from(original).length <= MAX_TRANSLATION_SOURCE
+  const filled = fillReportBlanks(next, {
+    text: docType.value === DOC_TYPES[0] && validSource ? original : undefined,
+    market: reportCatalogValue(info.market, catalog.markets.flatMap(({ items }) => items)),
+    platform: reportCatalogValue(info.platform, catalog.platforms.flatMap(({ items }) => items)),
+  })
+  if (filled) {
+    if (next.text !== text.value) {
+      error.value = ''
+      result.value = null
+      phase.value = 'idle'
+    }
+    text.value = next.text
+    market.value = next.market
+    platform.value = next.platform
+  }
+  const languages = !selected.value.length ? reportLanguages(info.languages, catalog.languages, MAX_LANGS) : []
+  if (languages.length) selected.value = languages
+  return filled || languages.length > 0
 }
 
 async function copyText(value: string): Promise<void> {
@@ -445,46 +461,6 @@ onMounted(() => {
 }
 
 .control:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.lang-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lang-chip {
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font-family: var(--font-stack);
-  font-size: var(--fs-body);
-  cursor: pointer;
-}
-
-.lang-chip.active {
-  background: var(--c-selected);
-  border-color: var(--c-primary);
-  color: var(--c-primary);
-  font-weight: 600;
-}
-
-.lang-chip:disabled {
-  background: var(--c-disabled);
-  color: var(--c-ink-2);
-  border-color: var(--c-line);
-  cursor: not-allowed;
-}
-
-.lang-chip:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

@@ -1,0 +1,53 @@
+.field-control {
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+/* Composite fields style the outer control. Their inner input stays borderless. */
+:root :is(.field-control, input, textarea, select):not([hidden]):not([data-field-part]):not(:where(input:is(
+  [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"],
+  [type="button"], [type="submit"], [type="reset"], [type="image"]
+))) {
+  --field-scale: 1;
+  --field-motion: 240ms var(--ease-arrive);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--h-control);
+  border: 1px solid #94aecf;
+  border-radius: var(--r-control);
+  background-color: #f8fbff;
+  color: var(--c-ink);
+  font: inherit;
+  font-weight: 500;
+  box-shadow: inset 0 1px 2px rgb(33 72 123 / 6%);
+
+  &::placeholder { color: #566f92; opacity: 1; }
+  &:hover:not(:disabled) { border-color: #608abb; }
+  &:is(:focus, :focus-within, [aria-expanded="true"], [data-open="true"]) {
+    --field-scale: 1.008;
+    --field-motion: 290ms var(--ease-spring);
+    outline: none;
+    border-color: var(--c-primary);
+    background-color: #fff;
+    box-shadow: var(--focus-ring);
+  }
+  &[aria-invalid="true"] { border-color: var(--c-red); }
+  &:disabled { background-color: var(--c-disabled); border-color: var(--c-line); color: var(--c-ink-2); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    scale: var(--field-scale);
+    transition: scale var(--field-motion), border-color 180ms var(--ease-arrive),
+      background-color 180ms var(--ease-arrive), box-shadow 200ms var(--ease-arrive);
+  }
+}
+textarea.field-control { line-height: 1.5; resize: vertical; }
+.field-selection-transfer {
+  position: fixed;
+  z-index: 46;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.field-selection-landing { color: transparent !important; caret-color: var(--c-primary); }
+

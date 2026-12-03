@@ -5,22 +5,17 @@
         <h1><AppIcon name="spark" /> 品牌运营</h1>
         <p>从一个商品出发，制定目标市场的品牌定位、内容栏目和执行计划。</p>
       </div>
-      <button class="control hero-action" type="button" :disabled="working" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
+      <button class="control hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
     </header>
 
     <div class="workspace-split">
       <form class="panel bento-card" @submit.prevent="generate">
         <h2>填写运营资料</h2>
-        <div v-if="sourceId" class="import-box">
-          <span>用来源报告补齐商品、市场和渠道。</span>
-          <button class="control" type="button" :disabled="working || imported" @click="importReport">
-            {{ importing ? '正在读取…' : imported ? '已带入报告资料' : '带入报告资料' }}
-          </button>
-          <p v-if="importMessage" role="status">{{ importMessage }}</p>
-        </div>
-        <fieldset :disabled="working">
+        <ReportAutofill :available="!brief.product || !brief.market || !brief.channel || !brief.notes"
+          :preferred-id="sourceId" :disabled="pending" :apply="applyReport" />
+        <fieldset :disabled="pending">
           <label>商品名称 <span class="required">必填</span>
-            <input v-model.trim="brief.product" required maxlength="120" placeholder="例如 500 mL 通勤保温杯" />
+            <input id="brand-product" v-model.trim="brief.product" required maxlength="120" placeholder="例如 500 mL 通勤保温杯" />
           </label>
           <label>品牌名称
             <input v-model.trim="brief.brand" maxlength="80" placeholder="还没有品牌时可留空" />
@@ -44,7 +39,7 @@
           </label>
         </fieldset>
         <div class="actions">
-          <button class="control primary" type="submit" :disabled="working">{{ pending ? '正在生成…' : '生成运营方案' }}</button>
+          <button class="control primary" type="submit" :disabled="pending">{{ pending ? '正在生成…' : '生成运营方案' }}</button>
           <button v-if="pending" class="control" type="button" @click="stop">停止接收</button>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -63,7 +58,7 @@
           <pre v-if="streamText">{{ streamText }}</pre>
         </div>
         <template v-else-if="visiblePlan">
-          <button v-if="exampleVisible" class="control" type="button" :disabled="working" @click="fillExample">填入示例资料</button>
+          <button v-if="exampleVisible" class="control" type="button" :disabled="pending" @click="fillExample">填入示例资料</button>
           <MarkdownView :content="visiblePlan.plan_markdown" />
           <details v-if="copyFallback" open>
             <summary>查看 Markdown 原文</summary>
@@ -73,24 +68,25 @@
             <label>继续调整这份方案
               <textarea v-model.trim="instruction" maxlength="300" rows="2" placeholder="例如 每周只能拍一条短视频，请调整节奏" />
             </label>
-            <button class="control" type="submit" :disabled="working || !instruction">生成调整版</button>
+            <button class="control" type="submit" :disabled="pending || !instruction">生成调整版</button>
           </form>
         </template>
-        <EmptyState v-else title="运营方案会显示在这里" desc="填写商品资料后生成方案，或查看示例了解输出内容。" />
+        <p v-else-if="!error" class="hint">生成后可在这里查看品牌定位和执行计划。</p>
       </section>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { ApiError } from '@/api/client'
 import { generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
-import { getTask } from '@/api/endpoints/tasks'
+import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { brandExampleBrief, brandExamplePlan, brandGoals } from '@/data/brandOperations'
+import { fillReportBlanks, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 
 const props = defineProps<{ report?: unknown }>()
 const sourceId = computed(() => typeof props.report === 'string' ? props.report : '')
@@ -101,49 +97,23 @@ const visiblePlan = computed(() => exampleVisible.value ? { plan_markdown: brand
 const streamText = ref('')
 const instruction = ref('')
 const pending = ref(false)
-const importing = ref(false)
-const imported = ref(false)
-const working = computed(() => pending.value || importing.value)
 const error = ref('')
 const message = ref('')
-const importMessage = ref('')
 const copyMessage = ref('')
 const copyFallback = ref(false)
 const planHeading = ref<HTMLElement>()
 let active: AbortController | undefined
-let importRequest: AbortController | undefined
+onBeforeUnmount(() => active?.abort())
 
-watch(sourceId, () => {
-  importRequest?.abort()
-  importing.value = imported.value = false
-  importMessage.value = ''
-})
-onBeforeUnmount(() => {
-  active?.abort()
-  importRequest?.abort()
-})
-
-async function importReport(): Promise<void> {
-  if (working.value || !sourceId.value) return
-  const request = new AbortController()
-  importRequest = request
-  importing.value = true
-  importMessage.value = ''
-  try {
-    const { task } = await getTask(sourceId.value, request.signal)
-    if (request.signal.aborted) return
-    const info = task.info
-    brief.product ||= info.product.trim().slice(0, 120)
-    brief.market ||= info.market.trim().slice(0, 80)
-    brief.channel ||= info.platform.trim().slice(0, 100)
-    brief.notes ||= [info.selling_points, info.params].filter(Boolean).join('\n').trim().slice(0, 800)
-    imported.value = true
-    importMessage.value = '已补齐空白资料，请核对后生成方案。'
-  } catch {
-    if (!request.signal.aborted) importMessage.value = '报告读取失败，可以重试或手动填写。'
-  } finally {
-    if (!request.signal.aborted) importing.value = false
-  }
+function applyReport({ info }: Task): ReportFillResult {
+  const product = info.product.trim().slice(0, 120)
+  if (!reportMatchesProduct(brief.product, product)) return 'different-product'
+  return fillReportBlanks(brief, {
+    product,
+    market: info.market?.trim().slice(0, 80),
+    channel: info.platform?.trim().slice(0, 100),
+    notes: [info.selling_points, info.params].filter(Boolean).join('\n').trim().slice(0, 800),
+  })
 }
 
 function clearMessages(): void {
@@ -156,7 +126,7 @@ function focusPlan(): void {
 }
 
 function showExample(): void {
-  if (working.value) return
+  if (pending.value) return
   clearMessages()
   exampleVisible.value = !exampleVisible.value
   if (exampleVisible.value) focusPlan()
@@ -168,7 +138,7 @@ function fillExample(): void {
 }
 
 async function run(body: BrandPlanRequest): Promise<void> {
-  if (working.value) return
+  if (pending.value) return
   clearMessages()
   exampleVisible.value = false
   const request = new AbortController()
@@ -243,10 +213,9 @@ label { display: grid; min-width: 0; gap: var(--sp-1); font-weight: 650; }
 label:first-child .required { color: var(--c-ink-2); font-size: 12px; font-weight: 500; }
 :is(input,select,textarea) { width: 100%; min-width: 0; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 textarea { resize: vertical; }
-.actions,.plan-head,.import-box { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.actions,.plan-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .plan-head h2 { flex: 1 1 110px; scroll-margin-top: var(--topbar-h); }
-.import-box,.preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
-.import-box p { flex-basis: 100%; }
+.preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
 .preview-pane { display: grid; gap: var(--sp-2); }
 .preview-pane pre { white-space: pre-wrap; font: inherit; }
 .control { justify-self: start; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; cursor: pointer; }

@@ -2,8 +2,7 @@
   <section ref="rootEl" class="compliance bento-card" aria-label="合规体检">
     <div v-if="pendingCount > 0" class="pending-bar" role="status" aria-live="polite">
       <span class="pending-text">还有 {{ pendingCount }} 项红黄风险待处理</span>
-      <span class="pending-sep" aria-hidden="true">·</span>
-      <button type="button" class="locate-btn" @click="locateFirst">定位首项</button>
+      <button type="button" class="locate-btn" @click="locateFirst">定位首项 <AppIcon name="arrow" /></button>
     </div>
 
     <div class="table-wrap">
@@ -66,6 +65,7 @@
 import { computed, ref } from 'vue'
 import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
+import AppIcon from '@/components/common/AppIcon.vue'
 import ComplianceCard from './ComplianceCard.vue'
 
 const STATUSES: ComplianceStatus[] = ['待处理', '已整改', '不适用', '已确认']
@@ -141,8 +141,9 @@ defineExpose({ locateFirst })
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
+  gap: 0 var(--sp-2);
+  padding: 2px var(--sp-3);
+  border-inline-start: 3px solid var(--c-yellow);
   border-radius: var(--r-control);
   background: var(--c-yellow-bg);
   color: var(--c-yellow);
@@ -151,15 +152,21 @@ defineExpose({ locateFirst })
 }
 
 .locate-btn {
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-yellow);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border: 0;
   border-radius: var(--r-control);
-  background: var(--c-card);
+  background: transparent;
   color: var(--c-yellow);
-  font-size: var(--fs-body);
+  font: inherit;
+  font-weight: 650;
   cursor: pointer;
 }
+.locate-btn .app-icon { width: 14px; height: 14px; }
+.locate-btn:hover { background: var(--c-card); }
 
 .locate-btn:focus-visible {
   outline: none;

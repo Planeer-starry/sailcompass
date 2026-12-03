@@ -9,7 +9,7 @@
       <p role="status">暂时无法读取动态。</p>
       <button class="action-button" type="button" @click="load(false)"><AppIcon name="refresh" /> 重试</button>
     </div>
-    <p v-else-if="!items.length">生成报告后，可在这里查看进度。</p>
+    <GenerationPrompt v-else-if="!items.length" message="生成报告后，这里会显示进度。" action="去生成报告" :to="{ name: 'Workbench' }" />
     <ul v-else>
       <li v-for="item in items" :key="item.id">
         <span class="activity-emblem"><AppIcon :name="item.status === 'done' ? 'report' : 'bars'" /></span>
@@ -37,6 +37,7 @@ import { RouterLink } from 'vue-router'
 import { getActivity, type Activity } from '@/api/endpoints/dashboard'
 import { listTasks } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import { displayTime } from '@/data/dashboard'
 
 const props = defineProps<{ full?: boolean; limit?: number }>()

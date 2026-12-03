@@ -32,7 +32,12 @@
           </div>
         </header>
         <TrendChart v-bind="view?.trend" :status="example ? '' : status"
-          :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'" />
+          :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'">
+          <template v-if="view && !view.demo && !loading && !error" #empty>
+            <GenerationPrompt message="市场机会指数来自已完成并评分的报告。" action="去分析市场"
+              :to="{ name: 'Workbench', query: { section: 'insight' } }" />
+          </template>
+        </TrendChart>
       </section>
       <section class="panel ask-panel bento-card" aria-labelledby="overview-ask-title" data-home-reveal>
         <header class="panel-head">
@@ -59,6 +64,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import type { DashboardOverview, MetricKey, TrendDays } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import { ASK_QUESTION_LIMIT } from '@/composables/useAskConversation'
 import { useMarketTrend } from '@/composables/useMarketTrend'
 import ActivityFeed from './ActivityFeed.vue'

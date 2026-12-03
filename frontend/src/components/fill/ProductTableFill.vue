@@ -20,10 +20,8 @@
       <p v-if="!products.length" class="error" role="alert">没有识别到商品行，请重新拍摄含表头和商品资料的区域。</p>
       <div v-else-if="products.length > 1" class="product-select">
         <label for="ptf-row">选择本次要填入的商品</label>
-        <select id="ptf-row" v-model="activeIndex">
-          <option value="">请选择商品</option>
-          <option v-for="(item, index) in products" :key="index" :value="String(index)">{{ productLabel(item, index) }}</option>
-        </select>
+        <FieldSelect v-model="activeIndex" input-id="ptf-row" label="选择本次要填入的商品"
+          :options="productOptions" :menu-max-height="320" :menu-max-width="540" shared-transition />
       </div>
 
       <template v-if="product">
@@ -62,6 +60,7 @@
 import { computed, ref, watch } from 'vue'
 import { recognizeProductTable, type ProductTableRow } from '@/api/endpoints/photoIntake'
 import type { TaskInfo } from '@/api/endpoints/tasks'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import PhotoPicker from '@/components/common/PhotoPicker.vue'
 import { usePhotoRecognition } from '@/composables/usePhotoRecognition'
 import { useCatalogStore } from '@/stores/catalog'
@@ -83,6 +82,10 @@ const activeIndex = ref('')
 const selected = ref<Field[]>([])
 const products = computed(() => Array.isArray(result.value?.products)
   ? result.value.products.filter((item) => item?.fields && typeof item.fields === 'object' && !Array.isArray(item.fields)) : [])
+const productOptions = computed(() => [
+  { value: '', label: '请选择商品' },
+  ...products.value.map((item, index) => ({ value: String(index), label: productLabel(item, index) })),
+])
 const warnings = computed(() => Array.isArray(result.value?.warnings) ? result.value.warnings.filter((item) => typeof item === 'string' && item.trim()) : [])
 const product = computed(() => activeIndex.value === '' ? null : products.value[Number(activeIndex.value)] ?? null)
 
@@ -157,7 +160,6 @@ h4, p, ul { margin: 0; overflow-wrap: anywhere; }
 .warning { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-control); background: var(--c-yellow-bg); color: var(--c-yellow); }
 ul.warning { padding-inline-start: var(--sp-8); }
 .badge { flex: none; }
-.product-select select { width: 100%; min-width: 0; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 .field-list { display: grid; gap: var(--sp-2); padding: 0; list-style: none; }
 .field-row { display: grid; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); }
 label { font-weight: 650; }
@@ -171,5 +173,5 @@ label { font-weight: 650; }
 .action:hover:not(:disabled) { border-color: var(--c-primary); }
 .primary:hover:not(:disabled) { background: var(--c-primary-hover); }
 .action:disabled { background: var(--c-disabled); color: var(--c-ink-2); border-color: var(--c-line); cursor: default; }
-.action:focus-visible, select:focus-visible, input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.action:focus-visible, input:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 </style>

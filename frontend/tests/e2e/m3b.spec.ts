@@ -11,22 +11,14 @@ test('1280 主场景：填写→生成→合规归零→导出 md/docx/pdf', asy
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/#/report')
 
-  // 等枚举加载
-  await page.waitForFunction(
-    () => {
-      const sel = document.querySelector('#pf-category') as HTMLSelectElement | null
-      return !!sel && sel.options.length > 1
-    },
-    { timeout: 20000 },
-  )
-
   await page.locator('#pf-product').fill('316 不锈钢保温杯')
   await page.locator('#pf-selling-points').fill('保温 12 小时、防漏、适合通勤')
   await page.locator('#pf-params').fill('容量 500ml、高 22cm')
-  await page.locator('#pf-category').selectOption({ index: 1 })
-  await page.locator('#pf-platform').selectOption({ index: 1 })
-  await page.locator('#pf-market').selectOption({ index: 1 })
-  await page.locator('.lang-option input').first().check()
+  for (const field of ['category', 'platform', 'market']) {
+    await page.locator('#pf-' + field).click()
+    await page.getByRole('listbox').getByRole('option').nth(1).click({ timeout: 20000 })
+  }
+  await page.locator('button.lang-chip').first().click()
 
   await page.getByRole('button', { name: '生成出海报告' }).click()
   await page.waitForURL(/#\/report\/[0-9a-f]{16,}/, { timeout: 30000 })

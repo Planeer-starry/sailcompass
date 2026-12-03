@@ -61,6 +61,9 @@
             </button>
             <span v-else class="required-note">仅产品名称必填</span>
           </div>
+          <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
+            :available="!productReady || optionalFilled < 6"
+            :disabled="submitting || checkingDraftScope" :apply="applyReport" />
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
             <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
               {{ label }} · AI 推测，请确认
@@ -108,13 +111,15 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
-import { createTask, type TaskInfo } from '@/api/endpoints/tasks'
+import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
+import { fillReportBlanks, reportCatalogValue, reportLanguages, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 import {
   emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
@@ -171,6 +176,25 @@ const optionalFilled = computed(() => {
   return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
     + Number(languages.length > 0)
 })
+
+function applyReport(task: Task): ReportFillResult {
+  const source = task.info
+  const next = { ...info.value }
+  if (!reportMatchesProduct(next.product, source.product)) return 'different-product'
+  const filled = fillReportBlanks(next, {
+    product: source.product,
+    selling_points: source.selling_points,
+    params: source.params,
+    category: reportCatalogValue(source.category, catalog.categories),
+    platform: reportCatalogValue(source.platform, catalog.platforms.flatMap(({ items }) => items)),
+    market: reportCatalogValue(source.market, catalog.markets.flatMap(({ items }) => items)),
+  })
+  const languages = !next.languages.length ? reportLanguages(source.languages, catalog.languages) : []
+  if (!filled && !languages.length) return false
+  if (languages.length) next.languages = languages
+  info.value = next
+  return true
+}
 
 function importIntoComparison(): void {
   prefillStore.comparisonDraft = { ...info.value, languages: [...info.value.languages] }

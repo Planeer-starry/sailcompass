@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { defineComponent, h } from 'vue'
 
 vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
 
@@ -67,7 +68,20 @@ function blank(overrides: Partial<TaskInfo> = {}): TaskInfo {
 function mountForm(info: TaskInfo = blank(), submitting = false) {
   return mount(ProductForm, {
     props: { modelValue: info, submitting },
-    global: { plugins: [createPinia()] },
+    global: {
+      plugins: [createPinia()],
+      stubs: {
+        FieldPopover: defineComponent({
+          props: ['open', 'id', 'role', 'label'],
+          setup(props, { slots }) {
+            return () => h('div', [
+              slots.default?.(),
+              props.open ? h('div', { id: props.id, role: props.role, 'aria-label': props.label }, slots.panel?.()) : null,
+            ])
+          },
+        }),
+      },
+    },
     // 聚焦断言依赖元素真实挂载在 document 上。
     attachTo: document.body,
   })
@@ -100,7 +114,10 @@ describe('ProductForm', () => {
     const wrapper = mountForm()
     await flushPromises()
 
-    const options = wrapper.findAll('#pf-category option').map((option) => option.text())
+    const trigger = wrapper.get('#pf-category')
+    expect(trigger.text()).toBe('帮我推荐')
+    await trigger.trigger('click')
+    const options = wrapper.findAll('[role="listbox"] [role="option"]').map((option) => option.text())
     expect(options[0]).toBe('帮我推荐')
     expect(options).toContain('3C电子')
     expect(options).toContain('其他')
@@ -111,9 +128,17 @@ describe('ProductForm', () => {
     const wrapper = mountForm()
     await flushPromises()
 
-    expect(wrapper.findAll('#pf-platform optgroup')).toHaveLength(2)
-    expect(wrapper.findAll('#pf-platform option').map((option) => option.text())).toContain('Amazon')
-    expect(wrapper.findAll('#pf-market option').map((option) => option.text())).toContain('美国')
+    const platform = wrapper.get('#pf-platform')
+    await platform.trigger('click')
+    expect(wrapper.findAll('[role="listbox"] [role="group"]')).toHaveLength(2)
+    const option = wrapper.findAll('[aria-label="主流平台"] [role="option"]').find((item) => item.text() === 'Amazon')
+    expect(option).toBeDefined()
+    await option?.trigger('click')
+    await syncModel(wrapper)
+    expect(platform.text()).toBe('Amazon')
+
+    await wrapper.get('#pf-market').trigger('click')
+    expect(wrapper.findAll('[aria-label="北美"] [role="option"]').map((entry) => entry.text())).toContain('美国')
   })
 
   it('产品名为空时提示「请填写产品名」并聚焦产品名输入框，不触发提交', async () => {
@@ -184,7 +209,7 @@ describe('ProductForm', () => {
     await flushPromises()
 
     for (const value of ['English', 'Español', 'Deutsch']) {
-      await wrapper.find(`input[type="checkbox"][value="${value}"]`).setValue(true)
+      await wrapper.get(`button.lang-chip[value="${value}"]`).trigger('click')
       await syncModel(wrapper)
     }
 
@@ -193,21 +218,22 @@ describe('ProductForm', () => {
       'Español',
       'Deutsch',
     ])
-    expect(wrapper.find('input[value="Français"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('input[value="English"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button.lang-chip[value="Français"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button.lang-chip[value="English"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button.lang-chip[value="English"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('再次点击已选语言可取消，取消后恢复可选', async () => {
     const wrapper = mountForm(blank({ languages: ['English', 'Español', 'Deutsch'] }))
     await flushPromises()
 
-    expect(wrapper.find('input[value="Français"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('button.lang-chip[value="Français"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.find('input[value="Deutsch"]').setValue(false)
+    await wrapper.get('button.lang-chip[value="Deutsch"]').trigger('click')
     await syncModel(wrapper)
 
     expect((wrapper.props('modelValue') as TaskInfo).languages).toEqual(['English', 'Español'])
-    expect(wrapper.find('input[value="Français"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button.lang-chip[value="Français"]').attributes('disabled')).toBeUndefined()
   })
 
   it('submitting 时提交按钮禁用', async () => {

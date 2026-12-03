@@ -1,3 +1,13 @@
+.click-ripple-anchor { position: relative; }
+.click-ripple-mask {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.click-ripple-wave { position: absolute; border-radius: 50%; background: currentColor; }
+
 .nav-underline { position: relative; }
 
 .nav-underline::after {

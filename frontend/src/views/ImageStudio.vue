@@ -10,6 +10,8 @@
     <div class="workspace-split">
       <form class="panel bento-card" @submit.prevent="onGenerate">
         <h2 class="panel-title">生成参数</h2>
+        <ReportAutofill :key="reportId" :available="!product.trim() || !description.trim()"
+          :disabled="genPhase === 'loading' || reportLoading" :apply="applyReport" />
         <section v-if="reportId" class="report-source" aria-label="来源报告">
           <div class="report-source-head">
             <strong>来源报告</strong>
@@ -89,11 +91,7 @@
       <section class="panel bento-card" aria-label="生成结果">
         <h2 class="panel-title">结果</h2>
 
-        <EmptyState
-          v-if="genPhase === 'idle'"
-          title="生成结果会显示在这里"
-          desc="填写产品名后点「开始生成」。"
-        />
+        <EmptyState v-if="genPhase === 'idle'" title="生成后的商品图会显示在这里" />
         <LoadingState v-else-if="genPhase === 'loading'" text="生成中，通常需要几十秒…" />
         <ErrorState v-else-if="genPhase === 'error'" :message="genError" @retry="onGenerate" />
 
@@ -174,13 +172,15 @@ import {
   type ImageKind,
   type ImageScene,
 } from '@/api/endpoints/images'
-import { getTask } from '@/api/endpoints/tasks'
+import { getTask, type Task } from '@/api/endpoints/tasks'
+import { reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { reportImagePrompt } from '@/data/reportImagePrompt'
 import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
+import ReportAutofill from '@/components/report/ReportAutofill.vue'
 
 type GenPhase = 'idle' | 'loading' | 'done' | 'error'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
@@ -247,6 +247,17 @@ function appendReportPoints(): void {
   if (!product.value.trim()) product.value = imported.value.product
   description.value = [description.value.trimEnd(), imported.value.description].filter(Boolean).join('\n\n')
   reportNotice.value = '已带入报告卖点，可编辑后再生成。'
+}
+
+function applyReport(task: Task): ReportFillResult {
+  const name = task.info.product.trim()
+  if (!reportMatchesProduct(product.value, name)) return 'different-product'
+  const prompt = reportImagePrompt(task)
+  const fillName = !product.value.trim()
+  const fillDescription = !description.value.trim() && Boolean(prompt.description)
+  if (fillName) product.value = name
+  if (fillDescription) description.value = prompt.description
+  return fillName || fillDescription
 }
 
 watch(reportId, async (id, _, onCleanup) => {

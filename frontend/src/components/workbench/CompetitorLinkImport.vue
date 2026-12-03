@@ -4,6 +4,7 @@
     <p class="import-hint">贴入公开商品页链接，核对识别结果后再填入。</p>
     <div class="import-controls">
       <input
+        class="field-control"
         :id="fieldId"
         type="url"
         aria-label="竞品商品链接"
@@ -219,18 +220,6 @@ onUnmounted(cancelRequest)
 
 .import-controls > input {
   flex: 1 1 160px;
-  min-width: 0;
-  min-height: var(--h-control);
-  padding: 8px 10px;
-  border: 1px solid var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-card);
-  color: var(--c-ink);
-  font: inherit;
-}
-
-.import-controls > input[aria-invalid="true"] {
-  border-color: var(--c-red);
 }
 
 .link-import input:focus-visible {
@@ -259,4 +248,7 @@ onUnmounted(cancelRequest)
 
 .import-preview label span { display: grid; min-width: 0; }
 .import-preview small { color: var(--c-ink-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .import-preview { animation: panel-arrival var(--motion-enter) both; }
+}
 </style>

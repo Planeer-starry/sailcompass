@@ -8,18 +8,16 @@
       </p>
     </div>
     <div ref="plot" class="plot">
-      <canvas v-show="latest" ref="canvas" aria-hidden="true" @pointermove="pickPoint" />
-      <p v-if="!latest" class="plot-empty" role="status">
-        {{ points.length ? '该时段暂无已评分报告。' : emptyMessage }}
-      </p>
+      <canvas v-show="latest" ref="canvas" aria-hidden="true" @pointermove="hoverPoint" @pointerdown="pickPoint" />
+      <div v-if="!latest" class="plot-empty">
+        <slot name="empty">
+          <p role="status">{{ points.length ? '该时段暂无已评分报告。' : emptyMessage }}</p>
+        </slot>
+      </div>
       <p class="plot-status" role="status">{{ points.length ? status : '' }}</p>
     </div>
     <div class="chart-controls" :class="{ 'chart-controls--empty': !points.length }" :aria-hidden="!points.length || undefined">
-      <div class="chart-selection">
-        <label :for="dateControlId">查看日期</label>
-        <input :id="dateControlId" v-model.number="selected" type="range" min="0" :max="Math.max(0, points.length - 1)" :aria-valuetext="selectedLabel" />
-        <output :for="dateControlId">{{ selectedLabel }}</output>
-      </div>
+      <TrendDateSlider v-if="points.length" v-model="selected" :max="points.length - 1" :value-text="selectedLabel" />
       <details>
         <summary>查看数据表</summary>
         <div class="table-wrap">
@@ -43,8 +41,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import TrendDateSlider from './TrendDateSlider.vue'
 
 const props = withDefaults(defineProps<{
   label?: string
@@ -55,14 +54,8 @@ const props = withDefaults(defineProps<{
 }>(), { label: '市场机会指数', unit: '点', points: () => [], status: '', emptyMessage: '该时段暂无趋势数据。' })
 const plot = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
-const dateControlId = useId()
-const latestIndex = computed(() => {
-  for (let index = props.points.length - 1; index >= 0; index -= 1) {
-    const value = props.points[index].value
-    if (value !== null && Number.isFinite(value)) return index
-  }
-  return -1
-})
+const scored = computed(() => props.points.flatMap(({ value }, index) => hasScore(value) ? [index] : []))
+const latestIndex = computed(() => scored.value.at(-1) ?? -1)
 const latest = computed(() => props.points[latestIndex.value])
 const selected = ref(Math.max(0, latestIndex.value))
 let resize: ResizeObserver | undefined
@@ -73,8 +66,12 @@ const selectedLabel = computed(() => {
   return point ? `${point.date} · ${valueLabel(point.value)}` : ''
 })
 
+function hasScore(value: number | null): value is number {
+  return value !== null && Number.isFinite(value)
+}
+
 function valueLabel(value: number | null): string {
-  return value === null ? '未评分' : `${number.format(value)}${props.unit ? ' ' + props.unit : ''}`
+  return hasScore(value) ? `${number.format(value)}${props.unit ? ' ' + props.unit : ''}` : '未评分'
 }
 
 function draw(): void {
@@ -82,7 +79,7 @@ function draw(): void {
   if (!element) return
   const width = element.clientWidth
   const height = element.clientHeight
-  if (!width || !height) return
+  if (width <= bounds.left + bounds.right || !height) return
   const ratio = window.devicePixelRatio || 1
   element.width = width * ratio
   element.height = height * ratio
@@ -113,7 +110,7 @@ function draw(): void {
   }
   const segments: { x: number; y: number }[][] = [[]]
   props.points.forEach(({ value }, index) => {
-    if (value === null || !Number.isFinite(value)) {
+    if (!hasScore(value)) {
       if (segments.at(-1)?.length) segments.push([])
     } else {
       segments.at(-1)?.push({ x: x(index), y: y(value) })
@@ -149,7 +146,7 @@ function draw(): void {
     }
   }
   const current = props.points[selected.value]
-  if (current?.value !== null && current) {
+  if (current) {
     const at = x(selected.value)
     context.beginPath()
     context.moveTo(at, top)
@@ -159,18 +156,25 @@ function draw(): void {
     context.setLineDash([3,3])
     context.stroke()
     context.setLineDash([])
-    context.beginPath()
-    context.arc(at, y(current.value), 5, 0, Math.PI * 2)
-    context.fillStyle = seriesColor
-    context.fill()
-    context.strokeStyle = '#fff'
-    context.lineWidth = 1.5
-    context.stroke()
+    if (hasScore(current.value)) {
+      const markerY = y(current.value)
+      context.beginPath()
+      context.arc(at, markerY, 10, 0, Math.PI * 2)
+      context.fillStyle = 'rgb(52 126 223 / 15%)'
+      context.fill()
+      context.beginPath()
+      context.arc(at, markerY, 5, 0, Math.PI * 2)
+      context.fillStyle = seriesColor
+      context.fill()
+      context.strokeStyle = '#fff'
+      context.lineWidth = 1.5
+      context.stroke()
+    }
 
-    const badge = valueLabel(current.value)
+    const badge = current.date.slice(5).replace('-', '/') + ' · ' + valueLabel(current.value)
     context.font = '600 12px system-ui'
     const badgeWidth = context.measureText(badge).width + 16
-    const badgeX = Math.max(left - 6, Math.min(width - badgeWidth - 7, at - badgeWidth / 2))
+    const badgeX = Math.max(7, Math.min(width - badgeWidth - 7, at - badgeWidth / 2))
     const badgeY = 7
     context.beginPath()
     context.roundRect(badgeX, badgeY, badgeWidth, 23, 7)
@@ -191,11 +195,21 @@ function draw(): void {
   }
 }
 
+function hoverPoint(event: PointerEvent): void {
+  if (event.pointerType !== 'touch') pickPoint(event)
+}
+
 function pickPoint(event: PointerEvent): void {
-  if (props.points.length < 2 || !canvas.value) return
-  const width = canvas.value.clientWidth - bounds.left - bounds.right
-  const raw = (event.offsetX - bounds.left) / width * (props.points.length - 1)
-  selected.value = Math.min(props.points.length - 1, Math.max(0, Math.round(raw)))
+  const element = canvas.value
+  const [first] = scored.value
+  if (!element || first === undefined) return
+  const rect = element.getBoundingClientRect()
+  const width = element.clientWidth - bounds.left - bounds.right
+  if (!rect.width || width <= 0) return
+  const offset = (event.clientX - rect.left) * element.clientWidth / rect.width
+  const position = (offset - bounds.left) / width * (props.points.length - 1)
+  selected.value = scored.value.reduce((closest, index) =>
+    Math.abs(index - position) < Math.abs(closest - position) ? index : closest, first)
 }
 
 watch(() => props.points, () => {
@@ -221,17 +235,16 @@ onBeforeUnmount(() => resize?.disconnect())
 .latest-index { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--c-ink-2); font-size: 12px; }
 .latest-index strong { font-size: 18px; color: var(--c-primary); font-variant-numeric: tabular-nums; }
 .plot { position: relative; min-width: 0; height: clamp(172px, 19vw, 216px); background: linear-gradient(160deg, #e8f3ffb0, #f3f9ffd0); border-radius: var(--r-control); }
-canvas { display: block; width: 100%; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
 .plot-empty { display: grid; place-items: center; height: 100%; margin: 0; padding: var(--sp-3); color: var(--c-ink-2); text-align: center; }
+.plot-empty > p { margin: 0; }
+.plot-empty > :slotted(.generation-prompt) { max-width: 440px; }
 .plot-status { position: absolute; inset: var(--sp-1) auto auto var(--sp-2); max-width: calc(100% - 2 * var(--sp-2)); margin: 0; pointer-events: none; }
 .plot-status:not(:empty) { padding: 0 var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font-size: 12px; }
 .chart-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--sp-1) var(--sp-3); }
-.chart-controls--empty { visibility: hidden; }
+.chart-controls--empty { visibility: hidden; min-height: 32px; }
 .chart-controls--empty .table-wrap { display: none; }
 .chart-controls details[open] { grid-column: 1 / -1; }
-.chart-selection { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); color: var(--c-ink-2); }
-.chart-selection input { width: 100%; min-width: 0; min-height: 32px; margin: 0; accent-color: var(--c-primary); }
-output { color: var(--c-primary); font-weight: 650; font-size: 12px; }
 summary { cursor: pointer; color: var(--c-primary); min-height: 32px; line-height: 32px; font-size: 13px; }
 .table-wrap { max-height: 260px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -242,6 +255,6 @@ caption { text-align: left; padding-bottom: var(--sp-2); }
 .index-method-body p { margin: 0; color: var(--c-ink-2); }
 @media (max-width: 640px) {
   .chart-controls { grid-template-columns: minmax(0, 1fr); }
-  .chart-selection input, summary { min-height: var(--h-control); }
+  summary { min-height: var(--h-control); }
 }
 </style>
