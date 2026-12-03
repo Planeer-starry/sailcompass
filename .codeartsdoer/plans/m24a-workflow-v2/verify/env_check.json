@@ -1,0 +1,37 @@
+{
+  "feature": "m24a-workflow-v2",
+  "prepared_at": "2026-12-03",
+  "prepared_by": "T5 验收准备",
+  "platform": {
+    "os": "win32",
+    "shell": "git-bash",
+    "python": "3.13.15",
+    "pytest_entry": "C:/Users/Administrator/AppData/Local/Programs/Python/Python313/Scripts/pytest"
+  },
+  "build_tool": {
+    "name": "python/pytest",
+    "available": true,
+    "command": "cd backend && python -m pytest tests -q",
+    "note": "pythonpath=[\".\"] 配置在 backend/pyproject.toml，pytest 必须在 backend 目录下执行"
+  },
+  "test_framework": {
+    "name": "pytest",
+    "available": true,
+    "test_dir": "backend/tests",
+    "baseline": "824 passed / 0 failed（R5 基线）",
+    "expected_after": "824 + 新增 ≥15 = ≥839 passed, 0 failed"
+  },
+  "runtime": {
+    "service_required": false,
+    "note": "行为验收走 fastapi.testclient 进程内执行（复制 tests/conftest.py 隔离：load_dotenv 后清空外部键、REPOSITORY_BACKEND=memory），无外部数据库/LLM 依赖；演示模式由 demo/builder.py 组装内置样例，不调用真实模型"
+  },
+  "script_self_test": {
+    "run_pytest.sh": "bash -n 语法通过",
+    "check_openapi.sh": "bash -n 语法通过",
+    "contract_checks.sh": "bash -n 语法通过",
+    "run_all.sh": "bash -n 语法通过",
+    "python_scripts": "_common.py / demo_v2_flow.py / seed_v1_task.py / retry_v2_breakpoint.py / check_openapi_impl.py 均通过 py_compile"
+  },
+  "verdict": "full",
+  "verdict_note": "python + pytest + TestClient 全部可用：全量 pytest、行为类验收（演示模式 v2 全流程 / v1 降级构造 / v2 断点重试 / openapi 重导出校验）均可真实执行；contract_checks.sh 为结构性 grep 检查，须在实现合入后由 T6 运行"
+}

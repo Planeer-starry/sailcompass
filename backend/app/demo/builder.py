@@ -122,6 +122,66 @@ def _params(info):
     return params or "以产品页实际参数为准"
 
 
+def _demo_product(info):
+    """组装演示 product 段（四节产品分析）：只复述用户提供的资料，未提供的写入「待确认项」，认证一律待确认，不编造。"""
+    product = (info.get("product") or "").strip()
+    category_name = (info.get("category") or "").strip()
+    market_name = (info.get("market") or "").strip()
+    platform_name = (info.get("platform") or "").strip()
+    params = (info.get("params") or "").strip()
+    raw = (info.get("selling_points") or "").replace("，", "、").replace(",", "、").replace("；", "、").replace(";", "、").replace("/", "、")
+    points = [x.strip() for x in raw.split("、") if x.strip()]
+
+    positioning = [
+        f"- 产品名称：{product or '待确认'}。",
+        f"- 品类：{category_name or '待确认'}。",
+        f"- 目标市场：{market_name or '待确认'}。",
+        f"- 目标平台：{platform_name or '待确认'}。",
+        "- 一句话定位：围绕已确认的规格与卖点服务目标买家；本节只复述你填写的信息，缺失项全部进入「待确认项」。",
+    ]
+
+    confirmed = []
+    if params:
+        confirmed.append(f"- 规格/参数：{params}。")
+    else:
+        confirmed.append("- 暂无已确认规格：产品参数未提供，请补充尺寸、重量、材质、供电等实际参数。")
+
+    sellable = []
+    if points:
+        for point in points[:3]:
+            sellable.append(f"- {point}（来自你提供的卖点，可在文案中直接使用）。")
+    else:
+        sellable.append("- 暂无可支持卖点：selling_points 未提供，无法确认产品能支撑哪些卖点，请补充实际卖点。")
+
+    pending = []
+    if not product:
+        pending.append("- 产品名称与品类归属：待确认。")
+    if not params:
+        pending.append("- 产品参数（尺寸、重量、材质、供电方式等）：待确认。")
+    if not points:
+        pending.append("- 卖点依据（是否有实测或供应商资料支撑）：待确认。")
+    pending.extend([
+        "- 认证与检测报告（CE / FDA / FCC 等，按品类与目标市场确认是否适用）：待确认。",
+        "- 包装清单与说明书语言：待确认。",
+        "- 质保与售后政策：待确认。",
+        "- 演示说明：以上内容只基于你填写的信息组装，未提供的资料一律标注「待确认」，不编造数字、认证与来源。",
+    ])
+
+    return "\n".join([
+        "## 产品定位",
+        *positioning,
+        "",
+        "## 已确认规格",
+        *confirmed,
+        "",
+        "## 可支持卖点",
+        *sellable,
+        "",
+        "## 待确认项",
+        *pending,
+    ])
+
+
 def build_demo_result(info, ruleset=None):
     info = info or {}
     product = (info.get("product") or "你的产品").strip()
@@ -278,6 +338,7 @@ def build_demo_result(info, ruleset=None):
     ])
 
     return {
+        "product": _demo_product(info),
         "insight": insight,
         "listing": listing,
         "compliance": rows,

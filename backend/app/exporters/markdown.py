@@ -25,6 +25,10 @@ def build_report_markdown(result: dict, info: dict, sections=None) -> str:
 
     selected = set(sections or DEFAULT_SECTIONS)
     added = 0
+    # M24a：product 节渲染在报告最前（不编号），内容缺失自动跳过
+    if "product" in selected and result.get("product"):
+        lines += ["## 产品分析", "", str(result["product"]).strip(), ""]
+        added += 1
     if "insight" in selected and result.get("insight"):
         lines += ["## 一、市场洞察", "", str(result["insight"]).strip(), ""]
         added += 1

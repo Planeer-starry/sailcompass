@@ -14,7 +14,8 @@ from app.domain.dashboard import BUSINESS_TZ, TREND_LABEL, TREND_UNIT
 from app.domain.opportunity import demo_opportunity_score
 from app.storage.repository import get_repository
 
-LIST_KEYS = {"id", "status", "stage", "progress", "created", "info", "error", "demo"}
+# M24a：list_tasks 投影新增 workflow_version 键，轻量列表契约随之演进
+LIST_KEYS = {"id", "status", "stage", "progress", "created", "info", "error", "demo", "workflow_version"}
 
 
 def _day_ts(days_ago: int = 0) -> float:
@@ -25,9 +26,15 @@ def _day_ts(days_ago: int = 0) -> float:
 
 
 def _stub_agents(monkeypatch, score_impl, calls: list | None = None):
-    """真实流水线四段与评分全部 stub，避免测试触达外部模型。"""
+    """真实流水线各段与评分全部 stub，避免测试触达外部模型。"""
 
-    def market_insight(info, cfg=None):
+    # M24a：v2 流水线新增 product 段，stub 按契约补 product 关键字默认参数，v1 调用点不受影响
+    def product_analysis(info, cfg=None):
+        if calls is not None:
+            calls.append("product")
+        return "产品分析正文"
+
+    def market_insight(info, cfg=None, product: str = ""):
         if calls is not None:
             calls.append("insight")
         return "\n".join("- 需求增长机会" for _ in range(6))
@@ -52,6 +59,7 @@ def _stub_agents(monkeypatch, score_impl, calls: list | None = None):
             calls.append("score")
         return score_impl(insight, info, cfg)
 
+    monkeypatch.setattr(pipeline, "product_analysis", product_analysis)
     monkeypatch.setattr(pipeline, "market_insight", market_insight)
     monkeypatch.setattr(pipeline, "localize_listing", localize_listing)
     monkeypatch.setattr(pipeline, "compliance_check", compliance_check)

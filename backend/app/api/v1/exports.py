@@ -13,7 +13,8 @@ from ._access import is_visible
 
 router = APIRouter()
 
-ALLOWED_SECTIONS = {"insight", "listing", "compliance", "quality", "translate"}
+# M24a：product 放开导出白名单（v2 五段流程的导出 gate）
+ALLOWED_SECTIONS = {"product", "insight", "listing", "compliance", "quality", "translate"}
 
 
 def _safe_filename_docx(name: str) -> str:

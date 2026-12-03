@@ -1,4 +1,4 @@
-"""全部 API 请求模型。"""
+"""API 请求模型与任务响应模型（M24a 起新增任务响应模型）。"""
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -263,3 +263,71 @@ class SalesForecastRequest(BaseModel):
 class PlanModelSelectionRequest(BaseModel):
     """M18 专业版 AI 模型选择：selections 三键 text/vision/image，值为 model_id 或 null。"""
     selections: dict = {}
+
+# ---------------------------------------------------------------------------
+# M24a 任务响应模型：字段精确覆盖现有响应键 + workflow_version（FastAPI 过滤不丢字段）
+# ---------------------------------------------------------------------------
+
+class TaskBriefOut(BaseModel):
+    """任务轻量视图：创建 / 重试后的即时快照"""
+    id: str
+    status: str
+    stage: str
+    progress: int
+    error: str
+    created: float
+    info: dict
+    workflow_version: int
+
+
+class TaskCreateOut(BaseModel):
+    """创建任务响应"""
+    task: TaskBriefOut
+
+
+class TaskRetryOut(BaseModel):
+    """重试任务响应"""
+    task: TaskBriefOut
+    from_stage: str
+
+
+class TaskListItemOut(BaseModel):
+    """任务列表项"""
+    id: str
+    status: str
+    stage: str
+    progress: int
+    created: float
+    info: dict
+    error: str
+    demo: bool
+    workflow_version: int
+
+
+class TaskListOut(BaseModel):
+    """任务列表响应"""
+    tasks: list[TaskListItemOut]
+
+
+class TaskDetailData(BaseModel):
+    """详情响应 task 对象字段（product 空段占位 + workflow_version）"""
+    id: str
+    status: str
+    stage: str
+    progress: int
+    error: str
+    created: float
+    info: dict
+    opportunity_score: int | None
+    opportunity_recommendation: str
+    sections: dict[str, str]
+    needs_review: list[str]
+    compliance_rows: list[dict]
+    demo: bool
+    demo_notice: str
+    workflow_version: int
+
+
+class TaskDetailOut(BaseModel):
+    """任务详情响应：外层 task 包装（详情路由返回 {"task": ...}，响应形状与现状一致）"""
+    task: TaskDetailData

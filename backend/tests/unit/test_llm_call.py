@@ -122,6 +122,8 @@ def test_run_pipeline_sets_context_per_section(monkeypatch) -> None:
         seen.append(get_llm_context())
         return [], "raw"
 
+    # M24a：v2 流水线新增 product 段，逐段上下文断言随之演进（product 首段）
+    monkeypatch.setattr(pipeline_module, "product_analysis", fake_agent)
     monkeypatch.setattr(pipeline_module, "market_insight", fake_agent)
     monkeypatch.setattr(pipeline_module, "localize_listing", fake_agent)
     monkeypatch.setattr(pipeline_module, "compliance_check", fake_compliance)
@@ -131,6 +133,7 @@ def test_run_pipeline_sets_context_per_section(monkeypatch) -> None:
     pipeline_module.run_pipeline(task_id, {"platform": ""})
 
     assert seen == [
+        (task_id, "product"),
         (task_id, "insight"),
         (task_id, "listing"),
         (task_id, "compliance"),

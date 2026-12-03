@@ -32,6 +32,8 @@ class Task(SQLModel, table=True):
     opportunity_score: Optional[int] = Field(default=None, nullable=True)
     opportunity_reason: str = Field(default="", sa_column=Column(Text))
     opportunity_recommendation: str = Field(default="", sa_column=Column(Text))
+    # M24a：工作流版本（1=旧四段流程，2=v2 五段流程含 product）；新建任务由仓储写 2，旧库补列默认 1
+    workflow_version: int = Field(default=1)
     created_at: float = 0.0
 
 

@@ -19,6 +19,7 @@ from ...domain.pipeline import (
     check_prerequisites,
     run_demo_pipeline,
     run_pipeline,
+    stages_for,
 )
 from ...domain.report_stream import PREVIEW_KEY
 from ...domain.usage import summarize_usage
@@ -33,21 +34,25 @@ from .schemas import (
     ComplianceStatusRequest,
     ExportRequest,
     RetryRequest,
+    TaskCreateOut,
     TaskCreateRequest,
+    TaskDetailOut,
+    TaskListOut,
+    TaskRetryOut,
     TaskUsageResponse,
     generate_to_info,
 )
 
 router = APIRouter()
 
-ALLOWED_SECTIONS = {"insight", "listing", "compliance", "quality", "translate"}
+# M24a：product 放开导出白名单（v2 五段流程的导出 gate）
+ALLOWED_SECTIONS = {"product", "insight", "listing", "compliance", "quality", "translate"}
 ALLOWED_COMPLIANCE_STATUS = {"待处理", "已整改", "不适用", "已确认"}
 MD_MIME = "text/markdown; charset=utf-8"
 
 # 红黄待处理判定复用仓储常量，保证与 pending_compliance_count 同规则
 PENDING_STATUSES = PENDING_STATUS
 
-RETRY_STAGES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
 
 # 进程内重跑标记：同一任务任一时刻最多一个重跑，检查与占位原子完成
 _retry_guard = threading.Lock()
@@ -90,6 +95,7 @@ def _task_brief(task_id: str, task: dict) -> dict:
         "error": task["error"],
         "created": task["created"],
         "info": task["info"],
+        "workflow_version": int(task.get("workflow_version", 1)),
     }
 
 
@@ -129,7 +135,7 @@ def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, backgr
         background_tasks.add_task(run_pipeline, task_id, info, agent_cfg(cfg))
 
 
-@router.post("/api/v1/tasks")
+@router.post("/api/v1/tasks", response_model=TaskCreateOut)
 def create_task_v1(
     req: TaskCreateRequest, background_tasks: BackgroundTasks, request: Request
 ):
@@ -147,19 +153,20 @@ def create_task_v1(
     return {"task": _task_brief(task_id, repo.get_task(task_id))}
 
 
-@router.get("/api/v1/tasks")
+@router.get("/api/v1/tasks", response_model=TaskListOut)
 def list_tasks_v1(request: Request, limit: int = 10):
     """任务列表：按创建时间倒序，按当前会话可见范围过滤。"""
     return {"tasks": get_repository().list_tasks(limit, owner_id=owner_scope(request))}
 
 
-@router.get("/api/v1/tasks/{task_id}")
+@router.get("/api/v1/tasks/{task_id}", response_model=TaskDetailOut)
 def get_task_v1(task_id: str, request: Request):
-    """任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
+    """任务详情超集：product 空段占位 + 四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
     repo = get_repository()
     task = require_task(request, task_id)
     result = task.get("result") or {}
     sections = {
+        "product": str(result.get("product") or ""),
         "insight": result.get("insight", ""),
         "listing": result.get("listing", ""),
         "compliance": compliance_markdown(result.get("compliance") or []),
@@ -181,6 +188,7 @@ def get_task_v1(task_id: str, request: Request):
             "compliance_rows": repo.get_compliance_rows(task_id),
             "demo": bool(result.get("demo", False)),
             "demo_notice": result.get("demo_notice", ""),
+            "workflow_version": int(task.get("workflow_version", 1)),
         }
     }
 
@@ -232,19 +240,23 @@ def get_task_usage_v1(task_id: str, request: Request):
     return summarize_usage(rows, demo)
 
 
-@router.post("/api/v1/tasks/{task_id}/retry")
+@router.post("/api/v1/tasks/{task_id}/retry", response_model=TaskRetryOut)
 def retry_task_v1(
     task_id: str,
     background_tasks: BackgroundTasks,
     request: Request,
     req: RetryRequest = RetryRequest(),
 ):
-    """重试：按失败段/显式起始段恢复，前置段只读复用。"""
+    """重试：按失败段/显式起始段恢复，前置段只读复用；起始段与前置按任务自身版本校验。"""
     repo = get_repository()
     task = require_task(request, task_id)
 
+    # M24a：v1 任务四段白名单、v2 任务五段含 product，均按任务自身版本判定
+    workflow_version = int(task.get("workflow_version", 1))
+    stages = stages_for(workflow_version)
+
     requested = (req.from_stage or "").strip()
-    if requested and requested not in RETRY_STAGES:
+    if requested and requested not in stages:
         raise ApiError(
             "VALIDATION_ERROR",
             f"不支持的起始段：{requested}",
@@ -256,16 +268,16 @@ def retry_task_v1(
         requested
         or str((task.get("result") or {}).get("failed_stage") or "").strip()
         or str(task.get("stage") or "").strip()
-        or "insight"
+        or stages[0]
     )
-    if start not in RETRY_STAGES:
-        start = "insight"
+    if start not in stages:
+        start = stages[0]
 
     if not try_begin_retry(task_id):
         raise ApiError("RETRY_IN_PROGRESS", "该任务正在重跑，请稍后再试", 409)
 
     try:
-        check_prerequisites(task, start)
+        check_prerequisites(task, start, workflow_version=workflow_version)
     except MissingPrerequisiteError as exc:
         end_retry(task_id)
         raise ApiError(
