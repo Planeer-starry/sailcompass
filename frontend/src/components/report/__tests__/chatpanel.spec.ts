@@ -41,6 +41,7 @@ vi.mock('vue-router', () => ({
 }))
 
 import { getTask } from '@/api/endpoints/tasks'
+import { ApiError } from '@/api/client'
 import type { Task, TaskInfo, TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import { getRevisions } from '@/api/endpoints/sections'
 import { chat } from '@/api/endpoints/chat'
@@ -59,6 +60,7 @@ const INFO: TaskInfo = {
 }
 
 const DONE_SECTIONS: TaskSections = {
+  product: '## 产品分析\n\n杯盖防漏，适合通勤。',
   insight: '## 市场机会\n\n北美保温杯需求稳定。',
   listing: '## 商品标题\n\n12 小时保温杯',
   compliance: '## 合规提示\n\n注意 FDA 声明。',
@@ -163,6 +165,37 @@ describe('ChatPanel 发送', () => {
     await flushPromises()
     expect(mockedChat).toHaveBeenCalledTimes(1)
     expect(mockedChat).toHaveBeenCalledWith('task-1', 'insight', '回车发送')
+  })
+
+  it('输入法选词的 Enter 不发送，结束组字后可正常提交', async () => {
+    mockedChat.mockResolvedValue({ answer: '收到' })
+    const { wrapper } = mountPanel()
+    const input = wrapper.find('#chat-input')
+
+    await input.setValue('这个产品')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(mockedChat).not.toHaveBeenCalled()
+    expect(textareaValue(wrapper)).toBe('这个产品')
+
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(mockedChat).toHaveBeenCalledOnce()
+  })
+
+  it('旧服务拒绝产品段时提示接口未接入，接入后在原段重试', async () => {
+    mockedChat.mockRejectedValue(new ApiError('VALIDATION_ERROR', '未知的页面：product', undefined, 400))
+    const { wrapper } = mountPanel('product')
+    await wrapper.find('#chat-input').setValue('该强调什么？')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('.cp-error-text').text()).toContain('尚未接入产品分析追问')
+    mockedChat.mockResolvedValue({ answer: '可强调杯盖防漏。', demo: true })
+    await wrapper.get('.cp-retry').trigger('click')
+    await flushPromises()
+    expect(mockedChat).toHaveBeenLastCalledWith('task-1', 'product', '该强调什么？')
+    expect(wrapper.find('.cp-demo').text()).toBe('演示回复')
+    expect(wrapper.find('.cp-bubble--assistant .md-body').text()).toContain('杯盖防漏')
   })
 })
 

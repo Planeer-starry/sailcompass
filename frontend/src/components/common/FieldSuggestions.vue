@@ -90,7 +90,7 @@ function onKey(event: KeyboardEvent): void {
       const step = event.key === 'ArrowDown' ? 1 : -1
       active.value = Math.max(0, Math.min(matches.value.length - 1, active.value + step))
     }
-    void nextTick(() => document.getElementById(optionId(active.value))?.scrollIntoView({ block: 'nearest' }))
+    void nextTick(() => document.getElementById(optionId(active.value))?.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
   } else if (event.key === 'Enter' && open.value) {
     if (active.value >= 0 && matches.value[active.value]) {
       event.preventDefault()

@@ -1,0 +1,84 @@
+html[data-route-transition="page"] .workspace-page:not([inert]) > .workspace-header {
+  view-transition-name: route-heading;
+}
+
+html[data-route-transition="report"] :is([data-route-report-active], .workspace-page:not([inert]) > .report-head) {
+  view-transition-name: route-report;
+}
+
+html[data-route-transition="page"] .workspace-page:not([inert]) > .workspace-header h1,
+html[data-route-transition="report"] :is([data-route-report-active] [data-route-title-source], .workspace-page:not([inert]) > .report-head h1) {
+  view-transition-name: route-title;
+}
+
+/* Keep the shared card and rail transition without a full-window background snapshot. */
+html[data-route-transition="report"] {
+  view-transition-name: none;
+}
+
+html[data-route-transition] .rail-highlight {
+  view-transition-name: route-indicator;
+  transition: none;
+}
+
+html[data-route-transition] .rail-highlight-enter-from { opacity: 1; }
+html[data-route-transition] .rail-highlight-leave-active { visibility: hidden; }
+
+html[data-route-transition]::view-transition { pointer-events: none; }
+html[data-route-transition]::view-transition-group(root) { animation-duration: 180ms; }
+
+html[data-route-transition]::view-transition-group(route-heading),
+html[data-route-transition]::view-transition-group(route-report),
+html[data-route-transition]::view-transition-group(route-title),
+html[data-route-transition]::view-transition-group(route-indicator) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-arrive);
+}
+
+html[data-route-transition]::view-transition-image-pair(route-heading),
+html[data-route-transition]::view-transition-image-pair(route-report) {
+  overflow: clip;
+  border-radius: var(--r-card);
+}
+
+html[data-route-transition]::view-transition-old(route-heading),
+html[data-route-transition]::view-transition-old(route-report),
+html[data-route-transition]::view-transition-new(route-heading),
+html[data-route-transition]::view-transition-new(route-report) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+html[data-route-transition]::view-transition-old(route-heading),
+html[data-route-transition]::view-transition-old(route-report) { animation-duration: 145ms; }
+html[data-route-transition]::view-transition-new(route-heading),
+html[data-route-transition]::view-transition-new(route-report) { animation-duration: 240ms; }
+
+html[data-route-transition]::view-transition-old(route-title),
+html[data-route-transition]::view-transition-new(route-title) {
+  block-size: 100%;
+  object-fit: none;
+  object-position: left top;
+  transform-origin: left center;
+  mix-blend-mode: normal;
+}
+
+html[data-route-transition]::view-transition-old(route-title) {
+  animation: route-title-out 140ms var(--ease-leave) both;
+}
+
+html[data-route-transition]::view-transition-new(route-title) {
+  animation: route-title-morph 280ms cubic-bezier(.2, .75, .28, 1) both;
+}
+
+@keyframes route-title-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-3px) scaleY(.96); }
+}
+
+@keyframes route-title-morph {
+  0% { opacity: .42; transform: translateY(3px) scale(.94, 1.1) skewX(-4deg); }
+  68% { opacity: 1; transform: scale(1.015, .985); }
+  100% { opacity: 1; transform: none; }
+}

@@ -9,6 +9,7 @@ import ImageStudio from '@/views/ImageStudio.vue'
 import Help from '@/views/Help.vue'
 import About from '@/views/About.vue'
 import Settings from '@/views/Settings.vue'
+import { installRouteTransitions, scrollWithRouteTransition } from './routeTransitions'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'Home', component: Home },
@@ -50,11 +51,12 @@ const routes: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },
 ]
 
-export default createRouter({
+const router = createRouter({
   history: createWebHashHistory(),
   routes,
-  scrollBehavior(to, from, savedPosition) {
-    if (savedPosition) return savedPosition
-    if (to.path !== from.path) return { top: 0, left: 0, behavior: 'auto' }
-  },
+  scrollBehavior: scrollWithRouteTransition,
 })
+
+installRouteTransitions(router)
+
+export default router

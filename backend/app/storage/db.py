@@ -133,6 +133,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "version" not in membership_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE plan_membership ADD COLUMN {optional}version INTEGER DEFAULT 1")
+        # M26：图片资产补软删除时间戳列（0=未删除；软删保留归属以支撑幂等重试），幂等
+        if "deleted_at" not in {column["name"] for column in inspect(connection).get_columns("image_asset")}:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}deleted_at FLOAT DEFAULT 0")
 
 
 def get_session() -> Session:

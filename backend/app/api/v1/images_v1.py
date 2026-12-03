@@ -1,5 +1,6 @@
-"""v1 图片路由：识图（M3a）+ 生图 / 图片列表（M5a），错误走统一模型。"""
+"""v1 图片路由：识图（M3a）+ 生图 / 图片列表（M5a）+ 批量删除（M26），错误走统一模型。"""
 import base64
+import os
 from typing import Optional
 
 from fastapi import APIRouter, File, Request, Response, UploadFile
@@ -13,7 +14,7 @@ from ...storage.repository import get_repository
 from ._deps import agent_cfg, force_demo, load_demo_data
 from ._access import owner_key, owner_scope, viewer
 from .errors import ApiError
-from .schemas import GenerateImageRequest
+from .schemas import BatchDeleteImagesRequest, GenerateImageRequest
 
 router = APIRouter()
 
@@ -182,6 +183,60 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
 def list_images_v1(request: Request, limit: int = DEFAULT_IMAGE_LIMIT):
     """已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。"""
     return {"images": get_repository().list_images(limit, owner_id=owner_scope(request))}
+
+
+def _local_generated_path(url: str) -> Optional[str]:
+    """url 形如 /static/generated/<fname> 时返回落盘绝对路径（basename 防路径穿越），否则 None。"""
+    if not isinstance(url, str) or not url.startswith("/static/generated/"):
+        return None
+    fname = os.path.basename(url)
+    if not fname:
+        return None
+    return os.path.join(image_gen.GEN_DIR, fname)
+
+
+def _cleanup_local_files(records: list) -> None:
+    """DB 提交后清理本服务控制的独占文件（/static/generated/ 落盘文件）；尽力而为不抛错。
+
+    外部模型服务托管链接（image_url）与 data URL 记录无本地文件，天然跳过。
+    """
+    for record in records:
+        path = _local_generated_path(record.get("url") or "")
+        if not path:
+            continue
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+@router.post("/api/v1/images/batch-delete")
+def batch_delete_images_v1(req: BatchDeleteImagesRequest, request: Request):
+    """图集批量删除（M26）：软删除保留归属信息，同一用户重试已成功请求返回相同回执。
+
+    整批校验通过才删：ids 格式非法 400 VALIDATION_ERROR；任一 ID 不存在或非本人
+    按既有权限错误策略（不泄露存在性）整批 404，原列表保留。
+    """
+    ids = req.ids
+    if not isinstance(ids, list) or not (1 <= len(ids) <= 60):
+        raise ApiError("VALIDATION_ERROR", "ids 必须是 1-60 个图片 ID 组成的数组", 400)
+    for item in ids:
+        if isinstance(item, bool) or not isinstance(item, int) or item < 1:
+            raise ApiError("VALIDATION_ERROR", "ids 必须是正整数", 400)
+    unique_ids = list(dict.fromkeys(ids))
+    scope = owner_scope(request)
+    repo = get_repository()
+    records = []
+    for asset_id in unique_ids:
+        # 含已软删记录（幂等重试）：归属信息保留在校验投影里
+        record = repo.get_image_any(asset_id)
+        if record is None or (scope is not None and scope != record.get("owner_id", "")):
+            raise ApiError("NOT_FOUND", "图片不存在", 404)
+        records.append(record)
+    repo.soft_delete_images(unique_ids)
+    _cleanup_local_files(records)
+    return {"deleted_ids": unique_ids}
 
 @router.get("/api/v1/images/sources")
 def list_source_images_v1(request: Request, limit: int = 10):

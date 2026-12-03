@@ -1,4 +1,4 @@
-import { get, request } from '@/api/client'
+import { get, post, request } from '@/api/client'
 
 /** 识图结果：uncertain 为模型不确定字段，demo 标记示例数据。 */
 export interface AnalyzeResult {
@@ -81,6 +81,11 @@ export function generateImages(body: GenerateImagesBody): Promise<GenerateImages
 export function listImages(limit = 60): Promise<ListImagesResult> {
   return get<ListImagesResult>(`/api/v1/images?limit=${limit}`)
 }
+
+export function deleteImages(ids: number[], signal?: AbortSignal): Promise<{ deleted_ids: number[] }> {
+  return post('/api/v1/images/batch-delete', { ids }, { signal })
+}
+
 /** 拍照原图列表条目（GET /api/v1/images/sources），url 指向 content 端点。 */
 export interface SourceImage {
   id: number

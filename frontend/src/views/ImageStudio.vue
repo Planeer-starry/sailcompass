@@ -129,12 +129,12 @@
 
         <section class="gallery" aria-label="图集">
           <div class="gallery-head">
-            <h3 class="gallery-title">图集（最近 60 张）</h3>
+            <h3 ref="galleryTitle" class="gallery-title" tabindex="-1">图集（最近 60 张）</h3>
             <div class="gallery-actions">
               <button type="button" class="ghost-btn" :disabled="!selectedIds.size" @click="saveSelected">
                 保存（{{ selectedIds.size }}）
               </button>
-              <button type="button" class="ghost-btn danger" :disabled="!selectedIds.size" @click="deleteSelected">
+              <button type="button" class="ghost-btn danger" :disabled="!selectedIds.size" @click="openDeletion">
                 删除（{{ selectedIds.size }}）
               </button>
             </div>
@@ -163,9 +163,12 @@
                   />
                   <span class="check-text">选择</span>
                 </label>
-                <a class="thumb" :href="asset.url" target="_blank" rel="noopener">
-                  <img :src="asset.url" :alt="`${KIND_LABELS[asset.kind] ?? asset.kind} 图`" loading="lazy" />
+                <a v-if="asset.url && failedThumbnails.get(asset.id) !== asset.url" class="thumb"
+                  :href="asset.url" target="_blank" rel="noopener">
+                  <img :src="asset.url" :alt="KIND_LABELS[asset.kind] ?? asset.kind" loading="lazy"
+                    @error="failedThumbnails.set(asset.id, asset.url)" />
                 </a>
+                <div v-else class="thumb-placeholder"><AppIcon name="image" /> 图片暂不可用</div>
                 <p class="badges">
                   <span class="ai-badge">AI 生成</span>
                   <span v-if="asset.demo" class="demo-badge">演示</span>
@@ -181,12 +184,37 @@
         </section>
       </section>
     </div>
+    <Teleport to="body">
+      <Transition name="dialog-layer">
+        <div v-if="confirmOpen" class="gallery-delete-backdrop" @click.self="closeDeletion">
+          <section ref="deleteDialog" class="gallery-delete-dialog bento-card dialog-layer-panel"
+            role="dialog" aria-modal="true" aria-labelledby="gallery-delete-title" aria-describedby="gallery-delete-description">
+            <header class="gallery-delete-heading">
+              <span class="gallery-delete-icon"><AppIcon name="trash" /></span>
+              <div>
+                <h2 id="gallery-delete-title">删除 {{ deleteIds.length }} 张图片？</h2>
+                <p id="gallery-delete-description">删除后，所选图片将从图集移除。</p>
+              </div>
+            </header>
+            <p v-if="deleteError" class="gallery-delete-error" role="alert">{{ deleteError }}</p>
+            <footer class="gallery-actions gallery-delete-actions">
+              <button class="action-button" type="button" :aria-disabled="deleting || undefined" @click="closeDeletion">取消</button>
+              <button class="action-button gallery-confirm-delete" type="button" :aria-disabled="deleting || undefined" @click="confirmDeletion">
+                {{ deleting ? '正在删除…' : '确认删除' }}
+              </button>
+            </footer>
+          </section>
+        </div>
+      </Transition>
+    </Teleport>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ApiError } from '@/api/client'
 import {
+  deleteImages,
   generateImages,
   listImages,
   type GenerateImagesBody,
@@ -205,6 +233,7 @@ import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
+import { useFocusTrap } from '@/composables/useFocusTrap'
 
 type GenPhase = 'idle' | 'loading' | 'done'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
@@ -283,8 +312,18 @@ const images = ref<ImageAsset[]>([])
 const galleryPhase = ref<GalleryPhase>('idle')
 const galleryError = ref('')
 const selectedIds = ref<Set<number>>(new Set())
+const failedThumbnails = ref(new Map<number, string>())
 const batchNotice = ref('')
+const galleryTitle = ref<HTMLElement>()
+const deleteDialog = ref<HTMLElement | null>(null)
+const confirmOpen = ref(false)
+const deleteIds = ref<number[]>([])
+const deleting = ref(false)
+const deleteError = ref('')
 let galleryRequest = 0
+let deleteRequest: AbortController | undefined
+
+useFocusTrap(deleteDialog, confirmOpen, closeDeletion)
 
 const productMismatch = computed(() => Boolean(imported.value && product.value.trim() && product.value.trim() !== imported.value.product))
 const canAppend = computed(() => Boolean(
@@ -335,17 +374,23 @@ watch(reportId, async (id, _, onCleanup) => {
   }
 }, { immediate: true })
 
-async function loadGallery(): Promise<void> {
+async function loadGallery(quiet = false): Promise<void> {
   const request = ++galleryRequest
-  galleryPhase.value = 'loading'
+  if (!quiet) galleryPhase.value = 'loading'
   galleryError.value = ''
   try {
     const res = await listImages(LIMIT)
     if (disposed || request !== galleryRequest) return
     images.value = res.images.slice(0, LIMIT)
+    const loadedIds = new Set(images.value.map(({ id }) => id))
+    selectedIds.value = new Set([...selectedIds.value].filter((id) => loadedIds.has(id)))
+    for (const id of failedThumbnails.value.keys()) {
+      if (!loadedIds.has(id)) failedThumbnails.value.delete(id)
+    }
     galleryPhase.value = images.value.length ? 'done' : 'idle'
   } catch (err) {
     if (disposed || request !== galleryRequest) return
+    if (quiet) return
     galleryPhase.value = 'error'
     galleryError.value = err instanceof Error ? err.message : String(err)
   }
@@ -504,14 +549,50 @@ function extensionOf(url: string): string {
   return /^[a-z0-9]{1,5}$/i.test(ext) ? ext : 'png'
 }
 
-function deleteSelected(): void {
-  const removed = images.value.filter((asset) => selectedIds.value.has(asset.id)).length
-  if (!removed) return
-  images.value = images.value.filter((asset) => !selectedIds.value.has(asset.id))
-  selectedIds.value = new Set()
-  // 后端没有删除图集的端点，这里只移除当前页面的显示，刷新后会重新从库中读到。
-  batchNotice.value = `已从当前图集移除 ${removed} 张（刷新后会恢复）`
-  if (!images.value.length) galleryPhase.value = 'idle'
+function openDeletion(): void {
+  if (confirmOpen.value || !selectedIds.value.size) return
+  deleteIds.value = [...selectedIds.value]
+  deleteError.value = ''
+  confirmOpen.value = true
+}
+
+function closeDeletion(): void {
+  if (!deleting.value) confirmOpen.value = false
+}
+
+async function confirmDeletion(): Promise<void> {
+  if (deleting.value || !confirmOpen.value) return
+  const request = new AbortController()
+  deleteRequest = request
+  deleting.value = true
+  deleteError.value = ''
+  batchNotice.value = ''
+  try {
+    const result = await deleteImages(deleteIds.value, request.signal)
+    if (request.signal.aborted) return
+    const confirmed = new Set(result?.deleted_ids)
+    if (!deleteIds.value.every((id) => confirmed.has(id))) {
+      deleteError.value = '服务未确认全部图片已删除，请刷新图集后核对。'
+      return
+    }
+    const deleted = new Set(deleteIds.value)
+    images.value = images.value.filter(({ id }) => !deleted.has(id))
+    selectedIds.value = new Set([...selectedIds.value].filter((id) => !deleted.has(id)))
+    galleryPhase.value = images.value.length ? 'done' : 'idle'
+    batchNotice.value = `已删除 ${deleted.size} 张图片`
+    confirmOpen.value = false
+    void nextTick(() => galleryTitle.value?.focus({ preventScroll: true }))
+    void loadGallery(true)
+  } catch (err) {
+    if (request.signal.aborted) return
+    deleteError.value = err instanceof ApiError && [404, 405, 501].includes(err.status)
+      && ['HTTP_404', 'HTTP_405', 'HTTP_501', 'NOT_IMPLEMENTED'].includes(err.code)
+      ? '当前服务尚未接入图片删除。'
+      : '删除失败，请稍后重试。'
+  } finally {
+    deleteRequest = undefined
+    deleting.value = false
+  }
 }
 
 onMounted(() => {
@@ -519,6 +600,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  deleteRequest?.abort()
   referenceReader?.abort()
 })
 </script>
@@ -855,13 +937,56 @@ onBeforeUnmount(() => {
   display: block;
 }
 
-.thumb img {
+.thumb img, .thumb-placeholder {
   display: block;
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: var(--r-control);
   background: var(--c-card);
+}
+
+.thumb-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: .8rem;
+  text-align: center;
+}
+
+.gallery-delete-backdrop {
+  position: fixed;
+  z-index: 110;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-3);
+  background: rgb(12 35 65 / .38);
+}
+
+.gallery-delete-dialog {
+  display: grid;
+  gap: var(--sp-4);
+  width: min(100%, 420px);
+  padding: var(--bento-padding);
+  background: var(--c-card);
+  box-shadow: var(--shadow-panel);
+}
+
+.gallery-delete-heading { display: flex; align-items: center; gap: var(--sp-3); }
+.gallery-delete-heading h2 { margin: 0; font-size: var(--fs-section); }
+.gallery-delete-heading p { margin: var(--sp-1) 0 0; color: var(--c-ink-2); }
+.gallery-delete-icon { display: grid; flex: 0 0 42px; height: 42px; place-items: center; border-radius: var(--r-control); color: var(--c-red); background: var(--c-red-bg); }
+.gallery-delete-error { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); color: var(--c-red); background: var(--c-red-bg); }
+.gallery-delete-actions { justify-content: flex-end; }
+.gallery-confirm-delete, .gallery-confirm-delete:hover {
+  border-color: var(--c-red);
+  background: var(--c-red);
+  color: #fff;
 }
 
 .asset-meta {

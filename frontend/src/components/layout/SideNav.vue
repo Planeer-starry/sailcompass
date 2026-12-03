@@ -11,7 +11,9 @@
         }"
       ></span>
     </Transition>
-    <a class="rail-brand" href="#/" aria-label="出海罗盘首页"><AppIcon name="sail" /><RevealText text="SailCompass" variant="wordmark" /></a>
+    <a class="rail-brand" href="#/" aria-label="出海罗盘首页">
+      <BrandMark /><RevealText text="SailCompass" variant="wordmark" />
+    </a>
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
@@ -55,6 +57,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import BrandMark from '@/components/common/BrandMark.vue'
 import RevealText from '@/components/common/RevealText.vue'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
@@ -146,23 +149,18 @@ onBeforeUnmount(() => {
 }
 
 .rail-brand {
+  --brand-mark-size: clamp(29px, 2.4vw, 34px);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-height: var(--topbar-h);
   flex: none;
   margin-bottom: var(--sp-3);
-  padding-inline: var(--sp-2);
+  padding-inline: var(--sp-1);
   color: #fff;
-  font-size: 16px;
+  font-size: clamp(13px, 1.25vw, 16px);
   font-weight: 750;
   text-decoration: none;
-}
-
-.rail-brand .app-icon { font-size: 25px; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .rail-brand > .app-icon { animation: panel-arrival var(--motion-enter); }
 }
 
 .nav-list {

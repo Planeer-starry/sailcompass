@@ -1,5 +1,5 @@
 """API 请求模型与任务响应模型（M24a 起新增任务响应模型）。"""
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -127,9 +127,17 @@ class RevisionVersionsRequest(BaseModel):
 
 
 class ChatV1Request(BaseModel):
-    """M4a v1 追问请求：section 缺省 insight"""
-    section: str | None = "insight"
+    """M4a v1 追问请求：section 缺省 insight；M26 起支持 product（工作流 v2 的产品分析段）"""
+    section: str | None = Field(
+        default="insight",
+        description="追问段落：product / insight / listing / compliance / quality，缺省 insight",
+    )
     question: str = ""
+
+
+class BatchDeleteImagesRequest(BaseModel):
+    """M26 v1 图集批量删除请求：ids 接收 1-60 个正整数，可去重；格式校验在路由层统一 400。"""
+    ids: Any = None
 
 class ComparisonProductModel(BaseModel):
     """M8a v1 竞品产品：字段类型宽松，业务校验交给 domain"""

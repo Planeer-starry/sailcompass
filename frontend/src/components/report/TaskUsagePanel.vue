@@ -1,6 +1,10 @@
 <template>
   <details class="usage-panel bento-card" @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
-    <summary class="action-icon"><AppIcon name="cost" /> 模型成本统计</summary>
+    <summary class="usage-trigger">
+      <AppIcon name="chevron" class="usage-chevron" />
+      <AppIcon name="cost" class="usage-cost-icon" />
+      <span>模型成本统计</span>
+    </summary>
     <div class="usage-body" :aria-busy="loading">
       <p v-if="loading && !usage" role="status">正在读取统计…</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -84,16 +88,26 @@ onBeforeUnmount(() => { controller?.abort(); controller = undefined })
   min-width: 0;
 }
 
-summary {
+.usage-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--h-control);
   margin: var(--sp-1);
   padding: 0 var(--sp-3);
-  line-height: var(--h-control);
   cursor: pointer;
+  font-size: var(--fs-body);
   font-weight: 700;
   border-radius: var(--r-control);
+  list-style: none;
 }
 
-summary .app-icon { margin-inline: var(--sp-1); color: var(--c-primary); }
+.usage-trigger::-webkit-details-marker { display: none; }
+.usage-trigger:hover { background-color: var(--bento-tint); }
+.usage-trigger:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.usage-chevron { width: 13px; height: 13px; color: var(--c-ink-2); }
+.usage-panel[open] .usage-chevron { transform: rotate(90deg); }
+.usage-cost-icon { width: 16px; height: 16px; margin-inline-end: var(--sp-1); color: var(--c-primary); }
 .usage-body { display: grid; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); }
 .usage-body p { margin: 0; color: var(--c-ink-2); }
 .usage-body [role="alert"] { color: var(--c-red); }
@@ -105,5 +119,15 @@ summary .app-icon { margin-inline: var(--sp-1); color: var(--c-primary); }
 .usage-breakdown li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
 .usage-breakdown span { min-width: 0; overflow-wrap: anywhere; color: var(--c-ink-2); }
 .usage-refresh { justify-self: start; }
-summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .usage-trigger { transition: background-color 180ms var(--ease-arrive); }
+  .usage-chevron { transition: transform 200ms var(--ease-arrive); }
+  .usage-panel[open] .usage-body { animation: usage-reveal 180ms var(--ease-arrive); }
+}
+
+@keyframes usage-reveal {
+  from { opacity: .65; }
+  to { opacity: 1; }
+}
 </style>

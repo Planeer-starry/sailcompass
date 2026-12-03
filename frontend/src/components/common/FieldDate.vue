@@ -114,7 +114,7 @@ function focusDay(): void {
     if (!open.value) return
     const day = document.getElementById(id + '-' + activeDate.value)
     day?.focus({ preventScroll: true })
-    day?.scrollIntoView({ block: 'nearest' })
+    day?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   })
 }
 

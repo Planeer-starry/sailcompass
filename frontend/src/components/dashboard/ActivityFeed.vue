@@ -14,8 +14,9 @@
       <li v-for="item in items" :key="item.id">
         <span class="activity-emblem"><AppIcon :name="item.status === 'done' ? 'report' : 'bars'" /></span>
         <div>
-          <RouterLink v-if="item.task_id" class="activity-item-link action-card" :to="`/report/${encodeURIComponent(item.task_id)}`">
-            {{ item.title }} <AppIcon name="arrow" />
+          <RouterLink v-if="item.task_id" class="activity-item-link action-card" :to="`/report/${encodeURIComponent(item.task_id)}`"
+            :data-route-report="item.task_id" :data-route-report-title="item.title">
+            <span data-route-title-source>{{ item.title }}</span> <AppIcon name="arrow" />
           </RouterLink>
           <strong v-else>{{ item.title }}</strong>
           <span>{{ displayTime(item.created_at) }}</span>
@@ -102,6 +103,7 @@ ul { display: grid; padding: 0; list-style: none; }
 li { padding: var(--sp-2) 0; border-top: 1px solid var(--c-line); }
 li div { display: grid; min-width: min(160px,100%); flex: 1; }
 .activity-item-link { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--h-control); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background-color: var(--c-card); color: var(--c-primary); font-weight: 650; text-decoration: none; }
+.activity-item-link span { min-width: 0; overflow-wrap: anywhere; }
 .activity-item-link:is(:hover, :active) { background-color: var(--c-selected); }
 .activity-item-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .activity-emblem { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid #f9fcff; border-radius: var(--r-control); background: linear-gradient(140deg, #e0f1ff, #c6e3ff); color: var(--c-primary); }

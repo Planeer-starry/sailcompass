@@ -271,7 +271,7 @@ label small { color: var(--c-ink-2); font-weight: 400; }
 .evidence a { color: var(--c-primary); }
 .evidence ol, .evidence ul { padding-inline-start: var(--sp-6); }
 .evidence ol { display: grid; gap: var(--sp-2); }
-.evidence li { scroll-margin-top: calc(var(--topbar-h) + var(--sp-4)); }
+.evidence li { scroll-margin-top: var(--sp-4); }
 .evidence small { display: block; color: var(--c-ink-2); }
 :is(a, button, input, select, li):focus-visible, .evidence li:focus { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 900px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -532,7 +532,7 @@ function showExample(): void {
   color: var(--c-ink);
   font-size: var(--fs-section);
   line-height: var(--lh-section);
-  scroll-margin-top: calc(var(--topbar-h) + var(--sp-4));
+  scroll-margin-top: var(--sp-4);
 }
 
 .section-head p {
@@ -576,7 +576,7 @@ function showExample(): void {
 }
 
 .field > .field-control {
-  scroll-margin-top: calc(var(--topbar-h) + var(--sp-4));
+  scroll-margin-top: var(--sp-4);
 }
 
 .price-fields {

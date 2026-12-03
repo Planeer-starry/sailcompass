@@ -1,12 +1,13 @@
 <template>
-  <div class="shell" :data-home-intro="introPhase" :data-account-open="accountDrawerOpen || undefined">
+  <div class="shell" :class="{ 'shell--report': reportDetail }"
+    :data-home-intro="introPhase" :data-account-open="accountDrawerOpen || undefined">
     <SideNav />
     <div class="workspace">
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
-      <main id="workspace-main" class="main">
+      <main id="workspace-main" class="main" v-on="reportDetail ? {} : scrollListeners">
         <div class="page-surface">
           <router-view :key="sessionScope" v-slot="{ Component }">
-            <Transition name="page" appear @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
+            <Transition name="page" appear :css="!routeTransitionActive" @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
               <component :is="Component" class="workspace-page" />
             </Transition>
           </router-view>
@@ -21,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { SESSION_EXPIRED_EVENT } from '@/api/client'
 import FloatingAssistant from '@/components/layout/FloatingAssistant.vue'
@@ -33,17 +34,25 @@ import AccountDrawer from '@/components/layout/AccountDrawer.vue'
 import { accountDrawerKey } from '@/composables/accountDrawer'
 import { useClickRipples } from '@/composables/useClickRipples'
 import { provideHomeIntro } from '@/composables/useHomeIntro'
+import { useSmoothPageScroll } from '@/composables/useSmoothPageScroll'
 import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 import { useTaskStore } from '@/stores/task'
+import { reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
 
 const assistant = ref<InstanceType<typeof FloatingAssistant> | null>(null)
 const session = useSessionStore()
 const sessionScope = ref(0)
 const accountDrawerOpen = ref(false)
 const route = useRoute()
+const reportDetail = computed(() => route.name === 'Report' || route.name === 'ReportSection')
+const { onWheel, stop: stopScroll } = useSmoothPageScroll()
+const scrollListeners = { wheel: onWheel }
 provide(accountDrawerKey, accountDrawerOpen)
-watch(() => route.fullPath, () => { accountDrawerOpen.value = false })
+watch(() => route.fullPath, () => {
+  stopScroll()
+  accountDrawerOpen.value = false
+})
 const tasks = useTaskStore()
 const prefill = usePrefillStore()
 const { phase: introPhase } = provideHomeIntro()
@@ -62,6 +71,7 @@ onBeforeUnmount(() => window.removeEventListener(SESSION_EXPIRED_EVENT, invalida
 
 watch(() => session.user?.id, (value, previous) => {
   if (value === previous) return
+  reportHeadingPreview.value = undefined
   tasks.$reset()
   prefill.$reset()
   sessionScope.value += 1
@@ -95,7 +105,12 @@ void session.restore()
 
 .page-surface { position: relative; min-width: 0; }
 
-.page-enter-active:not(.home) { animation: page-arrival var(--motion-enter); }
+.page-enter-active:not(.home, .report) { animation: page-arrival var(--motion-enter); }
+
+.shell--report :deep(.topbar) {
+  background-color: #edf6ff;
+  backdrop-filter: none;
+}
 
 .workspace-page.page-leave-active {
   position: absolute;
@@ -113,8 +128,8 @@ void session.restore()
 }
 
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .shell { transform-origin: left top; transition: transform 300ms var(--ease-arrive); }
-  .shell[data-account-open] { transform: translateX(-6px) scale(.992); }
+  .shell:not(.shell--report) { transform-origin: left top; transition: transform 300ms var(--ease-arrive); }
+  .shell:not(.shell--report)[data-account-open] { transform: translateX(-6px) scale(.992); }
 }
 
 @keyframes page-arrival {

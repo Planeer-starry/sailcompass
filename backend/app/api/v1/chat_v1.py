@@ -12,11 +12,11 @@ from .schemas import ChatV1Request
 
 router = APIRouter()
 
-CHAT_SECTIONS = ("insight", "listing", "compliance", "quality")
+CHAT_SECTIONS = ("product", "insight", "listing", "compliance", "quality")
 
 
 def _build_chat_context(result: dict, section: str) -> str:
-    """把当前段报告内容拼成追问上下文（compliance = rows + raw）。"""
+    """把当前段报告内容拼成追问上下文（compliance = rows + raw；product 仅工作流 v2 任务有正文）。"""
     if section == "compliance":
         rows = json.dumps(result.get("compliance", []), ensure_ascii=False, indent=2)
         raw = result.get("compliance_raw", "")
@@ -47,4 +47,4 @@ def chat_v1(task_id: str, req: ChatV1Request, request: Request):
         answer = answer_question(task_id, section, context, question, cfg=agent_cfg(cfg))
     except Exception as e:
         raise ApiError("INTERNAL_ERROR", f"回答失败：{e}", 500)
-    return {"answer": answer}
+    return {"answer": answer, "demo": False}

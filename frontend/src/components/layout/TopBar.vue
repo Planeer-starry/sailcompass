@@ -1,7 +1,7 @@
 <template>
   <header class="topbar">
     <a class="brand" href="#/" aria-label="出海罗盘 SailCompass 首页">
-      <span class="logo"><AppIcon name="sail" /></span>
+      <BrandMark />
       <span class="brand-name"><RevealText text="出海罗盘" variant="wordmark" /> <RevealText class="brand-en" text="SailCompass" variant="wordmark" /></span>
     </a>
     <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import AppIcon from '@/components/common/AppIcon.vue'
+import BrandMark from '@/components/common/BrandMark.vue'
 import RevealText from '@/components/common/RevealText.vue'
 import type { AccountUser } from '@/api/endpoints/account'
 import NotificationBell from '@/components/dashboard/NotificationBell.vue'
@@ -60,18 +61,6 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   box-shadow: var(--focus-ring);
 }
 
-.logo {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-control);
-  background: var(--c-rail);
-  color: var(--c-brass);
-  font-size: 19px;
-}
-
 @media (min-width: 1024px) {
   .topbar {
     border-radius: var(--join-radius) calc(var(--frame-radius) - 1px) 0 0;
@@ -93,10 +82,6 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   color: var(--c-ink-2);
   font-size: 13px;
   font-weight: 600;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .brand .logo { animation: panel-arrival var(--motion-enter); }
 }
 
 .account-tools {
@@ -144,10 +129,12 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 @media (max-width: 350px) {
   .account-icon { display: none; }
   .topbar { padding-inline: var(--sp-3); }
+  .brand-name { display: none; }
 }
 
 @media (max-width: 420px) {
-  .logo { display: none; }
+  .brand { --brand-mark-size: 28px; gap: var(--sp-1); }
+  .brand-name { font-size: 14px; }
   .account-tools { gap: var(--sp-1); }
   .topbar { gap: var(--sp-1); }
 }

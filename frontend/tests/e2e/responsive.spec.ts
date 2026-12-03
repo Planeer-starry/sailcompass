@@ -28,3 +28,34 @@ for (const width of WIDTHS) {
     })
   }
 }
+
+for (const width of [1280, 375]) {
+  test(`追问框保留焦点并可按回车发送 @ ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.route('**/api/v1/auth/session', (route) => route.fulfill({
+      json: { user: null, ai: { text: false, vision: false, image: false } },
+    }))
+    await page.route('**/api/v1/tasks/chat-regression', (route) => route.fulfill({
+      json: {
+        task: {
+          id: 'chat-regression', status: 'done', stage: '', progress: 100, error: '', created: 0, demo: false,
+          info: { product: '保温杯', selling_points: '', params: '', category: '', platform: '', market: '', languages: [] },
+          sections: { insight: '## 市场机会', listing: '## 上架资料', compliance: '', quality: '' },
+          compliance_rows: [],
+        },
+      },
+    }))
+    await page.route('**/api/v1/tasks/chat-regression/chat', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ section: 'listing', question: '可以突出什么卖点？' })
+      return route.fulfill({ json: { answer: '优先说明使用场景。' } })
+    })
+    await page.goto('/#/report/chat-regression/listing')
+
+    const input = page.getByRole('textbox', { name: '追问本段' })
+    await input.fill('可以突出什么卖点？')
+    await expect(input).toBeFocused()
+    await expect(page.getByRole('main')).toBeVisible()
+    await input.press('Enter')
+    await expect(page.getByText('优先说明使用场景。')).toBeVisible()
+  })
+}

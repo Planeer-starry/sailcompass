@@ -4,16 +4,19 @@
       <h2 class="cp-title">追问本段</h2>
     </header>
 
-    <p v-if="!messages.length" class="cp-hint">对该段内容有疑问，可在下方继续追问。</p>
+    <p v-if="blockedReason || !messages.length" class="cp-hint">{{ blockedReason || '对该段内容有疑问，可在下方继续追问。' }}</p>
 
-    <ol v-else class="cp-list">
+    <ol v-if="messages.length" class="cp-list">
       <li v-for="(msg, index) in messages" :key="index" class="cp-item" :class="`cp-item--${msg.role}`">
         <p v-if="msg.role === 'user'" class="cp-bubble cp-bubble--user">{{ msg.content }}</p>
         <div v-else class="cp-bubble cp-bubble--assistant" :class="{ 'cp-bubble--error': msg.error }">
-          <MarkdownView v-if="!msg.error" :content="msg.content" />
+          <template v-if="!msg.error">
+            <span v-if="msg.demo" class="cp-demo">演示回复</span>
+            <MarkdownView :content="msg.content" />
+          </template>
           <template v-else>
             <p class="cp-error-text" role="alert">{{ msg.content }}</p>
-            <button type="button" class="cp-retry" :disabled="sending" @click="onRetry(index)">
+            <button type="button" class="cp-retry" :disabled="sending || !!blockedReason" @click="onRetry(index)">
               重试
             </button>
           </template>
@@ -32,13 +35,13 @@
         class="cp-input"
         rows="2"
         placeholder="输入问题，Enter 发送，Shift+Enter 换行"
-        :disabled="sending"
+        :disabled="sending || !!blockedReason"
         @focus="onFocus"
         @blur="onBlur"
-        @keydown.enter.exact.prevent="onSubmit"
+        @keydown.enter.exact="onEnter"
       ></textarea>
       <div class="cp-actions">
-        <button type="submit" class="cp-btn cp-btn--primary" :disabled="sending || !draft.trim()">
+        <button type="submit" class="cp-btn cp-btn--primary" :disabled="sending || !!blockedReason || !draft.trim()">
           {{ sending ? '发送中…' : '发送' }}
         </button>
       </div>
@@ -52,7 +55,7 @@ import type { TaskSection } from '@/api/endpoints/tasks'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useTaskStore } from '@/stores/task'
 
-const props = defineProps<{ taskId: string; section: TaskSection }>()
+const props = defineProps<{ taskId: string; section: TaskSection; blockedReason?: string }>()
 
 const store = useTaskStore()
 
@@ -101,7 +104,7 @@ function onViewportResize(): void {
 }
 
 async function send(question: string): Promise<void> {
-  if (sending.value || !question) return
+  if (sending.value || props.blockedReason || !question || store.current?.id !== props.taskId) return
   sending.value = true
   try {
     await store.sendChat(props.section, question)
@@ -114,6 +117,12 @@ function onSubmit(): void {
   const question = draft.value.trim()
   if (!question) return
   void send(question)
+}
+
+function onEnter(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  onSubmit()
 }
 
 /** 重试失败气泡：复用其前一条用户提问再次发送。 */
@@ -201,6 +210,15 @@ onUnmounted(() => {
 
 .cp-bubble--assistant {
   width: 100%;
+}
+
+.cp-demo {
+  display: inline-block;
+  margin-bottom: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  color: var(--c-yellow);
+  background: var(--c-yellow-bg);
 }
 
 .cp-bubble--assistant :deep(.md-body) {

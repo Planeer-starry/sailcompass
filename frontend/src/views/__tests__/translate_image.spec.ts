@@ -6,6 +6,7 @@ vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
 vi.mock('@/api/endpoints/tasks', () => ({ getTask: vi.fn() }))
 vi.mock('@/api/endpoints/translate', () => ({ translate: vi.fn() }))
 vi.mock('@/api/endpoints/images', () => ({
+  deleteImages: vi.fn(),
   generateImages: vi.fn(),
   listImages: vi.fn(),
   analyzeImage: vi.fn(),
@@ -14,7 +15,8 @@ vi.mock('@/api/endpoints/images', () => ({
 import { getCatalog } from '@/api/endpoints/catalog'
 import type { CatalogResponse } from '@/api/endpoints/catalog'
 import { translate } from '@/api/endpoints/translate'
-import { generateImages, listImages } from '@/api/endpoints/images'
+import { ApiError } from '@/api/client'
+import { deleteImages, generateImages, listImages } from '@/api/endpoints/images'
 import { getTask, type Task } from '@/api/endpoints/tasks'
 import type { ImageAsset } from '@/api/endpoints/images'
 import Translate from '@/views/Translate.vue'
@@ -25,6 +27,7 @@ const mockedCatalog = vi.mocked(getCatalog)
 const mockedTranslate = vi.mocked(translate)
 const mockedGenerate = vi.mocked(generateImages)
 const mockedList = vi.mocked(listImages)
+const mockedDelete = vi.mocked(deleteImages)
 
 const CATALOG: CatalogResponse = {
   version: 'testsuite',
@@ -169,6 +172,7 @@ describe('Translate.vue', () => {
 describe('ImageStudio.vue', () => {
   beforeEach(() => {
     mockedList.mockResolvedValue({ images: ASSETS })
+    mockedDelete.mockReset()
     mockedGenerate.mockReset()
     mockedCatalog.mockResolvedValue(CATALOG)
     mockedTranslate.mockReset()
@@ -193,8 +197,9 @@ describe('ImageStudio.vue', () => {
     expect(items[1].text()).not.toContain('演示')
   })
 
-  it('勾选批量删除只从当前图集移除（刷新后恢复）', async () => {
-    const wrapper = mount(ImageStudio)
+  it('确认后调用批量删除接口并刷新图集，取消不删除', async () => {
+    mockedDelete.mockResolvedValue({ deleted_ids: [1] })
+    const wrapper = mount(ImageStudio, { global: { stubs: { teleport: true } } })
     await flushPromises()
 
     await wrapper.findAll('.gallery-item input[type="checkbox"]')[0].setValue(true)
@@ -203,11 +208,40 @@ describe('ImageStudio.vue', () => {
     expect(remove!.attributes('disabled')).toBeUndefined()
 
     await remove!.trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).toContain('删除 1 张图片？')
+    expect(wrapper.findAll('.gallery-item')).toHaveLength(2)
+    expect(mockedDelete).not.toHaveBeenCalled()
+    await dialog.get('button:first-child').trigger('click')
+    expect(mockedDelete).not.toHaveBeenCalled()
+
+    await remove!.trigger('click')
+    mockedList.mockResolvedValue({ images: [ASSETS[1]] })
+    await wrapper.get('.gallery-confirm-delete').trigger('click')
+    await flushPromises()
+    expect(mockedDelete).toHaveBeenCalledWith([1], expect.any(AbortSignal))
     expect(wrapper.findAll('.gallery-item')).toHaveLength(1)
     expect(wrapper.findAll('.gallery-grid img').map((img) => img.attributes('src'))).toEqual([
       'https://cdn.example.com/b.png',
     ])
-    expect(wrapper.text()).toContain('刷新后会恢复')
+    expect(wrapper.text()).toContain('已删除 1 张图片')
+    wrapper.unmount()
+  })
+
+  it('删除接口未接通时保留图片和勾选状态', async () => {
+    mockedDelete.mockRejectedValue(new ApiError('HTTP_404', 'Not Found', undefined, 404))
+    const wrapper = mount(ImageStudio, { global: { stubs: { teleport: true } } })
+    await flushPromises()
+    const checkbox = wrapper.get<HTMLInputElement>('.gallery-item input[type="checkbox"]')
+    await checkbox.setValue(true)
+    await wrapper.get('.gallery-actions .danger').trigger('click')
+    await wrapper.get('.gallery-confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.gallery-delete-error').text()).toContain('尚未接入图片删除')
+    expect(wrapper.findAll('.gallery-item')).toHaveLength(2)
+    expect(checkbox.element.checked).toBe(true)
+    wrapper.unmount()
   })
 
   it('生成后展示当前大图与演示角标', async () => {

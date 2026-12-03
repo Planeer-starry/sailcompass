@@ -158,6 +158,8 @@ class ImageAsset(SQLModel, table=True):
     created_at: float = 0.0
     # M22：拍照识别原图字节随记录保存（source 记录），读取以 DB 为准
     data: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
+    # M26：软删除时间戳（0=未删除；软删保留归属信息，支撑批量删除幂等重试）
+    deleted_at: float = 0.0
 
 
 class LlmCall(SQLModel, table=True):

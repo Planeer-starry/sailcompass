@@ -206,6 +206,10 @@ class TaskRepository(Protocol):
 
     def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list: ...
 
+    def get_image_any(self, asset_id: int) -> Optional[dict]: ...
+
+    def soft_delete_images(self, asset_ids: list) -> int: ...
+
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict: ...
 
     def get_user_by_username(self, username: str) -> Optional[dict]: ...
@@ -1450,22 +1454,54 @@ class MemoryRepository:
         self._images.append({**image, "task_id": task_id, "storage": storage, "owner_id": owner_id, "data": data})
         return image
 
+    @staticmethod
+    def _image_view(image: dict, include_deleted: bool = False) -> Optional[dict]:
+        """图片记录统一投影；已软删记录默认视作不存在（M26）。
+
+        include_deleted=False 时投影与既有形状完全一致（不含 deleted_at 键），
+        仅幂等重试校验用的 get_image_any 才携带 deleted_at。
+        """
+        if image.get("deleted_at") and not include_deleted:
+            return None
+        view = {
+            "id": image["id"],
+            "kind": image["kind"],
+            "scene": image["scene"],
+            "url": image["url"],
+            "demo": bool(image["demo"]),
+            "created_at": image["created_at"],
+            "owner_id": image.get("owner_id", ""),
+            "storage": image.get("storage", ""),
+            "data": image.get("data", b""),
+        }
+        if include_deleted:
+            view["deleted_at"] = float(image.get("deleted_at") or 0.0)
+        return view
+
     def get_image(self, asset_id: int) -> Optional[dict]:
         """按主键取单条图片记录；source 记录携带原图字节（data 为 bytes，可为 b""）。"""
         for image in self._images:
             if image["id"] == asset_id:
-                return {
-                    "id": image["id"],
-                    "kind": image["kind"],
-                    "scene": image["scene"],
-                    "url": image["url"],
-                    "demo": bool(image["demo"]),
-                    "created_at": image["created_at"],
-                    "owner_id": image.get("owner_id", ""),
-                    "storage": image.get("storage", ""),
-                    "data": image.get("data", b""),
-                }
+                return self._image_view(image)
         return None
+
+    def get_image_any(self, asset_id: int) -> Optional[dict]:
+        """按主键取记录（含已软删），供批量删除幂等重试校验归属；投影带 deleted_at。"""
+        for image in self._images:
+            if image["id"] == asset_id:
+                return self._image_view(image, include_deleted=True)
+        return None
+
+    def soft_delete_images(self, asset_ids: list) -> int:
+        """软删指定图片（只删未删的），保留归属信息支撑幂等重试；返回本次新删行数。"""
+        ids = {int(x) for x in asset_ids}
+        deleted_at = time.time()
+        count = 0
+        for image in self._images:
+            if image["id"] in ids and not image.get("deleted_at"):
+                image["deleted_at"] = deleted_at
+                count += 1
+        return count
 
     def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
@@ -1473,6 +1509,7 @@ class MemoryRepository:
         items = [
             image for image in self._images
             if image.get("kind") == "source"
+            and not image.get("deleted_at")
             and (owner_id is None or image.get("owner_id", "") == owner_id)
         ]
         ordered = sorted(
@@ -1497,6 +1534,7 @@ class MemoryRepository:
         items = [
             image for image in self._images
             if image.get("kind") != "source"
+            and not image.get("deleted_at")
             and (owner_id is None or image.get("owner_id", "") == owner_id)
         ]
         ordered = sorted(
@@ -2811,7 +2849,25 @@ class SqlRepository:
         }
 
     def get_image(self, asset_id: int) -> Optional[dict]:
-        """按主键取单条图片记录；data 为 bytes，旧记录无字节时收敛 b""。"""
+        """按主键取单条图片记录；data 为 bytes，旧记录无字节时收敛 b""；已软删视为不存在。"""
+        with self._session() as session:
+            row = session.get(ImageAsset, asset_id)
+            if row is None or (row.deleted_at or 0):
+                return None
+            return {
+                "id": row.id,
+                "kind": row.kind,
+                "scene": row.scene,
+                "url": row.key,
+                "demo": bool(row.demo),
+                "created_at": row.created_at,
+                "owner_id": row.owner_id,
+                "storage": row.storage,
+                "data": row.data if row.data is not None else b"",
+            }
+
+    def get_image_any(self, asset_id: int) -> Optional[dict]:
+        """按主键取记录（含已软删），供批量删除幂等重试校验归属；投影带 deleted_at。"""
         with self._session() as session:
             row = session.get(ImageAsset, asset_id)
             if row is None:
@@ -2826,13 +2882,32 @@ class SqlRepository:
                 "owner_id": row.owner_id,
                 "storage": row.storage,
                 "data": row.data if row.data is not None else b"",
+                "deleted_at": float(row.deleted_at or 0.0),
             }
+
+    def soft_delete_images(self, asset_ids: list) -> int:
+        """软删指定图片（只删未删的），保留归属信息支撑幂等重试；返回本次新删行数。"""
+        ids = [int(x) for x in asset_ids]
+        if not ids:
+            return 0
+        deleted_at = time.time()
+        with self._session() as session:
+            rows = session.exec(
+                select(ImageAsset).where(
+                    ImageAsset.id.in_(ids), ImageAsset.deleted_at == 0
+                )
+            ).all()
+            for row in rows:
+                row.deleted_at = deleted_at
+            return len(rows)
 
     def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
         count = _clamp_image_limit(limit)
         with self._session() as session:
-            stmt = select(ImageAsset).where(ImageAsset.kind == "source")
+            stmt = select(ImageAsset).where(
+                ImageAsset.kind == "source", ImageAsset.deleted_at == 0
+            )
             if owner_id is not None:
                 stmt = stmt.where(ImageAsset.owner_id == owner_id)
             rows = session.exec(
@@ -2857,7 +2932,9 @@ class SqlRepository:
     def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list:
         count = _clamp_image_limit(limit)
         with self._session() as session:
-            stmt = select(ImageAsset).where(ImageAsset.kind != "source")
+            stmt = select(ImageAsset).where(
+                ImageAsset.kind != "source", ImageAsset.deleted_at == 0
+            )
             if owner_id is not None:
                 stmt = stmt.where(ImageAsset.owner_id == owner_id)
             rows = session.exec(

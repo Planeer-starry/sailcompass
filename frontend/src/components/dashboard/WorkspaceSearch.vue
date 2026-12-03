@@ -1,26 +1,35 @@
 <template>
-  <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="toggle" @keydown.esc.stop="close(true)">
-    <summary ref="trigger" class="action-icon" aria-label="搜索产品、类目或功能"><AppIcon name="search" /><span>搜索产品、类目或功能</span></summary>
-    <div v-if="open" class="search-panel">
-      <label for="workspace-query">搜索产品、类目或功能</label>
-      <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
-      <p v-if="loading" role="status">正在搜索产品和类目…</p>
-      <p v-else-if="error" role="status">产品和类目搜索暂不可用，可继续搜索功能。</p>
-      <p v-else-if="query.trim() && !links.length" role="status">暂无匹配的结果。</p>
-      <ul v-if="links.length" ref="results">
-        <li v-for="item in links" :key="item.to + item.title">
-          <RouterLink class="action-card" :to="item.to" @click="close()">
-            <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }}</small></span>
-            <AppIcon name="arrow" />
-          </RouterLink>
-        </li>
-      </ul>
+  <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="syncDisclosure" @keydown.esc.stop="close(true)">
+    <summary ref="trigger" class="action-icon" aria-label="搜索产品、类目或功能"
+      :aria-expanded="open" :aria-controls="shown ? 'workspace-search-panel' : undefined" @click.prevent="toggleSearch">
+      <AppIcon name="search" /><span>搜索产品、类目或功能</span>
+    </summary>
+    <div v-if="shown" id="workspace-search-panel" ref="panel" class="search-panel" :inert="!open" :data-open="open">
+      <div class="search-content">
+        <div class="search-row">
+          <label class="visually-hidden" for="workspace-query">搜索产品、类目或功能</label>
+          <AppIcon class="search-field-icon" name="search" />
+          <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
+          <button type="button" class="action-icon close-search" aria-label="关闭搜索" @click="close(true)"><AppIcon name="close" /></button>
+        </div>
+        <p v-if="loading" role="status">正在搜索产品和类目…</p>
+        <p v-else-if="error" role="status">产品和类目搜索暂不可用，可继续搜索功能。</p>
+        <p v-else-if="query.trim() && !links.length" role="status">暂无匹配的结果。</p>
+        <ul v-if="links.length" ref="results">
+          <li v-for="item in links" :key="item.to + item.title">
+            <RouterLink class="action-card" :to="item.to" @click="close()">
+              <span><strong>{{ item.title }}</strong><small>{{ item.subtitle }}</small></span>
+              <AppIcon name="arrow" />
+            </RouterLink>
+          </li>
+        </ul>
+      </div>
     </div>
   </details>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { searchWorkspace, type SearchMatch } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -44,9 +53,12 @@ const shortcuts = [
 const query = ref('')
 const disclosure = ref<HTMLDetailsElement>()
 const trigger = ref<HTMLElement>()
+const panel = ref<HTMLElement>()
 const field = ref<HTMLInputElement>()
 const results = ref<HTMLUListElement>()
 const open = ref(false)
+const shown = ref(false)
+let morph: Animation | undefined
 const remote = ref<SearchMatch[]>([])
 const loading = ref(false)
 const error = ref(false)
@@ -63,23 +75,92 @@ const links = computed(() => {
   return [...local, ...data]
 })
 
-function toggle(event: Event): void {
-  open.value = (event.currentTarget as HTMLDetailsElement).open
-  if (open.value) void nextTick(() => field.value?.focus())
+function animatePanel(expanding: boolean): Animation | undefined {
+  const node = panel.value
+  const source = trigger.value
+  if (!node || !source || !node.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  const start = morph && getComputedStyle(node)
+  const current = start && { transform: start.transform, borderRadius: start.borderRadius, opacity: start.opacity }
+  morph?.cancel()
+  const panelBox = node.getBoundingClientRect()
+  const triggerBox = source.getBoundingClientRect()
+  if (!panelBox.width || !panelBox.height) return
+
+  const pill = {
+    transform: `translate(${triggerBox.left - panelBox.left}px, ${triggerBox.top - panelBox.top}px) scale(${triggerBox.width / panelBox.width}, ${triggerBox.height / panelBox.height})`,
+    borderRadius: `${Math.min(50, 50 * triggerBox.height / triggerBox.width)}% / 50%`,
+    opacity: .85,
+  }
+  const surface = { transform: 'none', borderRadius: getComputedStyle(node).borderRadius, opacity: 1 }
+  morph = node.animate(expanding ? [current || pill, surface] : [current || surface, pill], {
+    duration: expanding ? 420 : 220,
+    easing: expanding ? 'cubic-bezier(.18, .82, .24, 1.12)' : 'cubic-bezier(.42, 0, .55, 1)',
+    fill: 'forwards',
+  })
+  const animation = morph
+  animation.onfinish = () => {
+    if (morph !== animation) return
+    if (!expanding) resetDisclosure()
+    else {
+      animation.cancel()
+      morph = undefined
+    }
+  }
+  return animation
+}
+
+async function toggleSearch(): Promise<void> {
+  if (open.value) {
+    close(true)
+    return
+  }
+  if (!disclosure.value) return
+  disclosure.value.open = true
+  open.value = true
+  shown.value = true
+  await nextTick()
+  if (!open.value) return
+  animatePanel(true)
+  field.value?.focus({ preventScroll: true })
+}
+
+function resetDisclosure(): void {
+  morph?.cancel()
+  morph = undefined
+  open.value = false
+  shown.value = false
+  if (disclosure.value) disclosure.value.open = false
+}
+
+function syncDisclosure(): void {
+  if (!disclosure.value?.open) resetDisclosure()
 }
 
 function close(refocus = false): void {
-  if (disclosure.value) disclosure.value.open = false
+  if (!open.value) return
+  if (refocus) trigger.value?.focus({ preventScroll: true })
   open.value = false
-  if (refocus) trigger.value?.focus()
+  if (!animatePanel(false)) resetDisclosure()
 }
 
+function dismissOnOutsidePress(event: PointerEvent): void {
+  if (event.target instanceof Node && !disclosure.value?.contains(event.target)) close()
+}
+
+onMounted(() => document.addEventListener('pointerdown', dismissOnOutsidePress, true))
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', dismissOnOutsidePress, true)
+  morph?.cancel()
+})
+
 watch([open, query], ([visible, value], _, onCleanup) => {
+  if (!visible) return
   remote.value = []
   error.value = false
   loading.value = false
   const needle = value.trim()
-  if (!visible || !needle) return
+  if (!needle) return
   const request = new AbortController()
   loading.value = true
   const timer = window.setTimeout(async () => {
@@ -100,10 +181,29 @@ watch([open, query], ([visible, value], _, onCleanup) => {
 summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); width: clamp(240px, 24vw, 360px); padding-inline: var(--sp-4); border: 1px solid #f7fbff; border-radius: 999px; background: linear-gradient(110deg, #dcecff, #f8fbff); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
 summary .app-icon { color: var(--c-primary); }
 summary::-webkit-details-marker { display: none; }
-.search-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: clamp(10px, 3vw, 48px); width: min(480px, calc(100vw - 32px)); max-height: min(70vh, 420px); overflow: auto; display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-card); border: 1px solid var(--c-line); border-radius: var(--r-card); box-shadow: var(--shadow-panel); }
-label { font-weight: 650; }
-details[open] .search-panel { transform-origin: top left; animation: panel-arrival var(--motion-enter); }
-input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
+.search-panel {
+  --search-edge: var(--workspace-gutter);
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - var(--h-control) / 2);
+  inset-inline-start: var(--search-edge);
+  width: min(480px, calc(100% - var(--search-edge) * 2));
+  max-height: min(70dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-3);
+  background: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-panel);
+  transform-origin: top left;
+}
+.search-content { display: grid; gap: var(--sp-2); }
+.search-panel[data-open="false"] { pointer-events: none; }
+.search-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
+.search-field-icon { position: absolute; z-index: 1; inset-inline-start: var(--sp-3); color: var(--c-primary); pointer-events: none; }
+input { width: 100%; min-height: var(--h-control); padding: 0 var(--sp-2) 0 calc(var(--sp-3) + 26px); border: 1px solid var(--c-input-line); border-radius: var(--r-control); font: inherit; }
+.close-search { display: grid; place-items: center; width: var(--h-control); min-height: var(--h-control); padding: 0; border: 1px solid var(--c-line); border-radius: var(--r-control); color: var(--c-primary); background: var(--c-selected); cursor: pointer; }
 ul { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 p { margin: 0; color: var(--c-ink-2); }
 a { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2); min-height: var(--h-control); border: 1px solid var(--c-line); border-radius: var(--r-control); background-color: #f5faff; color: var(--c-ink); text-decoration: none; overflow-wrap: anywhere; }
@@ -111,6 +211,17 @@ a:is(:hover, :active), summary:is(:hover, :active) { border-color: var(--c-selec
 a:is(:hover, :active) { background-color: var(--c-selected); }
 a .app-icon { color: var(--c-primary); }
 small { display: block; color: var(--c-ink-2); }
-input:focus-visible, a:focus-visible, summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+input:focus-visible, a:focus-visible, summary:focus-visible, .close-search:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.close-search:hover { border-color: var(--c-selected-line); }
+@media (prefers-reduced-motion: no-preference) {
+  .search-content { transition: opacity 100ms var(--ease-arrive); }
+  .search-panel[data-open="true"] .search-content { animation: search-content-arrival 260ms 100ms var(--ease-arrive) both; }
+  .search-panel[data-open="false"] .search-content { opacity: 0; }
+  @keyframes search-content-arrival {
+    from { opacity: 0; translate: 0 -5px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+}
 @media (max-width: 920px) { summary span { display: none; } summary { justify-content: center; width: var(--h-control); padding: 0; } }
+@media (max-width: 767px) { .search-panel { --search-edge: var(--sp-4); } }
 </style>

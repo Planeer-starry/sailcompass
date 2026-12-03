@@ -1400,6 +1400,43 @@
         }
       }
     },
+    "/api/v1/images/batch-delete": {
+      "post": {
+        "summary": "Batch Delete Images V1",
+        "description": "图集批量删除（M26）：软删除保留归属信息，同一用户重试已成功请求返回相同回执。\n\n整批校验通过才删：ids 格式非法 400 VALIDATION_ERROR；任一 ID 不存在或非本人\n按既有权限错误策略（不泄露存在性）整批 404，原列表保留。",
+        "operationId": "batch_delete_images_v1_api_v1_images_batch_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDeleteImagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/sources": {
       "get": {
         "summary": "List Source Images V1",
@@ -3547,6 +3584,16 @@
         "title": "AskRequest",
         "description": "首页自由问答请求：问题 + 前端维护的最近对话历史"
       },
+      "BatchDeleteImagesRequest": {
+        "properties": {
+          "ids": {
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "title": "BatchDeleteImagesRequest",
+        "description": "M26 v1 图集批量删除请求：ids 接收 1-60 个正整数，可去重；格式校验在路由层统一 400。"
+      },
       "Body_analyze_image_api_analyze_image_post": {
         "properties": {
           "file": {
@@ -3926,6 +3973,7 @@
               }
             ],
             "title": "Section",
+            "description": "追问段落：product / insight / listing / compliance / quality，缺省 insight",
             "default": "insight"
           },
           "question": {
@@ -3936,7 +3984,7 @@
         },
         "type": "object",
         "title": "ChatV1Request",
-        "description": "M4a v1 追问请求：section 缺省 insight"
+        "description": "M4a v1 追问请求：section 缺省 insight；M26 起支持 product（工作流 v2 的产品分析段）"
       },
       "ComparisonProductModel": {
         "properties": {

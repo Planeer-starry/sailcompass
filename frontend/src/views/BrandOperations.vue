@@ -266,7 +266,7 @@ label:first-child .required { color: var(--c-ink-2); font-size: 12px; font-weigh
 :is(input,textarea) { width: 100%; min-width: 0; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 textarea { resize: vertical; }
 .actions,.plan-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.plan-head h2 { flex: 1 1 110px; scroll-margin-top: var(--topbar-h); }
+.plan-head h2 { flex: 1 1 110px; }
 .plan-export { display: grid; grid-template-columns: minmax(0, 12rem) auto; gap: var(--sp-2); justify-content: start; }
 .preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
 .preview-pane { display: grid; gap: var(--sp-2); }

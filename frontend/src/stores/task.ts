@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { ApiError } from '@/api/client'
 import {
   getTask,
   retryTask,
@@ -30,6 +31,7 @@ export interface ChatMessage {
   content: string
   /** assistant 气泡回答失败标记，供 UI 展示「重试」。 */
   error?: boolean
+  demo?: boolean
 }
 
 export interface RevisionState {
@@ -91,6 +93,17 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+function chatError(err: unknown, section: TaskSection): string {
+  if (err instanceof ApiError) {
+    if (section === 'product' && err.status === 400 && err.code === 'VALIDATION_ERROR'
+      && /^未知的页面[：:]\s*product$/u.test(err.message)) {
+      return '当前服务尚未接入产品分析追问。你可以在市场洞察、上架文案或合规检测中追问各自的内容。'
+    }
+    if (err.status >= 500 || err.code === 'NETWORK_ERROR') return '暂时无法获取回复，请稍后重试。'
+  }
+  return messageOf(err)
+}
+
 function updateSection(task: Task, section: RevisionSection, content: string): Task {
   return {
     ...task,
@@ -125,6 +138,10 @@ export const useTaskStore = defineStore('task', {
   },
   actions: {
     setTask(task: Task): void {
+      if (this.current?.id !== task.id) {
+        this.chatDrafts = {}
+        this.chatMessages = emptyChatMessages()
+      }
       this.current = task
       this.pending = null
     },
@@ -134,8 +151,7 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const { task } = await getTask(id)
-        this.current = task
-        this.pending = null
+        this.setTask(task)
         return task
       } catch (err) {
         this.error = messageOf(err)
@@ -263,15 +279,14 @@ export const useTaskStore = defineStore('task', {
     /** 就当前段追问：先落用户气泡，失败时落带 error 标记的 assistant 气泡供重试。 */
     async sendChat(section: TaskSection, question: string): Promise<void> {
       if (!this.current || !question.trim()) return
-      const id = this.current.id
       const messages = this.chatMessages[section]
       messages.push({ role: 'user', content: question })
       this.chatDrafts[section] = ''
       try {
-        const { answer } = await chat(id, section, question)
-        messages.push({ role: 'assistant', content: answer })
+        const { answer, demo } = await chat(this.current.id, section, question)
+        messages.push({ role: 'assistant', content: answer, demo })
       } catch (err) {
-        messages.push({ role: 'assistant', content: messageOf(err), error: true })
+        messages.push({ role: 'assistant', content: chatError(err, section), error: true })
       }
     },
 

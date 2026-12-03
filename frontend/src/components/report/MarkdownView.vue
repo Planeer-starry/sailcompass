@@ -26,9 +26,11 @@ interface TocItem {
   level: 2 | 3
 }
 
-const props = defineProps<{ content: string; compact?: boolean }>()
+type RenderedMarkdown = { html: string; toc: TocItem[] }
 
+const props = defineProps<{ content: string; compact?: boolean; cacheSize?: number }>()
 const bodyRef = ref<HTMLElement | null>(null)
+const recentDocuments = new Map<string, RenderedMarkdown>()
 
 function slugify(text: string, index: number): string {
   const base = text
@@ -39,12 +41,9 @@ function slugify(text: string, index: number): string {
   return base ? `md-${base}` : `md-heading-${index + 1}`
 }
 
-const rendered = computed<{ html: string; toc: TocItem[] }>(() => {
-  const raw = marked.parse(props.content ?? '', { async: false })
-  const clean = DOMPurify.sanitize(raw)
-  if (props.compact) return { html: clean, toc: [] }
-  const doc = new DOMParser().parseFromString(clean, 'text/html')
-  const headings = Array.from(doc.body.querySelectorAll('h2, h3'))
+function renderDocument(raw: string): RenderedMarkdown {
+  const clean = DOMPurify.sanitize(raw, { RETURN_DOM: true })
+  const headings = clean.querySelectorAll('h2, h3')
   const toc: TocItem[] = []
   const used = new Set<string>()
 
@@ -62,7 +61,24 @@ const rendered = computed<{ html: string; toc: TocItem[] }>(() => {
     toc.push({ id, text, level: heading.tagName.toLowerCase() === 'h2' ? 2 : 3 })
   })
 
-  return { html: doc.body.innerHTML, toc }
+  return { html: clean.innerHTML, toc }
+}
+
+const rendered = computed(() => {
+  const content = props.content ?? ''
+  const limit = props.cacheSize ?? 0
+  if (props.compact) return { html: DOMPurify.sanitize(marked.parse(content, { async: false })), toc: [] }
+  const cached = recentDocuments.get(content)
+  if (cached) return cached
+  const document = renderDocument(marked.parse(content, { async: false }))
+  if (limit > 0) {
+    recentDocuments.set(content, document)
+    if (recentDocuments.size > limit) {
+      const oldest = recentDocuments.keys().next()
+      if (!oldest.done) recentDocuments.delete(oldest.value)
+    }
+  }
+  return document
 })
 
 const html = computed(() => rendered.value.html)
@@ -70,7 +86,7 @@ const toc = computed(() => rendered.value.toc)
 
 function scrollTo(id: string): void {
   const target = bodyRef.value?.querySelector<HTMLElement>(`[id="${id}"]`)
-  target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  target?.scrollIntoView?.({ block: 'start' })
 }
 </script>
 

@@ -64,7 +64,7 @@ const optionId = (index: number) => id + '-' + index
 
 function reveal(): void {
   void nextTick(() => {
-    if (open.value) document.getElementById(optionId(active.value))?.scrollIntoView?.({ block: 'nearest' })
+    if (open.value) document.getElementById(optionId(active.value))?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' })
   })
 }
 

@@ -1,11 +1,11 @@
 <template>
   <section class="report">
-    <header class="workspace-header report-head">
+    <header class="workspace-header report-head" :class="{ 'report-head--arrival': animateHeading }">
       <a class="action-button return-link" href="#/report">
         <AppIcon name="chevron" /> 报告工作台
       </a>
       <div class="report-heading">
-        <h1 class="title">{{ task?.info.product || '出海四项报告' }}</h1>
+        <h1 class="title">{{ reportTitle }}</h1>
         <ReportActions v-if="task" :key="task.id" :task="task"
           :busy="store.loading || recheckingCompliance || rechecking || revising || Boolean(complianceUpdating)"
           @deleted="onReportDeleted" />
@@ -53,11 +53,12 @@
             <p role="status">{{ streamLabel }}</p>
             <StreamText :key="activeSection" :content="streamText" />
           </div>
-          <MarkdownView v-else-if="displayContent" :content="displayContent" />
+          <MarkdownView v-else-if="displayContent" :key="taskId ?? undefined" :content="displayContent" :cache-size="4" />
           <p v-else class="section-empty">{{ stateHint }}</p>
         </div>
 
-        <div v-show="!serial || activeSection === 'compliance'" id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
+        <div v-if="complianceVisible || (task && mountedComplianceTask === task.id)" v-show="complianceVisible"
+          id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
           <div v-if="store.ready" class="compliance-actions">
             <button
               type="button"
@@ -154,7 +155,7 @@
           @export-version="onExportVersion"
         />
 
-        <ChatPanel v-if="task" :task-id="task.id" :section="activeSection" />
+        <ChatPanel v-if="task" :key="task.id" :task-id="task.id" :section="activeSection" :blocked-reason="chatBlockedReason" />
 
         <footer id="export-region" class="region-slot export-region" data-slot="export">
           <ExportDialog
@@ -180,6 +181,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
 import { getTask, type Task, type TaskSection, type TaskSections } from '@/api/endpoints/tasks'
 import type { RevisionSection } from '@/api/endpoints/sections'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -207,6 +209,7 @@ const keyTerms = REPORT_KEY_TERMS.map(findGlossaryTerm).filter((term) => term !=
 const route = useRoute()
 const router = useRouter()
 const store = useTaskStore()
+const animateHeading = !routeTransitionActive.value
 
 const loaded = ref(false)
 const loadError = ref('')
@@ -221,6 +224,11 @@ const taskId = computed<string | null>(() => {
 })
 
 const task = computed<Task | null>(() => store.current?.id === taskId.value ? store.current : null)
+const reportTitle = computed(() => {
+  const preview = reportHeadingPreview.value
+  const loadingTitle = !loadError.value && preview?.id === taskId.value ? preview?.title : ''
+  return task.value?.info.product || loadingTitle || '出海四项报告'
+})
 const serial = computed(() => isSerialWorkflow(task.value?.workflow_version))
 const complianceBlock = computed(() => reviewBlockReason(task.value))
 const reviewSections = computed(() => task.value?.compliance_review?.state === 'stale'
@@ -337,6 +345,11 @@ function onReportDeleted(id: string): void {
 }
 
 const complianceRows = computed<ComplianceRow[]>(() => task.value?.compliance_rows ?? [])
+const complianceVisible = computed(() => !serial.value || activeSection.value === 'compliance')
+const mountedComplianceTask = ref<string>()
+watch([() => task.value?.id, complianceVisible], ([id, visible]) => {
+  if (id && visible) mountedComplianceTask.value = id
+})
 const complianceTable = ref<InstanceType<typeof ComplianceTable> | null>(null)
 const complianceUpdating = ref<string | null>(null)
 const complianceError = ref('')
@@ -391,6 +404,11 @@ const preview = computed(() => {
   return current && current.section === activeSection.value ? current : null
 })
 const displayContent = computed(() => preview.value?.content ?? activeContent.value)
+const chatBlockedReason = computed(() => {
+  if (preview.value) return '退出历史版本预览后可追问当前段落。'
+  if (activeContent.value.trim() || (activeSection.value === 'compliance' && task.value?.compliance_rows.length)) return ''
+  return '该段生成后可继续追问。'
+})
 
 const revisionState = computed(() => store.revisions[activeSection.value])
 const revisionLimit = computed(() => revisionState.value?.limit ?? 0)
@@ -469,6 +487,8 @@ watch(activeSection, () => {
 </script>
 
 <style scoped>
+.report :deep(:is(button, .action-button, .action-icon, .action-card)) { --action-hover-shadow: none; }
+
 .report-layout {
   display: grid;
   min-width: 0;
@@ -529,6 +549,17 @@ watch(activeSection, () => {
   flex-direction: column;
   align-items: stretch;
   gap: var(--sp-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .report-head--arrival {
+    animation: report-head-arrival var(--motion-fast);
+  }
+}
+
+@keyframes report-head-arrival {
+  from { opacity: .65; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
 
 .legacy-workflow-note { margin: 0; color: var(--c-ink-2); font-size: 13px; }
@@ -750,7 +781,7 @@ watch(activeSection, () => {
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  :global(body.chat-input-active) .export-region {
+  :global(body.chat-input-active .export-region) {
     display: none;
   }
 }

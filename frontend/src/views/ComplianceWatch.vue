@@ -238,7 +238,7 @@ onBeforeUnmount(() => {
 .watch-heading p { margin-top: var(--sp-1); }
 h1, h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); }
-h3 { font-size: var(--fs-section-m); scroll-margin-top: calc(var(--topbar-h) + 12px); }
+h3 { font-size: var(--fs-section-m); scroll-margin-top: var(--sp-3); }
 p, .watch-heading span { color: var(--c-ink-2); }
 .watch-list, .watch-sources { list-style: none; padding: 0; }
 .watch-list { display: grid; gap: var(--sp-2); }

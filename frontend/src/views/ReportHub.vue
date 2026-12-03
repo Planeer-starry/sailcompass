@@ -103,14 +103,16 @@
           <p>这个筛选条件下暂无报告。</p>
         </div>
         <ul v-else class="task-list">
-          <li v-for="item in visibleTasks" :key="item.id">
-            <RouterLink v-if="section !== 'listing'" class="task-row" :to="reportTarget(item.id)">
-              <span class="task-title"><strong>{{ item.info.product || '未命名报告' }}</strong><small>{{ taskMeta(item) }}</small></span>
+          <li v-for="item in visibleTasks" :key="item.id" :class="{ 'task-with-preview': section === 'listing' }">
+            <RouterLink class="task-row" :to="reportTarget(item.id)"
+              :data-route-report="item.id" :data-route-report-title="item.info.product || '未命名报告'">
+              <span class="task-title"><strong data-route-title-source>{{ item.info.product || '未命名报告' }}</strong><small>{{ taskMeta(item) }}</small></span>
               <span class="tag" :data-state="item.status">{{ statusLabel(item.status) }}</span><AppIcon name="chevron" />
             </RouterLink>
-            <button v-else class="task-row" type="button" :aria-pressed="activeId === item.id" @click="selectedId = item.id">
-              <span class="task-title"><strong>{{ item.info.product || '未命名报告' }}</strong><small>{{ taskMeta(item) }}</small></span>
-              <span class="tag" :data-state="item.status">{{ statusLabel(item.status) }}</span><AppIcon name="chevron" />
+            <button v-if="section === 'listing'" class="task-preview" type="button"
+              :aria-label="`预览${item.info.product || '未命名报告'}的上架文案`"
+              :aria-pressed="activeId === item.id" @click="selectedId = item.id">
+              预览
             </button>
           </li>
         </ul>
@@ -319,7 +321,10 @@ p, small { color: var(--c-ink-2); }
 .bar { display: block; overflow: hidden; min-height: 7px; border-radius: 999px; background: #dbeafb; }
 .bar span { display: block; height: 7px; border-radius: 999px; background: linear-gradient(90deg,#387fd8,#76b7fa); }
 .task-row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid #dbebfb; border-radius: var(--r-control); background: #f5faff; color: var(--c-ink); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
-.task-row:hover, .task-row[aria-pressed="true"] { border-color: #94bceb; background: #e5f1ff; }
+.task-row:hover { border-color: #94bceb; background: #e5f1ff; }
+.task-with-preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
+.task-preview { min-height: var(--h-control); padding: 0 var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); cursor: pointer; }
+.task-preview:hover, .task-preview[aria-pressed="true"] { background: var(--c-selected); }
 .task-title { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
 .tag { justify-self: start; padding: 1px var(--sp-2); border-radius: 999px; background: var(--c-selected); color: var(--c-primary); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .tag[data-state="done"] { background: var(--c-green-bg); color: var(--c-green); }

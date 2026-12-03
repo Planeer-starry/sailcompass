@@ -1089,7 +1089,7 @@ defineExpose({ open })
     bottom: calc(72px + env(safe-area-inset-bottom));
   }
 
-  :global(body.chat-input-active) .assistant-dock { visibility: hidden; }
+  :global(body.chat-input-active .assistant-dock) { visibility: hidden; }
 }
 
 @media (max-width: 550px) {

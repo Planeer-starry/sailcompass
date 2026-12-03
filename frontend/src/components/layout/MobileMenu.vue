@@ -247,7 +247,7 @@ function close(): void {
   transform: translateY(20px) scale(.987);
 }
 
-:global(body.chat-input-active) .bottom-nav {
+:global(body.chat-input-active .bottom-nav) {
   visibility: hidden;
 }
 </style>

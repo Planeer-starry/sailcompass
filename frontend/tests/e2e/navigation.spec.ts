@@ -6,7 +6,7 @@ test('页尾滚轮不会触发切页，竞品分析可以重复进入', async ({
   await expect(page.locator('.home')).toBeVisible()
 
   const handled = await page.locator('.page-surface').evaluate((surface) => {
-    window.scrollTo(0, document.documentElement.scrollHeight)
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
     const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })
     surface.dispatchEvent(wheel)
     return wheel.defaultPrevented
@@ -30,6 +30,118 @@ test('页尾滚轮不会触发切页，竞品分析可以重复进入', async ({
       ? Math.round(highlight.getBoundingClientRect().top - active.getBoundingClientRect().top)
       : null
   })).toBe(0)
+})
+
+test('页面滚轮缓动，触控板与独立滚动区保留原生滚动', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 830 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/#/help')
+  const main = page.getByRole('main')
+  const start = await main.evaluate((element) => {
+    element.style.minHeight = '240vh'
+    const nested = document.createElement('div')
+    nested.style.cssText = 'overflow: auto; width: 100px; height: 50px; position: absolute;'
+    const content = document.createElement('div')
+    content.style.height = '200px'
+    nested.append(content)
+    element.append(nested)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+
+    function handled(target: Element, deltaY: number): boolean {
+      return !target.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }))
+    }
+
+    const trackpad = handled(element, 3.5)
+    const panel = handled(nested, 120)
+    const mouse = handled(element, 120) && handled(element, 120)
+    return { trackpad, panel, mouse, immediate: window.scrollY }
+  })
+  expect(start).toEqual({ trackpad: false, panel: false, mouse: true, immediate: 0 })
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(240)
+  await expect(page).toHaveURL(/#\/help$/)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto')
+  const handledWithReducedMotion = await main.evaluate((element) => !element.dispatchEvent(
+    new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }),
+  ))
+  expect(handledWithReducedMotion).toBe(false)
+})
+
+test('跨页共享标题和侧栏高亮，报告卡片接到对应详情', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 850 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    const start = document.startViewTransition.bind(document)
+    document.startViewTransition = (callback) => {
+      const motion = start(callback)
+      void motion.ready.then(() => {
+        const parts = ['route-heading', 'route-indicator', 'route-report', 'route-title'].filter((name) =>
+          getComputedStyle(document.documentElement, `::view-transition-group(${name})`).animationName.includes(name),
+        )
+        document.documentElement.dataset.testSharedParts = parts.join(' ')
+        document.documentElement.dataset.testTitleMotion =
+          getComputedStyle(document.documentElement, '::view-transition-new(route-title)').animationName
+      }, () => {})
+      return motion
+    }
+  })
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({
+    json: { user: null, ai: { text: false, vision: false, image: false } },
+  }))
+  const task = {
+    id: 'shared-card', status: 'done', stage: '', progress: 100, created: 0, error: '', demo: false,
+    info: { product: '保温杯', selling_points: '', params: '', category: '', platform: '', market: '', languages: [] },
+    sections: { listing: '## 上架文案' }, compliance_rows: [],
+  }
+  await page.route(/\/api\/v1\/tasks\?/, (route) => route.fulfill({ json: { tasks: [task] } }))
+  await page.route('**/api/v1/tasks/shared-card', (route) => route.fulfill({ json: { task } }))
+
+  await page.goto('/#/products')
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: 'Listing 优化' }).click()
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-test-shared-parts', /route-heading.*route-indicator.*route-title/)
+  await expect(root).toHaveAttribute('data-test-title-motion', 'route-title-morph')
+  await expect(root).not.toHaveAttribute('data-route-transition', /./)
+  await page.getByRole('link', { name: /保温杯/ }).click()
+  await expect(page).toHaveURL(/#\/report\/shared-card\/listing$/)
+  await expect(page.getByRole('heading', { name: '保温杯' })).toBeVisible()
+  await expect(root).toHaveAttribute('data-test-shared-parts', /route-report.*route-title/)
+  await expect(root).toHaveAttribute('data-test-title-motion', 'route-title-morph')
+  await expect(root).not.toHaveAttribute('data-route-transition', /./)
+})
+
+test('不支持共享转场时使用标题形变，减少动态效果时跳过', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 850 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    Object.defineProperty(document, 'startViewTransition', { value: undefined })
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      if (this.matches('#workspace-main .workspace-header h1')) {
+        document.documentElement.dataset.testAnimatedTitle = this.textContent ?? ''
+      }
+      return animate.apply(this, args)
+    }
+  })
+  await page.route('**/api/v1/**', (route) => route.fulfill({
+    json: { user: null, ai: { text: false, vision: false, image: false }, tasks: [], items: [] },
+  }))
+  await page.goto('/#/products')
+  const main = page.getByRole('main')
+  const root = page.locator('html')
+  await expect(main.getByRole('heading', { name: '产品分析' })).toBeVisible()
+  await expect(root).not.toHaveAttribute('data-test-animated-title', /./)
+
+  const rail = page.getByRole('navigation', { name: '主导航' })
+  await rail.getByRole('link', { name: 'Listing 优化' }).click()
+  await expect(root).toHaveAttribute('data-test-animated-title', 'Listing 优化')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await root.evaluate((node) => node.removeAttribute('data-test-animated-title'))
+  await rail.getByRole('link', { name: '市场洞察' }).click()
+  await expect(main.getByRole('heading', { name: '市场洞察' })).toBeVisible()
+  await expect(root).not.toHaveAttribute('data-test-animated-title', /./)
 })
 
 test('头像和查看账号在当前页打开同一个抽屉', async ({ page }) => {

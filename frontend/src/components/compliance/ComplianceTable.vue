@@ -106,10 +106,7 @@ function locateFirst(): void {
   ).filter((button) => button.dataset.rowKey === first.row_key)
   const target = candidates.find((button) => button.getClientRects().length > 0) ?? candidates[0]
   if (!target) return
-  if (typeof target.scrollIntoView === 'function') {
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    target.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' })
-  }
+  target.scrollIntoView?.({ block: 'center' })
   target.focus({ preventScroll: true })
 }
 
