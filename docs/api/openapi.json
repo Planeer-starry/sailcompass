@@ -1392,6 +1392,83 @@
         }
       }
     },
+    "/api/v1/images/sources": {
+      "get": {
+        "summary": "List Source Images V1",
+        "description": "拍照原图（source）列表：当前会话可见范围过滤，limit 夹到 1..60，url 指向 content 端点。",
+        "operationId": "list_source_images_v1_api_v1_images_sources_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/sources/{asset_id}/content": {
+      "get": {
+        "summary": "Source Image Content V1",
+        "description": "拍照原图内容：归属校验后返回原图字节；不存在 / 非本人一律 404 不泄露存在性。",
+        "operationId": "source_image_content_v1_api_v1_images_sources__asset_id__content_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/sections/{section}": {
       "patch": {
         "summary": "Patch Section V1",
@@ -3464,6 +3541,16 @@
             "type": "string",
             "title": "Reference Image",
             "default": ""
+          },
+          "source_asset_id": {
+            "type": "string",
+            "title": "Source Asset Id",
+            "default": ""
+          },
+          "auto_source": {
+            "type": "boolean",
+            "title": "Auto Source",
+            "default": false
           },
           "count": {
             "type": "integer",

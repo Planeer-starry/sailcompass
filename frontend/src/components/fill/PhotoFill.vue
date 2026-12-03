@@ -68,6 +68,7 @@ import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ProductTableFill from './ProductTableFill.vue'
 import { useRecognitionNotice } from '@/composables/useRecognitionNotice'
+import { usePhotoSourceStore } from '@/stores/photoSource'
 
 const MAX_SIZE = 20 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png']
@@ -110,6 +111,8 @@ const appliedCount = ref(0)
 const source = ref(props.initialSource)
 let active: AbortController | undefined
 
+const photoSource = usePhotoSourceStore()
+
 onBeforeUnmount(() => active?.abort())
 
 function matches(name: string, key: PhotoField): boolean {
@@ -151,6 +154,16 @@ function show(value: string | string[]): string {
   return Array.isArray(value) ? value.join('、') : value
 }
 
+/** 识别成功后读取本地文件生成预览 dataURL；读取失败静默降级为空串（预览仅作展示）。 */
+function readPreview(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => resolve('')
+    reader.readAsDataURL(file)
+  })
+}
+
 async function onFileChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -178,6 +191,11 @@ async function onFileChange(event: Event): Promise<void> {
     diff.value = buildDiff(result, props.modelValue)
     selected.value = []
     demo.value = result.demo
+    // 非 demo 识别成功时后端已保存原图；demo 响应不含 source_asset_id，store 保持不动。
+    if (typeof result.source_asset_id === 'number') {
+      const preview = await readPreview(file)
+      if (!request.signal.aborted) photoSource.set(result.source_asset_id, preview)
+    }
     if (!diff.value.length) error.value = '没有识别到可填入的资料，换一张更清晰的产品图试试'
   } catch (err) {
     if (!request.signal.aborted) error.value = err instanceof ApiError ? err.message : '识别失败，请稍后重试'

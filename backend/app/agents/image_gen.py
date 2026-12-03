@@ -7,11 +7,13 @@ import base64
 import logging
 import os
 import uuid
+from typing import Optional
 
 from openai import OpenAI
 
 from ..config import FRONTEND_DIR
 from ..security_net import safe_download_image
+from .subject_lock import build_subject_anchor
 
 # 独立 logger：自带 handler 直接打 stderr，不依赖 uvicorn 日志配置，实测排查方便
 logger = logging.getLogger("image_gen")
@@ -79,7 +81,12 @@ def _build_prompt(product: str, scene: str, description: str = "", image_kind: s
         parts.append(description)
     parts.append("画面干净、主体清晰、真实质感，突出产品本身")
     parts.append("不要出现任何文字，不要出现品牌 logo，不要出现人脸")
-    return "，".join(parts) + "。"
+    prompt = "，".join(parts) + "。"
+    # 主体锚定语注入最前面：零命中返回空串时与既有提示词逐字符一致（零破坏）
+    anchor = build_subject_anchor(product, description, image_kind)
+    if anchor:
+        return anchor + "。" + prompt
+    return prompt
 
 
 def _decode_reference(data_url: str):
@@ -90,6 +97,37 @@ def _decode_reference(data_url: str):
         payload = data_url.split(",", 1)[1] if "," in data_url else data_url
         raw = base64.b64decode(payload)
         return raw or None
+    except Exception:
+        return None
+
+
+def extract_reference_bytes(item: Optional[dict]) -> Optional[bytes]:
+    """从归一化生图结果提取首图字节作后续张参考：三形态按序尝试。
+
+    image_b64（data URL）直接解码；image_path（/static/generated/<fname>）
+    读 GEN_DIR 落盘文件（basename 防路径穿越）；image_url 走
+    safe_download_image（https + 白名单 + 20MB 上限）。任一形态失败——
+    缺键、解码失败、文件缺失、下载违规——收敛为 None 不抛错，
+    供路由层把后续张降级为纯文生图并标注 consistency_degraded。
+    """
+    try:
+        if not isinstance(item, dict):
+            return None
+        b64 = item.get("image_b64")
+        if b64:
+            return _decode_reference(str(b64))
+        path = item.get("image_path")
+        if path:
+            fname = os.path.basename(str(path))
+            full = os.path.join(GEN_DIR, fname)
+            if not fname or not os.path.isfile(full):
+                return None
+            with open(full, "rb") as f:
+                return f.read() or None
+        url = item.get("image_url")
+        if url:
+            return safe_download_image(str(url)) or None
+        return None
     except Exception:
         return None
 
@@ -135,19 +173,22 @@ def _normalize_image_response(data: dict) -> dict:
 
 
 def _call_images_api(body: dict, cfg=None, reference_bytes=None) -> dict:
-    """有参考图先尝试 images.edit；失败或无参考图则降级 images.generate"""
+    """有参考图直打 Ark 原生图生图（/images/generations 带 image 数组）；失败或无参考图降级纯文生图链"""
     client = _get_image_client(cfg)
     if reference_bytes:
         try:
-            resp = client.images.edit(
-                model=body["model"],
-                image=("reference.png", reference_bytes, "image/png"),
-                prompt=body["prompt"],
-                size=body["size"],
-            )
-            return resp.model_dump()
-        except Exception as edit_err:
-            logger.warning("SDK images.edit 不可用（%s），降级为文生图", edit_err)
+            # Ark（火山方舟）无 /images/edits 端点（SDK images.edit 实测 404，参考图会被静默丢弃），
+            # Seedream 图生图走 /images/generations 原生 image 字段（data URL 数组）直打底层 post。
+            # mime 按文件头嗅探（复用 _sniff_image_ext）：JPEG 头 → image/jpeg，其余 → image/png。
+            # 浅拷贝避免 image 键污染外层 body——降级纯文生图路径复用 body 时不得再带参考图。
+            ref_mime = "image/jpeg" if _sniff_image_ext(reference_bytes[:8]) == ".jpg" else "image/png"
+            ref_data_url = "data:" + ref_mime + ";base64," + base64.b64encode(reference_bytes).decode("ascii")
+            body_with_ref = dict(body)
+            body_with_ref["image"] = [ref_data_url]
+            data = client.post("/images/generations", cast_to=object, body=body_with_ref)
+            return data if isinstance(data, dict) else {"data": []}
+        except Exception as ref_err:
+            logger.warning("带参考图生图失败（%s），降级为纯文生图", ref_err)
     try:
         resp = client.images.generate(
             model=body["model"], prompt=body["prompt"], size=body["size"],
