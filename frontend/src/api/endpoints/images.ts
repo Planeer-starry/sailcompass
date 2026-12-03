@@ -8,6 +8,8 @@ export interface AnalyzeResult {
   params: Record<string, string>
   uncertain: string[]
   demo: boolean
+  /** 非 demo 识别成功时后端保存的拍照原图 asset id；demo 与识别失败路径不含。 */
+  source_asset_id?: number
 }
 
 /** POST /api/v1/images/analyze（multipart file）→ 从产品图识别资料。 */
@@ -31,6 +33,10 @@ export interface GenerateImagesBody {
   scene: ImageScene
   description?: string
   reference_image?: string
+  /** 拍照原图 asset id（后端字段为字符串）。 */
+  source_asset_id?: string
+  /** 让后端自动取当前用户最近一张拍照原图作参考。 */
+  auto_source?: boolean
   count?: number
 }
 
@@ -43,6 +49,10 @@ export interface GeneratedImage {
 export interface GenerateImagesResult {
   images: GeneratedImage[]
   demo?: boolean
+  /** 非 demo 响应恒有；仅首图参考降级时为 true。 */
+  consistency_degraded?: boolean
+  /** 仅降级时非空的说明文案。 */
+  note?: string
 }
 
 /** 落库后的图集条目（GET /api/v1/images）。 */
@@ -70,4 +80,21 @@ export function generateImages(body: GenerateImagesBody): Promise<GenerateImages
 /** GET /api/v1/images?limit= → 读取已生成图集，按创建时间倒序。 */
 export function listImages(limit = 60): Promise<ListImagesResult> {
   return get<ListImagesResult>(`/api/v1/images?limit=${limit}`)
+}
+/** 拍照原图列表条目（GET /api/v1/images/sources），url 指向 content 端点。 */
+export interface SourceImage {
+  id: number
+  url: string
+  created_at: number
+}
+
+export interface ListSourcesResult {
+  sources: SourceImage[]
+}
+
+/** GET /api/v1/images/sources?limit= → 当前用户最近的拍照原图（后端默认 10，夹取 1..60）。 */
+export function listSources(limit?: number): Promise<ListSourcesResult> {
+  return get<ListSourcesResult>(
+    typeof limit === 'number' ? `/api/v1/images/sources?limit=${limit}` : '/api/v1/images/sources',
+  )
 }

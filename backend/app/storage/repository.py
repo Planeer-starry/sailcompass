@@ -145,7 +145,12 @@ class TaskRepository(Protocol):
         task_id: str = "",
         storage: str = "local",
         owner_id: str = "",
+        data: bytes = b"",
     ) -> dict: ...
+
+    def get_image(self, asset_id: int) -> Optional[dict]: ...
+
+    def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list: ...
 
     def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list: ...
 
@@ -1201,6 +1206,7 @@ class MemoryRepository:
         task_id: str = "",
         storage: str = "local",
         owner_id: str = "",
+        data: bytes = b"",
     ) -> dict:
         image = {
             "id": self._next_image_id,
@@ -1211,14 +1217,57 @@ class MemoryRepository:
             "created_at": time.time(),
         }
         self._next_image_id += 1
-        self._images.append({**image, "task_id": task_id, "storage": storage, "owner_id": owner_id})
+        self._images.append({**image, "task_id": task_id, "storage": storage, "owner_id": owner_id, "data": data})
         return image
+
+    def get_image(self, asset_id: int) -> Optional[dict]:
+        """按主键取单条图片记录；source 记录携带原图字节（data 为 bytes，可为 b""）。"""
+        for image in self._images:
+            if image["id"] == asset_id:
+                return {
+                    "id": image["id"],
+                    "kind": image["kind"],
+                    "scene": image["scene"],
+                    "url": image["url"],
+                    "demo": bool(image["demo"]),
+                    "created_at": image["created_at"],
+                    "owner_id": image.get("owner_id", ""),
+                    "storage": image.get("storage", ""),
+                    "data": image.get("data", b""),
+                }
+        return None
+
+    def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
+        """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
+        count = _clamp_image_limit(limit)
+        items = [
+            image for image in self._images
+            if image.get("kind") == "source"
+            and (owner_id is None or image.get("owner_id", "") == owner_id)
+        ]
+        ordered = sorted(
+            items, key=lambda item: (item["created_at"], item["id"]), reverse=True
+        )[:count]
+        return [
+            {
+                "id": image["id"],
+                "kind": image["kind"],
+                "scene": image["scene"],
+                "url": image["url"],
+                "demo": bool(image["demo"]),
+                "created_at": image["created_at"],
+                "owner_id": image.get("owner_id", ""),
+                "storage": image.get("storage", ""),
+            }
+            for image in ordered
+        ]
 
     def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list:
         count = _clamp_image_limit(limit)
         items = [
             image for image in self._images
-            if owner_id is None or image.get("owner_id", "") == owner_id
+            if image.get("kind") != "source"
+            and (owner_id is None or image.get("owner_id", "") == owner_id)
         ]
         ordered = sorted(
             items, key=lambda item: (item["created_at"], item["id"]), reverse=True
@@ -2237,6 +2286,7 @@ class SqlRepository:
         task_id: str = "",
         storage: str = "local",
         owner_id: str = "",
+        data: bytes = b"",
     ) -> dict:
         created_at = time.time()
         with self._session() as session:
@@ -2249,6 +2299,7 @@ class SqlRepository:
                 key=url,
                 demo=bool(demo),
                 created_at=created_at,
+                data=data,
             )
             session.add(row)
             session.flush()
@@ -2262,10 +2313,54 @@ class SqlRepository:
             "created_at": created_at,
         }
 
+    def get_image(self, asset_id: int) -> Optional[dict]:
+        """按主键取单条图片记录；data 为 bytes，旧记录无字节时收敛 b""。"""
+        with self._session() as session:
+            row = session.get(ImageAsset, asset_id)
+            if row is None:
+                return None
+            return {
+                "id": row.id,
+                "kind": row.kind,
+                "scene": row.scene,
+                "url": row.key,
+                "demo": bool(row.demo),
+                "created_at": row.created_at,
+                "owner_id": row.owner_id,
+                "storage": row.storage,
+                "data": row.data if row.data is not None else b"",
+            }
+
+    def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
+        """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
+        count = _clamp_image_limit(limit)
+        with self._session() as session:
+            stmt = select(ImageAsset).where(ImageAsset.kind == "source")
+            if owner_id is not None:
+                stmt = stmt.where(ImageAsset.owner_id == owner_id)
+            rows = session.exec(
+                stmt
+                .order_by(ImageAsset.created_at.desc(), ImageAsset.id.desc())
+                .limit(count)
+            ).all()
+            return [
+                {
+                    "id": row.id,
+                    "kind": row.kind,
+                    "scene": row.scene,
+                    "url": row.key,
+                    "demo": bool(row.demo),
+                    "created_at": row.created_at,
+                    "owner_id": row.owner_id,
+                    "storage": row.storage,
+                }
+                for row in rows
+            ]
+
     def list_images(self, limit: int = DEFAULT_IMAGES, owner_id: Optional[str] = None) -> list:
         count = _clamp_image_limit(limit)
         with self._session() as session:
-            stmt = select(ImageAsset)
+            stmt = select(ImageAsset).where(ImageAsset.kind != "source")
             if owner_id is not None:
                 stmt = stmt.where(ImageAsset.owner_id == owner_id)
             rows = session.exec(

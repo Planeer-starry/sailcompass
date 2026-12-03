@@ -150,19 +150,22 @@ def _normalize_image_response(data: dict) -> dict:
 
 
 def _call_images_api(body: dict, cfg=None, reference_bytes=None) -> dict:
-    """有参考图先尝试 images.edit；失败或无参考图则降级 images.generate"""
+    """有参考图直打 Ark 原生图生图（/images/generations 带 image 数组）；失败或无参考图降级纯文生图链"""
     client = _get_image_client(cfg)
     if reference_bytes:
         try:
-            resp = client.images.edit(
-                model=body["model"],
-                image=("reference.png", reference_bytes, "image/png"),
-                prompt=body["prompt"],
-                size=body["size"],
-            )
-            return resp.model_dump()
-        except Exception as edit_err:
-            logger.warning("SDK images.edit 不可用（%s），降级为文生图", edit_err)
+            # Ark（火山方舟）无 /images/edits 端点（SDK images.edit 实测 404，参考图会被静默丢弃），
+            # Seedream 图生图走 /images/generations 原生 image 字段（data URL 数组）直打底层 post。
+            # mime 按文件头嗅探（复用 _sniff_image_ext）：JPEG 头 → image/jpeg，其余 → image/png。
+            # 浅拷贝避免 image 键污染外层 body——降级纯文生图路径复用 body 时不得再带参考图。
+            ref_mime = "image/jpeg" if _sniff_image_ext(reference_bytes[:8]) == ".jpg" else "image/png"
+            ref_data_url = "data:" + ref_mime + ";base64," + base64.b64encode(reference_bytes).decode("ascii")
+            body_with_ref = dict(body)
+            body_with_ref["image"] = [ref_data_url]
+            data = client.post("/images/generations", cast_to=object, body=body_with_ref)
+            return data if isinstance(data, dict) else {"data": []}
+        except Exception as ref_err:
+            logger.warning("带参考图生图失败（%s），降级为纯文生图", ref_err)
     try:
         resp = client.images.generate(
             model=body["model"], prompt=body["prompt"], size=body["size"],
@@ -172,7 +175,6 @@ def _call_images_api(body: dict, cfg=None, reference_bytes=None) -> dict:
         logger.warning("SDK images.generate 不可用（%s），降级为底层 post 直连", sdk_err)
         data = client.post("/images/generations", cast_to=object, body=body)
         return data if isinstance(data, dict) else {"data": []}
-
 
 def generate_scene_image(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "", cfg=None) -> dict:
     """生图主入口：支持商品主图 / 详情长图 / 场景图；失败返回 error，不抛 500"""

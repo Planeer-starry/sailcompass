@@ -1,7 +1,7 @@
 """十二张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version / user / session。"""
 from typing import Optional
 
-from sqlalchemy import JSON, Column, Text, UniqueConstraint
+from sqlalchemy import JSON, Column, LargeBinary, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -154,6 +154,8 @@ class ImageAsset(SQLModel, table=True):
     key: str = ""
     demo: bool = False
     created_at: float = 0.0
+    # M22：拍照识别原图字节随记录保存（source 记录），读取以 DB 为准
+    data: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
 
 
 class LlmCall(SQLModel, table=True):

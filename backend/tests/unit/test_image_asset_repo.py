@@ -134,3 +134,83 @@ def test_settings_allow_browser_llm_config_defaults_true(monkeypatch) -> None:
         assert get_settings().security_allow_browser_llm_config is True
     finally:
         get_settings.cache_clear()
+
+# ---------------------------------------------------------------------------
+# M22：source 记录（data 字节往返、get_image、list_source_images、list_images 过滤）
+# ---------------------------------------------------------------------------
+SOURCE_LIST_FIELDS = {"id", "kind", "scene", "url", "demo", "created_at", "owner_id", "storage"}
+SOURCE_GET_FIELDS = SOURCE_LIST_FIELDS | {"data"}
+
+
+def test_add_image_source_data_roundtrip(repo) -> None:
+    asset = repo.add_image(kind="source", scene="", url="", demo=False,
+                           owner_id="u1", storage="local", data=b"photo-bytes")
+
+    assert set(asset) == IMAGE_FIELDS
+    fetched = repo.get_image(asset["id"])
+    assert set(fetched) == SOURCE_GET_FIELDS
+    assert fetched["kind"] == "source"
+    assert fetched["owner_id"] == "u1"
+    assert fetched["storage"] == "local"
+    assert fetched["data"] == b"photo-bytes"
+
+    listed = repo.list_source_images()
+    assert len(listed) == 1
+    assert set(listed[0]) == SOURCE_LIST_FIELDS
+
+
+def test_get_image_missing_returns_none(repo) -> None:
+    assert repo.get_image(424242) is None
+
+
+def test_get_image_defaults_empty_data(repo) -> None:
+    asset = repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u1")
+
+    assert repo.get_image(asset["id"])["data"] == b""
+
+
+def test_list_source_images_filters_kind_owner_and_orders(repo) -> None:
+    first = repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u1", data=b"a")
+    repo.add_image(kind="main", scene="outdoor", url="demo://m.png", demo=True, owner_id="u1")
+    second = repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u1", data=b"b")
+    repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u2", data=b"c")
+
+    assert [it["id"] for it in repo.list_source_images(owner_id="u1")] == [second["id"], first["id"]]
+    unfiltered = repo.list_source_images()
+    assert len(unfiltered) == 3
+    assert all(it["kind"] == "source" for it in unfiltered)
+    assert all("data" not in it for it in unfiltered)
+
+
+def test_list_source_images_limit_clamp(repo) -> None:
+    for index in range(5):
+        repo.add_image(kind="source", scene="", url="", demo=False,
+                       owner_id="u1", data=bytes([index]))
+
+    assert len(repo.list_source_images(0)) == 1
+    assert len(repo.list_source_images(2)) == 2
+    assert len(repo.list_source_images(999)) == 5
+    assert len(repo.list_source_images()) == 5
+
+
+def test_list_images_excludes_source(repo) -> None:
+    main = repo.add_image(kind="main", scene="outdoor", url="demo://m1.png", demo=True, owner_id="u1")
+    repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u1", data=b"x")
+    detail = repo.add_image(kind="detail", scene="home", url="demo://d1.png", demo=False, owner_id="u1")
+
+    listed = repo.list_images()
+    assert [it["id"] for it in listed] == [detail["id"], main["id"]]
+
+
+def test_memory_and_sql_source_equivalence(tmp_path) -> None:
+    memory_repo = _build_repo("memory", tmp_path)
+    sql_repo = _build_repo("sql", tmp_path)
+
+    for repo in (memory_repo, sql_repo):
+        repo.add_image(kind="source", scene="", url="", demo=False, owner_id="u1", data=b"photo")
+        repo.add_image(kind="main", scene="outdoor", url="demo://m.png", demo=True, owner_id="u1")
+
+    for repo in (memory_repo, sql_repo):
+        fetched = repo.get_image(repo.list_source_images()[0]["id"])
+        assert fetched["data"] == b"photo"
+        assert fetched["owner_id"] == "u1"
