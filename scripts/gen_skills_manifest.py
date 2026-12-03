@@ -26,6 +26,9 @@ SKILL_SOURCES: dict[str, str] = {
     "model-routing": "fal-ai-community/skills",
     "market-localized-copy": "本项目自建",
     "translate-materials": "本项目自建",
+    # M16 加入的两个市场分析 skill（npx 安装失败，来源如实标注）
+    "market-opportunity-scout": "按官方发布描述还原（npx 安装未成功）",
+    "agency-trend-researcher": "sammysparks000/skillshare（官方 GitHub 取真实 SKILL.md）",
 }
 
 # 固定白名单：Skill 名 -> 功能落点映射。
@@ -67,6 +70,20 @@ SKILL_USAGE: dict[str, list[dict[str, str]]] = {
             "feature": "5 种材料类型的翻译规范",
             "prompt": "backend/app/agents/prompts/translate.md",
             "endpoint": "POST /api/v1/translate",
+        },
+    ],
+    "market-opportunity-scout": [
+        {
+            "feature": "市场机会五维评分（需求信号/竞争空间/可验证性/证据质量/风险可控）",
+            "prompt": "backend/app/agents/prompts/opportunity_score.md",
+            "endpoint": "GET /api/v1/dashboard/overview",
+        },
+    ],
+    "agency-trend-researcher": [
+        {
+            "feature": "市场趋势研究框架（趋势识别/市场规模/竞争威胁）",
+            "prompt": "backend/app/agents/prompts/opportunity_score.md",
+            "endpoint": "GET /api/v1/dashboard/overview",
         },
     ],
 }
