@@ -98,6 +98,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "opportunity_recommendation" not in task_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}opportunity_recommendation TEXT DEFAULT ''")
+        # M21：任务表补软删除时间戳列（0=未删除），幂等
+        if "deleted_at" not in task_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE task ADD COLUMN {optional}deleted_at FLOAT DEFAULT 0")
         # M10：合规快照补 rules_version 列（记录体检所用规则集版本），幂等
         # 此前遗漏导致旧库在真实生成写快照时报 "no column named rules_version"
         snapshot_columns = {column["name"] for column in inspect(connection).get_columns("compliance_snapshot")}

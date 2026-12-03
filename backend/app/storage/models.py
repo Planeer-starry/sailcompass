@@ -27,6 +27,8 @@ class Task(SQLModel, table=True):
     needs_review: list = Field(default_factory=list, sa_column=Column(JSON))
     meta_result: dict = Field(default_factory=dict, sa_column=Column(JSON))
     owner_id: str = Field(default="", index=True)
+    # M21：软删除时间戳（0 表示未删除）；删除报告只写此字段，不物理删，读取路径据此过滤
+    deleted_at: float = Field(default=0.0)
     opportunity_score: Optional[int] = Field(default=None, nullable=True)
     opportunity_reason: str = Field(default="", sa_column=Column(Text))
     opportunity_recommendation: str = Field(default="", sa_column=Column(Text))

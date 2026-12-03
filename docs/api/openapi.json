@@ -979,6 +979,37 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Delete Task V1",
+        "description": "删除本人 done/failed 报告（软删除）：成功 204。\n\n- 访客（未登录）401 AUTH_REQUIRED；失效会话由 viewer 抛 401 SESSION_EXPIRED；\n- 不存在 / 非本人 / 重复删除 404 NOT_FOUND；\n- 生成中或与重试并发占用 409 TASK_BUSY。\n归属、状态与写 deleted_at 由仓储在同一事务/锁内完成；忙标记与重试复用同一把任务级锁。",
+        "operationId": "delete_task_v1_api_v1_tasks__task_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tasks/{task_id}/trace": {
@@ -2590,7 +2621,7 @@
     "/api/v1/certificates/verify": {
       "post": {
         "summary": "Verify Certificate V1",
-        "description": "联网查询：首版未接入官方来源，统一返回 unverified + unknown，交人工复核。",
+        "description": "联网查询：M19 探测确认 FCC 自动查询被反爬拦截，本版统一 unverified + unknown 并给官方人工入口。",
         "operationId": "verify_certificate_v1_api_v1_certificates_verify_post",
         "requestBody": {
           "content": {

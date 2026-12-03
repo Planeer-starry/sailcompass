@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T22:44:10+08:00",
+  "generated_at": "2026-12-03T09:20:22+08:00",
   "skills": [
     {
       "name": "agency-trend-researcher",
@@ -97,12 +97,12 @@
       ]
     },
     {
-      "name": "market-opportunity-scout",
-      "description": "Analyze public content to generate ranked market opportunity hypotheses with source attribution. Turns diffuse public content (posts, threads, newsletters, transcripts) into structured, evidence-backed market opportunities by extracting recurring pains, workaround behaviors, and credible jobs-to-be-done.",
-      "source": "按官方发布描述还原（npx 安装未成功）",
+      "name": "market-opportunity-scanner",
+      "description": "Use when the user wants to evaluate a product or service idea on demand, competition, timing, moat, and unit economics. Triggers include \"evaluate this idea\", \"is there a market for\", \"market opportunity\".",
+      "source": "codejunkie99/prompt-skills（真实原文 26 行）",
       "used_in": [
         {
-          "feature": "市场机会五维评分（需求信号/竞争空间/可验证性/证据质量/风险可控）",
+          "feature": "市场机会五维评分（需求/竞争/时机/护城河/单位经济）",
           "prompt": "backend/app/agents/prompts/opportunity_score.md",
           "endpoint": "GET /api/v1/dashboard/overview"
         }
