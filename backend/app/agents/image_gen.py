@@ -12,6 +12,8 @@ from openai import OpenAI
 
 from ..config import FRONTEND_DIR
 from ..security_net import safe_download_image
+from .prompts.image_templates import IMAGE_TEMPLATES
+from .subject_lock import build_subject_anchor
 
 # 独立 logger：自带 handler 直接打 stderr，不依赖 uvicorn 日志配置，实测排查方便
 logger = logging.getLogger("image_gen")
@@ -62,23 +64,36 @@ def _get_image_client(cfg=None) -> OpenAI:
     return _image_client
 
 
-def _build_prompt(product: str, scene: str, description: str = "", image_kind: str = "scene") -> str:
-    """02 生图提示词：商品主图 / 详情长图 / 场景图；禁止文字、logo、人脸"""
-    kind_text = {
-        "main": "商品主图，主体居中，干净背景，适合平台首图",
-        "detail": "商品详情介绍长图，纵向构图，可留出卖点分区空白，适合电商详情页",
-        "detail_square": "商品详情介绍图，方形构图，可留出卖点分区空白，适合电商详情页",
-        "scene": "电商产品场景图",
-        "other": "电商商品图，按描述生成",
-    }.get(image_kind, "电商产品场景图")
-    parts = [f"一张{kind_text}：{product}"]
+def _build_prompt(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "") -> str:
+    """02 生图提示词：主体锚定 → 商品句与描述 → 模板构图/背景/光效 → 场景词 → 质量句与禁区 → 参考图约束（六段顺序拼接）"""
+    # None 视为空串：外部输入不抛错；未知 kind 交由 IMAGE_TEMPLATES.get 回退 scene
+    product = product or ""
+    scene = scene or ""
+    description = description or ""
+    image_kind = image_kind or ""
+    reference_image = reference_image or ""
+    template = IMAGE_TEMPLATES.get(image_kind, IMAGE_TEMPLATES["scene"])
+    parts = []
+    anchor = build_subject_anchor(product, description, image_kind)
+    if anchor:
+        parts.append(anchor)
+    parts.append(f"一张{template['role']}：{product}")
+    if description:
+        parts.append(description)
+    parts.append(template["composition"])
+    parts.append(template["background"])
+    parts.append(template["lighting"])
     scene_text = SCENE_WORDS.get(scene, "")
     if scene_text:
         parts.append(scene_text)
-    if description:
-        parts.append(description)
     parts.append("画面干净、主体清晰、真实质感，突出产品本身")
-    parts.append("不要出现任何文字，不要出现品牌 logo，不要出现人脸")
+    parts.append(template["forbidden"])
+    if reference_image:
+        parts.append(
+            "参考图约束：Change 只改背景、场景、光线与构图裁切；"
+            "Preserve 保留商品外形、颜色、材质、纹理、logo 位置与朝向；"
+            "不改变商品设计、不新增配件、不新增文字、不变形"
+        )
     return "，".join(parts) + "。"
 
 
@@ -167,10 +182,10 @@ def generate_scene_image(product: str, scene: str, description: str = "", image_
         ready = image_configured()
     if not ready:
         raise RuntimeError("生图未配置")
-    size = "768x1344" if image_kind == "detail" else "1024x1024"
+    size = IMAGE_TEMPLATES.get(image_kind, IMAGE_TEMPLATES["scene"])["size"]
     body = {
         "model": (cfg or {}).get("image_model") or os.getenv("IMAGE_MODEL"),
-        "prompt": _build_prompt(product, scene, description, image_kind),
+        "prompt": _build_prompt(product, scene, description, image_kind, reference_image=reference_image),
         "size": size,
     }
     reference_bytes = _decode_reference(reference_image)

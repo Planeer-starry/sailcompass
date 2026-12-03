@@ -1,12 +1,15 @@
 """任务仓储：Protocol 接口 + 内存实现 + SQLModel 实现 + 单例工厂 + llm_call 记录。"""
 import copy
 import hashlib
+import re
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Protocol
 from uuid import uuid4
 
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -128,6 +131,8 @@ class TaskRepository(Protocol):
     def cleanup(self) -> None: ...
 
     def record_llm_call(self, **kwargs) -> None: ...
+
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict: ...
 
     def list_llm_calls(self, task_id: str) -> list[dict]: ...
 
@@ -460,6 +465,96 @@ LLM_CALL_FIELDS = (
 def _llm_call_snapshot(row: dict) -> dict:
     """投影调用记录，缺省键补 None。"""
     return {field: row.get(field) for field in LLM_CALL_FIELDS}
+
+
+# ---------------------------------------------------------------------------
+# M23 全局用量统计聚合（内存版；SqlRepository.admin_usage_aggregate 为等价 SQL 实现）
+# ---------------------------------------------------------------------------
+ADMIN_CAPABILITIES = ("text", "vision", "image")
+_BUSINESS_TZ = timezone(timedelta(hours=8))  # 与 domain 各模块 BUSINESS_TZ 同值（独立定义既有惯例）
+_CURRENCY_RE = re.compile(r"[A-Z]{3}")
+
+
+def _admin_usage_price(row: dict) -> tuple[Optional[str], int]:
+    """行 → (currency, amount_micros)：计费快照合法定价返回，否则 (None, 0) 视为未定价。"""
+    usage = row.get("usage_details")
+    currency = usage.get("currency") if isinstance(usage, dict) else None
+    amount = usage.get("amount_micros") if isinstance(usage, dict) else None
+    if (
+        isinstance(currency, str)
+        and _CURRENCY_RE.fullmatch(currency)
+        and type(amount) is int
+        and amount >= 0
+    ):
+        return currency, amount
+    return None, 0
+
+
+def _admin_usage_groups(rows: list[dict], owner_by_task: dict) -> dict:
+    """内存聚合：(bucket, currency) 分组，输出与 SqlRepository.admin_usage_aggregate 同构。
+
+    - tokens_in/out 为 0 视为未上报（缺值），合计与 null 传播由 domain 层完成；
+    - 成本读落库计费快照 usage_details，无合法快照的调用 currency 为 None；
+    - 按业务时区 +08:00 自然日分桶（created_at 为 unix 秒）。
+    """
+
+    def _new_group() -> dict:
+        return {"calls": 0, "tokens_in": 0, "tokens_out": 0, "zero_in": 0, "zero_out": 0, "amount": 0}
+
+    stores: dict[str, dict] = {"totals": {}, "by_day": {}, "by_user": {}, "by_capability": {}}
+    for row in rows:
+        currency, amount = _admin_usage_price(row)
+        tokens_in = row.get("tokens_in") or 0
+        tokens_out = row.get("tokens_out") or 0
+        day = datetime.fromtimestamp(row.get("created_at") or 0, tz=_BUSINESS_TZ).strftime("%Y-%m-%d")
+        owner = owner_by_task.get(row.get("task_id") or "", "")
+        capability = row.get("capability") or ""
+        if capability not in ADMIN_CAPABILITIES:
+            capability = "other"
+        for name, bucket in (("totals", ""), ("by_day", day), ("by_user", owner), ("by_capability", capability)):
+            group = stores[name].setdefault((bucket, currency), _new_group())
+            group["calls"] += 1
+            group["tokens_in"] += tokens_in
+            group["tokens_out"] += tokens_out
+            group["zero_in"] += 1 if tokens_in == 0 else 0
+            group["zero_out"] += 1 if tokens_out == 0 else 0
+            group["amount"] += amount
+    return {
+        name: [
+            {"bucket": bucket, "currency": currency, **group}
+            # 输出按 (bucket, currency) 稳定排序，与 SQL 聚合的组顺序保持一致（currency None 视为 ""）。
+            for (bucket, currency), group in sorted(store.items(), key=lambda item: (item[0][0], item[0][1] or ""))
+        ]
+        for name, store in stores.items()
+    }
+
+
+def _admin_usage_sql_fragments(dialect: str) -> dict:
+    """按方言返回计费快照 JSON 提取与业务日表达式（语义与内存版一致）。
+
+    sqlite 用 json1（json_valid 防损坏行）；postgresql 用 ->>（仅理论支持，未实测）。
+    """
+    if dialect == "postgresql":
+        currency = "CASE WHEN usage_details->>'currency' ~ '^[A-Z]{3}$' THEN usage_details->>'currency' END"
+        amount = "CASE WHEN usage_details->>'amount_micros' ~ '^[0-9]+$' THEN (usage_details->>'amount_micros')::bigint END"
+        day = "to_char(to_timestamp(created_at) AT TIME ZONE '+08:00', 'YYYY-MM-DD')"
+    else:
+        # typeof 而非 json_type：json_type 会把提取出的 SQL 值再当 JSON 文本解析，
+        # 普通字符串（如 "USD"）会报 malformed JSON；typeof 对任意提取值安全。
+        currency = (
+            "CASE WHEN usage_details IS NOT NULL AND json_valid(usage_details) "
+            "AND typeof(json_extract(usage_details, '$.currency')) = 'text' "
+            "AND json_extract(usage_details, '$.currency') GLOB '[A-Z][A-Z][A-Z]' "
+            "THEN json_extract(usage_details, '$.currency') END"
+        )
+        amount = (
+            "CASE WHEN usage_details IS NOT NULL AND json_valid(usage_details) "
+            "AND typeof(json_extract(usage_details, '$.amount_micros')) = 'integer' "
+            "AND json_extract(usage_details, '$.amount_micros') >= 0 "
+            "THEN json_extract(usage_details, '$.amount_micros') END"
+        )
+        day = "strftime('%Y-%m-%d', created_at, 'unixepoch', '+8 hours')"
+    return {"currency": currency, "amount": amount, "day": day}
 
 
 class MemoryRepository:
@@ -1081,6 +1176,16 @@ class MemoryRepository:
 
     def record_llm_call(self, **kwargs) -> None:
         self.llm_calls.append({**kwargs, "created_at": time.time()})
+
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict:
+        """内存聚合（M23）：范围内行按 (bucket, currency) 分组，语义与 SQL 版一致。"""
+        rows = [row for row in self.llm_calls if from_ts <= (row.get("created_at") or 0) < to_ts]
+        owner_by_task = {}
+        for row in rows:
+            task_id = row.get("task_id") or ""
+            if task_id not in owner_by_task:
+                owner_by_task[task_id] = (self._tasks.get(task_id) or {}).get("owner_id") or ""
+        return _admin_usage_groups(rows, owner_by_task)
 
     def list_llm_calls(self, task_id: str) -> list[dict]:
         rows = [row for row in self.llm_calls if row.get("task_id") == task_id]
@@ -2066,6 +2171,62 @@ class SqlRepository:
                 }
                 for row in rows
             ]
+
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict:
+        """范围聚合（M23）：SQL GROUP BY 单次完成（不拉全表），输出与内存聚合同构。
+
+        - tokens_in/out 为 0 视为未上报，缺值传播为 null 由 domain 层完成；
+        - 成本读落库计费快照 usage_details（provider 计费或费率），不重新估算；
+        - 按业务时区 +08:00 自然日分桶；范围扫描走 db.py 建的 created_at 索引。
+        """
+        frag = _admin_usage_sql_fragments(self._engine.dialect.name)
+        bind = {"from_ts": from_ts, "to_ts": to_ts}
+        select_cols = (
+            "COUNT(*) AS calls, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, "
+            "SUM(CASE WHEN tokens_in = 0 THEN 1 ELSE 0 END) AS zero_in, "
+            "SUM(CASE WHEN tokens_out = 0 THEN 1 ELSE 0 END) AS zero_out, "
+            # COALESCE 对齐内存聚合：无合法定价行时 SUM 为 NULL，统一输出 0（unpriced 由 currency 判定）。
+            "COALESCE(SUM({amount}), 0) AS amount"
+        ).format(amount=frag["amount"])
+
+        def _run(sql: str) -> list[dict]:
+            with self._session() as session:
+                rows = [dict(row) for row in session.execute(text(sql), bind).mappings().all()]
+            # 与内存聚合一致的确定性组序（GROUP BY 无 ORDER BY 时 sqlite 顺序不保证）。
+            rows.sort(key=lambda row: (row["bucket"], row["currency"] or ""))
+            return rows
+
+        totals_sql = (
+            "SELECT '' AS bucket, {currency} AS currency, " + select_cols +
+            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            "GROUP BY {currency}"
+        ).format(currency=frag["currency"])
+        by_day_sql = (
+            "SELECT {day} AS bucket, {currency} AS currency, " + select_cols +
+            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            "GROUP BY {day}, {currency}"
+        ).format(day=frag["day"], currency=frag["currency"])
+        by_user_sql = (
+            "SELECT COALESCE(t.owner_id, '') AS bucket, {currency} AS currency, " + select_cols +
+            " FROM llm_call LEFT JOIN task t ON t.id = llm_call.task_id "
+            "WHERE llm_call.created_at >= :from_ts AND llm_call.created_at < :to_ts "
+            "GROUP BY COALESCE(t.owner_id, ''), {currency}"
+        ).format(currency=frag["currency"])
+        capability_case = (
+            "CASE WHEN capability IN ('text', 'vision', 'image') "
+            "THEN capability ELSE 'other' END"
+        )
+        by_cap_sql = (
+            f"SELECT {capability_case} AS bucket, {{currency}} AS currency, " + select_cols +
+            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            f"GROUP BY {capability_case}, {{currency}}"
+        ).format(currency=frag["currency"])
+        return {
+            "totals": _run(totals_sql),
+            "by_day": _run(by_day_sql),
+            "by_user": _run(by_user_sql),
+            "by_capability": _run(by_cap_sql),
+        }
 
     def add_image(
         self,

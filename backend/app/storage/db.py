@@ -108,6 +108,10 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "rules_version" not in snapshot_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE compliance_snapshot ADD COLUMN {optional}rules_version INTEGER DEFAULT 0")
+        # M23：llm_call.created_at 索引，加速全局用量统计的范围聚合（新库/旧库均幂等）
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_llm_call_created_at ON llm_call (created_at)"
+        )
 
 
 def get_session() -> Session:

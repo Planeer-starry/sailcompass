@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from . import (
     account_models,
+    admin_v1,
     ask,
     ask_v1,
     auth,
@@ -85,5 +86,7 @@ router.include_router(skills.router)
 # M18：专业版 Skill 导入 + 专业版 AI 模型选择
 router.include_router(skill_imports.router)
 router.include_router(plan_models.router)
+# M23：管理端全局用量统计（仅管理员）
+router.include_router(admin_v1.router)
 
 __all__ = ["router"]
