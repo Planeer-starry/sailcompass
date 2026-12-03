@@ -6,6 +6,7 @@
 import base64
 import logging
 import os
+from typing import Optional
 import uuid
 
 from openai import OpenAI
@@ -105,6 +106,37 @@ def _decode_reference(data_url: str):
         payload = data_url.split(",", 1)[1] if "," in data_url else data_url
         raw = base64.b64decode(payload)
         return raw or None
+    except Exception:
+        return None
+
+
+def extract_reference_bytes(item: Optional[dict]) -> Optional[bytes]:
+    """从归一化生图结果提取首图字节作后续张参考：三形态按序尝试。
+
+    image_b64（data URL）直接解码；image_path（/static/generated/<fname>）
+    读 GEN_DIR 落盘文件（basename 防路径穿越）；image_url 走
+    safe_download_image（https + 白名单 + 20MB 上限）。任一形态失败——
+    缺键、解码失败、文件缺失、下载违规——收敛为 None 不抛错，
+    供路由层把后续张降级为纯文生图并标注 consistency_degraded。
+    """
+    try:
+        if not isinstance(item, dict):
+            return None
+        b64 = item.get("image_b64")
+        if b64:
+            return _decode_reference(str(b64))
+        path = item.get("image_path")
+        if path:
+            fname = os.path.basename(str(path))
+            full = os.path.join(GEN_DIR, fname)
+            if not fname or not os.path.isfile(full):
+                return None
+            with open(full, "rb") as f:
+                return f.read() or None
+        url = item.get("image_url")
+        if url:
+            return safe_download_image(str(url)) or None
+        return None
     except Exception:
         return None
 

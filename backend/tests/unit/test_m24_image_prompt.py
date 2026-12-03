@@ -62,15 +62,16 @@ def test_anchor_injected_first_for_thermos():
     prompt = _build_prompt(
         "不锈钢保温杯 500ml 带盖", "outdoor", "双层真空隔热，户外便携", image_kind="scene"
     )
+    # 锚定语带要素分类前缀（材质/颜色/容量/结构），便于模型区分类别
     assert prompt.startswith(
-        "主体锚定：不锈钢、500ml、带盖；多张图须保持同一主体外观、颜色与材质，"
+        "主体锚定：材质不锈钢、容量500ml、结构带盖；多张图须保持同一主体外观、颜色与材质，"
     )
 
 
 @pytest.mark.parametrize("kind", ["detail", "detail_square"])
 def test_anchor_layout_tail_for_detail_kinds(kind):
     prompt = _build_prompt("不锈钢保温杯 500ml 带盖", "home", "", image_kind=kind)
-    assert "主体锚定：不锈钢、500ml、带盖；多张图须保持同一主体外观、颜色与材质，同主体可变换构图" in prompt
+    assert "主体锚定：材质不锈钢、容量500ml、结构带盖；多张图须保持同一主体外观、颜色与材质，同主体可变换构图" in prompt
 
 
 def test_anchor_absent_when_no_word_hit():

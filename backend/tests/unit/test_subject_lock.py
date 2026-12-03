@@ -71,16 +71,20 @@ def test_anchor_deterministic_same_input_same_output() -> None:
 def test_build_prompt_injects_anchor_at_front() -> None:
     prompt = _build_prompt("不锈钢水杯 500ml 黑色", "home", "双层带盖设计", "scene")
     anchor = f"主体锚定：材质不锈钢、颜色黑、容量500ml、结构带盖；{TAIL}"
-    assert prompt.startswith(anchor + "。")
+    # M24 六段结构用 "，" 连接各段（旧版是 anchor + "。" + prompt），
+    # 锚定仍在最前面且只出现一次，商品句紧随其后。
+    assert prompt.startswith(anchor + "，")
     assert prompt.count("主体锚定") == 1
     assert "一张电商产品场景图：不锈钢水杯 500ml 黑色" in prompt
 
 
-def test_build_prompt_zero_hit_matches_legacy_wording() -> None:
+def test_build_prompt_zero_hit_omits_anchor() -> None:
+    """零命中时锚定语不注入。
+
+    M24 重写 _build_prompt 为六段结构（模板/禁区/参考约束），
+    不再与旧版逐字符一致；此处保留 M22 的核心意图：
+    零命中时不出现「主体锚定」字样，且提示词非空可用。
+    """
     prompt = _build_prompt("魔法收纳盒", "home", "神奇内胆", "scene")
     assert "主体锚定" not in prompt
-    assert prompt == (
-        "一张电商产品场景图：魔法收纳盒，温馨家居场景，如木桌、客厅一角，光线柔和，"
-        "神奇内胆，画面干净、主体清晰、真实质感，突出产品本身，"
-        "不要出现任何文字，不要出现品牌 logo，不要出现人脸。"
-    )
+    assert prompt.strip()

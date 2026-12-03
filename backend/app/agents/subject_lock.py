@@ -25,19 +25,19 @@ def build_subject_anchor(product: str, description: str, kind: str) -> str:
         hits: list[str] = []
         for word in _MATERIAL_WORDS:
             if word in text:
-                hits.append(word)
+                hits.append(f"材质{word}")
                 break
         for word in _COLOR_WORDS:
             if word in text:
-                hits.append(word)
+                hits.append(f"颜色{word}")
                 break
         capacity = _CAPACITY_PATTERN.search(text)
         if capacity:
             # 去除数字与单位之间的空白，如 "500 ml" -> "500ml"
-            hits.append("".join(capacity.group(0).split()))
+            hits.append("容量" + "".join(capacity.group(0).split()))
         for word in _STRUCTURE_WORDS:
             if word in text:
-                hits.append(word)
+                hits.append(f"结构{word}")
                 break
         if not hits:
             return ""
