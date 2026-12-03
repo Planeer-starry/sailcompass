@@ -178,8 +178,11 @@ def test_retry_after_insight_failure_restarts_from_insight(client, monkeypatch):
     assert task["status"] == "failed"
     assert task["result"]["failed_stage"] == "insight"
     assert "insight 段生成失败" in task["error"]
-    assert spy.written == ["insight"]
-    assert not any(task["result"].get(section) for section in SECTIONS)
+    # M24a：v2 任务首段 product 先成功落库（spy 经 set_section_time 记录），insight 段失败
+    assert spy.written == ["product", "insight"]
+    assert not any(
+        task["result"].get(section) for section in ("insight", "listing", "compliance", "quality")
+    )
 
     spy.fail_section = None
     spy.written.clear()
@@ -262,7 +265,9 @@ def test_retry_after_section_failure_keeps_previous_sections(client, monkeypatch
 # ---------- R2：前置缺失 409 / 非法段 400 ----------
 
 def test_retry_missing_prerequisite_returns_409(client):
+    # M24a：断言旧四段前置表（missing=insight/listing/compliance），种子任务显式降级 v1
     task_id = task_manager.create_task()
+    task_manager.update_task(task_id, workflow_version=1)
 
     resp = client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "quality"})
 
@@ -305,7 +310,9 @@ def test_retry_guard_is_atomic_single_flight():
 
 
 def test_retry_rejects_second_request_while_inflight(client):
+    # M24a：种子任务显式降级 v1，重试成功分支仍按旧四段语义断言
     task_id = task_manager.create_task()
+    task_manager.update_task(task_id, workflow_version=1)
     assert tasks_v1.try_begin_retry(task_id) is True
 
     resp = client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "insight"})
@@ -341,7 +348,10 @@ def test_stream_reports_restored_section_events(client, monkeypatch):
 
     assert names[0] == "status"
     assert names[-1] == "done"
-    assert [item["section"] for item in sections] == list(SECTIONS)
+    # M24a：v2 任务 stream 段序列为五段（product 首段已在首跑落库，重试复用不重写）
+    assert [item["section"] for item in sections] == [
+        "product", "insight", "listing", "compliance", "quality",
+    ]
     assert all(item["chars"] > 0 for item in sections)
     assert events[-1][1] == {"status": "done", "error": ""}
 
@@ -349,7 +359,11 @@ def test_stream_reports_restored_section_events(client, monkeypatch):
 # ---------- R3：真实模式与演示模式共用同一套恢复规则 ----------
 
 def _stub_pipeline_agents(monkeypatch, state: dict) -> None:
-    def market_insight(info, cfg=None):
+    # M24a：v2 流水线新增 product 段，stub 按契约补 product_analysis 与 product 关键字默认参数
+    def product_analysis(info, cfg=None):
+        return "产品分析正文"
+
+    def market_insight(info, cfg=None, product: str = ""):
         return state["insight"]
 
     def localize_listing(info, insight, cfg=None):
@@ -363,6 +377,7 @@ def _stub_pipeline_agents(monkeypatch, state: dict) -> None:
     def quality_check(info, insight, listing, rows, cfg=None):
         return state["quality"]
 
+    monkeypatch.setattr(pipeline, "product_analysis", product_analysis)
     monkeypatch.setattr(pipeline, "market_insight", market_insight)
     monkeypatch.setattr(pipeline, "localize_listing", localize_listing)
     monkeypatch.setattr(pipeline, "compliance_check", compliance_check)
@@ -404,7 +419,9 @@ def test_real_mode_retry_resumes_from_failed_stage(real_client, monkeypatch):
 
 
 def test_real_mode_retry_shares_validation_rules(real_client):
+    # M24a：断言旧四段白名单与前置表，种子任务显式降级 v1
     task_id = task_manager.create_task()
+    task_manager.update_task(task_id, workflow_version=1)
 
     missing = real_client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "listing"})
     assert missing.status_code == 409

@@ -75,8 +75,9 @@ def _no_demo_delay(monkeypatch):
 
 
 def _seed_task() -> str:
+    # M24a：本文件断言的是旧四段（v1）行为；新任务默认 v2，种子显式降级保持被测语义不变
     task_id = task_manager.create_task()
-    task_manager.update_task(task_id, info=dict(INFO))
+    task_manager.update_task(task_id, info=dict(INFO), workflow_version=1)
     return task_id
 
 

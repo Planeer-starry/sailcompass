@@ -578,7 +578,8 @@ def test_run_pipeline_freezes_one_ruleset_for_listing_and_compliance(monkeypatch
     _create("banned_word", "cure", platform="Amazon")
     repo = get_repository()
     task_id = repo.create_task()
-    repo.update_task(task_id, info=INFO)
+    # M24a：断点重跑按旧四段前置表校验，种子任务显式降级 v1 保持被测语义
+    repo.update_task(task_id, info=INFO, workflow_version=1)
     repo.append_result(task_id, insight="洞察正文")
     seen: list[tuple] = []
 

@@ -45,7 +45,8 @@ MAX_IMAGES = 60
 DEFAULT_IMAGES = 60
 
 INFO_FIELDS = ("product", "selling_points", "params", "category", "platform", "market", "languages")
-SECTION_FIELDS = ("insight", "listing", "quality")
+# M24a：product 加入段落白名单首位（v2 五段流程），compliance 保持独立处理路径
+SECTION_FIELDS = ("product", "insight", "listing", "quality")
 COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "action_status")
 RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
@@ -837,6 +838,8 @@ class MemoryRepository:
             "error": "",
             "created": time.time(),
             "owner_id": "",
+            # M24a：新建任务默认 v2 五段流程；旧行语义由 get_task 缺省 1 兜底
+            "workflow_version": 2,
             "opportunity_score": None,
             "opportunity_reason": "",
             "opportunity_recommendation": "",
@@ -869,6 +872,7 @@ class MemoryRepository:
             "error": task["error"],
             "created": task["created"],
             "owner_id": task.get("owner_id", ""),
+            "workflow_version": int(task.get("workflow_version", 1)),
             "info": info,
             "result": copy.deepcopy(task["result"]),
             "revisions": {
@@ -923,6 +927,8 @@ class MemoryRepository:
                         task["info"][field] = list(value[field]) if field == "languages" else value[field]
             elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                 task[key] = value
+            elif key == "workflow_version":
+                task["workflow_version"] = int(value)
             elif key == "needs_review":
                 task["needs_review"] = list(value or [])
             elif key in ("opportunity_score", "opportunity_reason", "opportunity_recommendation"):
@@ -1168,6 +1174,7 @@ class MemoryRepository:
                 "info": info,
                 "error": task["error"],
                 "demo": bool(task.get("demo", False)),
+                "workflow_version": int(task.get("workflow_version", 1)),
             })
         return tasks
 
@@ -1698,7 +1705,8 @@ class SqlRepository:
     def create_task(self, owner_id: str = "") -> str:
         task_id = uuid4().hex
         with self._session() as session:
-            session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time()))
+            # M24a：唯一创建入口固定写 workflow_version=2（所有新建任务走 v2 五段流程）
+            session.add(Task(id=task_id, status="running", owner_id=owner_id, workflow_version=2, created_at=time.time()))
         self.cleanup()
         return task_id
 
@@ -1760,6 +1768,7 @@ class SqlRepository:
                 "error": task.error,
                 "created": task.created_at,
                 "owner_id": task.owner_id,
+                "workflow_version": int(task.workflow_version or 1),
                 "info": info,
                 "result": result,
                 "revisions": revisions,
@@ -1814,6 +1823,9 @@ class SqlRepository:
                     session.add(task)
                 elif key in ("status", "stage", "progress", "error", "demo", "mode_source"):
                     setattr(task, key, value)
+                    session.add(task)
+                elif key == "workflow_version":
+                    task.workflow_version = int(value)
                     session.add(task)
                 elif key == "needs_review":
                     task.needs_review = list(value or [])
@@ -2165,6 +2177,7 @@ class SqlRepository:
                     },
                     "error": task.error,
                     "demo": bool(task.demo),
+                    "workflow_version": int(task.workflow_version or 1),
                 }
                 for task in rows
             ]

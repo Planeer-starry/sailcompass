@@ -1,8 +1,9 @@
-"""四段流水线（后台任务体）：纯函数，去掉了 Request/HTTP 关注点。"""
+"""流水线（后台任务体）：纯函数，去掉了 Request/HTTP 关注点；按任务 workflow_version 选择 v1 四段或 v2 五段（product 首段）。"""
 import time
 from uuid import uuid4
 
 from ..agents import compliance_check, localize_listing, market_insight, opportunity_score, quality_check
+from ..agents.pipeline_agents import product_analysis
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
 from ..storage.repository import get_repository
@@ -22,6 +23,22 @@ STAGE_PREREQUISITES: dict[str, tuple[str, ...]] = {
     "compliance": ("listing",),
     "quality": ("insight", "listing", "compliance"),
 }
+
+# M24a 工作流 v2：新增 product 首段，五段顺序执行；前置表与阶段列表按版本配套
+PIPELINE_STAGES_V2: tuple[str, ...] = ("product", "insight", "listing", "compliance", "quality")
+
+STAGE_PREREQUISITES_V2: dict[str, tuple[str, ...]] = {
+    "product": (),
+    "insight": ("product",),
+    "listing": ("product", "insight"),
+    "compliance": ("product", "insight", "listing"),
+    "quality": ("product", "insight", "listing", "compliance"),
+}
+
+
+def stages_for(workflow_version: int) -> tuple[str, ...]:
+    """按任务版本选择阶段列表：v2 为五段（product 首段），其余版本沿用旧四段。"""
+    return PIPELINE_STAGES_V2 if workflow_version == 2 else PIPELINE_STAGES
 
 
 class MissingPrerequisiteError(RuntimeError):
@@ -54,24 +71,27 @@ def write_compliance_snapshot(task_id: str, rules_version: int = 0) -> None:
     )
 
 
-def check_prerequisites(task: dict, start_stage: str) -> None:
+def check_prerequisites(task: dict, start_stage: str, workflow_version: int = 1) -> None:
     """校验起始段的前置结果均在，否则抛出 MissingPrerequisiteError。未知段视为无前置。"""
+    prerequisites = STAGE_PREREQUISITES_V2 if workflow_version == 2 else STAGE_PREREQUISITES
     missing = tuple(
         prereq
-        for prereq in STAGE_PREREQUISITES.get(start_stage, ())
+        for prereq in prerequisites.get(start_stage, ())
         if not has_result(task, prereq)
     )
     if missing:
         raise MissingPrerequisiteError(start_stage, missing)
 
 
-def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
+def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
     """演示流水线：从 from_stage 起写入内置示例结果，前置段只读复用，全程不调用 LLM。"""
-    start = from_stage if from_stage in PIPELINE_STAGES else PIPELINE_STAGES[0]
-    start_idx = PIPELINE_STAGES.index(start)
     task = task_manager.get_task(task_id) or {}
+    version = int(task.get("workflow_version", 1))
+    stages = stages_for(version)
+    start = from_stage if from_stage in stages else stages[0]
+    start_idx = stages.index(start)
     try:
-        check_prerequisites(task, start)
+        check_prerequisites(task, start, workflow_version=version)
     except MissingPrerequisiteError as exc:
         task_manager.update_task(task_id, status="failed", error=str(exc), failed_stage=start)
         return
@@ -96,6 +116,8 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
             ("compliance", {"compliance": rows, "compliance_raw": data.get("compliance_raw", "")}),
             ("quality", {"quality": data.get("quality", "")}),
         ]
+        if version == 2:
+            steps.insert(0, ("product", {"product": data.get("product", "")}))
         for index, (stage, patch) in enumerate(steps):
             if index < start_idx:
                 continue
@@ -124,7 +146,7 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
                 opportunity_reason=scored["reason"],
                 opportunity_recommendation=scored.get("recommendation") or "",
             )
-        task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
+        task_manager.update_task(task_id, status="done", stage="", progress=len(steps), **{PREVIEW_KEY: None})
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
         task_manager.update_task(
@@ -132,18 +154,22 @@ def run_demo_pipeline(task_id: str, from_stage: str = "insight") -> None:
         )
 
 
-def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight") -> None:
-    """后台四段流水线：从 from_stage 起执行，前置段只读复用；任一段失败即停并记失败段。"""
-    start = from_stage if from_stage in PIPELINE_STAGES else PIPELINE_STAGES[0]
-    start_idx = PIPELINE_STAGES.index(start)
+def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = None) -> None:
+    """后台流水线：从 from_stage 起执行，前置段只读复用；任一段失败即停并记失败段。"""
     task = task_manager.get_task(task_id) or {}
+    version = int(task.get("workflow_version", 1))
+    stages = stages_for(version)
+    start = from_stage if from_stage in stages else stages[0]
+    start_idx = stages.index(start)
     try:
-        check_prerequisites(task, start)
+        check_prerequisites(task, start, workflow_version=version)
     except MissingPrerequisiteError as exc:
         task_manager.update_task(task_id, status="failed", error=str(exc), failed_stage=start)
         return
 
     result = task.get("result") or {}
+    # v2：product 正文初始取自已有结果（断点重试时复用），本 run 内执行 product 段后更新
+    product = result.get("product") or ""
     insight = result.get("insight")
     listing = result.get("listing")
     rows = result.get("compliance")
@@ -153,17 +179,29 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
     run_id = uuid4().hex
     try:
         task_manager.append_result(task_id, demo=False, demo_notice="")
-        for index, stage in enumerate(PIPELINE_STAGES):
+        for index, stage in enumerate(stages):
             if index < start_idx:
                 continue
             current_stage = stage
             task_manager.update_task(task_id, stage=stage, progress=index + 1, **{PREVIEW_KEY: None})
             preview = ReportPreview(task_manager, task_id, run_id, stage)
 
-            if stage == "insight":
-                # 市场洞察（llm 上下文仅包住模型调用，finally 必清）
+            if stage == "product":
+                # 产品分析（v2 首段；llm 上下文仅包住模型调用，finally 必清）
                 with preview.capture():
-                    insight = market_insight(info, cfg=cfg)
+                    product = product_analysis(info, cfg=cfg)
+                task_manager.append_result(task_id, product=product)
+                task_manager.set_section_time(task_id, "product")
+                task_manager.set_current_version(task_id, "product", 1)
+                task_manager.add_revision(task_id, "product", product, "首次直出", version=1)
+
+            elif stage == "insight":
+                # 市场洞察（llm 上下文仅包住模型调用，finally 必清）；v2 附带 product 段正文，v1 不传
+                with preview.capture():
+                    if version == 2:
+                        insight = market_insight(info, cfg=cfg, product=product)
+                    else:
+                        insight = market_insight(info, cfg=cfg)
                 task_manager.append_result(task_id, insight=insight)
                 task_manager.set_section_time(task_id, "insight")
                 task_manager.set_current_version(task_id, "insight", 1)
@@ -225,6 +263,6 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str = "insight"
                     opportunity_reason="",
                     opportunity_recommendation="",
                 )
-        task_manager.update_task(task_id, status="done", stage="", progress=4, **{PREVIEW_KEY: None})
+        task_manager.update_task(task_id, status="done", stage="", progress=len(stages), **{PREVIEW_KEY: None})
     except Exception as e:
         task_manager.update_task(task_id, status="failed", error=str(e), failed_stage=current_stage)

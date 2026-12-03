@@ -7,6 +7,7 @@ import anyio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from ...domain.pipeline import stages_for
 from ...domain.report_stream import PREVIEW_KEY
 from ...storage import memory as task_manager
 from ._access import is_visible, viewer
@@ -14,7 +15,6 @@ from ._sse import HEARTBEAT_SECONDS, EventStreamResponse, format_event
 
 router = APIRouter()
 
-SECTIONS = ("insight", "listing", "compliance", "quality")
 
 # 轮询间隔 0.3s：前端体验上近实时，同时避免空转压垮只读查询
 POLL_INTERVAL_SECONDS = 0.3
@@ -71,8 +71,10 @@ async def _event_stream(task_id: str) -> AsyncIterator[str]:
                 })
                 preview_prefix = text
 
+        # M24a：段序列按任务版本（v2 五段含 product，无内容段由既有跳过逻辑兜住）
+        stages = stages_for(task.get("workflow_version", 1))
         section_times = task.get("section_times") or {}
-        for section in SECTIONS:
+        for section in stages:
             stamp = section_times.get(section)
             content = result.get(section)
             if section in sent_sections and sent_sections[section] == stamp:

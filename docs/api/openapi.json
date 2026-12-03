@@ -889,7 +889,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCreateOut"
+                }
               }
             }
           },
@@ -926,7 +928,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListOut"
+                }
               }
             }
           },
@@ -946,7 +950,7 @@
     "/api/v1/tasks/{task_id}": {
       "get": {
         "summary": "Get Task V1",
-        "description": "任务详情超集：四段文本 + 合规 Markdown + 含 row_key 的合规行。",
+        "description": "任务详情超集：product 空段占位 + 四段文本 + 合规 Markdown + 含 row_key 的合规行。",
         "operationId": "get_task_v1_api_v1_tasks__task_id__get",
         "parameters": [
           {
@@ -964,7 +968,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailOut"
+                }
               }
             }
           },
@@ -1093,7 +1099,7 @@
     "/api/v1/tasks/{task_id}/retry": {
       "post": {
         "summary": "Retry Task V1",
-        "description": "重试：按失败段/显式起始段恢复，前置段只读复用。",
+        "description": "重试：按失败段/显式起始段恢复，前置段只读复用；起始段与前置按任务自身版本校验。",
         "operationId": "retry_task_v1_api_v1_tasks__task_id__retry_post",
         "parameters": [
           {
@@ -1121,7 +1127,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRetryOut"
+                }
               }
             }
           },
@@ -3993,6 +4001,69 @@
         ],
         "title": "SectionUsage"
       },
+      "TaskBriefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "created": {
+            "type": "number",
+            "title": "Created"
+          },
+          "info": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Info"
+          },
+          "workflow_version": {
+            "type": "integer",
+            "title": "Workflow Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "progress",
+          "error",
+          "created",
+          "info",
+          "workflow_version"
+        ],
+        "title": "TaskBriefOut",
+        "description": "任务轻量视图：创建 / 重试后的即时快照"
+      },
+      "TaskCreateOut": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskBriefOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task"
+        ],
+        "title": "TaskCreateOut",
+        "description": "创建任务响应"
+      },
       "TaskCreateRequest": {
         "properties": {
           "product": {
@@ -4039,6 +4110,211 @@
         ],
         "title": "TaskCreateRequest",
         "description": "M3a v1 创建任务请求：字段与旧 GenerateRequest 一致，product 必填"
+      },
+      "TaskDetailData": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "created": {
+            "type": "number",
+            "title": "Created"
+          },
+          "info": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Info"
+          },
+          "opportunity_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opportunity Score"
+          },
+          "opportunity_recommendation": {
+            "type": "string",
+            "title": "Opportunity Recommendation"
+          },
+          "sections": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Sections"
+          },
+          "needs_review": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Needs Review"
+          },
+          "compliance_rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Compliance Rows"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "demo_notice": {
+            "type": "string",
+            "title": "Demo Notice"
+          },
+          "workflow_version": {
+            "type": "integer",
+            "title": "Workflow Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "progress",
+          "error",
+          "created",
+          "info",
+          "opportunity_score",
+          "opportunity_recommendation",
+          "sections",
+          "needs_review",
+          "compliance_rows",
+          "demo",
+          "demo_notice",
+          "workflow_version"
+        ],
+        "title": "TaskDetailData",
+        "description": "详情响应 task 对象字段（product 空段占位 + workflow_version）"
+      },
+      "TaskDetailOut": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskDetailData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task"
+        ],
+        "title": "TaskDetailOut",
+        "description": "任务详情响应：外层 task 包装（详情路由返回 {\"task\": ...}，响应形状与现状一致）"
+      },
+      "TaskListItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "created": {
+            "type": "number",
+            "title": "Created"
+          },
+          "info": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Info"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "workflow_version": {
+            "type": "integer",
+            "title": "Workflow Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "progress",
+          "created",
+          "info",
+          "error",
+          "demo",
+          "workflow_version"
+        ],
+        "title": "TaskListItemOut",
+        "description": "任务列表项"
+      },
+      "TaskListOut": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskListItemOut"
+            },
+            "type": "array",
+            "title": "Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "title": "TaskListOut",
+        "description": "任务列表响应"
+      },
+      "TaskRetryOut": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskBriefOut"
+          },
+          "from_stage": {
+            "type": "string",
+            "title": "From Stage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "from_stage"
+        ],
+        "title": "TaskRetryOut",
+        "description": "重试任务响应"
       },
       "TaskUsageResponse": {
         "properties": {

@@ -149,6 +149,11 @@ def build_report_docx(result: dict, info: dict, sections=None) -> bytes:
 
     selected = set(sections or ["insight", "listing", "compliance", "quality"])
     added = 0
+    # M24a：product 节渲染在报告最前（不编号），内容缺失自动跳过
+    if "product" in selected and result.get("product"):
+        _add_heading(doc, "产品分析")
+        _add_markdown(doc, result.get("product", ""))
+        added += 1
     if "insight" in selected and result.get("insight"):
         _add_heading(doc, "一、市场洞察")
         _add_markdown(doc, result.get("insight", ""))

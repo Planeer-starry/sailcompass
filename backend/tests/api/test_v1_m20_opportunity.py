@@ -32,7 +32,11 @@ def _payload(**overrides) -> str:
 
 
 def _stub_agents(monkeypatch, score_impl):
-    def market_insight(info, cfg=None):
+    # M24a：v2 流水线新增 product 段，stub 按契约补 product_analysis 与 product 关键字默认参数
+    def product_analysis(info, cfg=None):
+        return "产品分析正文"
+
+    def market_insight(info, cfg=None, product: str = ""):
         return "\n".join("- 需求增长机会" for _ in range(6))
 
     def localize_listing(info, insight, cfg=None):
@@ -47,6 +51,7 @@ def _stub_agents(monkeypatch, score_impl):
     def opportunity_score(insight, info, cfg=None):
         return score_impl(insight, info, cfg)
 
+    monkeypatch.setattr(pipeline, "product_analysis", product_analysis)
     monkeypatch.setattr(pipeline, "market_insight", market_insight)
     monkeypatch.setattr(pipeline, "localize_listing", localize_listing)
     monkeypatch.setattr(pipeline, "compliance_check", compliance_check)

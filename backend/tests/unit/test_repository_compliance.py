@@ -57,7 +57,8 @@ COMPLIANCE_ROWS = [
 
 ROW_KEYS = {"item", "risk_level", "basis", "action", "need_verify", "action_status", "row_key"}
 CONTRACT_KEYS = {"item", "risk_level", "basis", "action", "need_verify", "action_status"}
-LIST_KEYS = {"id", "status", "stage", "progress", "created", "info", "error", "demo"}
+# M24a：list_tasks 投影新增 workflow_version 键（v1=旧四段 / v2=五段），轻量列表契约随之演进
+LIST_KEYS = {"id", "status", "stage", "progress", "created", "info", "error", "demo", "workflow_version"}
 
 
 def _expected_key(item: str, basis: str) -> str:

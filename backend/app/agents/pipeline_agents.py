@@ -1,15 +1,25 @@
-"""四段流水线 Agent：市场洞察 / 上架文案 / 合规体检 / 交叉质检。"""
+"""流水线 Agent：产品分析 / 市场洞察 / 上架文案 / 合规体检 / 交叉质检（产品分析仅 v2 使用）。"""
 import json
 
 from .client import _strip_code_fence, build_info_text, call_llm, load_prompt
 from .market_copy import build_listing_market_brief
 
 
+# ---------- Agent 0 · 产品分析 ----------
+def product_analysis(info: dict, cfg=None) -> str:
+    """输入产品信息，输出四节产品分析文本（产品定位 / 已确认规格 / 可支持卖点 / 待确认项）"""
+    system = load_prompt("product_analysis")
+    user = build_info_text(info)
+    return call_llm(system, user, cfg=cfg)
+
+
 # ---------- Agent 1 · 市场洞察 ----------
-def market_insight(info: dict, cfg=None) -> str:
-    """输入产品信息，输出六小节洞察文本"""
+def market_insight(info: dict, cfg=None, product: str = "") -> str:
+    """输入产品信息（v2 附带 product 段正文），输出六小节洞察文本；product 为空串时输出与 v1 逐字符一致"""
     system = load_prompt("insight")
     user = build_info_text(info)
+    if product:
+        user += "\n\n===== 产品分析 =====\n" + product
     return call_llm(system, user, cfg=cfg)
 
 
