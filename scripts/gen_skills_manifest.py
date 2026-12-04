@@ -2,6 +2,8 @@
 
 扫描 `.codeartsdoer/skills/*/SKILL.md` 的 frontmatter（name/description），
 结合脚本内写死的来源与功能映射，输出可随镜像发布的只读快照。仅用标准库。
+
+M24c 起每条目输出稳定 `id`（= 技能目录名），供 lifecycle 域与 GET /skills 投影使用。
 """
 from __future__ import annotations
 
@@ -148,6 +150,7 @@ def build_manifest(skills_dir: Path, generated_at: str) -> dict:
 
             skills.append(
                 {
+                    "id": name,
                     "name": fields["name"],
                     "description": fields["description"],
                     "source": SKILL_SOURCES[name],

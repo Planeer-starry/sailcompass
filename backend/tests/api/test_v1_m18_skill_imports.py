@@ -81,7 +81,7 @@ def test_get_without_entitlement_can_import_false(env):
         resp = client.get(IMPORTS)
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"can_import": False, "items": []}
+    assert body == {"can_import": False, "can_manage": True, "items": []}
     assert resp.headers.get("cache-control") == "private, no-store"
 
 
@@ -101,8 +101,9 @@ def test_upload_valid_returns_201_item(env):
         assert item["description"] == "a demo skill"
         assert item["original_filename"] == "skill.md"
         assert isinstance(item["id"], str) and item["id"]
-        # 不泄露正文 / 摘要
-        assert set(item) == {"id", "name", "description", "original_filename"}
+        # 不泄露正文 / 摘要；M24c 新增 lifecycle 投影（新建即启用、修订 1）
+        assert set(item) == {"id", "name", "description", "original_filename", "lifecycle"}
+        assert item["lifecycle"] == {"id": item["id"], "enabled": True, "revision": 1}
         assert resp.headers.get("cache-control") == "private, no-store"
         listing = client.get(IMPORTS).json()
         assert listing["can_import"] is True

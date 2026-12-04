@@ -1,0 +1,36 @@
+{
+  "generated_by": "T6 verification-preparation",
+  "date": "2026-12-03",
+  "platform": "win32（Windows 11 Pro for Workstations），shell=git-bash（MINGW64_NT-10.0-22631）",
+  "bash": "/usr/bin/bash（可用，脚本以 LF 保存）",
+  "python": "3.13.15（python 命令 = C:/Users/Administrator/AppData/Local/Programs/Python/Python313/python.exe；python3 为 WindowsApps 占位，脚本统一用 python）",
+  "pytest": "9.2.0（可用）",
+  "build_tool": "python -m py_compile（本仓库无 mvn/gradle，任务定义采用轻量编译检查：py_compile 全量后端改动文件）",
+  "test_framework_available": true,
+  "test_run_mode": "pytest 必须从 backend/ 目录运行（backend/pyproject.toml: pythonpath=[\".\"], testpaths=[\"tests\"]）；conftest.py 在导入应用前清空外部 .env 配置并固定内存仓储 + 演示模式，测试可重复、不触真实库",
+  "runtime_services": "无需外部服务/数据库——测试全 mock（MemoryRepository、set_injectables 注入 fetcher/extractor）；FastAPI TestClient 内存运行",
+  "dynamic_verification_feasibility": "full",
+  "verdict_rationale": "build 工具（python/py_compile）可用 + 测试框架（pytest）可用 + 运行时（TestClient 内存模式，无外部依赖）可用，行为验收可动态执行",
+  "constraints": [
+    "测试不联网：抓取与 LLM 一律通过 set_injectables/monkeypatch mock，禁止真实网络",
+    "真实抓取至少 1 个官方源仅由 T7 演示执行（真实网络一次；抓不到则如实记录 warnings，不得谎报无变化）",
+    "全量 pytest（baseline 867 对比）仅由 T7 验收时执行；T6 产出的 contract_checks.sh 仅做定向 --collect-only 统计，不执行测试",
+    "docs/codearts-log/M24c-compliance-watch-2026-12-03.md 为 T8 职责；T7 如缺失仅移交提示，不计 FAIL",
+    "纪律：不 commit、不切分支、不改 .env、不触碰 m24c-wt 之外的任何目录",
+    "ruff 本轮未执行（T8 日志如实说明，非本脚本检查项）"
+  ],
+  "scripts": {
+    "build": ".codeartsdoer/plans/m24c-compliance-watch/verify/build.sh",
+    "contract_checks": ".codeartsdoer/plans/m24c-compliance-watch/verify/contract_checks.sh",
+    "check_items": ".codeartsdoer/plans/m24c-compliance-watch/verify/check_items.json",
+    "mirror_copy": "E:/dev/SailCompass-6.0/m24c-wt/.resultverify/（同步副本，供按 .resultverify 约定查找的执行方；权威路径为 verify/ 目录）"
+  },
+  "t7_execution_order": [
+    "1. bash .codeartsdoer/plans/m24c-compliance-watch/verify/build.sh —— 编译门，失败即 VERDICT: FAIL 并停止",
+    "2. bash .codeartsdoer/plans/m24c-compliance-watch/verify/contract_checks.sh —— 结构检查 + openapi 断言 + 导入冒烟 + pytest 定向收集统计（CHECK 行逐条解析 PASS/FAIL，FAIL 项按 check_items.json 定位调查）",
+    "3. needs_dynamic_verification 项：读 design.md 对应合同节 + 跑 T5 定向测试文件（cd backend && python -m pytest tests/api/test_v1_m24c_watch.py tests/api/test_v1_m24c_lifecycle.py）取证",
+    "4. 全量 pytest 统计对比 baseline 867（cd backend && python -m pytest）",
+    "5. 演示模式真实执行：POST scans 202 → 轮询 succeeded → changes 有数据 → apply 后 revision+1 → PATCH 停用 → GET /skills 仍显示 enabled=false → runtime 排除",
+    "6. 真实抓取至少 1 个官方源的一次运行记录（失败如实记录 warnings）"
+  ]
+}

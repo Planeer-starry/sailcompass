@@ -15,6 +15,7 @@ from . import (
     compat,
     compliance_rules_v1,
     compliance_v1,
+    compliance_watch_v1,
     competitors,
     dashboard,
     exports,
@@ -31,6 +32,7 @@ from . import (
     settings,
     settings_v1,
     skill_imports,
+    skill_lifecycle,
     skills,
     stream,
     tasks,
@@ -88,5 +90,8 @@ router.include_router(skill_imports.router)
 router.include_router(plan_models.router)
 # M23：管理端全局用量统计（仅管理员）
 router.include_router(admin_v1.router)
+# M24c：合规变化检查（仅管理员）+ Skill 生命周期（管理员/导入所有者）
+router.include_router(compliance_watch_v1.router)
+router.include_router(skill_lifecycle.router)
 
 __all__ = ["router"]

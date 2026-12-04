@@ -1,4 +1,4 @@
-"""十二张 SQLModel 表：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version / user / session。"""
+"""SQLModel 表集合：task / task_section / section_revision / compliance_row / compliance_snapshot / chat_message / image_asset / llm_call / compliance_rule / compliance_rule_version / user / session 等；M24c 新增 compliance_scan / compliance_change / skill_update_candidate / skill_lifecycle / skill_source_snapshot / skill_update_audit。"""
 from typing import Optional
 
 from sqlalchemy import JSON, Column, LargeBinary, Text, UniqueConstraint
@@ -351,3 +351,94 @@ class PlanModelSelection(SQLModel, table=True):
     capability: str = ""
     model_id: str = ""
     created_at: float = 0.0
+
+class ComplianceScan(SQLModel, table=True):
+    """合规检查扫描（M24c）：状态机 queued→running→succeeded/failed，仅终态写 checked_at。"""
+
+    __tablename__ = "compliance_scan"
+
+    id: str = Field(primary_key=True)  # 形如 "scan-<uuid16>"
+    status: str = "queued"
+    checked_at: Optional[float] = Field(default=None, nullable=True)
+    warnings_json: str = "[]"  # 抓取失败 / LLM 不可用等 warning 文本数组
+    applied_keys_json: str = "[]"  # apply 幂等键（排序后的 skill_id 逗号串）列表
+    created_at: float = 0.0
+
+
+class ComplianceChange(SQLModel, table=True):
+    """合规变化记录（M24c）：一次扫描核验出的官方来源变化，sources 为可回查官方 HTTPS 来源。"""
+
+    __tablename__ = "compliance_change"
+
+    id: str = Field(primary_key=True)  # 形如 "change-<uuid16>"
+    scan_id: str = Field(index=True)
+    kind: str = ""  # certification | requirement
+    title: str = ""
+    summary: str = Field(default="", sa_column=Column(Text))
+    market: str = ""
+    effective_date: Optional[str] = Field(default=None, nullable=True)  # ISO 日期字符串或 None
+    sources_json: str = "[]"  # [{"title": ..., "url": ...}]
+    created_at: float = 0.0
+
+
+class SkillUpdateCandidate(SQLModel, table=True):
+    """Skill 候选更新（M24c）：绑定扫描与基准修订号，apply 乐观锁校验通过后迁移为 applied。"""
+
+    __tablename__ = "skill_update_candidate"
+
+    id: str = Field(primary_key=True)  # 形如 "cand-<uuid16>"
+    scan_id: str = Field(index=True)
+    skill_id: str = ""
+    scope: str = ""  # project | import
+    revision: int = 1  # 生成时的基准修订号
+    summary: str = Field(default="", sa_column=Column(Text))
+    change_ids_json: str = "[]"  # 关联的已核验变化 id（候选可直更需非空）
+    status: str = "ready"  # ready | review_required | applied | stale
+    proposed_patch: str = Field(default="", sa_column=Column(Text))
+    applied_at: Optional[float] = Field(default=None, nullable=True)
+    applied_by: Optional[str] = Field(default=None, nullable=True)
+    created_at: float = 0.0
+
+
+class SkillLifecycle(SQLModel, table=True):
+    """Skill 生命周期（M24c）：(skill_id, scope) 唯一，惰性写入；无行默认 enabled/revision=1。"""
+
+    __tablename__ = "skill_lifecycle"
+    __table_args__ = (UniqueConstraint("skill_id", "scope"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    skill_id: str = Field(index=True)
+    scope: str = ""  # project | import
+    owner_id: str = ""  # scope=import 时为导入所有者，project 为空
+    enabled: bool = True
+    revision: int = 1
+    updated_at: float = 0.0
+
+
+class SkillSourceSnapshot(SQLModel, table=True):
+    """官方来源正文快照（M24c）：按 url 幂等覆盖，哈希比对判定来源是否变化。"""
+
+    __tablename__ = "skill_source_snapshot"
+
+    url: str = Field(primary_key=True)
+    content_hash: str = ""
+    body_hash: str = ""
+    fetched_at: float = 0.0
+
+
+class SkillUpdateAudit(SQLModel, table=True):
+    """Skill 更新审计（M24c，设计补充表）：apply 成功的完整证据链，历史按当时内容与版本回查。"""
+
+    __tablename__ = "skill_update_audit"
+
+    id: str = Field(primary_key=True)  # 形如 "audit-<uuid16>"
+    scan_id: str = ""
+    candidate_id: str = ""
+    skill_id: str = ""
+    scope: str = ""
+    old_revision: int = 0
+    new_revision: int = 0
+    old_content: str = Field(default="", sa_column=Column(Text))  # scope=import 时保存旧正文全文
+    operator_id: str = ""
+    sources_json: str = "[]"
+    applied_at: float = 0.0

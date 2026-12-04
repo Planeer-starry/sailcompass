@@ -1,0 +1,153 @@
+{
+  "feature": "m24c-compliance-watch",
+  "generated_by": "T6 verification-preparation",
+  "date": "2026-12-03",
+  "derived_from": {
+    "design": ".codeartsdoer/plans/m24c-compliance-watch/design.md",
+    "sections": [
+      "§1 R5 验收标准",
+      "§2.2 五合同：C-STORAGE@1 / C-WATCH-DOMAIN@1 / C-LIFECYCLE-DOMAIN@1 / C-API-LIFECYCLE@1 / C-API-WATCH@1"
+    ],
+    "task": ".codeartsdoer/plans/m24c-compliance-watch/task.md（write_set 与合同 ID）"
+  },
+  "executed_by": "T7 verification-execution",
+  "scripts": {
+    "build": "verify/build.sh",
+    "contract_checks": "verify/contract_checks.sh",
+    "env_check": "verify/env_check.json",
+    "collect_log": "verify/pytest_collect.log（contract_checks.sh 运行时生成）"
+  },
+  "contracts": [
+    {
+      "id": "C-STORAGE@1",
+      "provider": "T1",
+      "consumers": ["T2", "T3", "T4", "T5"],
+      "requirements": ["R1", "R3", "R4"],
+      "status": "READY",
+      "structural_checks": [
+        {"id": "ST-01", "clause": "ST-01-table-compliance_scan", "check": "models.py 定义 ComplianceScan 表类且 __tablename__=\"compliance_scan\"", "source": "C-STORAGE@1 表 1"},
+        {"id": "ST-02", "clause": "ST-02-table-compliance_change", "check": "models.py 定义 ComplianceChange（compliance_change），含特征字段 sources_json", "source": "C-STORAGE@1 表 2"},
+        {"id": "ST-03", "clause": "ST-03-table-skill_update_candidate", "check": "models.py 定义 SkillUpdateCandidate（skill_update_candidate），含特征字段 proposed_patch", "source": "C-STORAGE@1 表 3"},
+        {"id": "ST-04", "clause": "ST-04-table-skill_lifecycle", "check": "models.py 定义 SkillLifecycle（skill_lifecycle）且 UniqueConstraint(\"skill_id\",\"scope\")", "source": "C-STORAGE@1 表 4"},
+        {"id": "ST-05", "clause": "ST-05-table-skill_source_snapshot", "check": "models.py 定义 SkillSourceSnapshot（skill_source_snapshot），含特征字段 body_hash", "source": "C-STORAGE@1 表 5"},
+        {"id": "ST-06", "clause": "ST-06-table-skill_update_audit", "check": "models.py 定义 SkillUpdateAudit（skill_update_audit），含特征字段 old_content", "source": "C-STORAGE@1 表 6"},
+        {"id": "ST-07", "clause": "ST-07-repo-18-methods-x3", "check": "repository.py 中 18 个合同方法各以 def 出现 ≥3 次（TaskRepository Protocol / MemoryRepository / SqlRepository）", "source": "C-STORAGE@1 repo 方法清单"},
+        {"id": "ST-08", "clause": "ST-08-skill-import-not-found-error", "check": "repository.py 定义 SkillImportNotFoundError", "source": "C-STORAGE@1 update_skill_import_content 失败语义"}
+      ],
+      "needs_dynamic_verification": [
+        "双仓储（Memory/Sql）对同一操作序列输出逐字段一致（C-STORAGE@1 Interaction semantics）",
+        "list 类方法确定性排序（list_compliance_scans created_at 倒序、list_compliance_changes created_at 升序，M23 教训）",
+        "Sql 侧重复 PK/唯一约束冲突抛 DuplicateError 系；未命中返回 None/[]",
+        "Sql apply 单事务回滚（C-WATCH-DOMAIN@1 apply 第 7 步）——由 T5 测试与 T7 全量套件覆盖，grep 不可判定"
+      ]
+    },
+    {
+      "id": "C-WATCH-DOMAIN@1",
+      "provider": "T2",
+      "consumers": ["T4", "T5"],
+      "requirements": ["R1", "R2", "R3"],
+      "status": "READY",
+      "structural_checks": [
+        {"id": "WD-01", "clause": "WD-01-compliance-sources-exposed", "check": "compliance_sources.py 定义并暴露 COMPLIANCE_SOURCES", "source": "C-WATCH-DOMAIN@1 源配置"},
+        {"id": "WD-02", "clause": "WD-02-four-official-domains", "check": "源配置含 4 个官方域名：eur-lex.europa.eu / fcc.gov / cnca.gov.cn / commission.europa.eu", "source": "C-WATCH-DOMAIN@1 初始 4 源"},
+        {"id": "WD-03", "clause": "WD-03-source-urls-https-only", "check": "源 url 字段 ≥4 处 https:// 且不存在 http://（非 https）", "source": "C-WATCH-DOMAIN@1 url 必须 https:// 开头；R2 来源 HTTPS"},
+        {"id": "WD-04", "clause": "WD-04-manager-singleton-entry", "check": "compliance_watch.py 定义 get_scan_manager / reset_scan_manager / ScanManager", "source": "C-WATCH-DOMAIN@1 模块级单例"},
+        {"id": "WD-05", "clause": "WD-05-scan-manager-methods", "check": "ScanManager 提供 start_scan / _execute / set_injectables / apply_updates", "source": "C-WATCH-DOMAIN@1 ScanManager 方法"},
+        {"id": "WD-06", "clause": "WD-06-projection-and-injectables", "check": "定义 build_check_payload / default_fetch / default_extract", "source": "C-WATCH-DOMAIN@1 注入点与投影"},
+        {"id": "WD-07", "clause": "WD-07-default-fetch-uses-safe-fetch", "check": "default_fetch 复用 security_net.safe_fetch_page", "source": "C-WATCH-DOMAIN@1 FetchFn 默认实现"},
+        {"id": "WD-08", "clause": "WD-08-error-hierarchy", "check": "定义 ComplianceWatchError 基类与 7 个错误类（ScanNotFoundError / ScanNotCompletedError / ApplyValidationError / CandidateNotFoundError / CandidateNotReadyError / LifecycleRevisionConflictError / SkillDisabledError）", "source": "C-WATCH-DOMAIN@1 错误类"},
+        {"id": "WD-09", "clause": "WD-09-fetch-failed-warning", "check": "存在 \"fetch failed\" 抓取失败 warning 文案（红线实现痕迹）", "source": "C-WATCH-DOMAIN@1 Scan 执行语义与 R2 红线"},
+        {"id": "WD-10", "clause": "WD-10-llm-unavailable-warning", "check": "存在 \"llm unavailable\" LLM 降级 warning 文案", "source": "C-WATCH-DOMAIN@1 extractor None 降级"}
+      ],
+      "needs_dynamic_verification": [
+        "start_scan 幂等（存在 queued/running 返回同一 Check）",
+        "_execute 状态机 queued→running→succeeded/failed 与终态 checked_at 写入",
+        "哈希比对语义：首扫写快照建基线不产生 change；哈希变化才产生 change",
+        "候选生成匹配（skill_keywords 匹配 manifest id 与导入 skill id/name，大小写不敏感）",
+        "apply 先全量校验后写入、409 四类冲突、幂等键（applied_keys_json）返回 200",
+        "stale 投影规则（candidate.revision != 当前 lifecycle revision 时投影为 stale，DB 不写）",
+        "抓取失败红线动态语义：失败源不写快照不产生 change 且 warnings 非空（R2）"
+      ]
+    },
+    {
+      "id": "C-LIFECYCLE-DOMAIN@1",
+      "provider": "T3",
+      "consumers": ["T4", "T5"],
+      "requirements": ["R4"],
+      "status": "READY",
+      "structural_checks": [
+        {"id": "LC-01", "clause": "LC-01-default-constants", "check": "skills_lifecycle.py 定义 DEFAULT_ENABLED=True 与 DEFAULT_REVISION=1", "source": "C-LIFECYCLE-DOMAIN@1 常量"},
+        {"id": "LC-02", "clause": "LC-02-three-functions", "check": "定义 current_lifecycle / set_enabled / runtime_skill_view", "source": "C-LIFECYCLE-DOMAIN@1 函数"},
+        {"id": "LC-03", "clause": "LC-03-error-hierarchy", "check": "定义 SkillLifecycleError 基类与 LifecycleNotFoundError / LifecycleOwnershipError / LifecycleRevisionConflictError / LifecycleValidationError", "source": "C-LIFECYCLE-DOMAIN@1 错误类"},
+        {"id": "LC-04", "clause": "LC-04-manifest-entries-have-id", "check": "skills_manifest.json 每个条目含 id 键（= 技能目录名）", "source": "C-LIFECYCLE-DOMAIN@1 manifest id 规则"},
+        {"id": "LC-05", "clause": "LC-05-manifest-check-idempotent", "check": "python scripts/gen_skills_manifest.py --check 退出码 0（M17 幂等语义保持）", "source": "C-LIFECYCLE-DOMAIN@1 manifest id 规则"}
+      ],
+      "needs_dynamic_verification": [
+        "current_lifecycle 读不写库、无行返回默认值",
+        "set_enabled 归属校验（LifecycleOwnershipError）与乐观锁（expected_revision 不符必 409，revision+1）",
+        "runtime_skill_view 过滤 enabled=False 条目（运行时排除唯一权威入口，R4）"
+      ]
+    },
+    {
+      "id": "C-API-LIFECYCLE@1",
+      "provider": "T4",
+      "consumers": ["T5"],
+      "requirements": ["R4"],
+      "status": "READY",
+      "structural_checks": [
+        {"id": "AL-01", "clause": "AL-01-new-module-exists", "check": "backend/app/api/v1/skill_lifecycle.py 新路由模块存在", "source": "C-API-LIFECYCLE@1 Ownership"},
+        {"id": "AL-02", "clause": "AL-02-patch-project-lifecycle-route", "check": "存在 PATCH /api/v1/skills/project/{id}/lifecycle 路由声明", "source": "C-API-LIFECYCLE@1 PATCH project"},
+        {"id": "AL-03", "clause": "AL-03-patch-imports-lifecycle-route", "check": "存在 PATCH /api/v1/skills/imports/{id}/lifecycle 路由声明", "source": "C-API-LIFECYCLE@1 PATCH imports"},
+        {"id": "AL-04", "clause": "AL-04-skills-projection-keys", "check": "skills.py 投影含 can_manage 与 lifecycle", "source": "C-API-LIFECYCLE@1 GET /skills"},
+        {"id": "AL-05", "clause": "AL-05-imports-projection-keys", "check": "skill_imports.py 含 can_manage 与 lifecycle", "source": "C-API-LIFECYCLE@1 GET/POST /imports"},
+        {"id": "AL-06", "clause": "AL-06-router-registration", "check": "api/v1/__init__.py include_router 注册 compliance_watch_v1 与 skill_lifecycle 两个新模块", "source": "C-API-LIFECYCLE@1 / C-API-WATCH@1 Ownership"}
+      ],
+      "needs_dynamic_verification": [
+        "四态鉴权（visitor 401 AUTH_REQUIRED / 失效 401 SESSION_EXPIRED / user|machine|legacy 403 FORBIDDEN / admin 200）",
+        "admin 访问他人导入同样 404（跨账号隔离）；409 LIFECYCLE_REVISION_CONFLICT；400 VALIDATION_ERROR",
+        "校验顺序 = 登录/权限 → 存在/归属 → body 校验 → 乐观锁",
+        "停用仍在清单（enabled=false）且项目 Skill 与导入副本 lifecycle 行互不影响"
+      ]
+    },
+    {
+      "id": "C-API-WATCH@1",
+      "provider": "T4",
+      "consumers": ["T5"],
+      "requirements": ["R1", "R2", "R3"],
+      "status": "READY",
+      "structural_checks": [
+        {"id": "AW-01", "clause": "AW-01-new-module-exists", "check": "backend/app/api/v1/compliance_watch_v1.py 新路由模块存在", "source": "C-API-WATCH@1 Ownership"},
+        {"id": "AW-02", "clause": "AW-02-get-watch-route", "check": "存在 GET /api/v1/compliance/watch 路由声明", "source": "C-API-WATCH@1 端点 1"},
+        {"id": "AW-03", "clause": "AW-03-post-scans-route", "check": "存在 POST /api/v1/compliance/watch/scans 路由声明", "source": "C-API-WATCH@1 端点 2"},
+        {"id": "AW-04", "clause": "AW-04-get-scan-route", "check": "存在 GET /api/v1/compliance/watch/scans/{id} 路由声明", "source": "C-API-WATCH@1 端点 3"},
+        {"id": "AW-05", "clause": "AW-05-post-apply-route", "check": "存在 POST /api/v1/compliance/watch/scans/{id}/apply 路由声明", "source": "C-API-WATCH@1 端点 4"},
+        {"id": "AW-06", "clause": "AW-06-error-code-mappings", "check": "7 个域层错误码映射字符串全部出现：SCAN_NOT_FOUND / SCAN_NOT_COMPLETED / VALIDATION_ERROR / CANDIDATE_NOT_FOUND / CANDIDATE_NOT_READY / LIFECYCLE_REVISION_CONFLICT / SKILL_DISABLED", "source": "C-API-WATCH@1 apply 错误映射"},
+        {"id": "AW-07", "clause": "AW-07-domain-manager-invocation", "check": "调用 get_scan_manager 并使用 start_scan / apply_updates", "source": "C-API-WATCH@1 端点 2/4"},
+        {"id": "AW-08", "clause": "AW-08-auth-mode-strings", "check": "存在 AUTH_REQUIRED / SESSION_EXPIRED / FORBIDDEN 鉴权文案（与 admin_v1.py 同四态模式）", "source": "C-API-WATCH@1 admin-only 四态"}
+      ],
+      "needs_dynamic_verification": [
+        "POST scans 返回 202 + 幂等（进行中返回同一 scan）；queued 态 checked_at=None、changes/skills=[]",
+        "latest 为最近 scan 的 build_check_payload、无 scan 时 null",
+        "域层错误到状态码映射正确性（404/409/400 分派）",
+        "OriginGuardMiddleware 同源校验覆盖（测试带 Origin 头）"
+      ]
+    }
+  ],
+  "acceptance": [
+    {"id": "R5-01", "clause": "R5-01-openapi-paths-77", "check": "docs/api/openapi.json paths 数 == 77（70→77：M24c 新增 6 + 基线漂移补导出 M23 /api/v1/admin/usage 1）", "mode": "script", "source": "R5 openapi 更新（+6 路径）；口径修订批复 2026-12-03"},
+    {"id": "R5-02", "clause": "R5-02-six-new-paths-present", "check": "openapi.json 含 6 个新路径（路径参数名通配匹配）", "mode": "script", "source": "R5 openapi +6 路径；C-API-WATCH@1 / C-API-LIFECYCLE@1"},
+    {"id": "R5-03", "clause": "R5-03-new-test-files-exist", "check": "backend/tests/api/test_v1_m24c_watch.py 与 test_v1_m24c_lifecycle.py 存在", "mode": "script", "source": "R5 新增 ≥35 用例；T5 write_set"},
+    {"id": "R5-04", "clause": "R5-04-collected-tests-ge-35", "check": "两个新测试文件 pytest --collect-only 定向收集总数 ≥ 35（不执行测试，仅收集统计，日志落 verify/pytest_collect.log）", "mode": "script", "source": "R5 新增 ≥35 用例"},
+    {"id": "R5-05", "clause": "R5-05-watch-tests-mock-injection", "check": "watch 测试文件引用 set_injectables（抓取/LLM 经注入点 mock 的弱结构信号）", "mode": "script-weak", "source": "R5 抓取与 LLM 全部 mock（测试不联网）"},
+    {"id": "R5-06", "clause": "R5-06-full-suite-green-baseline-867", "check": "全量 pytest 全绿并与 baseline 867 对比（T7 职责，T6/T7 纪律：非 T5 不跑全量；T7 验收时执行）", "mode": "dynamic-only", "source": "R5 现有测试全绿（baseline 867）"},
+    {"id": "R5-07", "clause": "R5-07-delivery-log", "check": "docs/codearts-log/M24c-compliance-watch-2026-12-03.md 存在（T8 职责；T7 如缺失仅移交提示，不计 FAIL）", "mode": "dynamic-only", "source": "R5 日志"},
+    {"id": "R5-08", "clause": "R5-08-real-fetch-at-least-one-source", "check": "真实抓取至少 1 个官方源的一次运行记录（仅 T7 演示执行；抓不到如实记录 warnings，不得谎报无变化）", "mode": "dynamic-only", "source": "R5 真实抓取"},
+    {"id": "R5-09", "clause": "R5-09-tests-no-network", "check": "测试不联网语义审查：抓取/LLM 全 mock（结构弱信号 R5-05 + T7 全量套件通过为佐证）", "mode": "dynamic-only", "source": "R5 测试不联网"}
+  ],
+  "notes": [
+    "本清单仅包含低误报的结构性检查（文件存在、类/方法/字段/路由/错误码声明存在）；语义与行为项全部归入 needs_dynamic_verification / mode=dynamic-only，由 T5 测试与 T7 执行覆盖，不通过 grep 伪造判定。",
+    "contract_checks.sh 的 clause 名与本文件 clause 字段一一对应，T7 可直接解析 CHECK 行。",
+    "T7 需先运行 build.sh（编译门），失败即 VERDICT: FAIL 并停止；通过后再运行 contract_checks.sh。",
+    "镜像副本位于 E:/dev/SailCompass-6.0/m24c-wt/.resultverify/，供按该约定查找的执行方使用；权威路径为本 verify/ 目录。"
+  ]
+}

@@ -1,7 +1,8 @@
 {
-  "generated_at": "2026-12-03T09:20:22+08:00",
+  "generated_at": "2026-12-03T16:44:36+08:00",
   "skills": [
     {
+      "id": "agency-trend-researcher",
       "name": "agency-trend-researcher",
       "description": "Expert market intelligence analyst specializing in identifying emerging trends, competitive analysis, and opportunity assessment. Focused on providing actionable insights that drive product strategy and innovation decisions through comprehensive market research and predictive analysis.",
       "source": "sammysparks000/skillshare（官方 GitHub 取真实 SKILL.md）",
@@ -14,6 +15,7 @@
       ]
     },
     {
+      "id": "commercial",
       "name": "commercial",
       "description": "Direct individual commercial product images or clips on fal. Use for product placement, reveal shots and product fidelity; use product-ad-campaign for a complete campaign.",
       "source": "fal-ai-community/skills",
@@ -36,6 +38,7 @@
       ]
     },
     {
+      "id": "fal-models-catalog",
       "name": "fal-models-catalog",
       "description": "Compare fal model families by modality and role. Use for catalog exploration; verify current availability and contracts before execution.",
       "source": "fal-ai-community/skills",
@@ -58,6 +61,7 @@
       ]
     },
     {
+      "id": "fal-prompting",
       "name": "fal-prompting",
       "description": "Write prompts for a selected fal model family. Use for GPT Image, Kling and Happy Horse parameter-specific prompt craft; select an endpoint before use.",
       "source": "fal-ai-community/skills",
@@ -80,6 +84,7 @@
       ]
     },
     {
+      "id": "market-localized-copy",
       "name": "market-localized-copy",
       "description": "跨境电商分市场上架文案与翻译规范。同一商品按目标市场、平台和语言调整标题切入点、卖点顺序、使用场景、措辞与关键词，同时锁定品牌、型号、SKU、规格与认证编号。用于上架文案生成、商品上架文案翻译、分市场验收。",
       "source": "本项目自建",
@@ -97,6 +102,7 @@
       ]
     },
     {
+      "id": "market-opportunity-scanner",
       "name": "market-opportunity-scanner",
       "description": "Use when the user wants to evaluate a product or service idea on demand, competition, timing, moat, and unit economics. Triggers include \"evaluate this idea\", \"is there a market for\", \"market opportunity\".",
       "source": "codejunkie99/prompt-skills（真实原文 26 行）",
@@ -109,6 +115,7 @@
       ]
     },
     {
+      "id": "model-routing",
       "name": "model-routing",
       "description": "Select fal models by production role when no model is named. Verify current published routing first; static endpoint lists are fallback candidates.",
       "source": "fal-ai-community/skills",
@@ -131,6 +138,7 @@
       ]
     },
     {
+      "id": "translate-materials",
       "name": "translate-materials",
       "description": "跨境电商翻译材料类型规范。当翻译商品上架文案、产品说明书、商务合同、包装标签或自定义材料时，按对应类型的语气、结构、必保留元素和禁做事项处理。每条规范附可核验的官方依据。",
       "source": "本项目自建",

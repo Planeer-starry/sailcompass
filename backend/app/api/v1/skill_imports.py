@@ -1,5 +1,7 @@
 """专业版 Skill 导入路由（M18）：GET / POST /api/v1/skills/imports。
 
+M24c：GET 响应增加顶层 can_manage 与条目 lifecycle；POST 201 的 item 也含 lifecycle。
+
 - 需登录普通账号或管理员；无导入权益 403；
 - 单个 .md multipart 文件，校验扩展名 / 大小 / UTF-8 / 非空 / YAML 元数据；
 - 同账号按内容 sha256 去重（数据库唯一约束兜底），重复 409；
@@ -13,6 +15,7 @@ from fastapi.responses import JSONResponse
 from ... import auth
 from ...domain import entitlements
 from ...domain import skill_imports as si
+from ...domain import skills_lifecycle as lc
 from ...storage.repository import DuplicateSkillImportError, get_repository
 from .errors import ApiError
 
@@ -39,8 +42,19 @@ def list_skill_imports(request: Request):
     user_id = _require_login(request)
     repo = get_repository()
     can_import = entitlements.has_pro_entitlement(user_id, repo=repo)
-    items = [si.public_item(row) for row in repo.list_skill_imports(user_id)]
-    return JSONResponse(content={"can_import": can_import, "items": items}, headers=NO_STORE)
+    items = []
+    for row in repo.list_skill_imports(user_id):
+        item = si.public_item(row)
+        lifecycle = lc.current_lifecycle(repo, row["id"], "import")
+        item["lifecycle"] = {
+            "id": lifecycle["id"],
+            "enabled": lifecycle["enabled"],
+            "revision": lifecycle["revision"],
+        }
+        items.append(item)
+    return JSONResponse(
+        content={"can_import": can_import, "can_manage": True, "items": items}, headers=NO_STORE
+    )
 
 
 @router.post("/api/v1/skills/imports", status_code=201)
@@ -81,4 +95,7 @@ async def create_skill_import(request: Request, file: UploadFile = File(...)):
         )
     except DuplicateSkillImportError:
         raise ApiError("DUPLICATE_SKILL", "当前账号已导入过相同内容的 Skill", 409)
-    return JSONResponse(content={"item": si.public_item(row)}, status_code=201, headers=NO_STORE)
+    item = si.public_item(row)
+    # 新建即启用且无 DB 行：lifecycle 直接字面投影（与 current_lifecycle 默认值一致）。
+    item["lifecycle"] = {"id": row["id"], "enabled": True, "revision": 1}
+    return JSONResponse(content={"item": item}, status_code=201, headers=NO_STORE)

@@ -23,9 +23,11 @@ from .models import (
     CertificateLookup,
     CertificateReview,
     ChatMessage,
+    ComplianceChange,
     ComplianceRow,
     ComplianceRule,
     ComplianceRuleVersion,
+    ComplianceScan,
     ComplianceSnapshot,
     ImageAsset,
     LlmCall,
@@ -35,6 +37,10 @@ from .models import (
     PlanModelSelection,
     SectionRevision,
     SkillImport,
+    SkillLifecycle,
+    SkillSourceSnapshot,
+    SkillUpdateAudit,
+    SkillUpdateCandidate,
     Task,
     TaskSection,
     UpgradeRequest,
@@ -55,6 +61,19 @@ RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
 LOGGER = logging.getLogger(__name__)
 
+
+# M24c：update_compliance_scan / update_skill_update_candidate 允许更新的字段白名单
+# （Memory 与 Sql 两仓储共用同一集合，保证未知键过滤行为逐字段一致）
+COMPLIANCE_SCAN_UPDATE_FIELDS = ("status", "checked_at", "warnings_json", "applied_keys_json")
+SKILL_UPDATE_CANDIDATE_UPDATE_FIELDS = (
+    "status",
+    "revision",
+    "summary",
+    "change_ids_json",
+    "proposed_patch",
+    "applied_at",
+    "applied_by",
+)
 
 
 class DuplicateSkillImportError(Exception):
@@ -93,6 +112,22 @@ def _derive_membership_status(membership: Optional[dict], now: float) -> str:
     if status == "active" and (membership.get("expires_at") or 0.0) <= now:
         return "expired"
     return status
+
+
+class DuplicateComplianceRecordError(Exception):
+    """M24c 合规域记录重复主键 / 唯一约束冲突（Memory 与 Sql 同名同语义）。"""
+
+    def __init__(self, record_id: str = ""):
+        self.record_id = record_id
+        super().__init__(f"duplicate compliance record: {record_id}")
+
+
+class SkillImportNotFoundError(Exception):
+    """M24c：按 id 更新导入正文时 Skill 导入记录不存在。"""
+
+    def __init__(self, import_id: str = ""):
+        self.import_id = import_id
+        super().__init__(f"skill import not found: {import_id}")
 
 
 class TaskRepository(Protocol):
@@ -319,6 +354,93 @@ class TaskRepository(Protocol):
         digest: str,
     ) -> dict: ...
 
+    # M24c：合规扫描与 Skill 生命周期（C-STORAGE@1）
+    def create_compliance_scan(self, scan_id: str, status: str, created_at: float) -> dict: ...
+
+    def get_compliance_scan(self, scan_id: str) -> Optional[dict]: ...
+
+    def list_compliance_scans(self) -> list[dict]: ...
+
+    def update_compliance_scan(self, scan_id: str, **fields) -> dict: ...
+
+    def create_compliance_change(
+        self,
+        change_id: str,
+        scan_id: str,
+        kind: str,
+        title: str,
+        summary: str,
+        market: str,
+        effective_date: Optional[str],
+        sources_json: str,
+        created_at: float,
+    ) -> dict: ...
+
+    def list_compliance_changes(self, scan_id: str) -> list[dict]: ...
+
+    def create_skill_update_candidate(
+        self,
+        candidate_id: str,
+        scan_id: str,
+        skill_id: str,
+        scope: str,
+        revision: int,
+        summary: str,
+        change_ids_json: str,
+        status: str,
+        proposed_patch: str,
+        created_at: float,
+    ) -> dict: ...
+
+    def get_skill_update_candidate(self, candidate_id: str) -> Optional[dict]: ...
+
+    def list_skill_update_candidates(self, scan_id: str) -> list[dict]: ...
+
+    def update_skill_update_candidate(self, candidate_id: str, **fields) -> dict: ...
+
+    def get_skill_lifecycle(self, skill_id: str, scope: str) -> Optional[dict]: ...
+
+    def upsert_skill_lifecycle(
+        self,
+        skill_id: str,
+        scope: str,
+        owner_id: str,
+        enabled: bool,
+        revision: int,
+        updated_at: float,
+    ) -> dict: ...
+
+    def list_skill_lifecycles(self, scope: Optional[str] = None) -> list[dict]: ...
+
+    def upsert_skill_source_snapshot(
+        self, url: str, content_hash: str, body_hash: str, fetched_at: float
+    ) -> dict: ...
+
+    def get_skill_source_snapshot(self, url: str) -> Optional[dict]: ...
+
+    def create_skill_update_audit(
+        self,
+        audit_id: str,
+        scan_id: str,
+        candidate_id: str,
+        skill_id: str,
+        scope: str,
+        old_revision: int,
+        new_revision: int,
+        old_content: str,
+        operator_id: str,
+        sources_json: str,
+        applied_at: float,
+    ) -> dict: ...
+
+    def list_skill_update_audits(self, scan_id: str) -> list[dict]: ...
+
+    def get_skill_import(self, import_id: str) -> Optional[dict]: ...
+
+    def list_all_skill_imports(self) -> list[dict]: ...
+
+    def update_skill_import_content(self, import_id: str, content: str) -> dict: ...
+
 
 def _default_info() -> dict:
     """契约六字段 + languages 的默认 info。"""
@@ -471,6 +593,90 @@ def _skill_import_to_dict(row: SkillImport) -> dict:
         "content": row.content,
         "digest": row.digest,
         "created_at": row.created_at,
+    }
+
+
+def _compliance_scan_to_dict(row: ComplianceScan) -> dict:
+    """合规扫描表行 → 契约 dict（warnings/applied_keys 为 JSON 字符串原样返回）。"""
+    return {
+        "id": row.id,
+        "status": row.status,
+        "checked_at": row.checked_at,
+        "warnings_json": row.warnings_json,
+        "applied_keys_json": row.applied_keys_json,
+        "created_at": row.created_at,
+    }
+
+
+def _compliance_change_to_dict(row: ComplianceChange) -> dict:
+    """合规变化表行 → 契约 dict（sources 为 JSON 字符串原样返回）。"""
+    return {
+        "id": row.id,
+        "scan_id": row.scan_id,
+        "kind": row.kind,
+        "title": row.title,
+        "summary": row.summary,
+        "market": row.market,
+        "effective_date": row.effective_date,
+        "sources_json": row.sources_json,
+        "created_at": row.created_at,
+    }
+
+
+def _skill_update_candidate_to_dict(row: SkillUpdateCandidate) -> dict:
+    """候选更新表行 → 契约 dict（change_ids 为 JSON 字符串原样返回）。"""
+    return {
+        "id": row.id,
+        "scan_id": row.scan_id,
+        "skill_id": row.skill_id,
+        "scope": row.scope,
+        "revision": row.revision,
+        "summary": row.summary,
+        "change_ids_json": row.change_ids_json,
+        "status": row.status,
+        "proposed_patch": row.proposed_patch,
+        "applied_at": row.applied_at,
+        "applied_by": row.applied_by,
+        "created_at": row.created_at,
+    }
+
+
+def _skill_lifecycle_to_dict(row: SkillLifecycle) -> dict:
+    """生命周期表行 → 契约 dict（不含自增主键 id，Memory/Sql 输出形状一致）。"""
+    return {
+        "skill_id": row.skill_id,
+        "scope": row.scope,
+        "owner_id": row.owner_id,
+        "enabled": row.enabled,
+        "revision": row.revision,
+        "updated_at": row.updated_at,
+    }
+
+
+def _skill_source_snapshot_to_dict(row: SkillSourceSnapshot) -> dict:
+    """来源快照表行 → 契约 dict。"""
+    return {
+        "url": row.url,
+        "content_hash": row.content_hash,
+        "body_hash": row.body_hash,
+        "fetched_at": row.fetched_at,
+    }
+
+
+def _skill_update_audit_to_dict(row: SkillUpdateAudit) -> dict:
+    """审计表行 → 契约 dict（sources 为 JSON 字符串原样返回）。"""
+    return {
+        "id": row.id,
+        "scan_id": row.scan_id,
+        "candidate_id": row.candidate_id,
+        "skill_id": row.skill_id,
+        "scope": row.scope,
+        "old_revision": row.old_revision,
+        "new_revision": row.new_revision,
+        "old_content": row.old_content,
+        "operator_id": row.operator_id,
+        "sources_json": row.sources_json,
+        "applied_at": row.applied_at,
     }
 
 
@@ -724,6 +930,13 @@ class MemoryRepository:
         self._plan_model_selections: dict[tuple[str, str], dict] = {}
         self._skill_imports: dict[str, dict] = {}
         self.audit_events: list[dict] = []  # M25：管理操作审计（追加写入）
+        # M24c：合规扫描 / 变化 / 候选 / 生命周期 / 来源快照 / 审计（键见各方法）
+        self._compliance_scans: dict[str, dict] = {}
+        self._compliance_changes: dict[str, dict] = {}
+        self._skill_update_candidates: dict[str, dict] = {}
+        self._skill_lifecycles: dict[tuple[str, str], dict] = {}
+        self._skill_source_snapshots: dict[str, dict] = {}
+        self._skill_update_audits: dict[str, dict] = {}
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -967,6 +1180,237 @@ class MemoryRepository:
             "created_at": time.time(),
         }
         self._skill_imports[import_id] = record
+        return dict(record)
+
+    # M24c：合规扫描与 Skill 生命周期（C-STORAGE@1，Memory 与 Sql 行为一致）
+
+    def create_compliance_scan(self, scan_id: str, status: str, created_at: float) -> dict:
+        if scan_id in self._compliance_scans:
+            raise DuplicateComplianceRecordError(scan_id)
+        record = {
+            "id": scan_id,
+            "status": status,
+            "checked_at": None,
+            "warnings_json": "[]",
+            "applied_keys_json": "[]",
+            "created_at": created_at,
+        }
+        self._compliance_scans[scan_id] = record
+        return dict(record)
+
+    def get_compliance_scan(self, scan_id: str) -> Optional[dict]:
+        record = self._compliance_scans.get(scan_id)
+        return dict(record) if record is not None else None
+
+    def list_compliance_scans(self) -> list[dict]:
+        items = [dict(record) for record in self._compliance_scans.values()]
+        items.sort(key=lambda record: (record["created_at"], record["id"]), reverse=True)
+        return items
+
+    def update_compliance_scan(self, scan_id: str, **fields) -> dict:
+        record = self._compliance_scans.get(scan_id)
+        if record is None:
+            raise KeyError(scan_id)
+        for key in COMPLIANCE_SCAN_UPDATE_FIELDS:
+            if key in fields:
+                record[key] = fields[key]
+        return dict(record)
+
+    def create_compliance_change(
+        self,
+        change_id: str,
+        scan_id: str,
+        kind: str,
+        title: str,
+        summary: str,
+        market: str,
+        effective_date: Optional[str],
+        sources_json: str,
+        created_at: float,
+    ) -> dict:
+        if change_id in self._compliance_changes:
+            raise DuplicateComplianceRecordError(change_id)
+        record = {
+            "id": change_id,
+            "scan_id": scan_id,
+            "kind": kind,
+            "title": title,
+            "summary": summary,
+            "market": market,
+            "effective_date": effective_date,
+            "sources_json": sources_json,
+            "created_at": created_at,
+        }
+        self._compliance_changes[change_id] = record
+        return dict(record)
+
+    def list_compliance_changes(self, scan_id: str) -> list[dict]:
+        items = [
+            dict(record)
+            for record in self._compliance_changes.values()
+            if record["scan_id"] == scan_id
+        ]
+        items.sort(key=lambda record: (record["created_at"], record["id"]))
+        return items
+
+    def create_skill_update_candidate(
+        self,
+        candidate_id: str,
+        scan_id: str,
+        skill_id: str,
+        scope: str,
+        revision: int,
+        summary: str,
+        change_ids_json: str,
+        status: str,
+        proposed_patch: str,
+        created_at: float,
+    ) -> dict:
+        if candidate_id in self._skill_update_candidates:
+            raise DuplicateComplianceRecordError(candidate_id)
+        record = {
+            "id": candidate_id,
+            "scan_id": scan_id,
+            "skill_id": skill_id,
+            "scope": scope,
+            "revision": revision,
+            "summary": summary,
+            "change_ids_json": change_ids_json,
+            "status": status,
+            "proposed_patch": proposed_patch,
+            "applied_at": None,
+            "applied_by": None,
+            "created_at": created_at,
+        }
+        self._skill_update_candidates[candidate_id] = record
+        return dict(record)
+
+    def get_skill_update_candidate(self, candidate_id: str) -> Optional[dict]:
+        record = self._skill_update_candidates.get(candidate_id)
+        return dict(record) if record is not None else None
+
+    def list_skill_update_candidates(self, scan_id: str) -> list[dict]:
+        items = [
+            dict(record)
+            for record in self._skill_update_candidates.values()
+            if record["scan_id"] == scan_id
+        ]
+        items.sort(key=lambda record: (record["created_at"], record["id"]))
+        return items
+
+    def update_skill_update_candidate(self, candidate_id: str, **fields) -> dict:
+        record = self._skill_update_candidates.get(candidate_id)
+        if record is None:
+            raise KeyError(candidate_id)
+        for key in SKILL_UPDATE_CANDIDATE_UPDATE_FIELDS:
+            if key in fields:
+                record[key] = fields[key]
+        return dict(record)
+
+    def get_skill_lifecycle(self, skill_id: str, scope: str) -> Optional[dict]:
+        record = self._skill_lifecycles.get((skill_id, scope))
+        return dict(record) if record is not None else None
+
+    def upsert_skill_lifecycle(
+        self,
+        skill_id: str,
+        scope: str,
+        owner_id: str,
+        enabled: bool,
+        revision: int,
+        updated_at: float,
+    ) -> dict:
+        record = {
+            "skill_id": skill_id,
+            "scope": scope,
+            "owner_id": owner_id,
+            "enabled": bool(enabled),
+            "revision": int(revision),
+            "updated_at": updated_at,
+        }
+        self._skill_lifecycles[(skill_id, scope)] = record
+        return dict(record)
+
+    def list_skill_lifecycles(self, scope: Optional[str] = None) -> list[dict]:
+        items = [
+            dict(record)
+            for record in self._skill_lifecycles.values()
+            if scope is None or record["scope"] == scope
+        ]
+        items.sort(key=lambda record: (record["skill_id"], record["scope"]))
+        return items
+
+    def upsert_skill_source_snapshot(
+        self, url: str, content_hash: str, body_hash: str, fetched_at: float
+    ) -> dict:
+        record = {
+            "url": url,
+            "content_hash": content_hash,
+            "body_hash": body_hash,
+            "fetched_at": fetched_at,
+        }
+        self._skill_source_snapshots[url] = record
+        return dict(record)
+
+    def get_skill_source_snapshot(self, url: str) -> Optional[dict]:
+        record = self._skill_source_snapshots.get(url)
+        return dict(record) if record is not None else None
+
+    def create_skill_update_audit(
+        self,
+        audit_id: str,
+        scan_id: str,
+        candidate_id: str,
+        skill_id: str,
+        scope: str,
+        old_revision: int,
+        new_revision: int,
+        old_content: str,
+        operator_id: str,
+        sources_json: str,
+        applied_at: float,
+    ) -> dict:
+        if audit_id in self._skill_update_audits:
+            raise DuplicateComplianceRecordError(audit_id)
+        record = {
+            "id": audit_id,
+            "scan_id": scan_id,
+            "candidate_id": candidate_id,
+            "skill_id": skill_id,
+            "scope": scope,
+            "old_revision": old_revision,
+            "new_revision": new_revision,
+            "old_content": old_content,
+            "operator_id": operator_id,
+            "sources_json": sources_json,
+            "applied_at": applied_at,
+        }
+        self._skill_update_audits[audit_id] = record
+        return dict(record)
+
+    def list_skill_update_audits(self, scan_id: str) -> list[dict]:
+        items = [
+            dict(record)
+            for record in self._skill_update_audits.values()
+            if record["scan_id"] == scan_id
+        ]
+        items.sort(key=lambda record: (record["applied_at"], record["id"]))
+        return items
+
+    def get_skill_import(self, import_id: str) -> Optional[dict]:
+        record = self._skill_imports.get(import_id)
+        return dict(record) if record is not None else None
+
+    def list_all_skill_imports(self) -> list[dict]:
+        items = [dict(record) for record in self._skill_imports.values()]
+        items.sort(key=lambda record: record["id"])
+        return items
+
+    def update_skill_import_content(self, import_id: str, content: str) -> dict:
+        record = self._skill_imports.get(import_id)
+        if record is None:
+            raise SkillImportNotFoundError(import_id)
+        record["content"] = content
         return dict(record)
 
     def _new_task(self) -> dict:
@@ -2036,6 +2480,281 @@ class SqlRepository:
         except IntegrityError as exc:
             raise DuplicateSkillImportError(digest) from exc
         return result
+
+    # M24c：合规扫描与 Skill 生命周期（C-STORAGE@1，每方法一个短事务，Memory 与 Sql 行为一致）
+
+    def create_compliance_scan(self, scan_id: str, status: str, created_at: float) -> dict:
+        row = ComplianceScan(id=scan_id, status=status, created_at=created_at)
+        try:
+            with self._session() as session:
+                session.add(row)
+                session.flush()
+        except IntegrityError as exc:
+            raise DuplicateComplianceRecordError(scan_id) from exc
+        return _compliance_scan_to_dict(row)
+
+    def get_compliance_scan(self, scan_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(ComplianceScan, scan_id)
+            return _compliance_scan_to_dict(row) if row is not None else None
+
+    def list_compliance_scans(self) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceScan).order_by(
+                    ComplianceScan.created_at.desc(), ComplianceScan.id.desc()
+                )
+            ).all()
+            return [_compliance_scan_to_dict(row) for row in rows]
+
+    def update_compliance_scan(self, scan_id: str, **fields) -> dict:
+        with self._session() as session:
+            row = session.get(ComplianceScan, scan_id)
+            if row is None:
+                raise KeyError(scan_id)
+            for key in COMPLIANCE_SCAN_UPDATE_FIELDS:
+                if key in fields:
+                    setattr(row, key, fields[key])
+            session.add(row)
+            return _compliance_scan_to_dict(row)
+
+    def create_compliance_change(
+        self,
+        change_id: str,
+        scan_id: str,
+        kind: str,
+        title: str,
+        summary: str,
+        market: str,
+        effective_date: Optional[str],
+        sources_json: str,
+        created_at: float,
+    ) -> dict:
+        row = ComplianceChange(
+            id=change_id,
+            scan_id=scan_id,
+            kind=kind,
+            title=title,
+            summary=summary,
+            market=market,
+            effective_date=effective_date,
+            sources_json=sources_json,
+            created_at=created_at,
+        )
+        try:
+            with self._session() as session:
+                session.add(row)
+                session.flush()
+        except IntegrityError as exc:
+            raise DuplicateComplianceRecordError(change_id) from exc
+        return _compliance_change_to_dict(row)
+
+    def list_compliance_changes(self, scan_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(ComplianceChange)
+                .where(ComplianceChange.scan_id == scan_id)
+                .order_by(ComplianceChange.created_at.asc(), ComplianceChange.id.asc())
+            ).all()
+            return [_compliance_change_to_dict(row) for row in rows]
+
+    def create_skill_update_candidate(
+        self,
+        candidate_id: str,
+        scan_id: str,
+        skill_id: str,
+        scope: str,
+        revision: int,
+        summary: str,
+        change_ids_json: str,
+        status: str,
+        proposed_patch: str,
+        created_at: float,
+    ) -> dict:
+        row = SkillUpdateCandidate(
+            id=candidate_id,
+            scan_id=scan_id,
+            skill_id=skill_id,
+            scope=scope,
+            revision=revision,
+            summary=summary,
+            change_ids_json=change_ids_json,
+            status=status,
+            proposed_patch=proposed_patch,
+            created_at=created_at,
+        )
+        try:
+            with self._session() as session:
+                session.add(row)
+                session.flush()
+        except IntegrityError as exc:
+            raise DuplicateComplianceRecordError(candidate_id) from exc
+        return _skill_update_candidate_to_dict(row)
+
+    def get_skill_update_candidate(self, candidate_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(SkillUpdateCandidate, candidate_id)
+            return _skill_update_candidate_to_dict(row) if row is not None else None
+
+    def list_skill_update_candidates(self, scan_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(SkillUpdateCandidate)
+                .where(SkillUpdateCandidate.scan_id == scan_id)
+                .order_by(SkillUpdateCandidate.created_at.asc(), SkillUpdateCandidate.id.asc())
+            ).all()
+            return [_skill_update_candidate_to_dict(row) for row in rows]
+
+    def update_skill_update_candidate(self, candidate_id: str, **fields) -> dict:
+        with self._session() as session:
+            row = session.get(SkillUpdateCandidate, candidate_id)
+            if row is None:
+                raise KeyError(candidate_id)
+            for key in SKILL_UPDATE_CANDIDATE_UPDATE_FIELDS:
+                if key in fields:
+                    setattr(row, key, fields[key])
+            session.add(row)
+            return _skill_update_candidate_to_dict(row)
+
+    def get_skill_lifecycle(self, skill_id: str, scope: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.exec(
+                select(SkillLifecycle)
+                .where(SkillLifecycle.skill_id == skill_id)
+                .where(SkillLifecycle.scope == scope)
+            ).first()
+            return _skill_lifecycle_to_dict(row) if row is not None else None
+
+    def upsert_skill_lifecycle(
+        self,
+        skill_id: str,
+        scope: str,
+        owner_id: str,
+        enabled: bool,
+        revision: int,
+        updated_at: float,
+    ) -> dict:
+        with self._session() as session:
+            row = session.exec(
+                select(SkillLifecycle)
+                .where(SkillLifecycle.skill_id == skill_id)
+                .where(SkillLifecycle.scope == scope)
+            ).first()
+            if row is None:
+                row = SkillLifecycle(
+                    skill_id=skill_id,
+                    scope=scope,
+                    owner_id=owner_id,
+                    enabled=enabled,
+                    revision=revision,
+                    updated_at=updated_at,
+                )
+            else:
+                row.owner_id = owner_id
+                row.enabled = enabled
+                row.revision = revision
+                row.updated_at = updated_at
+            session.add(row)
+            return _skill_lifecycle_to_dict(row)
+
+    def list_skill_lifecycles(self, scope: Optional[str] = None) -> list[dict]:
+        with self._session() as session:
+            query = select(SkillLifecycle)
+            if scope is not None:
+                query = query.where(SkillLifecycle.scope == scope)
+            rows = session.exec(
+                query.order_by(SkillLifecycle.skill_id.asc(), SkillLifecycle.scope.asc())
+            ).all()
+            return [_skill_lifecycle_to_dict(row) for row in rows]
+
+    def upsert_skill_source_snapshot(
+        self, url: str, content_hash: str, body_hash: str, fetched_at: float
+    ) -> dict:
+        with self._session() as session:
+            row = session.get(SkillSourceSnapshot, url)
+            if row is None:
+                row = SkillSourceSnapshot(
+                    url=url,
+                    content_hash=content_hash,
+                    body_hash=body_hash,
+                    fetched_at=fetched_at,
+                )
+            else:
+                row.content_hash = content_hash
+                row.body_hash = body_hash
+                row.fetched_at = fetched_at
+            session.add(row)
+            return _skill_source_snapshot_to_dict(row)
+
+    def get_skill_source_snapshot(self, url: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(SkillSourceSnapshot, url)
+            return _skill_source_snapshot_to_dict(row) if row is not None else None
+
+    def create_skill_update_audit(
+        self,
+        audit_id: str,
+        scan_id: str,
+        candidate_id: str,
+        skill_id: str,
+        scope: str,
+        old_revision: int,
+        new_revision: int,
+        old_content: str,
+        operator_id: str,
+        sources_json: str,
+        applied_at: float,
+    ) -> dict:
+        row = SkillUpdateAudit(
+            id=audit_id,
+            scan_id=scan_id,
+            candidate_id=candidate_id,
+            skill_id=skill_id,
+            scope=scope,
+            old_revision=old_revision,
+            new_revision=new_revision,
+            old_content=old_content,
+            operator_id=operator_id,
+            sources_json=sources_json,
+            applied_at=applied_at,
+        )
+        try:
+            with self._session() as session:
+                session.add(row)
+                session.flush()
+        except IntegrityError as exc:
+            raise DuplicateComplianceRecordError(audit_id) from exc
+        return _skill_update_audit_to_dict(row)
+
+    def list_skill_update_audits(self, scan_id: str) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(SkillUpdateAudit)
+                .where(SkillUpdateAudit.scan_id == scan_id)
+                .order_by(SkillUpdateAudit.applied_at.asc(), SkillUpdateAudit.id.asc())
+            ).all()
+            return [_skill_update_audit_to_dict(row) for row in rows]
+
+    def get_skill_import(self, import_id: str) -> Optional[dict]:
+        with self._session() as session:
+            row = session.get(SkillImport, import_id)
+            return _skill_import_to_dict(row) if row is not None else None
+
+    def list_all_skill_imports(self) -> list[dict]:
+        with self._session() as session:
+            rows = session.exec(
+                select(SkillImport).order_by(SkillImport.id.asc())
+            ).all()
+            return [_skill_import_to_dict(row) for row in rows]
+
+    def update_skill_import_content(self, import_id: str, content: str) -> dict:
+        with self._session() as session:
+            row = session.get(SkillImport, import_id)
+            if row is None:
+                raise SkillImportNotFoundError(import_id)
+            row.content = content
+            session.add(row)
+            return _skill_import_to_dict(row)
 
     def _section_row(self, session: Session, task_id: str, section: str) -> Optional[TaskSection]:
         return session.exec(

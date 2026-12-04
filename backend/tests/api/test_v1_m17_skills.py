@@ -124,7 +124,8 @@ def test_manifest_matches_contract() -> None:
     assert len(skills) == len(EXPECTED_USAGE)
 
     for skill in skills:
-        assert set(skill) == {"name", "description", "source", "used_in"}
+        assert set(skill) == {"id", "name", "description", "source", "used_in"}
+        assert isinstance(skill["id"], str) and skill["id"]
         assert isinstance(skill["name"], str) and skill["name"]
         assert isinstance(skill["description"], str) and skill["description"]
         assert skill["source"] in ALLOWED_SOURCES
@@ -192,13 +193,15 @@ def test_skills_endpoint_returns_six_skills(client) -> None:
     assert response.status_code == 200, response.text
 
     body = response.json()
-    assert set(body) == {"skills", "total", "generated_at"}
+    assert set(body) == {"skills", "total", "can_manage", "generated_at"}
     assert body["total"] == len(body["skills"]) == len(EXPECTED_USAGE)
     assert body["generated_at"] == _load_manifest()[0]["generated_at"]
     assert {item["name"] for item in body["skills"]} == set(EXPECTED_USAGE)
 
     for item in body["skills"]:
-        assert set(item) == {"name", "description", "source", "used_in"}
+        assert set(item) == {"id", "name", "description", "source", "used_in", "lifecycle"}
+        # M24c：无 lifecycle 行时默认启用、修订 1（读不写库）
+        assert item["lifecycle"] == {"id": item["id"], "enabled": True, "revision": 1}
         for entry in item["used_in"]:
             assert set(entry) == {"feature", "prompt", "endpoint"}
 
@@ -225,7 +228,7 @@ def test_skills_endpoint_degrades_when_manifest_missing(client, monkeypatch, tmp
 
     response = client.get(SKILLS_PATH)
     assert response.status_code == 200, response.text
-    assert response.json() == {"skills": [], "total": 0}
+    assert response.json() == {"skills": [], "total": 0, "can_manage": False}
     assert "no-cache" in response.headers.get("cache-control", "").lower()
 
 
@@ -249,7 +252,7 @@ def test_skills_endpoint_degrades_on_corrupt_manifest(client, monkeypatch, tmp_p
 
     response = client.get(SKILLS_PATH)
     assert response.status_code == 200, response.text
-    assert response.json() == {"skills": [], "total": 0}
+    assert response.json() == {"skills": [], "total": 0, "can_manage": False}
     assert "no-cache" in response.headers.get("cache-control", "").lower()
 
 
@@ -262,6 +265,7 @@ def test_skills_endpoint_projects_only_whitelisted_fields(client, monkeypatch, t
             "generated_at": "2026-12-02T10:00:00+08:00",
             "skills": [
                 {
+                    "id": "commercial",
                     "name": "commercial",
                     "description": "商品图生成",
                     "source": "fal-ai-community/skills",
@@ -295,7 +299,9 @@ def test_skills_endpoint_projects_only_whitelisted_fields(client, monkeypatch, t
     body = response.json()
     assert body["total"] == len(body["skills"]) == 1
     skill = body["skills"][0]
-    assert set(skill) == {"name", "description", "source", "used_in"}
+    assert set(skill) == {"id", "name", "description", "source", "used_in", "lifecycle"}
+    assert skill["id"] == "commercial"
+    assert skill["lifecycle"]["id"] == "commercial" and skill["lifecycle"]["enabled"] is True
     assert len(skill["used_in"]) == 1
     assert skill["used_in"][0] == {
         "feature": "商品场景图生成",
