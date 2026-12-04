@@ -150,18 +150,13 @@ import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { fillReportBlanks, reportCatalogValue, reportLanguages } from '@/data/reportAutofill'
+import { parseTranslationSections, type TranslationSection } from '@/data/translationSections'
 import LanguageChips from '@/components/common/LanguageChips.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
 type Phase = 'idle' | 'loading' | 'done' | 'error'
-
-interface Section {
-  lang: string
-  body: string
-  zh: string
-}
 
 const DOC_TYPES = ['商品上架文案', '产品说明书', '商务合同', '其他', '自定义']
 const MAX_LANGS = 3
@@ -199,41 +194,16 @@ const requested = ref<string[]>([])
 const selectedLang = ref('')
 const copyHint = ref('')
 
-/** 语言分节：`## <lang>` 起一节，节内 `### 中文对照` 之后为中文对照。 */
-function parseSections(markdown: string): Section[] {
-  const raw: { lang: string; lines: string[] }[] = []
-  let current: { lang: string; lines: string[] } | null = null
-  for (const line of markdown.split(/\r?\n/)) {
-    const heading = /^##\s+(.+?)\s*$/.exec(line)
-    if (heading) {
-      if (current) raw.push(current)
-      current = { lang: heading[1].trim(), lines: [] }
-      continue
-    }
-    if (current) current.lines.push(line)
-  }
-  if (current) raw.push(current)
-
-  return raw.map(({ lang, lines }) => {
-    const zhAt = lines.findIndex((line) => /^###\s*中文对照\s*$/.test(line))
-    return {
-      lang,
-      body: (zhAt >= 0 ? lines.slice(0, zhAt) : lines).join('\n').trim(),
-      zh: zhAt >= 0 ? lines.slice(zhAt + 1).join('\n').trim() : '',
-    }
-  })
-}
-
-const sections = computed<Section[]>(() => {
+const sections = computed<TranslationSection[]>(() => {
   const markdown = result.value?.translation ?? ''
-  const parsed = parseSections(markdown)
+  const parsed = parseTranslationSections(markdown)
   if (parsed.length) return parsed
   if (!markdown.trim()) return []
   // 模型未按 `## 语言` 分节时退化为单块，仍保留可读输出。
   return [{ lang: requested.value[0] ?? '译文', body: markdown, zh: '' }]
 })
 
-const currentSection = computed<Section | null>(
+const currentSection = computed<TranslationSection | null>(
   () => sections.value.find((item) => item.lang === selectedLang.value) ?? sections.value[0] ?? null,
 )
 

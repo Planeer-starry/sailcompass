@@ -50,7 +50,7 @@
           </div>
         </section>
 
-        <IntentFill v-if="mode === 'intent'" :model-value="info" @apply="onIntentApply" />
+        <IntentFill v-if="mode === 'intent'" :model-value="info" :catalog="catalog.data" @apply="onIntentApply" />
         <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table" @apply="onPhotoApply" />
 
         <section class="form-card bento-card" aria-labelledby="product-form-title">

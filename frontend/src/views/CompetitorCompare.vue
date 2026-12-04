@@ -5,7 +5,7 @@
         <span class="workspace-emblem"><AppIcon name="compare" /></span>
         <div class="workspace-heading">
           <h1>竞品对比</h1>
-          <p>导入竞品链接或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
+          <p>从商品链接导入资料或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
         </div>
       </div>
     </header>
@@ -67,31 +67,12 @@
             </div>
 
             <CompetitorLinkImport
-              v-if="index > 0"
               :product="product"
+              :own="index === 0"
               :source-error="fieldErrors[product.id]?.source"
               @update-source="product.source = $event"
               @apply="Object.assign(product, $event)"
             />
-            <div v-else class="source-entry bento-inset">
-              <label class="field">
-                <span class="source-label"><AppIcon name="link" /> 资料来源链接</span>
-                <span class="source-hint">选填，用于在对比结果中回看来源。</span>
-                <input
-                  class="field-control"
-                  v-model="product.source"
-                  type="url"
-                  aria-label="资料来源链接"
-                  maxlength="2048"
-                  placeholder="https://…"
-                  :aria-invalid="Boolean(fieldErrors[product.id]?.source)"
-                  :aria-describedby="fieldErrors[product.id]?.source ? `compare-source-error-${product.id}` : undefined"
-                />
-                <span v-if="fieldErrors[product.id]?.source" :id="`compare-source-error-${product.id}`" class="field-error">
-                  {{ fieldErrors[product.id]?.source }}
-                </span>
-              </label>
-            </div>
 
             <label class="field">
               <span>商品名称 <span class="required">*</span></span>
@@ -126,7 +107,7 @@
               </label>
               <div class="field">
                 <span>币种</span>
-                <FieldSelect v-model="product.currency" label="币种" :options="currencyOptions" />
+                <FieldSelect v-model="product.currency" class="currency-select" label="币种" :options="currencyOptions" />
               </div>
             </div>
             <p v-if="fieldErrors[product.id]?.price" :id="`compare-price-error-${product.id}`" class="field-error">
@@ -141,6 +122,7 @@
               <span>主要卖点</span>
               <textarea v-model="product.sellingPoints" class="field-control" rows="2" maxlength="240" placeholder="例如：防漏杯盖、双层隔热"></textarea>
             </label>
+            <CompetitorBilingual :product="product" />
           </fieldset>
         </div>
 
@@ -251,6 +233,7 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import CompetitorAnalysis from '@/components/workbench/CompetitorAnalysis.vue'
+import CompetitorBilingual from '@/components/workbench/CompetitorBilingual.vue'
 import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import { formatPrice, priceInMinorUnits, sourceUrl, type ProductDraft } from '@/data/competitorProducts'
@@ -260,11 +243,20 @@ import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 const MAX_COMPETITORS = 4
-const currencyNames = {
-  USD: '美元', EUR: '欧元', GBP: '英镑', JPY: '日元',
-  CAD: '加元', AUD: '澳元', CNY: '人民币', HKD: '港币',
+const currencies = {
+  USD: { symbol: '$', name: '美元' },
+  EUR: { symbol: '€', name: '欧元' },
+  GBP: { symbol: '£', name: '英镑' },
+  JPY: { symbol: '¥', name: '日元' },
+  CAD: { symbol: 'C$', name: '加元' },
+  AUD: { symbol: 'A$', name: '澳元' },
+  CNY: { symbol: '¥', name: '人民币' },
+  HKD: { symbol: 'HK$', name: '港币' },
 }
-const currencyOptions = COMPETITOR_CURRENCIES.map((value) => ({ value, label: value + ' · ' + currencyNames[value] }))
+const currencyOptions = COMPETITOR_CURRENCIES.map((value) => {
+  const { symbol, name } = currencies[value]
+  return { value, label: `${symbol} ${value} · ${name}` }
+})
 
 interface PriceGap {
   label: string
@@ -560,11 +552,6 @@ function showExample(): void {
 .product-card-head h3 { flex: 1; margin: 0; font-size: var(--fs-section); }
 .product-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-control); background: var(--c-selected); color: var(--c-primary); font-size: 17px; }
 
-.source-entry { --bento-surface: var(--bento-tint); padding: var(--sp-3); }
-.source-entry .field { gap: var(--sp-2); }
-.source-label { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-primary); }
-.source-hint { color: var(--c-ink-2); }
-
 .field {
   display: grid;
   gap: var(--sp-1);
@@ -581,8 +568,13 @@ function showExample(): void {
 
 .price-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(min(42%, 112px), 138px);
+  grid-template-columns: minmax(0, 1fr) min(52%, 148px);
   gap: var(--sp-3);
+}
+
+.price-fields :deep(.currency-select > span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .required,

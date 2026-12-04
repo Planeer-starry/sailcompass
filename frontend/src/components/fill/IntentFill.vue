@@ -18,6 +18,11 @@
     </div>
 
     <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
+    <div v-if="backup" class="fill-backup">
+      <span>{{ [backup.product, backup.market, backup.platform].filter(Boolean).join(' · ') }}</span>
+      <button type="button" class="action-button" @click="applyBackup">填入明确字段</button>
+    </div>
+    <p v-if="backupApplied" class="fill-note" role="status">已填入明确识别的空白字段，请核对商品资料。</p>
 
     <p v-if="result?.note" class="fill-note">{{ result.note }}</p>
 
@@ -37,11 +42,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
+import type { CatalogResponse } from '@/api/endpoints/catalog'
 import { parseIntent, type IntentResult } from '@/api/endpoints/intent'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { fillReportBlanks, reportMatchesProduct } from '@/data/reportAutofill'
 
 const MAX_LANGUAGES = 3
 
@@ -57,7 +64,7 @@ const FIELD_LABELS: Record<FillField, string> = {
   languages: '目标语言',
 }
 
-const props = defineProps<{ modelValue: TaskInfo }>()
+const props = defineProps<{ modelValue: TaskInfo; catalog?: CatalogResponse | null }>()
 const emit = defineEmits<{
   (e: 'apply', value: TaskInfo, aiFields: FillField[]): void
 }>()
@@ -66,6 +73,51 @@ const text = ref('')
 const parsing = ref(false)
 const error = ref('')
 const result = ref<IntentResult | null>(null)
+const serverUnavailable = ref(false)
+const backupApplied = ref(false)
+
+const platformAliases: Record<string, string> = { 亚马逊: 'Amazon', 速卖通: 'AliExpress', 虾皮: 'Shopee', 沃尔玛: 'Walmart' }
+const backup = computed(() => {
+  const catalog = props.catalog
+  if (!serverUnavailable.value || !catalog) return
+  const pattern = /^(?:(?:我)?(?:要|想|打算)\s*)?(?:卖|销售)\s*([^，,；;。！？?!]+?)\s*(?:到|至|销往)\s*([^，,；;。！？?!]+)[。！!]?$/
+  const match = pattern.exec(text.value.trim())
+  if (!match) return
+  const product = match[1].trim().replace(/^一[款台个副套件]\s*/, '')
+  if (!product || !reportMatchesProduct(props.modelValue.product, product)) return
+  const target = match[2].trim()
+  const markets = catalog.markets.flatMap(({ items }) => items).sort((a, b) => b.length - a.length)
+  const market = markets.find((name) => target.startsWith(name))
+  if (!market) return
+  const channel = target.slice(market.length).trim()
+  const platform = catalog.platforms.flatMap(({ items }) => items)
+    .find((option) => option.toLowerCase() === channel.toLowerCase() || option === platformAliases[channel])
+  if (channel && !platform) return
+  if (props.modelValue.market && props.modelValue.market !== market) return
+  if (platform && props.modelValue.platform && props.modelValue.platform !== platform) return
+
+  const candidate = { product: props.modelValue.product ? undefined : product,
+    market: props.modelValue.market ? undefined : market,
+    platform: props.modelValue.platform ? undefined : platform }
+  return Object.values(candidate).some(Boolean) ? candidate : undefined
+})
+
+function applyBackup(): void {
+  if (!backup.value) return
+  const next = { ...props.modelValue }
+  if (!fillReportBlanks(next, backup.value)) return
+  emit('apply', next, [])
+  serverUnavailable.value = false
+  error.value = ''
+  backupApplied.value = true
+}
+
+watch(text, () => {
+  result.value = null
+  serverUnavailable.value = false
+  backupApplied.value = false
+  error.value = ''
+})
 
 const isConsult = computed(() => result.value?.intent === 'consult')
 
@@ -122,15 +174,22 @@ async function onParse(): Promise<void> {
   const value = text.value.trim()
   if (!value || parsing.value) return
   parsing.value = true
+  result.value = null
   error.value = ''
+  serverUnavailable.value = false
+  backupApplied.value = false
   try {
     const res = await parseIntent(value)
+    if (text.value.trim() !== value) return
     result.value = res
     if (res.intent === 'consult') return
     const { patch, fields } = buildPatch(res)
     if (fields.length) emit('apply', { ...props.modelValue, ...patch }, fields)
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : '解析失败，请稍后重试'
+    if (text.value.trim() !== value) return
+    serverUnavailable.value = err instanceof ApiError && (err.status >= 500 || err.code === 'NETWORK_ERROR')
+    error.value = serverUnavailable.value ? '解析服务暂时不可用。可以重试或继续手动填写。'
+      : err instanceof ApiError ? err.message : '解析失败，请稍后重试'
   } finally {
     parsing.value = false
   }
@@ -238,6 +297,14 @@ async function onParse(): Promise<void> {
 
 .fill-inferred {
   color: var(--c-primary);
+}
+
+.fill-backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
 }
 
 .fill-consult {

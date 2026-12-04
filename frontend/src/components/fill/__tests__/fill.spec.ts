@@ -10,6 +10,7 @@ vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
 vi.mock('@/api/endpoints/tasks', () => ({ createTask: vi.fn() }))
 
 import { parseIntent, type IntentResult } from '@/api/endpoints/intent'
+import { ApiError } from '@/api/client'
 import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import { getCatalog } from '@/api/endpoints/catalog'
 import type { CatalogResponse } from '@/api/endpoints/catalog'
@@ -158,6 +159,32 @@ describe('IntentFill', () => {
 
     expect(wrapper.text()).toContain('去自由问答')
     expect(wrapper.find('a[href="#/ask"]').exists()).toBe(true)
+    expect(wrapper.emitted('apply')).toBeUndefined()
+  })
+
+  it('解析服务返回 500 时，用户可确认填入明确字段并保留品牌和原有资料', async () => {
+    mockedParse.mockRejectedValue(new ApiError('INTERNAL_ERROR', '服务内部错误', {}, 500))
+    const modelValue = { ...BLANK, selling_points: '原有卖点', languages: ['English'] }
+    const wrapper = mount(IntentFill, { props: { modelValue, catalog: CATALOG } })
+    await wrapper.get('input').setValue('我要卖一加蓝牙耳机到美国亚马逊')
+    await findButton(wrapper, '解析并填入').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('apply')).toBeUndefined()
+    await findButton(wrapper, '填入明确字段').trigger('click')
+    expect(wrapper.emitted('apply')).toEqual([[{
+      ...modelValue, product: '一加蓝牙耳机', market: '美国', platform: 'Amazon',
+    }, []]])
+  })
+
+  it('降级填表不解析询问句，也不覆盖不同的已有商品', async () => {
+    mockedParse.mockRejectedValue(new ApiError('INTERNAL_ERROR', '服务内部错误', {}, 500))
+    const wrapper = mount(IntentFill, { props: { modelValue: { ...BLANK, product: '保温杯' }, catalog: CATALOG } })
+    for (const sentence of ['我要卖一加蓝牙耳机到美国亚马逊吗？', '我要卖一加蓝牙耳机到美国亚马逊']) {
+      await wrapper.get('input').setValue(sentence)
+      await findButton(wrapper, '解析并填入').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('填入明确字段')
+    }
     expect(wrapper.emitted('apply')).toBeUndefined()
   })
 })

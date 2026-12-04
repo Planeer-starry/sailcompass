@@ -24,6 +24,7 @@ export interface ComparisonRequest {
 
 export interface ImportedCompetitor {
   product: Partial<Omit<ComparisonProduct, 'name'>> & { name?: string | null }
+  demo?: boolean
 }
 
 export interface AnalysisEvidence {

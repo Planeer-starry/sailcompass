@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -320,12 +321,180 @@ def normalize_extracted(raw: dict, url: str) -> dict:
 
 
 def extract_product(html: str, url: str, cfg=None) -> dict:
+    text_html = str(html or "")
+    structured = parse_structured_quote(text_html)
     messages = [
         {"role": "system", "content": load_prompt("competitor_extract")},
-        {"role": "user", "content": str(html or "")[:EXTRACT_HTML_LIMIT]},
+        {"role": "user", "content": text_html[:EXTRACT_HTML_LIMIT]},
     ]
     text = call_llm_messages(messages, temperature=0, cfg=cfg)
-    return normalize_extracted(parse_model_json(text), url)
+    product = normalize_extracted(parse_model_json(text), url)
+    if structured and _structured_matches(product, structured):
+        try:
+            product["quote"] = normalize_quote(
+                {"amount_minor": structured["amount_minor"], "currency": structured["currency"]}
+            )
+        except FieldValidationError:
+            product["quote"] = None
+    return product
+
+
+# ---------- 结构化报价预解析（M30：模型输入截断前解析公开结构化价格） ----------
+
+# JPY 无小数位；其余支持币种按两位小数定点换算
+_ZERO_DECIMAL_CURRENCIES = frozenset({"JPY"})
+_JSONLD_SCRIPT = re.compile(
+    r"<script\b[^>]*type\s*=\s*[\"']application/ld\+json[\"'][^>]*>(.*?)</script>",
+    re.IGNORECASE | re.DOTALL,
+)
+_META_TAG = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
+_ATTR = re.compile(r"([a-zA-Z:_-]+)\s*=\s*(\"([^\"]*)\"|'([^']*)'|([^\s\"'>]+))")
+_META_PRICE_KEYS = frozenset({"product:price:amount", "og:price:amount"})
+_META_CURRENCY_KEYS = frozenset({"product:price:currency", "og:price:currency"})
+
+
+def _type_names(value: object) -> set[str]:
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, list):
+        return {item for item in value if isinstance(item, str)}
+    return set()
+
+
+def _jsonld_products(html: str) -> list[dict]:
+    """收集全部 JSON-LD 中 @type 含 Product 的节点（@graph 展开一层列表嵌套）。"""
+    products: list[dict] = []
+    for block in _JSONLD_SCRIPT.findall(html or ""):
+        try:
+            data = json.loads(block.strip())
+        except (json.JSONDecodeError, ValueError):
+            continue
+        queue = list(data if isinstance(data, list) else [data])
+        while queue:
+            node = queue.pop(0)
+            if not isinstance(node, dict):
+                continue
+            graph = node.get("@graph")
+            if isinstance(graph, list):
+                queue.extend(item for item in graph if isinstance(item, dict))
+            if "Product" in _type_names(node.get("@type")):
+                products.append(node)
+    return products
+
+
+def _parse_money(price_text: object, currency: str) -> Optional[tuple[int, str]]:
+    """固定价文本 → (amount_minor, currency)；非固定数、负数、超精度返回 None。
+
+    JPY 无小数位（出现小数视为不可靠），其余支持币种两位小数；合法零值返回 (0, currency)。
+    """
+    if isinstance(price_text, bool) or not isinstance(price_text, (str, int, float)):
+        return None
+    text = str(price_text).strip().replace(",", "")
+    if not text:
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or value < 0:
+        return None
+    minor = value.scaleb(0 if currency in _ZERO_DECIMAL_CURRENCIES else 2)
+    if minor != minor.to_integral_value():
+        return None
+    return int(minor), currency
+
+
+def _fixed_offer_price(offers: object) -> Optional[tuple[int, str]]:
+    """从 offers 提取唯一固定售价；区间、划线占位、隐藏售价、坏币种或多变体不一致返回 None。
+
+    Offer.price 是 schema.org 定义的当前实际售价（可验证），优先于其内部 priceSpecification 划线价。
+    """
+    offer_list = [offers] if isinstance(offers, dict) else (offers if isinstance(offers, list) else [])
+    prices: set[tuple[int, str]] = set()
+    for offer in offer_list:
+        if not isinstance(offer, dict):
+            return None
+        type_names = _type_names(offer.get("@type"))
+        if "AggregateOffer" in type_names or "lowPrice" in offer or "highPrice" in offer:
+            return None
+        currency_raw = offer.get("priceCurrency")
+        currency = currency_raw.strip().upper() if isinstance(currency_raw, str) else ""
+        if currency not in CURRENCIES:
+            return None
+        price = _parse_money(offer.get("price"), currency)
+        if price is None:
+            return None
+        prices.add(price)
+    if len(prices) != 1:
+        return None
+    return next(iter(prices))
+
+
+def _meta_attrs(tag: str) -> dict[str, str]:
+    attrs: dict[str, str] = {}
+    for match in _ATTR.finditer(tag):
+        key = match.group(1).lower()
+        value = match.group(3) or match.group(4) or match.group(5) or ""
+        attrs[key] = value
+    return attrs
+
+
+def _meta_price(html: str) -> Optional[tuple[int, str]]:
+    """成对价格元标签（product:price:amount / og:price:amount + 对应 currency）。
+
+    页面级成对出现才可用：缺币种、币种不支持或金额不可解析返回 None。
+    """
+    amount = currency = None
+    for tag in _META_TAG.findall(html or ""):
+        attrs = _meta_attrs(tag)
+        key = attrs.get("property") or attrs.get("itemprop") or ""
+        content = attrs.get("content")
+        if key in _META_PRICE_KEYS and content is not None:
+            amount = content
+        elif key in _META_CURRENCY_KEYS and content is not None:
+            currency = content.strip().upper()
+    if amount is None or not currency or currency not in CURRENCIES:
+        return None
+    return _parse_money(amount, currency)
+
+
+def parse_structured_quote(html: str) -> Optional[dict]:
+    """模型输入截断前，从安全抓取器的完整响应解析公开结构化价格。
+
+    JSON-LD Product.offers 优先，无有效 JSON-LD 报价时用成对价格元标签兜底。
+    只在能唯一确定同一商品同一变体的固定实际售价时返回
+    {"amount_minor", "currency", "name"}；区间价、划线价、券后条件价、变体未确定、
+    隐藏售价或未支持币种一律返回 None（quote: null，不猜测）。
+    """
+    source = html or ""
+    candidates: list[tuple[int, str]] = []
+    name = ""
+    for node in _jsonld_products(source):
+        product_name = node.get("name")
+        if isinstance(product_name, str) and product_name.strip():
+            name = product_name.strip()
+        price = _fixed_offer_price(node.get("offers"))
+        if price is None:
+            return None
+        candidates.append(price)
+    if candidates:
+        if len(set(candidates)) != 1:
+            return None
+        amount_minor, currency = candidates[0]
+        return {"amount_minor": amount_minor, "currency": currency, "name": name}
+    meta_price = _meta_price(source)
+    if meta_price is None:
+        return None
+    return {"amount_minor": meta_price[0], "currency": meta_price[1], "name": ""}
+
+
+def _structured_matches(product: dict, structured: dict) -> bool:
+    """结构化报价须指向同一商品：JSON-LD 带商品名时与模型抽取名归一化一致（任一方未知则兼容）。"""
+    name = structured.get("name")
+    if not name:
+        return True
+    extracted = str(product.get("name") or "").strip().casefold()
+    return extracted == name.strip().casefold()
 
 
 def analysis_messages(own: dict, competitors: list[dict], report_context: dict | None = None):

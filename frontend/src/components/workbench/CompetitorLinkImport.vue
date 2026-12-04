@@ -1,13 +1,13 @@
 <template>
   <section class="link-import bento-inset" :aria-labelledby="`${fieldId}-heading`">
     <h3 :id="`${fieldId}-heading`"><AppIcon name="link" /> 从链接导入</h3>
-    <p class="import-hint">贴入公开商品页链接，核对识别结果后再填入。</p>
+    <p class="import-hint">粘贴公开商品页链接，导入后可核对名称、报价、规格与卖点。</p>
     <div class="import-controls">
       <input
         class="field-control"
         :id="fieldId"
         type="url"
-        aria-label="竞品商品链接"
+        :aria-label="own ? '自家商品链接' : '竞品商品链接'"
         placeholder="https://…"
         maxlength="2048"
         :value="product.source"
@@ -28,7 +28,11 @@
     <fieldset v-if="preview" class="import-preview bento-inset">
       <legend class="visually-hidden">核对导入资料</legend>
       <strong aria-hidden="true">核对导入资料</strong>
-      <p>已填写的字段默认保留，勾选后才覆盖。</p>
+      <p>{{ demo ? '当前是演示资料。' : '' }}已填写的字段默认保留，勾选后才覆盖。</p>
+      <p v-if="!preview.price">
+        未获取到可核实的报价，可手动填写。
+        <a :href="importedUrl" target="_blank" rel="noopener noreferrer">查看商品原页</a>
+      </p>
       <label v-for="choice in choices" :key="choice.key">
         <input v-model="selected" type="checkbox" :value="choice.key" />
         <span>
@@ -53,7 +57,7 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import { competitorRequestError, importCompetitor } from '@/api/endpoints/competitors'
 import { formatPrice, priceInMinorUnits, quoteToDraft, sourceUrl, type ImportPatch, type ProductDraft } from '@/data/competitorProducts'
 
-const props = defineProps<{ product: ProductDraft; sourceError?: string }>()
+const props = defineProps<{ product: ProductDraft; own?: boolean; sourceError?: string }>()
 const emit = defineEmits<{
   updateSource: [value: string]
   apply: [patch: ImportPatch]
@@ -65,6 +69,7 @@ const error = ref('')
 const notice = ref('')
 const preview = ref<ImportPatch | null>(null)
 const importedUrl = ref('')
+const demo = ref(false)
 let request: AbortController | undefined
 
 const importFields = [
@@ -106,6 +111,7 @@ function discardPreview(): void {
   preview.value = null
   selected.value = []
   importedUrl.value = ''
+  demo.value = false
 }
 
 function cancelRequest(): void {
@@ -144,6 +150,7 @@ async function startImport(): Promise<void> {
     if (request !== controller || url !== sourceUrl(props.product.source)) return
     const record = response?.product
     if (!record) throw new Error('Missing product')
+    demo.value = response.demo === true
     preview.value = {
       name: recognisedText(record.name, 100),
       specs: recognisedText(record.specs, 240),
@@ -180,8 +187,12 @@ function apply(): void {
     patch.currency = record.currency
   }
   emit('apply', patch)
+  const appliedDemo = demo.value
+  const needsPrice = !record.price && !props.product.price.trim()
   discardPreview()
-  notice.value = '资料已填入，可以继续核对和编辑。'
+  notice.value = appliedDemo ? '已填入演示资料，请核对实际商品信息。'
+    : needsPrice ? '已填入所选资料。报价未获取，请核对商品原页后手动填写。'
+      : '资料已填入，可以继续核对和编辑。'
 }
 
 onUnmounted(cancelRequest)

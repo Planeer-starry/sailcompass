@@ -14,6 +14,7 @@ export function translate(
   terms?: string,
   market?: string,
   platform?: string,
+  signal?: AbortSignal,
 ): Promise<TranslateResult> {
   return post<TranslateResult>('/api/v1/translate', {
     text,
@@ -22,5 +23,5 @@ export function translate(
     terms: terms ?? '',
     market: market ?? '',
     platform: platform ?? '',
-  })
+  }, { signal })
 }

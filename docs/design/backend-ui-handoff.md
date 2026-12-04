@@ -22,6 +22,7 @@
 | 近期动态与报告模块 | `GET /api/v1/dashboard/activity?limit=2`、`GET /api/v1/tasks?limit=12`、`GET /api/v1/tasks/{task_id}` | 首页动态取 2 条，动态详情页每次取 20 条并使用 `next_cursor`。产品分析、市场洞察、Listing 优化和合规检测复用报告列表和详情。 |
 | 搜索、通知与套餐 | `GET /api/v1/search?q=…&limit=8`、`GET /api/v1/notifications?limit=8`、`PATCH /api/v1/notifications/{notification_id}/read`、`GET /api/v1/plans`、`POST /api/v1/plans/upgrade-requests` | 搜索返回 `{results}`，通知返回 `{items,unread_count}`，标记已读提交 `{read:true}`。套餐申请提交 `{plan_id}`，同账号同套餐的在途请求返回同一申请号。 |
 | 小罗盘问答 | `POST /api/v1/ask` | 请求 `{question,history}`，历史最多 6 条。返回 `{answer,demo}`。 |
+| 一句话填表 | `POST /api/v1/intent/parse` | 请求 `{text}`，限 200 字。非空解析字段和 `inferred` 指明可填内容与推断字段。真实模式 500 修复见下文。 |
 | 拍照识别 | `POST /api/v1/images/analyze`、`POST /api/v1/images/analyze-table`、`POST /api/v1/translate/ocr`、`POST /api/v1/certificates/recognize` | 商品图、表格、文档使用 JPG/PNG，证书另支持 PDF。上传上限为 20 MiB。各入口分别返回商品字段、`products`、`text` 或 `fields`；识别结果由用户核对确认。 |
 | 报告流和成本 | `GET /api/v1/tasks/{task_id}/stream`、`GET /api/v1/tasks/{task_id}/usage` | 报告流发出 `status`、`section_delta`、`section`、`done`。成本按币种传 `amount_micros`，未知 token 用 `null`，未计价调用计入 `unpriced_calls`。 |
 | 竞品分析与品牌 Agent | `POST /api/v1/competitors/import`、`POST /api/v1/competitors/compare`、`POST /api/v1/agents/brand-operations/plan` | 竞品导入提交 `{url}`。竞品分析及品牌方案支持 JSON 或 SSE，增量分别为 `summary_delta` 和 `plan_delta`，增量为 `{text}`，`done` 携带完整的业务 JSON。 |
@@ -40,6 +41,34 @@
 2. **证书官方来源接入。** 已注册的查询目前回退到 `unverified`、`unknown`、`record:null`、`sources:[]`。登录用户即使收到 `demo:false`，也须依据 `match`、`validity` 和证据判断状态。请先接入有授权的官方来源，再启用确定结论。联调时统一报告上下文和查询记录的归属校验，包括访客引用私有报告、过期会话和复核引用不同证书的查询记录。
 3. **真实销量数据。** 演示版已注册。待接入有授权的成交样本后，再返回可回查的 `sources` 和有依据的 `estimate`。只有搜索热度或榜单等市场信号时保留 `estimate:null`。真实模式的预测起止日期以目标市场本地日期为准，当前演示实现使用 UTC+8。真实连接器不可用时按下文约定处理。
 4. **首页和草稿。** 入场等待浏览器完成加载并有连续可见帧，右上角的重播按钮走同一浏览器流程，遵循系统「减少动态效果」设置。识图提示、按钮、卡片和弹窗的动画由前端实现。草稿继续使用当前浏览器存储，用户提交后才走现有 `POST /api/v1/tasks`。这两项无需新增 HTTP 接口。
+
+### 一句话填表的真实模型解析修复（码道）
+
+本地服务日志已确认 `POST /api/v1/intent/parse` 的 500 源于 `backend/app/domain/intent.py` 的 `_normalize()` 引用了未定义的 `_clean_str`。同一文件的模型调用异常和无法解析 JSON 分支还引用了未定义的 `_empty_result`。演示路径走规则解析，单测只覆盖演示路径时不会察觉这两处缺失。
+
+在现有领域模块恢复以下两个函数。保持路由及返回字段，继续使用现有品类、平台、市场与语言枚举检查。`note` 沿用 `FAIL_NOTE`，异常信息及供应商凭据不得返回浏览器。
+
+```python
+def _clean_str(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _empty_result(note: str) -> dict:
+    return {
+        "intent": "consult",
+        "product": "",
+        "category": "",
+        "platform": "",
+        "market": "",
+        "languages": [],
+        "selling_points": "",
+        "params": "",
+        "note": note,
+        "inferred": [],
+    }
+```
+
+验收时在非演示请求中模拟模型返回 JSON，输入「我要卖一加蓝牙耳机到美国亚马逊」，确认返回 `generate`、商品名「一加蓝牙耳机」、`Amazon` 和「美国」。分别覆盖模型异常、模型返回无效 JSON、字段含非字符串以及前后空白，验证可控返回与字段清洗。演示模式和 200 字校验保持通过。前端遇到 5xx 或网络错误时，可依据已有目录和句子明确表达的商品、目标市场和平台，经用户点击确认后只补填空白字段。
 
 ### 联调验收
 
@@ -125,7 +154,7 @@
 
 ## P1 竞品链接导入接口
 
-前后端已注册 `POST /api/v1/competitors/import`。用户核对并应用后，导入的资料才会进入表单。前端调用见 [competitors.ts](../../frontend/src/api/endpoints/competitors.ts)。
+自家商品和竞品共用已注册的 `POST /api/v1/competitors/import`。用户核对并应用后，导入的资料才会进入表单。前端调用见 [competitors.ts](../../frontend/src/api/endpoints/competitors.ts)。
 
 | 项目 | 接口约定 |
 | --- | --- |
@@ -136,6 +165,19 @@
 服务端只读取公开商品资料。限制网络请求至可访问的公网目标，对重定向应用同样的目标校验，并设置请求时限和响应大小约束。无需传递用户会话或向前端返回整段网页。商品页内容作为待提取数据处理。
 
 提取优先使用网页公开的结构化商品资料。价格绑定页面明确的商品变体、币种与可见报价。价格区间、规格不明或无法核实的字段保留为空。导入失败时前端保留已有资料并允许手动录入。
+
+### 报价提取修复（码道）
+
+当前后端把 HTML 最前面的 60,000 字符交给模型抽取。页面后部或只在公开商品数据中提供的有效报价可能遗漏。按以下约定补齐既有导入接口。
+
+1. 从安全抓取器已返回的完整响应中，在模型输入截断前解析公开 JSON-LD `Product.offers` 和成对的商品价格元标签。可可靠定位时也可提取当前变体的可见实际售价。结构化字段需指向同一商品和同一变体。
+2. 只接受可核实的固定售价和明确币种，按十进制定点转换至 `amount_minor`，区分 JPY 无小数和其余支持币种两位小数。结构化价格来源冲突时以可验证的当前实际售价为准。对区间、划线价、券后条件价、变体未确定、隐藏售价或不支持的币种返回 `quote: null`。
+3. 保留现有返回字段和安全抓取边界。报价缺失时仍返回已识别的其他字段。演示数据继续返回 `demo: true`，前端会标记为演示资料。
+4. 使用离线 HTML 固定样例验收，包括价格落在字符截断点之后、正常固定报价、JPY、合法零值、多个变体不同价、仅价格区间、价格动态隐藏和未识别币种。有效报价应能在两个导入入口的核对预览中勾选，并填写金额与币种。
+
+### 商品中英对照
+
+竞品对比的商品卡片调用既有 `POST /api/v1/translate`。请求使用 `doc_type: "商品资料"`、`languages: ["English"]`，原文只包含已填写的商品名称、核心规格与主要卖点，要求保留品牌、型号、数字及单位。英文段以二级标题 `English` 起始，其下用三级标题 `中文对照` 标注中文段。两段用于查看对照，表单原文、报价、来源和对比提交值均使用现有数据。若返回演示数据或缺少一侧译文，显示相应提示。
 
 ## P1 竞品对比与 AI 分析接口
 

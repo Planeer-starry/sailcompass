@@ -145,6 +145,25 @@ def _split_points_params(selling_points: str, params: str):
     return "，".join(keep).strip("，"), _merge_params(params, move)
 
 
+def _clean_str(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _empty_result(note: str) -> dict:
+    return {
+        "intent": "consult",
+        "product": "",
+        "category": "",
+        "platform": "",
+        "market": "",
+        "languages": [],
+        "selling_points": "",
+        "params": "",
+        "note": note,
+        "inferred": [],
+    }
+
+
 def _normalize(data: dict) -> dict:
     """字段规整：枚举精确匹配，匹配不上留空，绝不猜测"""
     intent = _clean_str(data.get("intent"))
