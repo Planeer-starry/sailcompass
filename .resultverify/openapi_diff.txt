@@ -1,0 +1,31 @@
+diff --git a/backend/app/api/v1/schemas.py b/backend/app/api/v1/schemas.py
+index 3f446e1..42a762c 100644
+--- a/backend/app/api/v1/schemas.py
++++ b/backend/app/api/v1/schemas.py
+@@ -338,7 +338,11 @@ class TaskDetailData(BaseModel):
+     info: dict
+     opportunity_score: int | None
+     opportunity_recommendation: str
+-    sections: dict[str, str]
++    # M28（C-OPENAPI@1）：v2 任务为四段（product/insight/listing/compliance，无 quality），
++    # v1 任务另含 quality 段
++    sections: dict[str, str] = Field(
++        description="段落正文：v2 任务为 product/insight/listing/compliance 四段（M28 起 v2 流程无 quality 段）；v1 任务为 product 空段占位 + insight/listing/compliance/quality 五段",
++    )
+     needs_review: list[str]
+     compliance_rows: list[dict]
+     demo: bool
+diff --git a/docs/api/openapi.json b/docs/api/openapi.json
+index 5b5c968..06a614c 100644
+--- a/docs/api/openapi.json
++++ b/docs/api/openapi.json
+@@ -4795,7 +4795,8 @@
+               "type": "string"
+             },
+             "type": "object",
+-            "title": "Sections"
++            "title": "Sections",
++            "description": "段落正文：v2 任务为 product/insight/listing/compliance 四段（M28 起 v2 流程无 quality 段）；v1 任务为 product 空段占位 + insight/listing/compliance/quality 五段"
+           },
+           "needs_review": {
+             "items": {

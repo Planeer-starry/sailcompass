@@ -9,7 +9,7 @@ from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
 from ..storage.repository import get_repository
 from . import tools
-from .compliance import compliance_markdown
+from .compliance import SECTION_NAMES, compliance_markdown
 from .opportunity import demo_opportunity_score
 from .report_stream import PREVIEW_KEY, ReportPreview
 from .rules import active_ruleset
@@ -27,15 +27,15 @@ STAGE_PREREQUISITES: dict[str, tuple[str, ...]] = {
     "quality": ("insight", "listing", "compliance"),
 }
 
-# M24a 工作流 v2：新增 product 首段，五段顺序执行；前置表与阶段列表按版本配套
-PIPELINE_STAGES_V2: tuple[str, ...] = ("product", "insight", "listing", "compliance", "quality")
+# M24a 工作流 v2：product 首段；M28 起 v2 收窄为四段，quality 段删除——
+# 交叉质检职责由 M27 合规末段核验（质检结论小节）承接；前置表与阶段列表按版本配套
+PIPELINE_STAGES_V2: tuple[str, ...] = ("product", "insight", "listing", "compliance")
 
 STAGE_PREREQUISITES_V2: dict[str, tuple[str, ...]] = {
     "product": (),
     "insight": ("product",),
     "listing": ("product", "insight"),
     "compliance": ("product", "insight", "listing"),
-    "quality": ("product", "insight", "listing", "compliance"),
 }
 
 # M27：重试重算这前三段任一后，已核验结论（compliance_review.state=="current"）失效——任务完成时置 stale
@@ -43,8 +43,13 @@ REVIEW_STALE_STAGES: tuple[str, ...] = ("product", "insight", "listing")
 
 
 def stages_for(workflow_version: int) -> tuple[str, ...]:
-    """按任务版本选择阶段列表：v2 为五段（product 首段），其余版本沿用旧四段。"""
+    """按任务版本选择阶段列表：v2 为四段（product 首段、无 quality），其余版本沿用旧四段。"""
     return PIPELINE_STAGES_V2 if workflow_version == 2 else PIPELINE_STAGES
+
+
+def snapshot_sections_for(workflow_version: int) -> tuple[str, ...]:
+    """按任务版本选择快照段集：v2 四段（不含 quality），其余沿用 SECTION_NAMES（v1 四段）。"""
+    return PIPELINE_STAGES_V2 if workflow_version == 2 else SECTION_NAMES
 
 
 class MissingPrerequisiteError(RuntimeError):
@@ -69,10 +74,11 @@ def has_result(task: dict, section: str) -> bool:
 
 
 def write_compliance_snapshot(task_id: str, rules_version: int = 0, checks: dict | None = None) -> None:
-    """合规结果落库后追加一条不可变快照，记录当时的四段版本、合规行与该次体检使用的规则集版本；
+    """合规结果落库后追加一条不可变快照，记录当时的段落版本集（按任务版本选段集）、合规行与该次体检使用的规则集版本；
     v2 初次核验时附带三检查（checks），v1/重试路径不传保持现状。"""
     repo = get_repository()
-    section_versions = {section: repo.get_current_version(task_id, section) for section in PIPELINE_STAGES}
+    version = int((task_manager.get_task(task_id) or {}).get("workflow_version", 1))
+    section_versions = {section: repo.get_current_version(task_id, section) for section in snapshot_sections_for(version)}
     repo.add_compliance_snapshot(
         task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=rules_version, checks=checks
     )
@@ -149,14 +155,21 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
                         if isinstance(check, dict)
                     },
                 }
-        steps = [
-            ("insight", {"insight": data.get("insight", "")}),
-            ("listing", {"listing": data.get("listing", "")}),
-            ("compliance", compliance_patch),
-            ("quality", {"quality": data.get("quality", "")}),
-        ]
         if version == 2:
-            steps.insert(0, ("product", {"product": data.get("product", "")}))
+            # M28：v2 四段（product/insight/listing/compliance），不含 quality patch——交叉质检并入合规末段核验
+            steps = [
+                ("product", {"product": data.get("product", "")}),
+                ("insight", {"insight": data.get("insight", "")}),
+                ("listing", {"listing": data.get("listing", "")}),
+                ("compliance", compliance_patch),
+            ]
+        else:
+            steps = [
+                ("insight", {"insight": data.get("insight", "")}),
+                ("listing", {"listing": data.get("listing", "")}),
+                ("compliance", compliance_patch),
+                ("quality", {"quality": data.get("quality", "")}),
+            ]
         for index, (stage, patch) in enumerate(steps):
             if index < start_idx:
                 continue
@@ -164,7 +177,10 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
             task_manager.update_task(task_id, stage=stage, progress=index + 1, **{PREVIEW_KEY: None})
             first_content = patch.get(stage, "")
             if stage == "compliance":
-                first_content = compliance_markdown(first_content)
+                # M28：v2 初次核验时 compliance 版本记录带质检结论小节；v1 checks=None 输出逐字符不变
+                review_checks = compliance_patch.get("compliance_review", {}).get("checks") \
+                    if isinstance(compliance_patch.get("compliance_review"), dict) else None
+                first_content = compliance_markdown(first_content, checks=review_checks or None)
             if DEMO_STEP_SECONDS and first_content:
                 for part in (first_content[:len(first_content) // 2], first_content):
                     task_manager.append_result(task_id, **{PREVIEW_KEY: {
@@ -177,9 +193,7 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
             task_manager.add_revision(task_id, stage, first_content, "首次直出", version=1)
             if stage == "compliance":
                 # M27：v2 初次核验时快照透传三检查（与真实路径一致，R1 三个检查对应快照 section_versions）
-                snapshot_checks = compliance_patch.get("compliance_review", {}).get("checks") \
-                    if isinstance(compliance_patch.get("compliance_review"), dict) else None
-                write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=snapshot_checks)
+                write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=review_checks)
         if task.get("opportunity_score") is None:
             scored = demo_opportunity_score(data.get("insight", ""))
             task_manager.update_task(
@@ -290,7 +304,10 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
                 task_manager.append_result(task_id, compliance=rows, compliance_raw=raw)
                 task_manager.set_section_time(task_id, "compliance")
                 task_manager.set_current_version(task_id, "compliance", 1)
-                task_manager.add_revision(task_id, "compliance", compliance_markdown(rows), "首次直出", version=1)
+                # M28：v2 初次生成时版本记录带质检结论小节（与详情正文一致）；v1 checks=None 输出逐字符不变
+                task_manager.add_revision(
+                    task_id, "compliance", compliance_markdown(rows, checks=review_checks or None), "首次直出", version=1
+                )
                 write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=review_checks)
                 if review_checks is not None:
                     task_manager.update_task(task_id, compliance_review={"state": "current", "checks": review_checks})

@@ -54,9 +54,7 @@ COMPLIANCE_FIELDS = ("item", "risk_level", "basis", "action", "need_verify", "ac
 RISKY_LEVELS = ("红", "黄")
 PENDING_STATUS = "待处理"
 LOGGER = logging.getLogger(__name__)
-# M27：recheck 快照的段版本集合（四段），与 domain/compliance.SECTION_NAMES 同值；
-# storage 不 import domain，独立定义既有惯例（同 _BUSINESS_TZ）
-_RECHECK_SNAPSHOT_SECTIONS = ("insight", "listing", "compliance", "quality")
+
 
 
 class DuplicateSkillImportError(Exception):
@@ -149,9 +147,10 @@ class TaskRepository(Protocol):
 
     def get_compliance_snapshot(self, task_id: str, versions: dict) -> Optional[dict]: ...
 
-    # M27：recheck 组合提交（合规行 + 段时间 + 快照 + review + 清标记，单锁/单 session 原子）
+    # M27：recheck 组合提交（合规行 + 段时间 + 快照 + review + 清标记，单锁/单 session 原子）；
+    # M28：快照段集 section_versions 由调用方按任务版本组装（storage 不 import domain 既有约束保持）
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict) -> None: ...
+                                  ruleset_version: int, review: dict, section_versions: dict) -> None: ...
 
     def list_compliance_rules(self) -> list[dict]: ...
 
@@ -1306,10 +1305,11 @@ class MemoryRepository:
         return copy.deepcopy(max(candidates, key=lambda snap: (snap["created_at"], snap["id"])))
 
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict) -> None:
+                                  ruleset_version: int, review: dict, section_versions: dict) -> None:
         """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
 
-        整个序列在同一把任务锁内完成（内存顺序原子），任一步异常即中断，不产生部分提交。
+        整个序列在同一把任务锁内完成（内存顺序原子），任一步异常即中断，不产生部分提交；
+        M28：快照段集 section_versions 由调用方按任务版本组装后传入。
         """
         with self._lock:
             task = self._tasks.get(task_id)
@@ -1317,10 +1317,6 @@ class MemoryRepository:
                 return
             self.append_result(task_id, compliance=rows, compliance_raw=raw)
             self.set_section_time(task_id, "compliance")
-            section_versions = {
-                section: self.get_current_version(task_id, section)
-                for section in _RECHECK_SNAPSHOT_SECTIONS
-            }
             self.add_compliance_snapshot(
                 task_id, section_versions, self.get_compliance_rows(task_id),
                 rules_version=ruleset_version, checks=checks,
@@ -2530,11 +2526,11 @@ class SqlRepository:
             return snap
 
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict) -> None:
+                                  ruleset_version: int, review: dict, section_versions: dict) -> None:
         """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
 
         全部写入在同一 session（单事务）内完成，任一步失败整体回滚，
-        review/快照/合规行三者均不落库。
+        review/快照/合规行三者均不落库；M28：快照段集 section_versions 由调用方按任务版本组装后传入。
         """
         with self._session() as session:
             task = session.get(Task, task_id)
@@ -2544,10 +2540,6 @@ class SqlRepository:
             self._apply_append(session, task, "compliance_raw", raw)
             session.flush()  # 重写的合规行在本事务内可见，供快照读取落库后合规行
             self._ensure_section_row(session, task_id, "compliance").updated_at = time.time()
-            section_versions = {
-                section: self._current_version(session, task_id, section)
-                for section in _RECHECK_SNAPSHOT_SECTIONS
-            }
             session.add(_build_snapshot(
                 task_id, section_versions, _compliance_rows_in_session(session, task_id),
                 ruleset_version, checks,

@@ -29,6 +29,9 @@ INFO = {
 
 FULL_V1 = {"insight": 1, "listing": 1, "compliance": 1, "quality": 1}
 
+# M28（C-V2-STAGES@1）：v2 任务快照段集为四新段（不含 quality），与 snapshot_sections_for(2) 一致
+FULL_V2 = {"product": 1, "insight": 1, "listing": 1, "compliance": 1}
+
 
 def _row(item: str, risk: str = "红", status: str = "待处理") -> dict:
     return {
@@ -142,7 +145,8 @@ def test_demo_pipeline_writes_compliance_snapshot(monkeypatch) -> None:
     snaps = repo.list_compliance_snapshots(task_id)
     assert len(snaps) == 1
     assert snaps[0]["task_id"] == task_id
-    assert snaps[0]["section_versions"] == FULL_V1
+    # M28（C-TEST-ADAPT@1）：demo 任务默认 v2，快照段集按任务版本为四新段
+    assert snaps[0]["section_versions"] == FULL_V2
     assert snaps[0]["rows"], "演示流水线应写入非空合规行快照"
 
 
@@ -161,5 +165,6 @@ def test_recheck_appends_one_more_snapshot(monkeypatch) -> None:
     snaps = repo.list_compliance_snapshots(task_id)
     assert len(snaps) == before + 1
     latest = snaps[-1]
-    assert latest["section_versions"] == FULL_V1
+    # M28（C-TEST-ADAPT@1）：v2 recheck 快照段集为四新段（写入端与查询端共用 snapshot_sections_for）
+    assert latest["section_versions"] == FULL_V2
     assert latest["rows"], "重跑合规后应写入非空合规行快照"

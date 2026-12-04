@@ -9,9 +9,28 @@ from .rules import active_ruleset
 
 SECTION_NAMES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
 
+# M28：质检结论小节的三检查状态中文标签（英文键、中文值既有惯例）
+_CHECK_STATUS_LABELS: dict[str, str] = {
+    "pass": "未发现风险",
+    "risk": "发现风险",
+    "manual_review": "需人工核验",
+}
 
-def compliance_markdown(rows: list) -> str:
-    """把合规风险清单转成 Markdown 表格：直出存档与历史查看共用（不依赖前端）"""
+# M28：质检结论小节的段名中文映射（三检查只覆盖前三段）
+_CHECK_SECTION_NAMES: dict[str, str] = {
+    "product": "产品分析",
+    "insight": "市场洞察",
+    "listing": "上架文案",
+}
+
+
+def compliance_markdown(rows: list, checks: dict | None = None) -> str:
+    """把合规风险清单转成 Markdown 表格：直出存档与历史查看共用（不依赖前端）。
+
+    M28：checks 为三检查 dict 时在表格后追加「质检结论（合规末段核验）」小节——
+    每段一行状态汇总（status 中文标签 + summary），status=risk 的段追加矛盾提示行；
+    checks 为空（None/{}）时输出与不带 checks 参数逐字符一致（v1 全部调用点不变）。
+    """
     header = "| 风险项 | 风险等级 | 依据 | 整改建议 | 需人工核实 | 处理状态 |\n|---|---|---|---|---|---|"
     lines = [header]
     for row in rows or []:
@@ -20,7 +39,21 @@ def compliance_markdown(rows: list) -> str:
             row.get("action", ""), row.get("need_verify", ""), row.get("action_status", "待处理"),
         ]
         lines.append("| " + " | ".join(str(cell).replace("|", "｜") for cell in cells) + " |")
-    return "\n".join(lines)
+    markdown = "\n".join(lines)
+    if not checks:
+        return markdown
+    summary_lines = []
+    for section, check in checks.items():
+        if not isinstance(check, dict):
+            continue
+        status = str(check.get("status", ""))
+        label = _CHECK_STATUS_LABELS.get(status, status)
+        summary = str(check.get("summary", "") or "")
+        name = _CHECK_SECTION_NAMES.get(str(section), str(section))
+        summary_lines.append(f"- {name}：{label}——{summary}")
+        if status == "risk":
+            summary_lines.append("  - 矛盾提示：该段核验发现风险，见上表相关风险项")
+    return markdown + "\n\n## 质检结论（合规末段核验）\n" + "\n".join(summary_lines)
 
 
 def _row_key(item: str, basis: str) -> str:
@@ -52,6 +85,9 @@ def _carry_row_statuses(rows: list, old_status_map: dict) -> tuple[list, list]:
 
 def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
     """重跑合规体检：按 row_key 保留旧处理状态，新增/变化的行回「待处理」并清 needs_review。"""
+    # M28：函数内导入避免模块级循环依赖（pipeline 顶部 import 本模块）
+    from .pipeline import snapshot_sections_for
+
     repo = get_repository()
     task = repo.get_task(task_id)
     if task is None:
@@ -104,7 +140,14 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
             if isinstance(checks.get(section), dict):
                 checks[section]["version"] = v_after[section]
         review = {"state": "current", "checks": checks}
-        repo.commit_compliance_recheck(task_id, final_rows, raw, checks, ruleset["version"], review)
+        # M28：recheck 快照段集按任务版本选择（v2 四段不含 quality）；调用方组装，storage 不 import domain
+        section_versions = {
+            section: repo.get_current_version(task_id, section)
+            for section in snapshot_sections_for(int(task.get("workflow_version", 1)))
+        }
+        repo.commit_compliance_recheck(
+            task_id, final_rows, raw, checks, ruleset["version"], review, section_versions
+        )
         return {"rows": repo.get_compliance_rows(task_id), "preserved": preserved}
     if not result.get("insight") or not result.get("listing"):
         return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算合规"}

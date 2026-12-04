@@ -35,6 +35,8 @@ def _seed_task(
     error: str = "",
 ) -> str:
     task_id = task_manager.create_task()
+    # M28（C-TEST-ADAPT@1）：段序列断言为旧四段语义（含 quality），种子显式降级 v1
+    task_manager.update_task(task_id, workflow_version=1)
     task_manager.append_result(
         task_id,
         insight=insight,

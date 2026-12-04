@@ -1,4 +1,8 @@
-"""演示模式 golden 测试：40 市场 + 「帮我推荐」全量跑通四段，并对美国/316 保温杯留快照"""
+"""演示模式 golden 测试：40 市场 + 「帮我推荐」全量跑通四段，并对美国/316 保温杯留快照
+
+M28（C-TEST-ADAPT@1）：golden 断言旧四段语义（insight/listing/compliance/quality，
+us_316 快照不漂移），/api/generate 创建任务后、演示流水线执行前显式降级 v1。
+"""
 from __future__ import annotations
 
 import json
@@ -8,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.domain import intent
+from app.storage import memory as task_manager
 
 PRODUCT = "316 不锈钢保温杯"
 ASK_MARKET = "帮我推荐"
@@ -15,6 +20,20 @@ SECTIONS = ("insight", "listing", "compliance", "quality")
 POLL_INTERVAL_SECONDS = 0.2
 POLL_LIMIT = 300
 SNAPSHOT_DIR = Path(__file__).resolve().parent / "snapshots"
+
+
+@pytest.fixture(autouse=True)
+def _golden_runs_as_v1(monkeypatch):
+    """golden 是 v1 语义（旧四段 + quality 段）：旧 /api 入口的演示流水线执行前降级 v1。"""
+    from app.api.v1 import tasks as legacy_tasks
+
+    real_run_demo = legacy_tasks.run_demo_pipeline
+
+    def run_v1_demo(task_id):
+        task_manager.update_task(task_id, workflow_version=1)
+        return real_run_demo(task_id)
+
+    monkeypatch.setattr(legacy_tasks, "run_demo_pipeline", run_v1_demo)
 
 
 def _run_to_done(client, market: str) -> dict:

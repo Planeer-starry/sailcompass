@@ -127,6 +127,8 @@ def test_recheck_quality_business_clears_needs_review() -> None:
         {"insight": "洞察", "listing": "文案", "quality": "旧质检"},
         needs_review=["quality", "compliance"],
     )
+    # M28（C-TEST-ADAPT@1）：quality 重算是 v1 语义，种子显式降级保持旧行为断言
+    task_manager.update_task(task_id, workflow_version=1)
     task_manager.add_revision(task_id, "quality", "旧质检", "首次直出", version=1)
 
     payload = recheck_quality_business(task_id, demo=True)
@@ -141,6 +143,8 @@ def test_recheck_quality_business_clears_needs_review() -> None:
 
 def test_recheck_quality_business_requires_first_two_sections() -> None:
     task_id = _make_task({"quality": "旧质检"})
+    # M28（C-TEST-ADAPT@1）：「前两段未生成」是 v1 语义校验，种子显式降级保持原断言
+    task_manager.update_task(task_id, workflow_version=1)
 
     payload = recheck_quality_business(task_id, demo=True)
 

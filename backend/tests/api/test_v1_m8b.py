@@ -146,7 +146,8 @@ def _parse_events(body: str) -> list[tuple[str, dict]]:
 
 def test_retry_defaults_to_failed_stage(client):
     task_id = _create(client)
-    task_manager.update_task(task_id, failed_stage="quality")
+    # M28（C-TEST-ADAPT@1）：failed_stage=quality 恢复是 v1 语义（v2 无 quality 段），种子显式降级
+    task_manager.update_task(task_id, workflow_version=1, failed_stage="quality")
 
     resp = client.post(f"/api/v1/tasks/{task_id}/retry")
 
@@ -181,7 +182,7 @@ def test_retry_after_insight_failure_restarts_from_insight(client, monkeypatch):
     # M24a：v2 任务首段 product 先成功落库（spy 经 set_section_time 记录），insight 段失败
     assert spy.written == ["product", "insight"]
     assert not any(
-        task["result"].get(section) for section in ("insight", "listing", "compliance", "quality")
+        task["result"].get(section) for section in ("insight", "listing", "compliance")
     )
 
     spy.fail_section = None
@@ -189,11 +190,14 @@ def test_retry_after_insight_failure_restarts_from_insight(client, monkeypatch):
     resp = client.post(f"/api/v1/tasks/{task_id}/retry")
 
     assert resp.json()["from_stage"] == "insight"
-    assert spy.written == ["insight", "listing", "compliance", "quality"]
+    # M28：v2 重试只写 insight/listing/compliance 三段，不再执行 quality 段
+    assert spy.written == ["insight", "listing", "compliance"]
     assert _task(task_id)["status"] == "done"
     detail = client.get(f"/api/v1/tasks/{task_id}").json()["task"]
     assert detail["sections"]["insight"] and detail["sections"]["listing"]
-    assert detail["sections"]["quality"]
+    assert detail["sections"]["compliance"]
+    # M28：v2 详情无 quality 键
+    assert "quality" not in detail["sections"]
 
 
 # ---------- R1/R3：listing 失败后恢复，前置段正文/版本/时间/追问不变 ----------
@@ -222,32 +226,28 @@ def test_retry_after_listing_failure_preserves_insight_snapshot(client, monkeypa
     resp = client.post(f"/api/v1/tasks/{task_id}/retry")
 
     assert resp.json()["from_stage"] == "listing"
-    assert spy.written == ["listing", "compliance", "quality"]
+    # M28：v2 重试只写 listing/compliance 两段（quality 段已删除）
+    assert spy.written == ["listing", "compliance"]
     assert _task(task_id)["status"] == "done"
     assert _snapshot(task_id, "insight") == before
     assert task_manager.get_chat_history(task_id, "insight") == before_chat
 
 
-@pytest.mark.parametrize(
-    "fail_section, preserved, rerun",
-    [
-        ("compliance", ("insight", "listing"), ["compliance", "quality"]),
-        ("quality", ("insight", "listing", "compliance"), ["quality"]),
-    ],
-)
-def test_retry_after_section_failure_keeps_previous_sections(client, monkeypatch, fail_section, preserved, rerun):
+def test_retry_after_compliance_failure_keeps_previous_sections(client, monkeypatch):
+    # 场景：v2 任务 compliance 失败后重试——前置段快照保留，只重跑 compliance（M28：v2 无 quality 段）
     task_id = _create(client)
+    preserved = ("insight", "listing")
     before = {section: _snapshot(task_id, section) for section in preserved}
 
-    spy = TaskManagerSpy(task_manager, fail_section=fail_section)
+    spy = TaskManagerSpy(task_manager, fail_section="compliance")
     monkeypatch.setattr(pipeline, "task_manager", spy)
-    resp = client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": fail_section})
+    resp = client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "compliance"})
 
     assert resp.status_code == 200, resp.text
     task = _task(task_id)
     assert task["status"] == "failed"
-    assert task["result"]["failed_stage"] == fail_section
-    assert spy.written == [fail_section]
+    assert task["result"]["failed_stage"] == "compliance"
+    assert spy.written == ["compliance"]
     for section, snapshot in before.items():
         assert _snapshot(task_id, section) == snapshot
 
@@ -255,8 +255,38 @@ def test_retry_after_section_failure_keeps_previous_sections(client, monkeypatch
     spy.written.clear()
     resp = client.post(f"/api/v1/tasks/{task_id}/retry")
 
-    assert resp.json()["from_stage"] == fail_section
-    assert spy.written == rerun
+    assert resp.json()["from_stage"] == "compliance"
+    assert spy.written == ["compliance"]
+    assert _task(task_id)["status"] == "done"
+    for section, snapshot in before.items():
+        assert _snapshot(task_id, section) == snapshot
+
+
+def test_retry_after_quality_failure_keeps_previous_sections(client, monkeypatch):
+    # 场景：v1 降级任务 quality 失败后重试——旧四段语义保持（M28（C-TEST-ADAPT@1）种子显式降级）
+    task_id = _create(client)
+    task_manager.update_task(task_id, workflow_version=1)
+    preserved = ("insight", "listing", "compliance")
+    before = {section: _snapshot(task_id, section) for section in preserved}
+
+    spy = TaskManagerSpy(task_manager, fail_section="quality")
+    monkeypatch.setattr(pipeline, "task_manager", spy)
+    resp = client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "quality"})
+
+    assert resp.status_code == 200, resp.text
+    task = _task(task_id)
+    assert task["status"] == "failed"
+    assert task["result"]["failed_stage"] == "quality"
+    assert spy.written == ["quality"]
+    for section, snapshot in before.items():
+        assert _snapshot(task_id, section) == snapshot
+
+    spy.fail_section = None
+    spy.written.clear()
+    resp = client.post(f"/api/v1/tasks/{task_id}/retry")
+
+    assert resp.json()["from_stage"] == "quality"
+    assert spy.written == ["quality"]
     assert _task(task_id)["status"] == "done"
     for section, snapshot in before.items():
         assert _snapshot(task_id, section) == snapshot
@@ -333,14 +363,15 @@ def test_retry_rejects_second_request_while_inflight(client):
 
 def test_stream_reports_restored_section_events(client, monkeypatch):
     task_id = _create(client)
-    spy = TaskManagerSpy(task_manager, fail_section="quality")
+    # M28：v2 无 quality 段，改注入最后一段 compliance 的失败来制造断点
+    spy = TaskManagerSpy(task_manager, fail_section="compliance")
     monkeypatch.setattr(pipeline, "task_manager", spy)
-    client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "quality"})
-    assert _task(task_id)["result"]["failed_stage"] == "quality"
+    client.post(f"/api/v1/tasks/{task_id}/retry", json={"from_stage": "compliance"})
+    assert _task(task_id)["result"]["failed_stage"] == "compliance"
 
     spy.fail_section = None
     resp = client.post(f"/api/v1/tasks/{task_id}/retry")
-    assert resp.json()["from_stage"] == "quality"
+    assert resp.json()["from_stage"] == "compliance"
 
     events = _parse_events(client.get(f"/api/v1/tasks/{task_id}/stream").text)
     names = [name for name, _ in events]
@@ -348,9 +379,9 @@ def test_stream_reports_restored_section_events(client, monkeypatch):
 
     assert names[0] == "status"
     assert names[-1] == "done"
-    # M24a：v2 任务 stream 段序列为五段（product 首段已在首跑落库，重试复用不重写）
+    # M28：v2 任务 stream 段序列为四段（product 首段已在首跑落库，重试复用不重写；无 quality）
     assert [item["section"] for item in sections] == [
-        "product", "insight", "listing", "compliance", "quality",
+        "product", "insight", "listing", "compliance",
     ]
     assert all(item["chars"] > 0 for item in sections)
     assert events[-1][1] == {"status": "done", "error": ""}
@@ -387,6 +418,15 @@ def _stub_pipeline_agents(monkeypatch, state: dict) -> None:
 def test_real_mode_retry_resumes_from_failed_stage(real_client, monkeypatch):
     state = {"insight": "洞察A", "listing": "文案A", "quality": "质检A", "fail": None}
     _stub_pipeline_agents(monkeypatch, state)
+    # M28（C-TEST-ADAPT@1）：quality 段生成/重跑是 v1 语义，流水线执行前显式降级 v1
+    #（wrapper 幂等：首跑与重试各降级一次，重复 update 无害）
+    real_run_pipeline = tasks_v1.run_pipeline
+
+    def run_v1_pipeline(task_id, info, cfg=None, from_stage=None):
+        task_manager.update_task(task_id, workflow_version=1)
+        return real_run_pipeline(task_id, info, cfg=cfg, from_stage=from_stage)
+
+    monkeypatch.setattr(tasks_v1, "run_pipeline", run_v1_pipeline)
 
     task_id = _create(real_client)
     task = _task(task_id)

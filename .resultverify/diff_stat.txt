@@ -1,0 +1,21 @@
+ backend/app/api/v1/schemas.py                      |  6 +-
+ backend/app/api/v1/sections_v1.py                  | 20 ++++-
+ backend/app/api/v1/tasks_v1.py                     | 61 +++++++++++++--
+ backend/app/domain/compliance.py                   | 51 +++++++++++-
+ backend/app/domain/pipeline.py                     | 55 ++++++++-----
+ backend/app/domain/revision.py                     |  3 +
+ backend/app/storage/repository.py                  | 26 +++----
+ backend/tests/api/test_sse.py                      |  2 +
+ backend/tests/api/test_v1_endpoints.py             |  5 ++
+ backend/tests/api/test_v1_m24a_workflow_v2.py      | 16 ++--
+ backend/tests/api/test_v1_m27_compliance_review.py | 12 ++-
+ backend/tests/api/test_v1_m4a.py                   | 18 ++++-
+ backend/tests/api/test_v1_m8b.py                   | 90 ++++++++++++++++------
+ backend/tests/golden/test_demo_pipeline.py         | 21 ++++-
+ backend/tests/unit/test_compliance_snapshot.py     |  9 ++-
+ backend/tests/unit/test_llm_call.py                | 11 ++-
+ backend/tests/unit/test_m10_rules.py               |  3 +-
+ backend/tests/unit/test_m24a_pipeline.py           | 46 +++++------
+ backend/tests/unit/test_m4a_domain.py              |  4 +
+ docs/api/openapi.json                              |  3 +-
+ 20 files changed, 338 insertions(+), 124 deletions(-)

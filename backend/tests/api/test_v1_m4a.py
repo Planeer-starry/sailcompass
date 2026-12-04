@@ -1,6 +1,11 @@
-"""M4a: /api/v1 七端点 + needs_review 流转契约测试（全部走演示模式）。"""
+"""M4a: /api/v1 七端点 + needs_review 流转契约测试（全部走演示模式）。
+
+M28（C-TEST-ADAPT@1）：本文件为 M4a 旧四段语义契约测试（needs_review 含 quality、
+quality/recheck 可用），种子任务显式降级 v1 并补 quality 段内容，行为断言不放松。
+"""
 from __future__ import annotations
 
+from app.storage import memory as task_manager
 from app.storage.repository import MAX_REVISIONS, get_repository
 
 TASK_JSON = {
@@ -15,10 +20,15 @@ TASK_JSON = {
 
 
 def _create_task(client, product: str = "316 不锈钢保温杯") -> str:
-    """创建演示任务：TestClient 同步跑完流水线，详情接口即可拿到 done。"""
+    """创建演示任务：TestClient 同步跑完流水线，详情接口即可拿到 done；
+    创建后显式降级 v1 并补 quality 段（含当前版本 1），恢复 M4a 旧四段语义种子。"""
     resp = client.post("/api/v1/tasks", json=dict(TASK_JSON, product=product))
     assert resp.status_code == 200, resp.text
-    return resp.json()["task"]["id"]
+    task_id = resp.json()["task"]["id"]
+    task_manager.update_task(task_id, workflow_version=1)
+    task_manager.append_result(task_id, quality="质检正文")
+    task_manager.set_current_version(task_id, "quality", 1)
+    return task_id
 
 
 def _detail(client, task_id: str) -> dict:
@@ -148,6 +158,8 @@ def test_quality_recheck_clears_needs_review(client):
     assert "quality" not in _detail(client, tid)["needs_review"]
 
     empty_id = get_repository().create_task()
+    # M28：本断言测「前两段未生成」的 v1 语义 400；空任务默认 v2 会被 quality 段拒绝语义取代，故显式降级
+    task_manager.update_task(empty_id, workflow_version=1)
     early = client.post(f"/api/v1/tasks/{empty_id}/quality/recheck")
     assert early.status_code == 400
     assert early.json()["error"]["code"] == "VALIDATION_ERROR"

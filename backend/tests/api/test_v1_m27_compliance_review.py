@@ -207,12 +207,14 @@ def test_demo_review_versions_match_section_versions(client):
 
 def test_demo_snapshot_carries_checks(client):
     # 场景：演示流水线写快照时附带三检查（checks_json），与任务 review.checks 一致（C-REVIEW-STORE@1）
+    # M28（C-TEST-ADAPT@1）：快照段集按任务版本——v2 任务为四新段，改用 snapshot_sections_for(2)
     task_id = _seed_demo_done()
     repo = get_repository()
 
     review = _detail(client, task_id)["compliance_review"]
     snap = repo.get_compliance_snapshot(
-        task_id, {sec: repo.get_current_version(task_id, sec) for sec in ("insight", "listing", "compliance", "quality")}
+        task_id,
+        {sec: repo.get_current_version(task_id, sec) for sec in pipeline.snapshot_sections_for(2)},
     )
 
     assert snap is not None
@@ -235,9 +237,10 @@ def test_real_pipeline_writes_current_review(monkeypatch):
     for section in ("product", "insight", "listing"):
         assert review["checks"][section]["status"] == checks[section]["status"]
         assert review["checks"][section]["version"] == task_manager.get_current_version(task_id, section)
-    # 快照同样携带该次核验的三检查
+    # 快照同样携带该次核验的三检查（M28：段集按任务版本，v2 为四新段）
     snap = get_repository().get_compliance_snapshot(
-        task_id, {sec: task_manager.get_current_version(task_id, sec) for sec in ("insight", "listing", "compliance", "quality")}
+        task_id,
+        {sec: task_manager.get_current_version(task_id, sec) for sec in pipeline.snapshot_sections_for(2)},
     )
     assert snap["checks"] == review["checks"]
 
@@ -293,7 +296,8 @@ def test_revise_product_marks_stale(client):
     review = _detail(client, task_id)["compliance_review"]
     assert review["state"] == "stale"
     assert review["checks"] == original_checks
-    assert set(task_manager.get_task(task_id)["needs_review"]) == {"insight", "listing", "compliance", "quality"}
+    # M28：v2 任务无 quality 段，改写 product 的下游待复核只含三段
+    assert set(task_manager.get_task(task_id)["needs_review"]) == {"insight", "listing", "compliance"}
 
 
 def test_revise_insight_marks_stale(client):

@@ -525,7 +525,8 @@ def test_write_compliance_snapshot_persists_rules_version() -> None:
 
     snapshot = repo.list_compliance_snapshots(task_id)[-1]
     assert snapshot["rules_version"] == 5
-    assert set(snapshot["section_versions"]) == set(FULL_V1)
+    # M28（C-TEST-ADAPT@1）：新任务默认 v2，write_compliance_snapshot 按任务版本选段集（四新段）
+    assert set(snapshot["section_versions"]) == set(pipeline.snapshot_sections_for(2))
     assert all(isinstance(value, int) for value in snapshot["section_versions"].values())
 
 

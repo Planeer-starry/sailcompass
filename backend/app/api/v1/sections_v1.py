@@ -33,9 +33,18 @@ def raise_domain_error(payload: dict) -> None:
     raise ApiError(code, message, status)
 
 
+def _reject_quality_for_v2(task: dict) -> None:
+    """M28：v2 任务没有 quality 段，quality 的改写/回退/删除版本/重算一律 400 零写入。"""
+    if int(task.get("workflow_version", 1)) == 2:
+        raise ApiError("VALIDATION_ERROR", "v2 流程没有 quality 段", 400, {"field": "section"})
+
+
 @router.patch("/api/v1/tasks/{task_id}/sections/{section}")
 def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, request: Request):
     """整段改写：优先 instruction（模型改写并重算质检），仅 content 时直接替换内容。"""
+    if section == "quality":
+        # M28：v2 没有 quality 段；版本判断先于既有 WRITABLE 校验
+        _reject_quality_for_v2(require_task(request, task_id))
     if section not in WRITABLE_SECTIONS:
         if section == "compliance":
             raise ApiError("VALIDATION_ERROR", "合规表是结构化结果，不支持整段改写；可修改上架文案后重新生成", 400)
@@ -76,7 +85,9 @@ def list_revisions_v1(task_id: str, section: str, request: Request):
 @router.post("/api/v1/tasks/{task_id}/sections/{section}/revisions/{version}/restore")
 def restore_revision_v1(task_id: str, section: str, version: int, request: Request):
     """回退到历史版本：当前版先补存历史，再恢复目标内容。"""
-    require_task(request, task_id)
+    task = require_task(request, task_id)
+    if section == "quality":
+        _reject_quality_for_v2(task)
     payload = restore_business(task_id, section, version)
     if payload.get("status"):
         raise_domain_error(payload)
@@ -86,7 +97,9 @@ def restore_revision_v1(task_id: str, section: str, version: int, request: Reque
 @router.delete("/api/v1/tasks/{task_id}/sections/{section}/revisions")
 def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest, request: Request):
     """删除指定历史版本（可多选）；当前版不在历史里，不受影响。"""
-    require_task(request, task_id)
+    task = require_task(request, task_id)
+    if section == "quality":
+        _reject_quality_for_v2(task)
     payload = delete_revisions_business(task_id, section, req.versions)
     if payload.get("status"):
         raise_domain_error(payload)
@@ -96,7 +109,8 @@ def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest
 @router.post("/api/v1/tasks/{task_id}/quality/recheck")
 def recheck_quality_v1(task_id: str, request: Request):
     """只重算第 4 段质检，不改前两段；成功后清除 quality 的待复核标记。"""
-    require_task(request, task_id)
+    # M28：该端点即 quality 段重算，v2 任务一律 400 零写入
+    _reject_quality_for_v2(require_task(request, task_id))
     cfg = llm_config.resolve_llm_config(request)
     demo = force_demo(request) or not llm_config.text_ready(cfg)
     payload = recheck_quality_business(task_id, demo=demo, cfg=agent_cfg(cfg))

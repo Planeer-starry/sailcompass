@@ -113,9 +113,14 @@ def test_missing_usage_records_zero_tokens(monkeypatch) -> None:
 
 def test_run_pipeline_sets_context_per_section(monkeypatch) -> None:
     seen: list = []
+    quality_contexts: list = []
 
     def fake_agent(*args, **kwargs):
         seen.append(get_llm_context())
+        return "stub"
+
+    def fake_quality(*args, **kwargs):
+        quality_contexts.append(get_llm_context())
         return "stub"
 
     def fake_compliance(*args, **kwargs):
@@ -130,18 +135,20 @@ def test_run_pipeline_sets_context_per_section(monkeypatch) -> None:
     monkeypatch.setattr(pipeline_module, "market_insight", fake_agent)
     monkeypatch.setattr(pipeline_module, "localize_listing", fake_agent)
     monkeypatch.setattr(pipeline_module, "compliance_check", fake_compliance)
-    monkeypatch.setattr(pipeline_module, "quality_check", fake_agent)
+    monkeypatch.setattr(pipeline_module, "quality_check", fake_quality)
 
     task_id = task_manager.create_task()
     pipeline_module.run_pipeline(task_id, {"platform": ""})
 
+    # M28（C-TEST-ADAPT@1）：v2 段上下文序列为四段（product/insight/listing/compliance）
     assert seen == [
         (task_id, "product"),
         (task_id, "insight"),
         (task_id, "listing"),
         (task_id, "compliance"),
-        (task_id, "quality"),
     ]
+    # M28：v2 流水线不再执行 quality 段，quality_check stub 不会被调用
+    assert quality_contexts == []
     assert get_llm_context() == (None, None)
     assert _calls() == []
 

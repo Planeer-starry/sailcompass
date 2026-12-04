@@ -197,6 +197,9 @@ def recheck_quality_business(task_id: str, demo: bool, cfg=None) -> dict:
     task = task_manager.get_task(task_id)
     if task is None:
         return {"status": 404, "ok": False, "error": "任务不存在"}
+    # M28：v2 没有 quality 段，重算质检一律 400 零写入（路由层映射 VALIDATION_ERROR）
+    if int(task.get("workflow_version", 1)) == 2:
+        return {"status": 400, "ok": False, "error": "v2 流程没有 quality 段"}
     result = task.get("result", {})
     if not result.get("insight") or not result.get("listing"):
         return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算质检"}

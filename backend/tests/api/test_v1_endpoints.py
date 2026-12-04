@@ -1,6 +1,8 @@
 """M3a: /api/v1 八端点契约测试（demo 全流程 + 旧 /api 回归）。"""
 from __future__ import annotations
 
+from app.storage import memory as task_manager
+
 RISKY = {"红", "黄"}
 
 
@@ -54,6 +56,9 @@ def test_v1_list_tasks(client):
 
 def test_v1_detail_and_compliance_export_flow(client):
     tid = _create_task(client)
+    # M28（C-TEST-ADAPT@1）：本用例断言含 quality 段的旧语义，种子显式降级 v1 并补 quality 段内容
+    task_manager.update_task(tid, workflow_version=1)
+    task_manager.append_result(tid, quality="质检正文")
 
     detail = client.get(f"/api/v1/tasks/{tid}")
     assert detail.status_code == 200

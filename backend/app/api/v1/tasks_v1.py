@@ -19,6 +19,7 @@ from ...domain.pipeline import (
     check_prerequisites,
     run_demo_pipeline,
     run_pipeline,
+    snapshot_sections_for,
     stages_for,
 )
 from ...domain.report_stream import PREVIEW_KEY
@@ -165,13 +166,29 @@ def get_task_v1(task_id: str, request: Request):
     repo = get_repository()
     task = require_task(request, task_id)
     result = task.get("result") or {}
-    sections = {
-        "product": str(result.get("product") or ""),
-        "insight": result.get("insight", ""),
-        "listing": result.get("listing", ""),
-        "compliance": compliance_markdown(result.get("compliance") or []),
-        "quality": result.get("quality", ""),
-    }
+    if int(task.get("workflow_version", 1)) == 2:
+        # M28：v2 详情只出四段不含 quality；review 为 current 且 checks 非空时
+        # 合规正文追加「质检结论」小节（pending/stale 对应旧版本结论，不追加防误导）
+        review = task.get("compliance_review") or {}
+        checks = (
+            review.get("checks")
+            if review.get("state") == "current" and review.get("checks")
+            else None
+        )
+        sections = {
+            "product": str(result.get("product") or ""),
+            "insight": result.get("insight", ""),
+            "listing": result.get("listing", ""),
+            "compliance": compliance_markdown(result.get("compliance") or [], checks=checks),
+        }
+    else:
+        sections = {
+            "product": str(result.get("product") or ""),
+            "insight": result.get("insight", ""),
+            "listing": result.get("listing", ""),
+            "compliance": compliance_markdown(result.get("compliance") or []),
+            "quality": result.get("quality", ""),
+        }
     return {
         "task": {
             "id": task_id,
@@ -315,6 +332,32 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
     """导出报告：不传 versions 走当前版旧行为，传 versions 按历史正文 + 匹配快照校验。"""
     repo = get_repository()
     task = require_task(request, task_id)
+    workflow_version = int(task.get("workflow_version", 1))
+
+    # M28：v2 没有 quality 段，导出请求三处（sections/versions/contents）任一出现
+    # quality 一律 400；versions 的校验先于既有段合法性校验（契约顺序），v1 不加校验
+    if workflow_version == 2:
+        if "quality" in (req.sections or []):
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "v2 流程没有 quality 段，无法导出该段落",
+                400,
+                {"field": "sections.quality"},
+            )
+        if "quality" in (req.versions or {}):
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "v2 流程没有 quality 段，无法导出该段落",
+                400,
+                {"field": "sections.quality"},
+            )
+        if "quality" in (req.contents or {}):
+            raise ApiError(
+                "VALIDATION_ERROR",
+                "v2 流程没有 quality 段，无法导出该段落",
+                400,
+                {"field": "sections.quality"},
+            )
 
     versions_req = dict(req.versions or {})
     for sec, ver in versions_req.items():
@@ -347,9 +390,11 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
                 )
             historic[sec] = content
 
+        # M28：按任务版本的快照段集组装 effective（v2 四新段 / v1 旧四段），
+        # 与写入端（流水线初次快照 / recheck 快照）共用 snapshot_sections_for 保持两端一致
         effective = {
             sec: int(versions_req.get(sec) or repo.get_current_version(task_id, sec))
-            for sec in ("insight", "listing", "compliance", "quality")
+            for sec in snapshot_sections_for(workflow_version)
         }
         snap = repo.get_compliance_snapshot(task_id, effective)
         if snap is None:

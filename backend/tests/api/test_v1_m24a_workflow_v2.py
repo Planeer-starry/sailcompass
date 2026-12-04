@@ -1,4 +1,4 @@
-"""M24a 工作流 v2 API 验收测试：任务四接口返回 workflow_version、v2 五段演示流程、
+"""M24a 工作流 v2 API 验收测试：任务四接口返回 workflow_version、v2 四段演示流程、
 v1 降级任务行为不变、v2 断点重试校验、导出白名单放开 product、openapi 响应模型。
 
 覆盖 R1/R3/R5 验收点与契约 C-API-TASK-VERSION@1 / C-OPENAPI-SCHEMA@1；
@@ -19,7 +19,7 @@ CREATE_BODY = {
     "languages": ["English"],
 }
 
-STAGES_V2 = ("product", "insight", "listing", "compliance", "quality")
+STAGES_V2 = ("product", "insight", "listing", "compliance")
 
 BRIEF_KEYS = {"id", "status", "stage", "progress", "error", "created", "info", "workflow_version"}
 LIST_ITEM_KEYS = {"id", "status", "stage", "progress", "created", "info", "error", "demo", "workflow_version"}
@@ -79,19 +79,21 @@ def test_task_detail_returns_version_and_empty_product_placeholder(client):
     assert list(task["sections"].keys())[0] == "product"
 
 
-# ---------- R2/R5：演示模式 v2 五段 ----------
+# ---------- R2/R5：演示模式 v2 四段 ----------
 
-def test_v2_demo_run_writes_five_sections_with_progress_five(client):
-    # 场景：演示模式新任务走 v2 五段顺序执行，done 时 progress=5，五段均有内容
+def test_v2_demo_run_writes_four_sections_with_progress_four(client):
+    # 场景：演示模式新任务走 v2 四段顺序执行，done 时 progress=4，四段均有内容且无 quality 段
     task_id = _create(client)
 
     detail = client.get(f"/api/v1/tasks/{task_id}").json()["task"]
 
     assert detail["status"] == "done"
     assert detail["workflow_version"] == 2
-    assert detail["progress"] == 5
+    assert detail["progress"] == 4
     for section in STAGES_V2:
         assert detail["sections"][section], f"{section} 段应有演示内容"
+    # M28：v2 详情不含 quality 键
+    assert "quality" not in detail["sections"]
 
 
 def test_demo_product_section_meets_min_length(client):
@@ -193,7 +195,7 @@ def test_v2_breakpoint_retry_from_listing_preserves_product_and_insight(client):
 # ---------- R1：旧 /api 入口与导出配套 ----------
 
 def test_legacy_api_create_writes_workflow_version_two(client):
-    # 场景：旧 /api/generate 演示入口创建的任务同样写 v2 并跑五段演示流水线
+    # 场景：旧 /api/generate 演示入口创建的任务同样写 v2 并跑四段演示流水线
     resp = client.post("/api/generate", json={"product": "保温杯"})
 
     assert resp.status_code == 200, resp.text

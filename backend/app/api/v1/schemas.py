@@ -338,7 +338,11 @@ class TaskDetailData(BaseModel):
     info: dict
     opportunity_score: int | None
     opportunity_recommendation: str
-    sections: dict[str, str]
+    # M28（C-OPENAPI@1）：v2 任务为四段（product/insight/listing/compliance，无 quality），
+    # v1 任务另含 quality 段
+    sections: dict[str, str] = Field(
+        description="段落正文：v2 任务为 product/insight/listing/compliance 四段（M28 起 v2 流程无 quality 段）；v1 任务为 product 空段占位 + insight/listing/compliance/quality 五段",
+    )
     needs_review: list[str]
     compliance_rows: list[dict]
     demo: bool

@@ -1,0 +1,47 @@
+{
+  "feature": "m28-drop-quality",
+  "prepared_at": "2026-12-04",
+  "prepared_by": "T4 验收准备（任务 id 18）",
+  "platform": {
+    "os": "win32",
+    "shell": "git-bash (GNU bash 5.3.15)",
+    "python": "3.13.15",
+    "pytest": "9.2.0",
+    "pytest_entry": "C:/Users/Administrator/AppData/Local/Programs/Python/Python313/Scripts"
+  },
+  "build_tool": {
+    "name": "python/pytest",
+    "available": true,
+    "command": "cd backend && python -m pytest tests --tb=short -p no:cacheprovider",
+    "note": "pythonpath=[\".\"] 配置在 backend/pyproject.toml，pytest 必须在 backend 目录下执行；pyproject addopts 已含 -q，命令行不得叠加 -q（叠加会抑制统计行）"
+  },
+  "test_framework": {
+    "name": "pytest",
+    "available": true,
+    "test_dir": "backend/tests",
+    "baseline": "1003 passed / 0 failed（task.md 声明的 M28 分支基线 231a5b4）",
+    "expected_after": "1003 + 新增 ≥12 − 删改（以 T3 适配后实际为准），须 0 failed；测试数变化与删改清单写入交付日志"
+  },
+  "runtime": {
+    "service_required": false,
+    "note": "行为验收走 fastapi.testclient 进程内执行（复制 tests/conftest.py 隔离：load_dotenv 后清空外部键、REPOSITORY_BACKEND=memory），无外部数据库/LLM 依赖；演示模式由 demo/builder.py 组装内置样例，不调用真实模型。import 探针已验证：_common.py 环境隔离生效（REPOSITORY_BACKEND=memory）、app/TestClient/MemoryRepository 加载正常，两个行为脚本模块可导入（fitz FutureWarning 为既有依赖告警，与 M28 无关）"
+  },
+  "script_self_test": {
+    "run_pytest.sh": "bash -n 语法通过",
+    "check_openapi.sh": "bash -n 语法通过",
+    "contract_checks.sh": "bash -n 语法通过",
+    "run_all.sh": "bash -n 语法通过",
+    "python_scripts": "_common.py / demo_v2_four_stage_flow.py / v1_control_flow_check.py / check_openapi_impl.py 均通过 py_compile 且 import 探针通过",
+    "assertion_paths": "错误断言路径已对照 app/api/v1/errors.py 的 _error_body 结构核实：field 位于 error.details.field；v2 quality/recheck 400 经 raise_domain_error 映射无 details，脚本对该入口只断言 code/message"
+  },
+  "scripts": {
+    "run_all.sh": "一键编排：pytest → 演示 v2 四段链 → v1 对照链 → openapi → 结构检查",
+    "run_pytest.sh": "全量 pytest（R5），日志落盘 pytest_last_run.log",
+    "demo_v2_four_stage_flow.py": "v2 主链（R1-R5）：创建→done→sections 四段无 quality→progress=4→质检结论小节→导出三入口 quality 400→改写/回退/删除/重算/重试 400→零写入→红黄处理+recheck→versions 四新段 200→当前版导出 200",
+    "v1_control_flow_check.py": "v1 对照链（R1/R3/R4/R5）：种子降级→progress=4→sections 含 quality→quality 改写/重算/导出五段白名单/versions 旧四段快照/from_stage=quality 重试全部正常",
+    "check_openapi.sh + check_openapi_impl.py": "openapi 重导出（C-OPENAPI@1）：paths=80 不变 + TaskDetailData.sections.description 更新（当前基线无 description，重导出后必须新增）",
+    "contract_checks.sh": "结构性 grep 检查（§2.2 四契约，22 个锚点）；实现合入前运行必然 FAIL 属预期"
+  },
+  "verdict": "full",
+  "verdict_note": "python + pytest + fastapi.testclient 全部可用：全量 pytest、行为类验收（演示 v2 四段链 / v1 对照链 / openapi 重导出校验）均可真实执行，动态验证判定为 full。T5 执行 run_all.sh 即可完成全部验收项；contract_checks.sh 须在 T1/T2/T3 实现全部合入后运行，提前运行的结构 FAIL 属预期不算缺陷。SSE 流式四段断言不在脚本范围，由 T3 的 pytest 用例覆盖（局限已写入 README）"
+}

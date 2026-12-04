@@ -28,12 +28,13 @@ INFO = {
     "languages": ["English"],
 }
 
-STAGES_V2 = ("product", "insight", "listing", "compliance", "quality")
+STAGES_V2 = ("product", "insight", "listing", "compliance")
 STAGES_V1 = ("insight", "listing", "compliance", "quality")
 
 
 def _stub_v2_agents(monkeypatch, calls: list, product_text: str = "产品分析正文"):
-    """v2 流水线五段全部 stub，product/insight 间通过 calls 验证注入关系。"""
+    """v2 流水线四段全部 stub（M28 起 v2 无 quality 段，quality_check stub 仅验证不被调用），
+    product/insight 间通过 calls 验证注入关系。"""
 
     def product_analysis(info, cfg=None):
         calls.append("product")
@@ -81,15 +82,17 @@ def test_stages_for_selects_stage_list_by_version():
 
 
 def test_v2_stage_prerequisites_table_shape():
-    # 场景：v2 前置表逐段精确（product 无前置，链式递增）；v1 常量保持不变
+    # 场景：v2 前置表逐段精确（product 无前置，链式递增，无 quality 条目）；v1 常量保持不变
     assert pipeline.PIPELINE_STAGES_V2 == STAGES_V2
     assert pipeline.STAGE_PREREQUISITES_V2 == {
         "product": (),
         "insight": ("product",),
         "listing": ("product", "insight"),
         "compliance": ("product", "insight", "listing"),
-        "quality": ("product", "insight", "listing", "compliance"),
     }
+    # M28：v2 阶段列表与前置表均不含 quality
+    assert "quality" not in pipeline.PIPELINE_STAGES_V2
+    assert "quality" not in pipeline.STAGE_PREREQUISITES_V2
     assert pipeline.PIPELINE_STAGES == STAGES_V1
     assert pipeline.STAGE_PREREQUISITES["insight"] == ()
     assert pipeline.STAGE_PREREQUISITES["listing"] == ("insight",)
@@ -104,20 +107,6 @@ def test_check_prerequisites_v2_insight_requires_product():
     assert excinfo.value.missing == ("product",)
     assert str(excinfo.value) == "缺少「insight」的前置段落：product；请先生成前置段落后再重试"
 
-
-def test_check_prerequisites_v2_quality_requires_full_chain():
-    # 场景：v2 quality 前置为四段全链，product 正文缺失/空白同样计为缺失
-    with pytest.raises(pipeline.MissingPrerequisiteError) as blank:
-        pipeline.check_prerequisites(
-            {"result": {"product": "  ", "insight": "洞察", "listing": "文案", "compliance": [{"item": "x"}]}},
-            "quality",
-            workflow_version=2,
-        )
-    assert blank.value.missing == ("product",)
-
-    with pytest.raises(pipeline.MissingPrerequisiteError) as empty:
-        pipeline.check_prerequisites({}, "quality", workflow_version=2)
-    assert empty.value.missing == ("product", "insight", "listing", "compliance")
 
 
 def test_check_prerequisites_default_version_uses_v1_table():
@@ -227,8 +216,8 @@ def test_demo_builder_product_min_length_and_pending_marks():
 
 # ---------- v2 流水线行为（C-PIPELINE-STAGES@1） ----------
 
-def test_run_demo_pipeline_v2_writes_five_sections(monkeypatch):
-    # 场景：演示模式新任务（默认 v2）按五段顺序写入，progress=5，每段均有版本与 revision 记录
+def test_run_demo_pipeline_v2_writes_four_sections(monkeypatch):
+    # 场景：演示模式新任务（默认 v2）按四段顺序写入，progress=4，每段均有版本与 revision 记录，无 quality 段
     monkeypatch.setattr(pipeline, "DEMO_STEP_SECONDS", 0)
     task_id = task_manager.create_task()
 
@@ -237,20 +226,23 @@ def test_run_demo_pipeline_v2_writes_five_sections(monkeypatch):
     task = task_manager.get_task(task_id)
     assert task["status"] == "done"
     assert task["workflow_version"] == 2
-    assert task["progress"] == 5
+    assert task["progress"] == 4
     for section in STAGES_V2:
         assert task["result"].get(section), f"{section} 段应有演示内容"
         assert (task["current_versions"] or {}).get(section) == 1
         revisions = (task["revisions"] or {}).get(section) or []
         assert revisions and revisions[0]["instruction"] == "首次直出"
-    # 合规快照仍按 v1 四段记录（M8c 契约不变，快照不含 product）
+    # M28：v2 不写 quality 段（result 与版本历史均无 quality）
+    assert "quality" not in task["result"]
+    assert "quality" not in (task["revisions"] or {})
+    # 快照按 v2 四新段记录（与导出 effective 共用 snapshot_sections_for，M8c 旧四段契约仅约束 v1）
     repo_snapshots = get_repository().list_compliance_snapshots(task_id)
     assert len(repo_snapshots) == 1
-    assert set(repo_snapshots[0]["section_versions"]) == set(STAGES_V1)
+    assert set(repo_snapshots[0]["section_versions"]) == set(pipeline.snapshot_sections_for(2))
 
 
 def test_run_pipeline_v2_passes_product_to_insight(monkeypatch):
-    # 场景：v2 真实流水线先跑 product 段，insight 段收到 product 正文，progress=5
+    # 场景：v2 真实流水线先跑 product 段，insight 段收到 product 正文，progress=4，不再执行 quality 段
     calls: list = []
     _stub_v2_agents(monkeypatch, calls, product_text="注入用产品正文")
     task_id = task_manager.create_task()
@@ -259,10 +251,12 @@ def test_run_pipeline_v2_passes_product_to_insight(monkeypatch):
 
     task = task_manager.get_task(task_id)
     assert task["status"] == "done"
-    assert task["progress"] == 5
+    assert task["progress"] == 4
     assert calls[0] == "product"
     assert calls[1] == ("insight", "注入用产品正文")
-    assert calls[2:] == ["listing", "compliance", "quality"]
+    # M28：v2 只执行 product/insight/listing/compliance 四段，quality_check stub 不被调用
+    assert calls[2:] == ["listing", "compliance"]
+    assert "quality" not in calls
     assert task["result"]["product"] == "注入用产品正文"
 
 
