@@ -3465,6 +3465,228 @@
         }
       }
     },
+    "/api/v1/compliance/watch": {
+      "get": {
+        "summary": "Get Compliance Watch",
+        "description": "合规检查概览：能力位与最近一次 Check（created_at 倒序首个），无任何检查时 latest=null。",
+        "operationId": "get_compliance_watch_api_v1_compliance_watch_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/watch/scans": {
+      "post": {
+        "summary": "Start Compliance Scan",
+        "description": "发起合规检查；body 忽略。已有 queued/running 检查时幂等返回同一 Check。",
+        "operationId": "start_compliance_scan_api_v1_compliance_watch_scans_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/watch/scans/{scan_id}": {
+      "get": {
+        "summary": "Get Compliance Scan",
+        "description": "查询单次检查（queued/running 期间轮询入口）；不存在 404 SCAN_NOT_FOUND。",
+        "operationId": "get_compliance_scan_api_v1_compliance_watch_scans__scan_id__get",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/watch/scans/{scan_id}/apply": {
+      "post": {
+        "summary": "Apply Compliance Updates",
+        "description": "应用候选更新：updates 由域层全量校验后事务写入；幂等重复提交返回已有结果。",
+        "operationId": "apply_compliance_updates_api_v1_compliance_watch_scans__scan_id__apply_post",
+        "parameters": [
+          {
+            "name": "scan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/project/{skill_id}/lifecycle": {
+      "patch": {
+        "summary": "Patch Project Skill Lifecycle",
+        "description": "停用/启用项目内置 Skill（仅管理员）；id 必须存在于 skills_manifest.json 条目 id。",
+        "operationId": "patch_project_skill_lifecycle_api_v1_skills_project__skill_id__lifecycle_patch",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/imports/{import_id}/lifecycle": {
+      "patch": {
+        "summary": "Patch Import Skill Lifecycle",
+        "description": "停用/启用自己的导入副本；不存在或属于他人一律 404（跨账号隔离）。",
+        "operationId": "patch_import_skill_lifecycle_api_v1_skills_imports__import_id__lifecycle_patch",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "summary": "Metrics",

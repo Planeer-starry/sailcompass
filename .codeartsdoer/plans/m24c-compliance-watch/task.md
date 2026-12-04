@@ -83,3 +83,20 @@
 - **Consumes**: T7 的 verdict.md 与 acceptance_evidence.md（真实证据唯一来源）
 - **Blocked_by**: T7（证据：日志必须引用 T7 的真实执行证据与 VERDICT，不得早于验收）
 - **Deliverable**: `docs/codearts-log/M24c-compliance-watch-2026-12-03.md`（中文；覆盖交付范围、新增 6 路径 openapi 70→77（含 M23 admin/usage 基线漂移补导出说明）、测试计数（基线/新增/全量）、红线实现说明、局限如实说明——运行时无 Skill 内容注入执行路径故排除语义在发现层、审计表为设计补充、ruff 未执行等、未 commit 停等确认）。
+---
+
+# 新基线重建（2026-12-04）：T9
+
+基线已推进至 a5ce9d9（1018 passed）。旧交付已 cherry-pick 为 `65a9db8`（重建过程见同目录 rebase-2026-12-04.md；冲突 repository.py 保留双方 / openapi.json 重导出 80→86；全量 1094 passed / 0 failed 已于 13:18 在主工作区验证——测试进程 import 先于并行 warehouse 改动写入，结论有效）。剩余唯一任务：
+
+## T9: 新基线重建验收执行与交付日志
+
+- **Objective**: 在隔离环境中对 `65a9db8` 交付状态执行完整验收（演示链 + 真实抓取 + 隔离全量 pytest），并依据证据撰写 12-04 交付日志。
+- **Requirement_ids**: R5（同旧 design.md）
+- **Write_set**: .codeartsdoer/plans/m24c-compliance-watch/verify/rebase_acceptance_evidence.md, docs/codearts-log/M24c-compliance-watch-2026-12-04.md
+- **Provides**: 验收证据与 VERDICT、交付日志
+- **Consumes**: rebase-2026-12-04.md（重建记录）；旧验收证据模板 verify/acceptance_evidence.md（§ 结构参考）；design.md §1/§2.2（合同与红线）
+- **Blocked_by**: none（实现已全绿就位）
+- **Deliverable**: `verify/rebase_acceptance_evidence.md`（真实执行证据：隔离 worktree 全量 pytest 统计与 1018+76=1094 对比、openapi paths=86 断言、演示模式真实执行链——POST scans 202 → 轮询 succeeded → changes 有数据（mock 来源）→ apply 后 skill revision+1 → PATCH 停用 → GET /skills 仍显示 enabled=false → runtime_skill_view 排除停用、真实抓取至少 1 个官方源的一次运行记录（成功记哈希；失败如实 warnings，不得谎报无变化）、VERDICT）；`docs/codearts-log/M24c-compliance-watch-2026-12-04.md`（中文；新基线重建交付：cherry-pick 冲突解决、openapi 80→86、全量计数、红线沿用声明、局限如实、未 commit 停等确认）。
+
+**执行纪律（T9 专属）**：主工作区（SailCompass-code）存在并行 warehouse 未提交改动（backend warehouse_*、sales_forecast.py、models.py、repository.py、__init__.py、前端多文件）——**一律不触碰、不 stage、不 stash、不还原、不读取其内容作依据**；验收执行统一在临时 git worktree（如 `git worktree add E:/dev/SailCompass-6.0/m24c-verify-wt 65a9db8`）中进行，用毕删除；日志与证据文档写回主工作区（新增文件，与并行改动零冲突）；全程不 commit 停等用户确认。
