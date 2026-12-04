@@ -38,6 +38,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/activity', name: 'Activity', component: () => import('@/views/Operations.vue'), props: { kind: 'activity' } },
   { path: '/strategies', name: 'Strategies', component: () => import('@/views/Operations.vue'), props: { kind: 'strategies' } },
   { path: '/sales-forecast', name: 'SalesForecast', component: () => import('@/views/SalesForecast.vue') },
+  { path: '/warehouse-risk', name: 'WarehouseRisk', component: () => import('@/views/WarehouseRisk.vue') },
   {
     path: '/brand-operations', name: 'BrandOperations', component: () => import('@/views/BrandOperations.vue'),
     props: (route) => ({ report: route.query.report }),

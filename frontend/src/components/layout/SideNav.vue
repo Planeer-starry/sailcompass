@@ -297,8 +297,8 @@ onBeforeUnmount(() => {
 }
 
 @keyframes rail-label-enter {
-  from { transform: translateX(-4px); opacity: .64; }
-  to { transform: none; opacity: 1; }
+  from { transform: translateX(-3px); }
+  to { transform: none; }
 }
 
 </style>

@@ -5,7 +5,10 @@
         <h1><AppIcon name="insight" /> 销量预测与选品</h1>
         <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
       </div>
-      <RouterLink class="action-button" to="/strategies"><AppIcon name="insight" /> 选品策略</RouterLink>
+      <div class="actions">
+        <RouterLink class="action-button" to="/strategies"><AppIcon name="insight" /> 选品策略</RouterLink>
+        <RouterLink class="action-button" to="/warehouse-risk"><AppIcon name="box" /> 按真实销量分析仓库</RouterLink>
+      </div>
     </header>
 
     <form class="criteria panel bento-card" @submit.prevent="analyze">

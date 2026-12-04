@@ -1,7 +1,6 @@
-"""销量预测与选品领域层（M15 第3轮，演示版）。
+"""公共选品演示与仓库历史成交预测。
 
-**诚实约束**：当前没有任何真实销量数据源（无店铺授权、无 Trends API、无可比成交样本）。
-因此本模块只生成演示候选：
+公共选品尚无授权成交数据源，按以下约束提供演示候选：
 - demo 恒为 true；
 - limitations 明确说明无真实数据源；
 - sources 始终为空数组，不造假 URL；
@@ -10,7 +9,8 @@
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from . import catalog as domain_catalog
 
@@ -116,6 +116,35 @@ def normalize_request(payload: dict) -> dict:
 
 def _now() -> datetime:
     return datetime.now(tz=BUSINESS_TZ)
+
+
+def build_warehouse_forecast(sales: list[dict], horizon: int, today: date) -> dict:
+    """Use the historical range of seven-day rolling averages as a planning envelope."""
+    rows = sorted(sales, key=lambda row: row["day"])
+    first = date.fromisoformat(rows[0]["day"])
+    last = date.fromisoformat(rows[-1]["day"])
+    if last >= today or any(
+        date.fromisoformat(row["day"]) != first + timedelta(days=index)
+        for index, row in enumerate(rows)
+    ):
+        raise ForecastValidationError({"sales": "需要每天一条连续的已结束日销量，含零销量日，不得重复"})
+    if (today - last).days > 7:
+        raise ForecastValidationError({"sales": "成交样本距今超过 7 天，请补齐近期销量"})
+    units = [row["units"] for row in rows]
+    windows = [sum(units[index:index + 7]) for index in range(len(units) - 6)]
+    low = Decimal(min(windows)) / 7
+    high = Decimal(max(windows)) / 7
+    return {
+        "basis": "sales_history",
+        "observed_from": first.isoformat(),
+        "observed_to": last.isoformat(),
+        "generated_on": today.isoformat(),
+        "horizon_days": horizon,
+        "units_low": int((low * horizon).to_integral_value(rounding=ROUND_FLOOR)),
+        "units_high": int((high * horizon).to_integral_value(rounding=ROUND_CEILING)),
+        "daily_high": str(high.quantize(Decimal("0.0001"), rounding=ROUND_CEILING)),
+        "sales": rows,
+    }
 
 
 def _window(horizon_days: int) -> dict:

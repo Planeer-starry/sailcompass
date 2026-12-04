@@ -76,9 +76,15 @@ test('跨页共享标题和侧栏高亮，报告卡片接到对应详情', async
     document.startViewTransition = (callback) => {
       const motion = start(callback)
       void motion.ready.then(() => {
-        const parts = ['route-heading', 'route-indicator', 'route-report', 'route-title'].filter((name) =>
+        const parts = ['route-heading', 'route-report', 'route-title'].filter((name) =>
           getComputedStyle(document.documentElement, `::view-transition-group(${name})`).animationName.includes(name),
         )
+        const rail = document.querySelector('.sidenav')
+        const highlight = rail?.querySelector('.rail-highlight')
+        if (rail && highlight) {
+          document.documentElement.dataset.testRailLayers =
+            getComputedStyle(rail).viewTransitionName + ' ' + getComputedStyle(highlight).viewTransitionName
+        }
         document.documentElement.dataset.testSharedParts = parts.join(' ')
         document.documentElement.dataset.testTitleMotion =
           getComputedStyle(document.documentElement, '::view-transition-new(route-title)').animationName
@@ -100,13 +106,15 @@ test('跨页共享标题和侧栏高亮，报告卡片接到对应详情', async
   await page.goto('/#/products')
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: 'Listing 优化' }).click()
   const root = page.locator('html')
-  await expect(root).toHaveAttribute('data-test-shared-parts', /route-heading.*route-indicator.*route-title/)
+  await expect(root).toHaveAttribute('data-test-shared-parts', /route-heading.*route-title/)
+  await expect(root).toHaveAttribute('data-test-rail-layers', 'route-navigation none')
   await expect(root).toHaveAttribute('data-test-title-motion', 'route-title-morph')
   await expect(root).not.toHaveAttribute('data-route-transition', /./)
   await page.getByRole('link', { name: /保温杯/ }).click()
   await expect(page).toHaveURL(/#\/report\/shared-card\/listing$/)
   await expect(page.getByRole('heading', { name: '保温杯' })).toBeVisible()
   await expect(root).toHaveAttribute('data-test-shared-parts', /route-report.*route-title/)
+  await expect(root).toHaveAttribute('data-test-rail-layers', 'route-navigation none')
   await expect(root).toHaveAttribute('data-test-title-motion', 'route-title-morph')
   await expect(root).not.toHaveAttribute('data-route-transition', /./)
 })

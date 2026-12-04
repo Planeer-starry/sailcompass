@@ -16,21 +16,20 @@ html[data-route-transition="report"] {
   view-transition-name: none;
 }
 
-html[data-route-transition] .rail-highlight {
-  view-transition-name: route-indicator;
-  transition: none;
-}
+/* Capture the rail together so its highlight stays behind the labels. */
+html[data-route-transition] .sidenav { view-transition-name: route-navigation; }
 
-html[data-route-transition] .rail-highlight-enter-from { opacity: 1; }
-html[data-route-transition] .rail-highlight-leave-active { visibility: hidden; }
+html[data-route-transition]::view-transition-group(route-navigation),
+html[data-route-transition]::view-transition-new(route-navigation) { animation: none; }
+
+html[data-route-transition]::view-transition-old(route-navigation) { display: none; }
 
 html[data-route-transition]::view-transition { pointer-events: none; }
 html[data-route-transition]::view-transition-group(root) { animation-duration: 180ms; }
 
 html[data-route-transition]::view-transition-group(route-heading),
 html[data-route-transition]::view-transition-group(route-report),
-html[data-route-transition]::view-transition-group(route-title),
-html[data-route-transition]::view-transition-group(route-indicator) {
+html[data-route-transition]::view-transition-group(route-title) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease-arrive);
 }

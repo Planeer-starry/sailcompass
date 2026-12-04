@@ -91,7 +91,7 @@ describe('SideNav', () => {
     expect(text).toContain('产品分析')
     expect(text).toContain('设置')
     expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
-      '/', '/products', '/insights', '/listing', '/compliance', '/compare', '/sales-forecast', '/translate', '/image', '/brand-operations', '/certificates', '/plans', '/settings',
+      '/', '/products', '/insights', '/listing', '/compliance', '/compare', '/sales-forecast', '/warehouse-risk', '/translate', '/image', '/brand-operations', '/certificates', '/plans', '/settings',
     ])
     expect(wrapper.get('.settings-link').text()).toBe('设置')
   })

@@ -47,6 +47,7 @@ from .models import (
     User,
     UserSession,
 )
+from .warehouse import MemoryWarehouse, SqlWarehouse
 
 MAX_TASKS = 100
 MAX_REVISIONS = 20
@@ -132,6 +133,8 @@ class SkillImportNotFoundError(Exception):
 
 class TaskRepository(Protocol):
     """任务 / 版本 / 追问读写的统一接口。"""
+
+    warehouse: MemoryWarehouse | SqlWarehouse
 
     def create_task(self, owner_id: str = "") -> str: ...
 
@@ -909,6 +912,7 @@ class MemoryRepository:
     """纯内存实现：进程重启即清空。"""
 
     def __init__(self) -> None:
+        self.warehouse = MemoryWarehouse()
         # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
         self._lock = threading.RLock()
         self._tasks: dict[str, dict] = {}
@@ -2118,6 +2122,7 @@ class SqlRepository:
     def __init__(self, engine=None) -> None:
         self._engine = engine or get_engine()
         init_db(self._engine)
+        self.warehouse = SqlWarehouse(self._engine)
 
     @contextmanager
     def _session(self):

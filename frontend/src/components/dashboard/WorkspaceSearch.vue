@@ -44,6 +44,7 @@ const shortcuts = [
   { label: '智能生图', to: '/image', keywords: '图片 生成' },
   { label: '选品策略', to: '/strategies', keywords: '选品 验证' },
   { label: '销量预测与选品', to: '/sales-forecast', keywords: '市场 趋势 上架 试卖 热卖 预测 选品' },
+  { label: '仓库风险', to: '/warehouse-risk', keywords: '库存 仓库 缺货 积压 补货 税费 税务 SKU' },
   { label: '草稿箱', to: '/drafts', keywords: '报告草稿 自动保存 继续编辑' },
   { label: '近期运营动态', to: '/activity', keywords: '通知 报告 活动' },
   { label: '专业版', to: '/plans', keywords: '套餐 升级' },
