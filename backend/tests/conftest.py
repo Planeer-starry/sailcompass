@@ -57,6 +57,12 @@ def _isolate_repository():
         reset_repository()
 
 
+@pytest.fixture(autouse=True)
+def _isolate_asset_dir(tmp_path, monkeypatch):
+    """M33：私有图片资产目录指向用例临时目录，测试不污染 backend/data/assets。"""
+    monkeypatch.setenv("ASSET_STORAGE_DIR", str(tmp_path / "assets"))
+
+
 @pytest.fixture
 def auth_headers() -> dict[str, str]:
     return dict(DEMO_HEADERS)

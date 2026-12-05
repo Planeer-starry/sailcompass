@@ -1327,7 +1327,7 @@
     "/api/v1/images/generate": {
       "post": {
         "summary": "Generate Image V1",
-        "description": "生图：演示模式本地合成，真实模式调生图模型；每张结果落 image_asset。",
+        "description": "生图：演示模式本地合成，真实模式调生图模型；每张成功结果保存为持久资产并返回同源 url。\n\nM33：失败图片不写入历史图集；images 仅返回确实可读的图片（部分成功）；\n全部失败抛现有 IMAGE_GENERATE_FAILED。",
         "operationId": "generate_image_v1_api_v1_images_generate_post",
         "requestBody": {
           "content": {
@@ -1341,10 +1341,79 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "每张成功图片返回 {id, url}；images 仅含确实可读的图片（部分成功）。演示模式含 demo:true；真实模式含 consistency_degraded 与可选 note",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "properties": {
+                    "images": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "description": "image_asset 主键"
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "同源内容地址 /api/v1/images/{id}/content/original.<ext>"
+                          }
+                        },
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "url"
+                        ]
+                      },
+                      "type": "array"
+                    },
+                    "demo": {
+                      "type": "boolean"
+                    },
+                    "consistency_degraded": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "images"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR / IMAGE_GENERATE_FAILED（全部失败）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
+                }
               }
             }
           },
@@ -1364,7 +1433,7 @@
     "/api/v1/images": {
       "get": {
         "summary": "List Images V1",
-        "description": "已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。",
+        "description": "已生成的图片列表：按当前会话可见范围过滤，limit 夹到 1..60。\n\nM33：url 统一为应用同源内容地址（不随供应商签名过期）；\n暂时无法恢复原图的旧记录保留条目，url 返回空字符串（前端显示「图片暂不可用」）。",
         "operationId": "list_images_v1_api_v1_images_get",
         "parameters": [
           {
@@ -1380,10 +1449,53 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "图集条目 url 为同源内容地址；暂时无法恢复原图的旧记录 url 为空字符串",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "scene": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "同源内容地址；旧记录无法恢复时为空串"
+                          },
+                          "demo": {
+                            "type": "boolean"
+                          },
+                          "created_at": {
+                            "type": "number",
+                            "description": "Unix 秒"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "scene",
+                          "url",
+                          "demo",
+                          "created_at"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "images"
+                  ]
+                }
               }
             }
           },
@@ -1498,6 +1610,164 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{asset_id}/content/{filename}": {
+      "get": {
+        "summary": "Image Content V1",
+        "description": "生成图原图内容（M33）：先校验会话范围与软删除状态，再从存储读取文件。\n\nfilename 只用于校验和展示（固定 original.png / original.jpg，与资产实际格式\n一致），读取位置由资产记录的存储键决定。GET 只读取已保存内容，不调模型/供应商。",
+        "operationId": "image_content_v1_api_v1_images__asset_id__content__filename__get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原图二进制；Content-Type 按资产实际格式返回 image/png 或 image/jpeg，Content-Disposition: inline，Cache-Control: private, no-store，nosniff",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "SESSION_EXPIRED：登录已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ID 不存在 / 不在当前会话范围 / 已删除 / 格式后缀不匹配 / 文件无法恢复",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE：存储暂时不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
               }
             }
           },
@@ -2230,6 +2500,44 @@
         }
       }
     },
+    "/api/v1/files/extract": {
+      "post": {
+        "summary": "Read Attachment",
+        "operationId": "read_attachment_api_v1_files_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_attachment_api_v1_files_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractedAttachment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/models": {
       "get": {
         "summary": "Get Personal Models",
@@ -2884,6 +3192,344 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/demo": {
+      "get": {
+        "summary": "List Demo Items",
+        "operationId": "list_demo_items_api_v1_warehouse_demo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDemoCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/demo/{item_id}/analyze": {
+      "get": {
+        "summary": "Assess Demo Item",
+        "operationId": "assess_demo_item_api_v1_warehouse_demo__item_id__analyze_get",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDemoAssessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/demo/preview": {
+      "post": {
+        "summary": "Preview Uploaded Stock",
+        "operationId": "preview_uploaded_stock_api_v1_warehouse_demo_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehousePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDemoAssessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-forecasts/history-preview": {
+      "post": {
+        "summary": "Preview History Forecast",
+        "operationId": "preview_history_forecast_api_v1_sales_forecasts_history_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryForecastPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseForecast"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/items": {
+      "get": {
+        "summary": "List Items",
+        "operationId": "list_items_api_v1_warehouse_items_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WarehouseRecord"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api V1 Warehouse Items Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Item",
+        "operationId": "create_item_api_v1_warehouse_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseStock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/items/{item_id}": {
+      "patch": {
+        "summary": "Update Item",
+        "operationId": "update_item_api_v1_warehouse_items__item_id__patch",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-forecasts/warehouse/{item_id}": {
+      "post": {
+        "summary": "Generate Forecast",
+        "operationId": "generate_forecast_api_v1_sales_forecasts_warehouse__item_id__post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseForecastRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agents/warehouse-risk/{item_id}/analyze": {
+      "post": {
+        "summary": "Assess Risk",
+        "operationId": "assess_risk_api_v1_agents_warehouse_risk__item_id__analyze_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehouseAssessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseAssessment"
+                }
               }
             }
           },
@@ -3720,382 +4366,6 @@
           }
         }
       }
-    },
-    "/api/v1/warehouse/items": {
-      "get": {
-        "summary": "List Items",
-        "operationId": "list_items_api_v1_warehouse_items_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/WarehouseRecord"
-                  },
-                  "type": "array",
-                  "title": "Response List Items Api V1 Warehouse Items Get"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "Create Item",
-        "operationId": "create_item_api_v1_warehouse_items_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WarehouseStock"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseRecord"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/warehouse/items/{item_id}": {
-      "patch": {
-        "summary": "Update Item",
-        "operationId": "update_item_api_v1_warehouse_items__item_id__patch",
-        "parameters": [
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WarehouseUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseRecord"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sales-forecasts/warehouse/{item_id}": {
-      "post": {
-        "summary": "Generate Forecast",
-        "operationId": "generate_forecast_api_v1_sales_forecasts_warehouse__item_id__post",
-        "parameters": [
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WarehouseForecastRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseRecord"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/agents/warehouse-risk/{item_id}/analyze": {
-      "post": {
-        "summary": "Assess Risk",
-        "operationId": "assess_risk_api_v1_agents_warehouse_risk__item_id__analyze_post",
-        "parameters": [
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WarehouseAssessRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseAssessment"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/warehouse/demo": {
-      "get": {
-        "summary": "List Demo Items",
-        "operationId": "list_demo_items_api_v1_warehouse_demo_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseDemoCatalog"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/warehouse/demo/{item_id}/analyze": {
-      "get": {
-        "summary": "Assess Demo Item",
-        "operationId": "assess_demo_item_api_v1_warehouse_demo__item_id__analyze_get",
-        "parameters": [
-          {
-            "name": "item_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Item Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseDemoAssessment"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/files/extract": {
-      "post": {
-        "summary": "Read Attachment",
-        "operationId": "read_attachment_api_v1_files_extract_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_read_attachment_api_v1_files_extract_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExtractedAttachment"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/warehouse/demo/preview": {
-      "post": {
-        "summary": "Preview Uploaded Stock",
-        "operationId": "preview_uploaded_stock_api_v1_warehouse_demo_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WarehousePreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseDemoAssessment"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sales-forecasts/history-preview": {
-      "post": {
-        "summary": "Preview History Forecast",
-        "operationId": "preview_history_forecast_api_v1_sales_forecasts_history_preview_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HistoryForecastPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WarehouseForecast"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4265,6 +4535,20 @@
           "file"
         ],
         "title": "Body_create_skill_import_api_v1_skills_imports_post"
+      },
+      "Body_read_attachment_api_v1_files_extract_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_attachment_api_v1_files_extract_post"
       },
       "Body_recognize_certificate_v1_api_v1_certificates_recognize_post": {
         "properties": {
@@ -4761,6 +5045,56 @@
         "title": "ExportRequest",
         "description": "M3a v1 导出请求：格式 + 可选章节过滤 + 可选内容覆盖 + 可选段落版本"
       },
+      "ExtractedAttachment": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedTable"
+            },
+            "type": "array",
+            "title": "Tables"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "tables",
+          "truncated"
+        ],
+        "title": "ExtractedAttachment"
+      },
+      "ExtractedTable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rows"
+        ],
+        "title": "ExtractedTable"
+      },
       "GenerateImageRequest": {
         "properties": {
           "product": {
@@ -4869,6 +5203,34 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryForecastPreviewRequest": {
+        "properties": {
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseSale"
+            },
+            "type": "array",
+            "maxItems": 90,
+            "minItems": 14,
+            "title": "Sales"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              90
+            ],
+            "title": "Horizon Days",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales"
+        ],
+        "title": "HistoryForecastPreviewRequest"
       },
       "LoginRequest": {
         "properties": {
@@ -5865,6 +6227,166 @@
         ],
         "title": "WarehouseAssessment"
       },
+      "WarehouseDemoAssessment": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "assessed_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Assessed On"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "unknown",
+              "warning",
+              "high"
+            ],
+            "title": "Level"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "coverage_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage Days"
+          },
+          "suggested_replenishment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Replenishment"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "ai_status": {
+            "type": "string",
+            "enum": [
+              "not_requested",
+              "unconfigured",
+              "available",
+              "unavailable"
+            ],
+            "title": "Ai Status"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary"
+          },
+          "demo": {
+            "type": "boolean",
+            "const": true,
+            "title": "Demo",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "assessed_on",
+          "level",
+          "available",
+          "coverage_days",
+          "suggested_replenishment",
+          "findings",
+          "ai_status",
+          "ai_summary"
+        ],
+        "title": "WarehouseDemoAssessment"
+      },
+      "WarehouseDemoCatalog": {
+        "properties": {
+          "demo": {
+            "type": "boolean",
+            "const": true,
+            "title": "Demo",
+            "default": true
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseDemoRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "WarehouseDemoCatalog"
+      },
+      "WarehouseDemoRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/WarehouseStock"
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarehouseForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overview": {
+            "$ref": "#/components/schemas/WarehouseOverview"
+          },
+          "scenario": {
+            "type": "string",
+            "title": "Scenario"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "stock",
+          "forecast",
+          "overview",
+          "scenario"
+        ],
+        "title": "WarehouseDemoRecord"
+      },
       "WarehouseFinding": {
         "properties": {
           "code": {
@@ -6002,6 +6524,62 @@
           "sales"
         ],
         "title": "WarehouseForecastRequest"
+      },
+      "WarehouseOverview": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "unknown",
+              "warning",
+              "high"
+            ],
+            "title": "Level"
+          },
+          "available": {
+            "type": "integer",
+            "title": "Available"
+          },
+          "first_finding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Finding"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "available",
+          "first_finding"
+        ],
+        "title": "WarehouseOverview"
+      },
+      "WarehousePreviewRequest": {
+        "properties": {
+          "stock": {
+            "$ref": "#/components/schemas/WarehouseStock"
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseSale"
+            },
+            "type": "array",
+            "maxItems": 90,
+            "title": "Sales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock"
+        ],
+        "title": "WarehousePreviewRequest"
       },
       "WarehouseRecord": {
         "properties": {
@@ -6289,314 +6867,6 @@
           "revision"
         ],
         "title": "WarehouseUpdate"
-      },
-      "WarehouseOverview": {
-        "properties": {
-          "level": {
-            "type": "string",
-            "enum": [
-              "clear",
-              "unknown",
-              "warning",
-              "high"
-            ],
-            "title": "Level"
-          },
-          "available": {
-            "type": "integer",
-            "title": "Available"
-          },
-          "first_finding": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Finding"
-          }
-        },
-        "type": "object",
-        "required": [
-          "level",
-          "available",
-          "first_finding"
-        ],
-        "title": "WarehouseOverview"
-      },
-      "WarehouseDemoAssessment": {
-        "properties": {
-          "revision": {
-            "type": "integer",
-            "title": "Revision"
-          },
-          "assessed_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Assessed On"
-          },
-          "level": {
-            "type": "string",
-            "enum": [
-              "clear",
-              "unknown",
-              "warning",
-              "high"
-            ],
-            "title": "Level"
-          },
-          "available": {
-            "type": "integer",
-            "title": "Available"
-          },
-          "coverage_days": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Coverage Days"
-          },
-          "suggested_replenishment": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suggested Replenishment"
-          },
-          "findings": {
-            "items": {
-              "$ref": "#/components/schemas/WarehouseFinding"
-            },
-            "type": "array",
-            "title": "Findings"
-          },
-          "ai_status": {
-            "type": "string",
-            "enum": [
-              "not_requested",
-              "unconfigured",
-              "available",
-              "unavailable"
-            ],
-            "title": "Ai Status"
-          },
-          "ai_summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ai Summary"
-          },
-          "demo": {
-            "type": "boolean",
-            "const": true,
-            "title": "Demo",
-            "default": true
-          }
-        },
-        "type": "object",
-        "required": [
-          "revision",
-          "assessed_on",
-          "level",
-          "available",
-          "coverage_days",
-          "suggested_replenishment",
-          "findings",
-          "ai_status",
-          "ai_summary"
-        ],
-        "title": "WarehouseDemoAssessment"
-      },
-      "WarehouseDemoCatalog": {
-        "properties": {
-          "demo": {
-            "type": "boolean",
-            "const": true,
-            "title": "Demo",
-            "default": true
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/WarehouseDemoRecord"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "WarehouseDemoCatalog"
-      },
-      "WarehouseDemoRecord": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision"
-          },
-          "stock": {
-            "$ref": "#/components/schemas/WarehouseStock"
-          },
-          "forecast": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/WarehouseForecast"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "overview": {
-            "$ref": "#/components/schemas/WarehouseOverview"
-          },
-          "scenario": {
-            "type": "string",
-            "title": "Scenario"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "stock",
-          "forecast",
-          "overview",
-          "scenario"
-        ],
-        "title": "WarehouseDemoRecord"
-      },
-      "Body_read_attachment_api_v1_files_extract_post": {
-        "properties": {
-          "file": {
-            "type": "string",
-            "contentMediaType": "application/octet-stream",
-            "title": "File"
-          }
-        },
-        "type": "object",
-        "required": [
-          "file"
-        ],
-        "title": "Body_read_attachment_api_v1_files_extract_post"
-      },
-      "ExtractedAttachment": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "title": "Text"
-          },
-          "tables": {
-            "items": {
-              "$ref": "#/components/schemas/ExtractedTable"
-            },
-            "type": "array",
-            "title": "Tables"
-          },
-          "truncated": {
-            "type": "boolean",
-            "title": "Truncated"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text",
-          "tables",
-          "truncated"
-        ],
-        "title": "ExtractedAttachment"
-      },
-      "ExtractedTable": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "rows": {
-            "items": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "type": "array",
-            "title": "Rows"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "rows"
-        ],
-        "title": "ExtractedTable"
-      },
-      "WarehousePreviewRequest": {
-        "properties": {
-          "stock": {
-            "$ref": "#/components/schemas/WarehouseStock"
-          },
-          "sales": {
-            "items": {
-              "$ref": "#/components/schemas/WarehouseSale"
-            },
-            "type": "array",
-            "maxItems": 90,
-            "title": "Sales"
-          }
-        },
-        "type": "object",
-        "required": [
-          "stock"
-        ],
-        "title": "WarehousePreviewRequest"
-      },
-      "HistoryForecastPreviewRequest": {
-        "properties": {
-          "sales": {
-            "items": {
-              "$ref": "#/components/schemas/WarehouseSale"
-            },
-            "type": "array",
-            "maxItems": 90,
-            "minItems": 14,
-            "title": "Sales"
-          },
-          "horizon_days": {
-            "type": "integer",
-            "enum": [
-              30,
-              60,
-              90
-            ],
-            "title": "Horizon Days",
-            "default": 30
-          }
-        },
-        "type": "object",
-        "required": [
-          "sales"
-        ],
-        "title": "HistoryForecastPreviewRequest"
       }
     }
   }

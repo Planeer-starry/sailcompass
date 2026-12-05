@@ -8,6 +8,9 @@ from app.storage.db import build_engine, init_db
 from app.storage.repository import MemoryRepository, SqlRepository
 
 IMAGE_FIELDS = {"id", "kind", "scene", "url", "demo", "created_at"}
+# M33：仓储层 list_images 投影额外带 owner_id / storage / format / object_key，
+# 路由层显式重建 6 键契约投影（对外形状仍为 IMAGE_FIELDS）
+REPO_LIST_FIELDS = IMAGE_FIELDS | {"owner_id", "storage", "format", "object_key"}
 
 
 def _build_repo(kind: str, tmp_path):
@@ -71,7 +74,7 @@ def test_list_images_newest_first(repo) -> None:
     times = [image["created_at"] for image in listed]
     assert times == sorted(times, reverse=True)
     for image in listed:
-        assert set(image) == IMAGE_FIELDS
+        assert set(image) == REPO_LIST_FIELDS
         assert isinstance(image["demo"], bool)
 
 
@@ -139,7 +142,8 @@ def test_settings_allow_browser_llm_config_defaults_true(monkeypatch) -> None:
 # M22：source 记录（data 字节往返、get_image、list_source_images、list_images 过滤）
 # ---------------------------------------------------------------------------
 SOURCE_LIST_FIELDS = {"id", "kind", "scene", "url", "demo", "created_at", "owner_id", "storage"}
-SOURCE_GET_FIELDS = SOURCE_LIST_FIELDS | {"data"}
+# M33：get_image 投影补 format / object_key（内容端点按存储键读取）
+SOURCE_GET_FIELDS = SOURCE_LIST_FIELDS | {"data", "format", "object_key"}
 
 
 def test_add_image_source_data_roundtrip(repo) -> None:

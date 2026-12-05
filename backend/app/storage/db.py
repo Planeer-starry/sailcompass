@@ -134,9 +134,17 @@ def init_db(engine: Optional[Engine] = None) -> None:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE plan_membership ADD COLUMN {optional}version INTEGER DEFAULT 1")
         # M26：图片资产补软删除时间戳列（0=未删除；软删保留归属以支撑幂等重试），幂等
-        if "deleted_at" not in {column["name"] for column in inspect(connection).get_columns("image_asset")}:
+        image_columns = {column["name"] for column in inspect(connection).get_columns("image_asset")}
+        if "deleted_at" not in image_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}deleted_at FLOAT DEFAULT 0")
+        # M33：图片资产补原图格式与私有资产存储键两列（create_all 不会给旧表加列），幂等
+        if "format" not in image_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}format VARCHAR DEFAULT ''")
+        if "object_key" not in image_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(f"ALTER TABLE image_asset ADD COLUMN {optional}object_key VARCHAR DEFAULT ''")
         # M27：任务表补合规核验 review 列（任务级单值当前状态 {"state", "checks"}，JSON 序列化），幂等
         if "compliance_review_json" not in task_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""

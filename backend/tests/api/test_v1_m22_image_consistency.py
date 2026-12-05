@@ -28,7 +28,9 @@ PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"m22-photo-payload" * 4
 JPEG_BYTES = b"\xff\xd8\xff" + b"m22-jpeg-payload" * 4
 PNG_DATA_URL = "data:image/png;base64," + base64.b64encode(PNG_BYTES).decode("ascii")
 JPEG_DATA_URL = "data:image/jpeg;base64," + base64.b64encode(JPEG_BYTES).decode("ascii")
-SECOND_DATA_URL = "data:image/png;base64," + base64.b64encode(b"m22-second-image").decode("ascii")
+# M33：生成结果落持久资产前会做魔数校验，第二张的字节也须是合法 PNG
+SECOND_BYTES = b"\x89PNG\r\n\x1a\n" + b"m22-second-image" * 4
+SECOND_DATA_URL = "data:image/png;base64," + base64.b64encode(SECOND_BYTES).decode("ascii")
 
 DEGRADE_NOTE = "首图生成失败，后续图已降级为文生图，主体一致性不保证"
 
@@ -468,8 +470,9 @@ def test_generate_first_image_used_as_reference_for_count3(image_env, monkeypatc
 
 
 def test_generate_first_image_error_degrades_with_note(image_env, monkeypatch) -> None:
+    # M33：error dict 不写入历史与响应；首图失败仍降级标注，后续图纯文生图照常返回
     with _login_admin() as admin:
-        calls = _install_generate_spy(monkeypatch, [{"error": "生图失败：boom"}])
+        calls = _install_generate_spy(monkeypatch, [{"error": "生图失败：boom"}, {"image_b64": SECOND_DATA_URL}])
         resp = _generate(admin, count=3)
 
     body = resp.json()
@@ -478,11 +481,13 @@ def test_generate_first_image_error_degrades_with_note(image_env, monkeypatch) -
     assert all(call["reference_image"] == "" for call in calls)
     assert body["consistency_degraded"] is True
     assert body["note"] == DEGRADE_NOTE
-    assert body["images"][0]["error"] == "生图失败：boom"
+    assert len(body["images"]) == 2
+    assert len(get_repository().list_images()) == 2
 
 
 def test_generate_extract_failure_degrades_with_note(image_env, monkeypatch) -> None:
-    # 首图"成功"但结果不含 image_b64 / image_path / image_url 任一形态 → 提取收敛 None
+    # 首图"成功"但结果不含 image_b64 / image_path / image_url 任一形态 → 提取收敛 None；
+    # M33：该图不写入历史与响应，后续两张正常落持久资产
     with _login_admin() as admin:
         calls = _install_generate_spy(
             monkeypatch,
@@ -496,7 +501,10 @@ def test_generate_extract_failure_degrades_with_note(image_env, monkeypatch) -> 
     assert all(call["reference_image"] == "" for call in calls)
     assert body["consistency_degraded"] is True
     assert body["note"] == DEGRADE_NOTE
-    assert body["images"][0]["url"] == "https://image.example.com/first.png"
+    assert len(body["images"]) == 2
+    for item in body["images"]:
+        assert set(item) == {"id", "url"}
+        assert item["url"] == f"/api/v1/images/{item['id']}/content/original.png"
 
 
 def test_generate_single_count_no_degrade(image_env, monkeypatch) -> None:

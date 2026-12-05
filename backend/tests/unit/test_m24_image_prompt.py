@@ -185,11 +185,10 @@ def test_demo_branch_response_shape_unchanged(client: TestClient):
     assert set(body) == {"images", "demo"}
     assert body["demo"] is True
     assert len(body["images"]) == 1
+    # M33：演示结果走同一持久资产流程，条目 {"id", "url"}，url 为同源内容地址
     item = body["images"][0]
-    assert set(item) == {"url", "demo", "kind"}
-    assert item["demo"] is True
-    assert item["kind"] == "scene"
-    assert item["url"].startswith("/static/generated/demo_")
+    assert set(item) == {"id", "url"}
+    assert item["url"] == f"/api/v1/images/{item['id']}/content/original.png"
 
 
 # ---------- C-PROMPT-BUILD@1：None 外部输入不抛错 ----------

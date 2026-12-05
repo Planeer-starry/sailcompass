@@ -176,6 +176,11 @@ class ImageAsset(SQLModel, table=True):
     data: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary, nullable=True))
     # M26：软删除时间戳（0=未删除；软删保留归属信息，支撑批量删除幂等重试）
     deleted_at: float = 0.0
+    # M33：原图格式（png / jpg），决定内容 URL 扩展名与 Content-Type
+    format: str = ""
+    # M33：私有资产存储键（local: assets/<hex>.png；obs: generated-assets/<hex>.png），
+    # 记录实际写入位置；空串表示无外部存储（仅库内 data 字节或旧记录）
+    object_key: str = ""
 
 
 class LlmCall(SQLModel, table=True):

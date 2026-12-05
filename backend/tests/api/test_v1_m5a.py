@@ -68,12 +68,16 @@ def test_v1_generate_images_persist_and_list(client):
     body = resp.json()
     assert body["demo"] is True
     assert len(body["images"]) == 2
-    assert all(item["url"].startswith("/static/generated/") for item in body["images"])
-    assert all(item["demo"] is True for item in body["images"])
+    # M33：响应条目 {"id", "url"}，url 为应用同源内容地址（filename 与资产格式一致）
+    for item in body["images"]:
+        assert set(item) == {"id", "url"}
+        assert item["url"] == f"/api/v1/images/{item['id']}/content/original.png"
+
 
     listed = client.get("/api/v1/images?limit=10")
     assert listed.status_code == 200, listed.text
     images = listed.json()["images"]
+    # 倒序：图集 url 与生成响应 url 一致（同源，不随供应商签名过期）
     assert [item["url"] for item in images] == [item["url"] for item in reversed(body["images"])]
     for item in images:
         assert set(item) == {"id", "kind", "scene", "url", "demo", "created_at"}

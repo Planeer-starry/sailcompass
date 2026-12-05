@@ -1,10 +1,13 @@
 """离线演示生图：Pillow 本地合成，不调用任何生图模型。
 
 函数签名：
+    generate_demo_image_bytes(product, scene, image_kind, description="")
+        -> bytes                # PNG 字节（M33：v1 路由用，不落盘公开静态）
     generate_demo_image(product, scene, image_kind, description="")
-返回：
-    {"url": "/static/generated/文件名.png", "demo": True, "kind": image_kind}
+        -> {"url": "/static/generated/文件名.png", "demo": True, "kind": image_kind}
+                             # legacy /api/generate-image 兼容路径，仍落盘公开静态
 """
+import io
 import random
 import re
 import string
@@ -124,7 +127,8 @@ def _section_texts(description, sections, product=""):
     return filled
 
 
-def generate_demo_image(product, scene, image_kind, description=""):
+def _render_demo_image(product, scene, image_kind, description="") -> Image.Image:
+    """渲染演示图主体：渐变底 + 白卡 + 标题/分区文案 + 演示水印，返回 RGBA 图。"""
     product = (product or "你的产品").strip() or "你的产品"
     description = (description or "").strip()
     kind = image_kind if image_kind in ("main", "detail", "detail_square", "scene", "other") else "main"
@@ -171,7 +175,21 @@ def generate_demo_image(product, scene, image_kind, description=""):
         d.text((width // 2, height - 150), "未调用生图模型 · 配置 IMAGE_API_KEY 后为真实生成", font=_font(20), fill=(148, 163, 184), anchor="ma")
 
     _watermark(img)
+    return img
+
+
+def generate_demo_image_bytes(product, scene, image_kind, description=""):
+    """M33 v1 路由用：渲染演示图并返回 PNG 字节，不落盘公开静态目录。"""
+    buf = io.BytesIO()
+    _render_demo_image(product, scene, image_kind, description).convert("RGB").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def generate_demo_image(product, scene, image_kind, description=""):
+    """legacy /api/generate-image 兼容路径：渲染后落盘 /static/generated/ 并返回 url。"""
+    data = generate_demo_image_bytes(product, scene, image_kind, description)
     GENERATED_DIR.mkdir(parents=True, exist_ok=True)
     filename = _filename()
-    img.convert("RGB").save(GENERATED_DIR / filename, format="PNG")
+    (GENERATED_DIR / filename).write_bytes(data)
+    kind = image_kind if image_kind in ("main", "detail", "detail_square", "scene", "other") else "main"
     return {"url": "/static/generated/" + filename, "demo": True, "kind": kind}

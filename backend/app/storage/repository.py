@@ -246,6 +246,8 @@ class TaskRepository(Protocol):
         storage: str = "local",
         owner_id: str = "",
         data: bytes = b"",
+        format: str = "",
+        object_key: str = "",
     ) -> dict: ...
 
     def get_image(self, asset_id: int) -> Optional[dict]: ...
@@ -257,6 +259,8 @@ class TaskRepository(Protocol):
     def get_image_any(self, asset_id: int) -> Optional[dict]: ...
 
     def soft_delete_images(self, asset_ids: list) -> int: ...
+
+    def set_image_object(self, asset_id: int, object_key: str, image_format: str) -> None: ...
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict: ...
 
@@ -2004,6 +2008,8 @@ class MemoryRepository:
         storage: str = "local",
         owner_id: str = "",
         data: bytes = b"",
+        format: str = "",
+        object_key: str = "",
     ) -> dict:
         image = {
             "id": self._next_image_id,
@@ -2014,7 +2020,15 @@ class MemoryRepository:
             "created_at": time.time(),
         }
         self._next_image_id += 1
-        self._images.append({**image, "task_id": task_id, "storage": storage, "owner_id": owner_id, "data": data})
+        self._images.append({
+            **image,
+            "task_id": task_id,
+            "storage": storage,
+            "owner_id": owner_id,
+            "data": data,
+            "format": format,
+            "object_key": object_key,
+        })
         return image
 
     @staticmethod
@@ -2023,6 +2037,8 @@ class MemoryRepository:
 
         include_deleted=False 时投影与既有形状完全一致（不含 deleted_at 键），
         仅幂等重试校验用的 get_image_any 才携带 deleted_at。
+        M33：投影补充 format（原图格式）与 object_key（私有资产存储键），
+        供内容端点按记录存储键读取与图集同源化使用。
         """
         if image.get("deleted_at") and not include_deleted:
             return None
@@ -2036,6 +2052,8 @@ class MemoryRepository:
             "owner_id": image.get("owner_id", ""),
             "storage": image.get("storage", ""),
             "data": image.get("data", b""),
+            "format": image.get("format", ""),
+            "object_key": image.get("object_key", ""),
         }
         if include_deleted:
             view["deleted_at"] = float(image.get("deleted_at") or 0.0)
@@ -2065,6 +2083,15 @@ class MemoryRepository:
                 image["deleted_at"] = deleted_at
                 count += 1
         return count
+
+    def set_image_object(self, asset_id: int, object_key: str, image_format: str) -> None:
+        """M33：回填私有资产存储键与原图格式（旧记录惰性迁移用）。"""
+        for image in self._images:
+            if image["id"] == asset_id:
+                image["object_key"] = object_key
+                image["format"] = image_format
+                return
+        raise LookupError(f"图片记录不存在：{asset_id}")
 
     def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
@@ -2111,6 +2138,10 @@ class MemoryRepository:
                 "url": image["url"],
                 "demo": bool(image["demo"]),
                 "created_at": image["created_at"],
+                "owner_id": image.get("owner_id", ""),
+                "storage": image.get("storage", ""),
+                "format": image.get("format", ""),
+                "object_key": image.get("object_key", ""),
             }
             for image in ordered
         ]
@@ -3692,6 +3723,8 @@ class SqlRepository:
         storage: str = "local",
         owner_id: str = "",
         data: bytes = b"",
+        format: str = "",
+        object_key: str = "",
     ) -> dict:
         created_at = time.time()
         with self._session() as session:
@@ -3705,6 +3738,8 @@ class SqlRepository:
                 demo=bool(demo),
                 created_at=created_at,
                 data=data,
+                format=format,
+                object_key=object_key,
             )
             session.add(row)
             session.flush()
@@ -3734,6 +3769,8 @@ class SqlRepository:
                 "owner_id": row.owner_id,
                 "storage": row.storage,
                 "data": row.data if row.data is not None else b"",
+                "format": row.format or "",
+                "object_key": row.object_key or "",
             }
 
     def get_image_any(self, asset_id: int) -> Optional[dict]:
@@ -3752,6 +3789,8 @@ class SqlRepository:
                 "owner_id": row.owner_id,
                 "storage": row.storage,
                 "data": row.data if row.data is not None else b"",
+                "format": row.format or "",
+                "object_key": row.object_key or "",
                 "deleted_at": float(row.deleted_at or 0.0),
             }
 
@@ -3770,6 +3809,15 @@ class SqlRepository:
             for row in rows:
                 row.deleted_at = deleted_at
             return len(rows)
+
+    def set_image_object(self, asset_id: int, object_key: str, image_format: str) -> None:
+        """M33：回填私有资产存储键与原图格式（旧记录惰性迁移用）。"""
+        with self._session() as session:
+            row = session.get(ImageAsset, asset_id)
+            if row is None:
+                raise LookupError(f"图片记录不存在：{asset_id}")
+            row.object_key = object_key
+            row.format = image_format
 
     def list_source_images(self, limit: int = 10, owner_id: Optional[str] = None) -> list:
         """只取 kind == "source" 的记录（不含 data 字节），按 created_at/id 倒序。"""
@@ -3820,6 +3868,10 @@ class SqlRepository:
                     "url": row.key,
                     "demo": bool(row.demo),
                     "created_at": row.created_at,
+                    "owner_id": row.owner_id,
+                    "storage": row.storage,
+                    "format": row.format or "",
+                    "object_key": row.object_key or "",
                 }
                 for row in rows
             ]
