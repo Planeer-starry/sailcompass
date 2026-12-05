@@ -11,7 +11,7 @@
         <p v-if="msg.role === 'user'" class="cp-bubble cp-bubble--user">{{ msg.content }}</p>
         <div v-else class="cp-bubble cp-bubble--assistant" :class="{ 'cp-bubble--error': msg.error }">
           <template v-if="!msg.error">
-            <span v-if="msg.demo" class="cp-demo">演示回复</span>
+            <ModeIndicator v-if="msg.demo" class="cp-demo" demo compact>演示回复</ModeIndicator>
             <MarkdownView :content="msg.content" />
           </template>
           <template v-else>
@@ -52,6 +52,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { TaskSection } from '@/api/endpoints/tasks'
+import ModeIndicator from '@/components/common/ModeIndicator.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useTaskStore } from '@/stores/task'
 
@@ -213,12 +214,7 @@ onUnmounted(() => {
 }
 
 .cp-demo {
-  display: inline-block;
-  margin-bottom: var(--sp-1);
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-control);
-  color: var(--c-yellow);
-  background: var(--c-yellow-bg);
+  margin-block-end: var(--sp-1);
 }
 
 .cp-bubble--assistant :deep(.md-body) {

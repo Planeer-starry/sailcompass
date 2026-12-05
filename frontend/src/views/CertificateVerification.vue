@@ -10,7 +10,9 @@
 
     <div class="workspace-split">
       <div class="stack">
-        <details class="panel intake bento-card" @toggle="cameraOpen = ($event.currentTarget as HTMLDetailsElement).open">
+        <FileDrop :accept="'.pdf,' + imageFileTypes" title="拖入证书直接识别" hint="PDF、JPG 或 PNG，最大 20 MB。"
+          :max-bytes="20 * 1024 * 1024" :disabled="recognizing" :read="importCertificate" />
+        <details class="panel intake bento-card" :open="cameraOpen" @toggle="cameraOpen = ($event.currentTarget as HTMLDetailsElement).open">
           <summary><AppIcon name="camera" /> 拍照或上传证书</summary>
           <PhotoPicker v-if="cameraOpen" :model-value="photo?.type === 'application/pdf' ? null : photo" photo-label="证书" @update:model-value="choosePhoto" />
           <div class="actions">
@@ -128,6 +130,8 @@ import {
   lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
 } from '@/api/endpoints/certificates'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { imageFileTypes } from '@/api/endpoints/fileIntake'
 import FieldDate from '@/components/common/FieldDate.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import PhotoPicker from '@/components/common/PhotoPicker.vue'
@@ -206,6 +210,13 @@ function formatTime(value: string): string {
 function choosePhoto(file: File | null): void {
   photo.value = file
   fileError.value = recognitionNotice.value = ''
+}
+
+async function importCertificate(file: File) {
+  const type = /\.pdf$/i.test(file.name) ? 'application/pdf' : /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg'
+  choosePhoto(new File([file], file.name, { type }))
+  cameraOpen.value = true
+  await recognize()
 }
 
 function selectPdf(event: Event): void {

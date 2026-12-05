@@ -2,8 +2,11 @@
   <section class="demo-flow" aria-label="仓库风险答辩演示">
     <div class="bento-card demo-banner">
       <span class="flag">答辩演示</span>
-      <p>以下为虚构的仓库、成交和税费记录。预测与风险分析由后端实时计算，演示无需登录或配置模型。</p>
+      <p>内置案例使用虚构数据。也可拖入自己的表格进行临时计算，演示入口不会保存台账。</p>
     </div>
+    <FileDrop :accept="tableFileTypes" title="拖入单个 SKU 的仓库表格"
+      hint="XLSX、CSV 或 TSV。包含仓库、SKU、商品名称、目标市场、销售渠道、账面库存、盘点日期和补货周期。"
+      :disabled="!!loading" :read="importDemoStock" />
     <p v-if="loading === 'catalog'" class="bento-card demo-card" role="status">正在载入答辩样例…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button v-if="error && !cases.length" type="button" class="action-button" @click="load">重新载入样例</button>
@@ -15,6 +18,8 @@
           <strong>{{ row.scenario }}</strong>
           <span>{{ row.stock.product }}</span>
         </button>
+        <button v-if="uploaded" class="bento-card demo-choice" type="button" :aria-pressed="selected === uploaded.item.id"
+          @click="select(uploaded.item.id)"><strong>导入的仓库表格</strong><span>{{ uploaded.item.stock.product }}</span></button>
       </div>
       <div class="demo-columns">
         <article class="bento-card demo-card">
@@ -45,6 +50,10 @@
               </div>
             </dl>
           </details>
+        </article>
+        <article v-else-if="selected === uploaded?.item.id" class="bento-card demo-card">
+          <h2>导入的日销量</h2>
+          <p>{{ uploaded?.sales.length ? `已带入 ${uploaded.sales.length} 天销量，运行时计算风险。` : '表中没有日销量，先按库存和税费判断。' }}</p>
         </article>
       </div>
       <article class="bento-card demo-card agent" aria-labelledby="demo-warehouse-agent">
@@ -80,8 +89,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { extractFile, tableFileTypes } from '@/api/endpoints/fileIntake'
+import { importedSalesText, warehouseFile } from '@/data/warehouseFile'
 import {
-  assessWarehouseDemo, listWarehouseDemo, type WarehouseAssessment, type WarehouseDemoRecord,
+  assessWarehouseDemo, listWarehouseDemo, previewWarehouseDemo, type DailySale,
+  type WarehouseAssessment, type WarehouseDemoRecord, type WarehouseStock,
 } from '@/api/endpoints/warehouse'
 
 const cases = ref<WarehouseDemoRecord[]>([])
@@ -89,9 +102,11 @@ const selected = ref('')
 const result = ref<WarehouseAssessment>()
 const loading = ref('')
 const error = ref('')
+const uploaded = ref<{ item: WarehouseDemoRecord; sales: DailySale[] }>()
 let request: AbortController | undefined
 
-const current = computed(() => cases.value.find(({ id }) => id === selected.value))
+const current = computed(() => selected.value === uploaded.value?.item.id
+  ? uploaded.value?.item : cases.value.find(({ id }) => id === selected.value))
 const format = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format
 const riskLabels = { clear: '未触发风险', unknown: '资料待补', warning: '需要关注', high: '高风险' }
 const taxLabels = { unknown: '待确认', pending: '待处理', paid: '已缴纳', not_applicable: '不适用' }
@@ -145,7 +160,40 @@ function select(id: string) {
 function analyze() {
   const id = selected.value
   if (!id) return
+  const file = uploaded.value
+  if (file?.item.id === id) {
+    return run('analysis', (signal) => previewWarehouseDemo(file.item.stock, file.sales, signal), (data) => { result.value = data })
+  }
   return run('analysis', (signal) => assessWarehouseDemo(id, signal), (data) => { result.value = data })
+}
+
+async function importDemoStock(file: File, signal: AbortSignal) {
+  const source = await extractFile(file, signal)
+  if (signal.aborted) return
+  const data = warehouseFile(source)
+  const row = data.stocks[0]
+  if (data.stocks.length !== 1 || !row.warehouse || !row.sku || !row.product || !row.market || !row.platform
+    || !row.stock_as_of || row.on_hand === undefined || row.lead_days === undefined) {
+    throw new Error('演示需要一条完整的库存记录。多 SKU 或需手工补填的表格，请返回仓库工作台导入。')
+  }
+  const stock: WarehouseStock = {
+    warehouse: row.warehouse, sku: row.sku, product: row.product, market: row.market, platform: row.platform,
+    stock_as_of: row.stock_as_of, on_hand: row.on_hand, lead_days: row.lead_days,
+    reserved: row.reserved ?? 0, safety_stock: row.safety_stock ?? 0,
+    tax: { status: 'unknown', due_on: null, amount: null, currency: null, reference: '', ...row.tax },
+  }
+  if (stock.reserved > stock.on_hand) throw new Error('预留库存不能大于账面库存。')
+  const sales = importedSalesText(data, stock).split('\n').filter(Boolean).map((line) => {
+    const [day, units] = line.split(',')
+    return { day, units: Number(units) }
+  })
+  uploaded.value = { item: {
+    id: 'uploaded', revision: 1, stock, forecast: null, scenario: '导入的仓库表格',
+    overview: { level: 'unknown', available: stock.on_hand - stock.reserved, first_finding: null },
+  }, sales }
+  select(uploaded.value.item.id)
+  result.value = undefined
+  return '已填写预览，核对后可运行风险分析。' + (data.skipped ? '部分格式无效的值未带入。' : '')
 }
 
 onMounted(load)

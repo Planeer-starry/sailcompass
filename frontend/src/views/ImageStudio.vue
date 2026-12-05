@@ -73,23 +73,14 @@
               </div>
             </div>
             <div class="reference-actions">
-              <button ref="referenceButton" type="button" class="action-button reference-button" aria-describedby="im-ref-hint"
-                @click="fileInput?.click()">
-                <AppIcon name="upload" /> {{ reference ? '更换图片' : '选择图片' }}
-              </button>
               <button v-if="reference" type="button" class="action-button reference-remove" aria-label="移除参考图" @click="clearReference">
                 <AppIcon name="close" /> 移除
               </button>
             </div>
           </div>
-          <input
-            id="im-ref"
-            ref="fileInput"
-            type="file"
-            accept="image/jpeg,image/png"
-            hidden
-            @change="onReferenceChange"
-          />
+          <FileDrop ref="referencePicker" :accept="documentFileTypes + ',' + imageFileTypes"
+            title="拖入参考图或生图资料" hint="JPG / PNG 作为参考图，表格或文档可带入商品及画面描述。"
+            :disabled="genPhase === 'loading' || refLoading" :read="importImageInput" />
           <p v-if="refError" class="form-error reference-error" role="alert"><AppIcon name="alert" /> {{ refError }}</p>
           <figure v-if="reference" class="ref-preview">
             <img :src="reference" alt="参考图预览" />
@@ -227,6 +218,9 @@ import { reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofi
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { reportImagePrompt } from '@/data/reportImagePrompt'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes, extractFile, imageFileTypes, isImageFile } from '@/api/endpoints/fileIntake'
+import { fileProduct } from '@/data/fileFields'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
@@ -284,8 +278,7 @@ const reference = ref('')
 const referenceName = ref('')
 const refError = ref('')
 const refLoading = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
-const referenceButton = ref<HTMLButtonElement>()
+const referencePicker = ref<InstanceType<typeof FileDrop>>()
 let referenceReader: FileReader | undefined
 let disposed = false
 
@@ -460,11 +453,33 @@ async function generateKind(params: ImageParameters, { kind, count }: ImageJob):
   }
 }
 
-function onReferenceChange(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  input.value = ''
+async function importImageInput(file: File, signal: AbortSignal) {
+  if (isImageFile(file)) {
+    const type = /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg'
+    setReference(new File([file], file.name, { type }))
+    return
+  }
+  const source = await extractFile(file, signal)
+  if (signal.aborted || genPhase.value === 'loading') return
+  const fields = fileProduct(source)
+  if (fields.product && !reportMatchesProduct(product.value, fields.product)) {
+    throw new Error('附件商品和当前商品不同，请先核对。')
+  }
+  const brief = [fields.selling_points, fields.params].filter(Boolean).join('\n') || (!fields.product ? source.text : '')
+  let filled = false
+  if (!product.value && fields.product) {
+    product.value = fields.product
+    filled = true
+  }
+  if (!description.value && brief) {
+    description.value = brief.slice(0, 1000)
+    filled = true
+  }
+  if (!filled) throw new Error('没有可填写的空白商品或画面描述。')
+  return '生图资料已带入，请核对后生成图片。'
+}
+
+function setReference(file: File): void {
   referenceReader?.abort()
   referenceReader = undefined
   refLoading.value = false
@@ -511,8 +526,7 @@ function clearReference(): void {
   reference.value = ''
   referenceName.value = ''
   refError.value = ''
-  if (fileInput.value) fileInput.value.value = ''
-  void nextTick(() => referenceButton.value?.focus())
+  void nextTick(() => referencePicker.value?.focus())
 }
 
 function toggleSelect(id: number): void {

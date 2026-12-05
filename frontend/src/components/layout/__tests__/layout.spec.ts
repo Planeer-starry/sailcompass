@@ -37,23 +37,24 @@ describe('ModeBadge', () => {
     mockedGetHealth.mockReturnValue(new Promise<HealthResponse>(() => {}))
     const wrapper = mount(ModeBadge)
     expect(wrapper.text()).toBe('演示模式')
-    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+    expect(wrapper.attributes('data-mode')).toBe('demo')
   })
 
-  it('mode.demo=true 时显示「演示模式」（黄底）', async () => {
+  it('mode.demo=true 时显示「演示模式」及对应指示灯', async () => {
     mockedGetHealth.mockResolvedValue(makeHealth(true))
     const wrapper = mount(ModeBadge)
     await flushPromises()
     expect(wrapper.text()).toBe('演示模式')
-    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+    expect(wrapper.attributes('data-mode')).toBe('demo')
+    expect(wrapper.get('.mode-indicator-dot').attributes('aria-hidden')).toBe('true')
   })
 
-  it('mode.demo=false 时显示「真实模型」（绿底）', async () => {
+  it('mode.demo=false 时显示「真实模型」及对应指示灯', async () => {
     mockedGetHealth.mockResolvedValue(makeHealth(false))
     const wrapper = mount(ModeBadge)
     await flushPromises()
     expect(wrapper.text()).toBe('真实模型')
-    expect(wrapper.find('.mode-badge--real').exists()).toBe(true)
+    expect(wrapper.attributes('data-mode')).toBe('real')
   })
 
   it('请求失败时回退为「演示模式」且不抛错', async () => {
@@ -61,7 +62,7 @@ describe('ModeBadge', () => {
     const wrapper = mount(ModeBadge)
     await flushPromises()
     expect(wrapper.text()).toBe('演示模式')
-    expect(wrapper.find('.mode-badge--demo').exists()).toBe(true)
+    expect(wrapper.attributes('data-mode')).toBe('demo')
   })
 })
 

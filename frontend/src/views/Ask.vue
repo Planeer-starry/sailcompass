@@ -47,6 +47,11 @@
         <LoadingState v-if="pending" text="罗盘正在思考…" />
       </div>
 
+      <FileDrop :accept="documentFileTypes" title="拖入附件提问" hint="支持表格、文档和纯文本，发送时随问题一起分析。"
+        :disabled="pending" :read="attachFile" />
+      <p v-if="attachment" class="hint">已添加 {{ attachment.name }}
+        <button type="button" class="action-button" :disabled="pending" @click="removeAttachment">移除附件</button>
+      </p>
       <form class="input-row" @submit.prevent="submit">
         <input
           ref="inputRef"
@@ -70,6 +75,8 @@
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseIntent } from '@/api/endpoints/intent'
+import { documentFileTypes } from '@/api/endpoints/fileIntake'
+import FileDrop from '@/components/common/FileDrop.vue'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
@@ -82,7 +89,7 @@ const router = useRouter()
 const props = defineProps<{ initialQuestion?: unknown }>()
 const prefillStore = usePrefillStore()
 const inputRef = ref<HTMLInputElement | null>(null)
-const { question, messages, history, pending, submit, retry } = useAskConversation(prepareReport)
+const { question, messages, history, pending, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation(prepareReport)
 
 function fillExample(text: string): void {
   question.value = text

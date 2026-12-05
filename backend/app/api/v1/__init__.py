@@ -19,6 +19,7 @@ from . import (
     competitors,
     dashboard,
     exports,
+    file_intake,
     health,
     images,
     images_v1,
@@ -76,6 +77,7 @@ router.include_router(ask_v1.router)
 router.include_router(compliance_rules_v1.router)
 # M11：拍照录入（文档 OCR / 商品资料表识别）
 router.include_router(photo_intake_v1.router)
+router.include_router(file_intake.router)
 # M15：个人 API 配置 + 首页运营面板与全局搜索
 router.include_router(account_models.router)
 router.include_router(dashboard.router)

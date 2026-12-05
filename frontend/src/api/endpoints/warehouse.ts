@@ -78,3 +78,9 @@ export const listWarehouseDemo = (signal: AbortSignal) =>
 
 export const assessWarehouseDemo = (id: string, signal: AbortSignal) =>
   get<WarehouseAssessment & { demo: true }>('/api/v1/warehouse/demo/' + encodeURIComponent(id) + '/analyze', { signal })
+
+export const previewWarehouseDemo = (stock: WarehouseStock, sales: DailySale[], signal: AbortSignal) =>
+  post<WarehouseAssessment & { demo: true }>('/api/v1/warehouse/demo/preview', { stock, sales }, { signal })
+
+export const previewHistoryForecast = (sales: DailySale[], horizon_days: ForecastDays, signal: AbortSignal) =>
+  post<NonNullable<WarehouseRecord['forecast']>>('/api/v1/sales-forecasts/history-preview', { sales, horizon_days }, { signal })

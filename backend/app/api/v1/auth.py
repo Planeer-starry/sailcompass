@@ -19,8 +19,12 @@ MAX_PASSWORD_LEN = 256
 
 
 def _capabilities(role: str) -> dict:
-    """当前会话可调用的能力：仅管理员对应服务端模型配置的有效状态。"""
-    if role != "admin":
+    """当前会话可调用的能力：admin / user 对应服务端模型配置的有效状态；
+    visitor 一律全 false。
+
+    M30 变更：普通账号也能使用平台已配置的模型能力（不再强制演示）。
+    """
+    if role not in ("admin", "user"):
         return dict(VISITOR_AI)
     cfg = llm_config.env_config()
     return {

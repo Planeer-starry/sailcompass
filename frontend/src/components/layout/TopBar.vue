@@ -115,26 +115,20 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
     padding: 0 var(--sp-4);
   }
 
-  .brand-en {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .account-link { padding-inline: 7px; }
+}
+
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
+  .brand-name { display: none; }
 }
 
 @media (max-width: 350px) {
   .account-icon { display: none; }
   .topbar { padding-inline: var(--sp-3); }
-  .brand-name { display: none; }
 }
 
 @media (max-width: 420px) {
-  .brand { --brand-mark-size: 28px; gap: var(--sp-1); }
-  .brand-name { font-size: 14px; }
+  .brand { --brand-mark-size: 28px; }
   .account-tools { gap: var(--sp-1); }
   .topbar { gap: var(--sp-1); }
 }

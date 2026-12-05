@@ -238,14 +238,23 @@ def test_visitor_ignores_force_mode_and_llm_headers(admin_env):
 
 
 def test_normal_user_ignores_force_mode_and_llm_headers(admin_env):
+    """M30 行为变更：普通账号也能用平台 AI（不再强制演示）。
+
+    仍保留的安全约束：请求头里的 EVIL_HEADERS（伪造模型配置）不被采纳，
+    实际使用的是服务端配置的 provider。
+    """
     _configure_models(admin_env, text=True)
     auth.create_user("alice", "pw123", role="user")
     with _new_client() as client:
         login = _login(client, username="alice", password="pw123")
         assert login.json()["user"]["role"] == "user"
-        assert login.json()["ai"] == {"text": False, "vision": False, "image": False}
+        # 普通账号也能用平台已配置的能力（M30 变更）
+        assert login.json()["ai"] == {"text": True, "vision": False, "image": False}
         resp = client.get("/api/v1/health", headers=EVIL_HEADERS)
-    assert resp.json()["mode"]["demo"] is True
+    body = resp.json()
+    assert body["mode"]["demo"] is False
+    # 安全：仍忽略请求头伪造的 provider
+    assert body["models"]["text"]["provider"] == "server.example"
 
 
 def test_admin_uses_server_config_not_request_headers(admin_env):

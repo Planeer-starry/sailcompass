@@ -39,6 +39,7 @@ class AskRequest(BaseModel):
     """首页自由问答请求：问题 + 前端维护的最近对话历史"""
     question: str
     history: list[dict] = []
+    attachment_text: str = Field(default="", max_length=8000)
 
 
 class TranslateRequest(BaseModel):

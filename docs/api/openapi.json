@@ -3982,6 +3982,120 @@
           }
         }
       }
+    },
+    "/api/v1/files/extract": {
+      "post": {
+        "summary": "Read Attachment",
+        "operationId": "read_attachment_api_v1_files_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_attachment_api_v1_files_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractedAttachment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/warehouse/demo/preview": {
+      "post": {
+        "summary": "Preview Uploaded Stock",
+        "operationId": "preview_uploaded_stock_api_v1_warehouse_demo_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarehousePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseDemoAssessment"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-forecasts/history-preview": {
+      "post": {
+        "summary": "Preview History Forecast",
+        "operationId": "preview_history_forecast_api_v1_sales_forecasts_history_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryForecastPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseForecast"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4059,6 +4173,12 @@
             "type": "array",
             "title": "History",
             "default": []
+          },
+          "attachment_text": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Attachment Text",
+            "default": ""
           }
         },
         "type": "object",
@@ -6365,6 +6485,118 @@
           "scenario"
         ],
         "title": "WarehouseDemoRecord"
+      },
+      "Body_read_attachment_api_v1_files_extract_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_attachment_api_v1_files_extract_post"
+      },
+      "ExtractedAttachment": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedTable"
+            },
+            "type": "array",
+            "title": "Tables"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "tables",
+          "truncated"
+        ],
+        "title": "ExtractedAttachment"
+      },
+      "ExtractedTable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "rows"
+        ],
+        "title": "ExtractedTable"
+      },
+      "WarehousePreviewRequest": {
+        "properties": {
+          "stock": {
+            "$ref": "#/components/schemas/WarehouseStock"
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseSale"
+            },
+            "type": "array",
+            "maxItems": 90,
+            "title": "Sales"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stock"
+        ],
+        "title": "WarehousePreviewRequest"
+      },
+      "HistoryForecastPreviewRequest": {
+        "properties": {
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/WarehouseSale"
+            },
+            "type": "array",
+            "maxItems": 90,
+            "minItems": 14,
+            "title": "Sales"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              90
+            ],
+            "title": "Horizon Days",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales"
+        ],
+        "title": "HistoryForecastPreviewRequest"
       }
     }
   }

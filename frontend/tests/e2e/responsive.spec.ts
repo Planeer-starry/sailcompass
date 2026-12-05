@@ -6,6 +6,34 @@ const ROUTES = [
   { name: 'report', path: '/#/report' },
 ]
 
+test('窄屏品牌入口只显示 Logo，平板和桌面仍显示产品名', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const headerBrand = page.getByRole('link', { name: '出海罗盘 SailCompass 首页' })
+  await expect(headerBrand.locator('.brand-mark')).toBeVisible()
+  await expect(headerBrand.locator('.brand-name')).toBeHidden()
+
+  await page.setViewportSize({ width: 767, height: 900 })
+  await expect(headerBrand.locator('.brand-name')).toBeHidden()
+
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await expect(headerBrand.locator('.brand-name')).toBeVisible()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(page.getByRole('link', { name: '出海罗盘首页', exact: true }).getByText('SailCompass')).toBeVisible()
+})
+
+test.describe('触屏横屏', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test('横屏手机品牌入口只显示 Logo', async ({ page }) => {
+    await page.goto('/')
+    const headerBrand = page.getByRole('link', { name: '出海罗盘 SailCompass 首页' })
+    await expect(headerBrand.locator('.brand-mark')).toBeVisible()
+    await expect(headerBrand.locator('.brand-name')).toBeHidden()
+  })
+})
+
 for (const width of WIDTHS) {
   for (const route of ROUTES) {
     test(`no horizontal scroll @ ${width}px ${route.name}`, async ({ page }) => {

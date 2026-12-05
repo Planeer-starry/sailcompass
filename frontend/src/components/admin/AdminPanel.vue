@@ -60,12 +60,17 @@
                 <label for="admin-duration">有效期</label>
                 <FieldSelect v-model="duration" input-id="admin-duration" label="有效期" :options="durationOptions" :disabled="saving" />
               </div>
-              <label>操作原因<textarea v-model.trim="reason" rows="3" minlength="5" maxlength="300" required /></label>
+              <div class="reason-field">
+                <label for="admin-reason">操作原因</label>
+                <textarea id="admin-reason" v-model.trim="reason" rows="3" required
+                  aria-describedby="admin-reason-hint" :aria-invalid="hasReasonError || undefined" />
+                <p id="admin-reason-hint" class="reason-hint" :class="{ 'panel-error': hasReasonError }">{{ reasonHint }}</p>
+              </div>
               <p v-if="saveError" class="panel-error" role="alert">{{ saveError }}</p>
               <div class="admin-pagination">
                 <button type="button" class="action-button" :disabled="saving" @click="close">取消</button>
                 <button v-if="outdated" type="button" class="action-button action-button--primary" @click="refreshAfterConflict">刷新列表</button>
-                <button v-else type="submit" class="action-button action-button--primary" :disabled="saving || reason.length < 5">
+                <button v-else type="submit" class="action-button action-button--primary" :disabled="saving || !reasonValid">
                   {{ saving ? '提交中…' : '确认提交' }}
                 </button>
               </div>
@@ -256,6 +261,17 @@ const selected = ref<{ row: Row; action: Action }>()
 const dialog = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const reason = ref('')
+const minReasonLength = 5
+const maxReasonLength = 300
+const reasonLength = computed(() => Array.from(reason.value).length)
+const reasonValid = computed(() => reasonLength.value >= minReasonLength && reasonLength.value <= maxReasonLength)
+const hasReasonError = computed(() => reasonLength.value > 0 && !reasonValid.value)
+const reasonHint = computed(() => {
+  const length = reasonLength.value
+  if (length > maxReasonLength) return `最多 ${maxReasonLength} 个字，请删去 ${length - maxReasonLength} 个字。`
+  if (length > 0 && length < minReasonLength) return `至少填写 ${minReasonLength} 个字，还差 ${minReasonLength - length} 个字。`
+  return `请填写 ${minReasonLength}–${maxReasonLength} 个字。`
+})
 const duration = ref(30)
 const durationOptions = [30, 90].map((value) => ({ value, label: `${value} 天` }))
 const saveError = ref('')
@@ -279,7 +295,7 @@ async function refreshAfterConflict(): Promise<void> {
 
 async function save(): Promise<void> {
   const item = selected.value
-  if (!item || saving.value || outdated.value || item.row.version === undefined || reason.value.length < 5) return
+  if (!item || saving.value || outdated.value || item.row.version === undefined || !reasonValid.value) return
   const current = new AbortController()
   mutation = current
   saving.value = true
@@ -339,7 +355,8 @@ thead { background: var(--c-selected); color: var(--c-ink); }
 .panel-error { color: var(--c-red); }
 .admin-dialog-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--sp-4); background: #142f5e66; }
 .admin-dialog { width: min(100%, 30rem); max-height: calc(100dvh - 32px); overflow-y: auto; }
-.admin-dialog label, .duration-field { display: grid; gap: var(--sp-1); }
+.admin-dialog label, .duration-field, .reason-field { display: grid; gap: var(--sp-1); }
+.reason-hint { font-size: 13px; }
 .admin-dialog textarea { width: 100%; padding: var(--sp-2); }
 .admin-dialog .admin-pagination { justify-content: flex-end; }
 @media (prefers-reduced-motion: no-preference) { .admin-panel { animation: panel-arrival var(--motion-enter); } }

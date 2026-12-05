@@ -16,12 +16,10 @@
       <button ref="takeButton" type="button" class="photo-button photo-button--camera" :disabled="opening || Boolean(stream)" @click="openCamera">
         <AppIcon name="camera" /> {{ opening ? '正在打开相机…' : modelValue ? '重新拍摄' : '拍摄' + photoLabel }}
       </button>
-      <button type="button" class="photo-button" @click="uploadInput?.click()">
-        <AppIcon name="image" /> {{ modelValue ? '更换照片' : '选择照片' }}
-      </button>
     </div>
     <input ref="captureInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" hidden @change="onChoose" />
-    <input ref="uploadInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden @change="onChoose" />
+    <FileDrop :accept="imageFileTypes" :title="'拖入' + photoLabel + '照片'" :max-bytes="MAX_BYTES"
+      :button-label="modelValue ? '更换照片' : '选择照片'" :read="acceptPhoto" />
 
     <div v-if="opening || stream" class="camera-panel">
       <video v-if="stream" ref="video" autoplay playsinline muted :aria-label="photoLabel + '拍摄预览'" />
@@ -42,13 +40,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import FileDrop from './FileDrop.vue'
+import { imageFileTypes } from '@/api/endpoints/fileIntake'
 
 const props = defineProps<{ modelValue: File | null; photoLabel: string }>()
 const emit = defineEmits<{ 'update:modelValue': [file: File | null] }>()
 
 const MAX_BYTES = 20 * 1024 * 1024
 const captureInput = ref<HTMLInputElement>()
-const uploadInput = ref<HTMLInputElement>()
 const takeButton = ref<HTMLButtonElement>()
 const video = ref<HTMLVideoElement>()
 const preview = ref('')

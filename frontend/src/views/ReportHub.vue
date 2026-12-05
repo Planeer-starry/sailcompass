@@ -8,6 +8,8 @@
       <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
+    <FileDrop :accept="intakeTypes" title="拖入资料开始分析" hint="支持表格、文档和 JPG / PNG 商品资料图。" :read="importReportFile" />
+
     <section v-if="showRating" class="panel bento-card" aria-labelledby="hub-rating">
       <h2 id="hub-rating"><AppIcon name="star" /> 平均评分</h2>
       <p v-if="trendLoading">正在读取评分…</p>
@@ -156,10 +158,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
+import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
 import TrendDateSlider from '@/components/dashboard/TrendDateSlider.vue'
@@ -167,9 +171,15 @@ import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useMarketTrend } from '@/composables/useMarketTrend'
 import { displayTime } from '@/data/dashboard'
+import { readProductAttachment } from '@/data/productAttachment'
+import { emptyReportInfo } from '@/data/reportDrafts'
+import { usePrefillStore } from '@/stores/prefill'
 
 const props = defineProps<{ section: 'product' | 'insight' | 'listing' | 'compliance' }>()
 const route = useRoute()
+const router = useRouter()
+const prefill = usePrefillStore()
+const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const showRating = computed(() => props.section === 'insight' && route.query.metric === 'rating')
 const pages = {
   product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', icon: 'box' },
@@ -179,6 +189,14 @@ const pages = {
 } as const
 const page = computed(() => pages[props.section])
 const workbenchTarget = computed(() => ({ name: 'Workbench', query: { section: props.section } }))
+
+async function importReportFile(file: File, signal: AbortSignal) {
+  const fields = await readProductAttachment(file, signal)
+  if (signal.aborted) return
+  if (!fields.product?.trim()) throw new Error('请在资料中注明商品名称。')
+  prefill.set({ ...emptyReportInfo(), ...fields }, false)
+  await router.push(workbenchTarget.value)
+}
 const ranges: TrendDays[] = [7, 30, 90]
 const period = ref<TrendDays>(30)
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'running', label: '进行中' }, { value: 'done', label: '已完成' }] as const

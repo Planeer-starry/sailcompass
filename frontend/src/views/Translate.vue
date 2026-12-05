@@ -11,6 +11,8 @@
       <form class="panel bento-card" @submit.prevent="onSubmit">
         <h2 class="panel-title">原文</h2>
         <ReportAutofill :available="canFillFromReport" :disabled="phase === 'loading'" :apply="applyReport" />
+        <FileDrop :accept="documentFileTypes" title="拖入附件作为翻译原文"
+          hint="支持 DOCX、文字版 PDF、表格和纯文本。" :disabled="phase === 'loading'" :read="importTranslationFile" />
         <DocumentPhotoImport :original="text" :disabled="phase === 'loading'" @apply="applyPhotoText" />
 
         <div class="field">
@@ -145,6 +147,8 @@ import type { CatalogGroup } from '@/api/endpoints/catalog'
 import type { Task } from '@/api/endpoints/tasks'
 import { translate, type TranslateResult } from '@/api/endpoints/translate'
 import EmptyState from '@/components/common/EmptyState.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -249,6 +253,16 @@ function applyPhotoText(source: string): void {
   result.value = null
   phase.value = 'idle'
   void nextTick(() => sourceInput.value?.focus())
+}
+
+async function importTranslationFile(file: File, signal: AbortSignal) {
+  const content = await extractFile(file, signal)
+  if (signal.aborted || phase.value === 'loading') return
+  if (content.truncated || Array.from(content.text).length > MAX_TRANSLATION_SOURCE) {
+    throw new Error('原文超过翻译上限，请拆分成 12,000 字以内的文件。')
+  }
+  applyPhotoText(content.text)
+  return '原文已填入，可选择目标语言后翻译。'
 }
 
 function applyReport(task: Task): boolean {

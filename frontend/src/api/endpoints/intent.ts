@@ -15,6 +15,6 @@ export interface IntentResult {
 }
 
 /** POST /api/v1/intent/parse → 从一句话需求解析产品资料。 */
-export function parseIntent(text: string): Promise<IntentResult> {
-  return post<IntentResult>('/api/v1/intent/parse', { text })
+export function parseIntent(text: string, signal?: AbortSignal): Promise<IntentResult> {
+  return post<IntentResult>('/api/v1/intent/parse', { text }, { signal })
 }

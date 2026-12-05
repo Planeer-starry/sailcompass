@@ -13,6 +13,8 @@
         <h2>填写运营资料</h2>
         <ReportAutofill :available="!brief.product || !brief.market || !brief.channel || !brief.notes"
           :preferred-id="sourceId" :disabled="pending" :apply="applyReport" />
+        <FileDrop :accept="documentFileTypes" title="拖入品牌或商品资料"
+          hint="支持表格、文档和纯文本，带入空白商品字段和运营资料。" :disabled="pending" :read="importBrandFile" />
         <fieldset :disabled="pending">
           <label>商品名称 <span class="required">必填</span>
             <input id="brand-product" v-model.trim="brief.product" required maxlength="120" placeholder="例如 500 mL 通勤保温杯" />
@@ -93,10 +95,33 @@ import { exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, ty
 import type { ExportFormat } from '@/api/endpoints/export'
 import type { Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
+import { fileRows, productFileFields } from '@/data/fileFields'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import StreamText from '@/components/common/StreamText.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
+
+async function importBrandFile(file: File, signal: AbortSignal) {
+  const source = await extractFile(file, signal)
+  if (signal.aborted || pending.value) return
+  const rows = fileRows(source, {
+    product: productFileFields.product, market: productFileFields.market, channel: [...productFileFields.platform, '运营渠道'],
+    brand: ['品牌', '品牌名', '品牌名称'], notes: ['补充资料', '运营资料', '卖点', '预算'],
+  }, (keys) => keys.length > 0)
+  if (rows.length > 1) throw new Error('文件中有多条运营资料，请只保留要分析的一条。')
+  const row = rows[0]
+  if (brief.product && row?.product && !reportMatchesProduct(brief.product, row.product)) {
+    throw new Error('附件商品与当前商品不同，请核对后再导入。')
+  }
+  const notes = row?.notes || (!row ? Array.from(source.text).slice(0, 800).join('') : '')
+  if (!fillReportBlanks(brief, {
+    product: row?.product?.slice(0, 120), market: row?.market?.slice(0, 80),
+    channel: row?.channel?.slice(0, 100), brand: row?.brand?.slice(0, 80), notes: notes.slice(0, 800),
+  })) throw new Error('没有可填写的空白字段。')
+  return notes.length === 800 && source.text.length > 800 ? '已带入前 800 个字，请核对其余资料。' : '运营资料已带入，请核对后生成方案。'
+}
 import { brandExampleBrief, brandExamplePlan, brandGoals } from '@/data/brandOperations'
 import { fillReportBlanks, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { downloadBlob } from '@/utils/downloadBlob'

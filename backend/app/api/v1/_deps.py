@@ -14,13 +14,14 @@ _demo_data = None
 def force_demo(request) -> bool:
     """是否强制演示。
 
-    - 账号系统启用：admin 不强制（按服务端配置判定）；user / visitor 一律强制演示；
+    - 账号系统启用：admin / user 不强制（按服务端配置判定，普通账号也能用平台 AI）；
+    - visitor 一律强制演示；
     - legacy（未启用）或 machine（X-App-Key）：沿用 X-Force-Mode: demo 的旧语义。
     """
     identity = principal(request)
     if identity in ("legacy", "machine"):
         return request.headers.get("X-Force-Mode", "").strip().lower() == "demo"
-    if identity == "admin":
+    if identity in ("admin", "user"):
         return False
     return True
 

@@ -106,28 +106,13 @@
           <section v-if="!messages.length" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
             <h3 id="assistant-welcome-title">你想了解什么？</h3>
             <p>从选品、平台规则到认证和物流，都可以问我。</p>
-            <div class="assistant-examples">
-              <button
-                v-for="example in ASK_EXAMPLES"
-                :key="example.key"
-                type="button"
-                class="assistant-example action-card"
-                @click="chooseExample(example.question)"
-              >
-                <span>
-                  <strong>{{ example.key }}</strong>
-                  <span>{{ example.question }}</span>
-                </span>
-                <AppIcon name="chevron" />
-              </button>
-            </div>
           </section>
 
           <div v-else class="assistant-conversation" role="log" aria-label="对话记录" aria-relevant="additions">
             <template v-for="message in messages" :key="message.id">
               <p v-if="message.role === 'user'" class="assistant-user-message">{{ message.content }}</p>
               <div v-else-if="message.role === 'assistant'" class="assistant-response">
-                <span v-if="message.demo" class="assistant-demo">演示回复</span>
+                <ModeIndicator v-if="message.demo" class="assistant-demo" demo compact>演示回复</ModeIndicator>
                 <MarkdownView :content="message.content" compact />
               </div>
               <div v-else class="assistant-error" role="alert">
@@ -145,6 +130,23 @@
         </div>
 
         <div class="assistant-composer">
+          <FileDrop class="assistant-attachment" :accept="documentFileTypes" title="拖入附件提问"
+            :disabled="pending" :read="attachFile" />
+          <p v-if="attachment" class="assistant-attachment">已添加 {{ attachment.name }}
+            <button type="button" class="action-button" :disabled="pending" @click="removeAttachment">移除附件</button>
+          </p>
+          <section class="assistant-examples" aria-labelledby="assistant-examples-title">
+            <h3 id="assistant-examples-title">示例问题</h3>
+            <div class="assistant-example-grid">
+              <button
+                v-for="example in ASK_EXAMPLES"
+                :key="example.key"
+                type="button"
+                class="assistant-example action-card"
+                @click="chooseExample(example.question)"
+              >{{ example.question }}</button>
+            </div>
+          </section>
           <form class="assistant-form" @submit.prevent="submit">
             <textarea
               ref="input"
@@ -171,6 +173,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes } from '@/api/endpoints/fileIntake'
+import ModeIndicator from '@/components/common/ModeIndicator.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composables/useAskConversation'
 import { navGroups } from './navLinks'
@@ -216,7 +221,7 @@ const transcript = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
 const closing = ref(false)
 const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
-const { question, messages, pending, submit, retry } = useAskConversation()
+const { question, messages, pending, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation()
 
 let opener: HTMLElement | null = null
 let panelMotion: Animation | undefined
@@ -820,8 +825,9 @@ defineExpose({ open })
 
 .assistant-panel {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(64px, 1fr) auto;
   height: 100%;
+  overflow-y: auto;
 }
 
 .assistant-dialog--compact .assistant-panel {
@@ -916,45 +922,41 @@ defineExpose({ open })
   color: var(--c-ink-2);
 }
 
-.assistant-examples,
 .assistant-conversation {
   display: grid;
   gap: 8px;
 }
 
+.assistant-examples {
+  margin-bottom: var(--sp-2);
+}
+
+.assistant-examples h3 {
+  margin: 0 0 var(--sp-1);
+  color: var(--c-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.assistant-example-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
 .assistant-example {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 50px;
-  padding: 7px 10px;
+  min-height: 36px;
+  padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--c-line);
-  border-radius: 11px;
-  background: var(--c-card);
-  color: var(--c-ink);
-  font: inherit;
-  text-align: left;
+  border-radius: var(--r-control);
+  background: var(--bento-tint);
+  color: var(--c-primary);
+  font: 13px/1.3 var(--font-stack);
+  text-align: start;
   cursor: pointer;
 }
 
-.assistant-example > span {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.assistant-example strong {
-  flex: none;
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--c-selected);
-  color: var(--c-primary);
-  font-size: 12px;
-}
-
 .assistant-example:hover { background: var(--c-selected); }
-.assistant-example > .app-icon { color: var(--c-primary); }
 
 .assistant-user-message,
 .assistant-response,
@@ -975,13 +977,7 @@ defineExpose({ open })
 }
 
 .assistant-demo {
-  display: inline-block;
-  margin: 0 0 4px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--c-yellow-bg);
-  color: var(--c-yellow);
-  font-size: 12px;
+  margin-block-end: var(--sp-1);
 }
 
 .assistant-error {
@@ -1015,6 +1011,7 @@ defineExpose({ open })
   padding: 11px 14px 10px;
   border-top: 1px solid var(--c-line);
 }
+.assistant-composer .assistant-attachment { margin-bottom: var(--sp-2); }
 
 .assistant-form {
   display: flex;

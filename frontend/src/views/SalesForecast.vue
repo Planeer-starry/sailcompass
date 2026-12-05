@@ -12,6 +12,9 @@
     </header>
 
     <form class="criteria panel bento-card" @submit.prevent="analyze">
+      <FileDrop :accept="documentFileTypes" title="拖入选品或市场资料"
+        hint="带入市场、渠道和关键词，或拖入「日期、销量」表直接预测。"
+        :disabled="busy" :read="importForecastFile" />
       <ReportAutofill :available="!criteria.market.trim() || !criteria.platform.trim() || !criteria.query?.trim()"
         :disabled="busy" :apply="applyReport" />
       <div class="fields">
@@ -41,6 +44,12 @@
       <p v-if="busy" class="muted" role="status">正在查询可用数据并分析候选商品…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </form>
+
+    <section v-if="historyPreview" class="panel bento-card" aria-labelledby="history-forecast-title">
+      <h2 id="history-forecast-title">按表格历史销量预测</h2>
+      <p>未来 {{ historyPreview.horizon_days }} 天预计 {{ historyPreview.units_low }}–{{ historyPreview.units_high }} 件。</p>
+      <p class="muted">样本覆盖 {{ historyPreview.observed_from }} 至 {{ historyPreview.observed_to }}。按历史 7 日均量区间推算。</p>
+    </section>
 
     <section v-if="report" class="results" aria-labelledby="forecast-results">
       <header class="result-header">
@@ -112,7 +121,12 @@ import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { runSalesForecast, type ForecastCandidate, type ForecastRequest, type ForecastResponse } from '@/api/endpoints/forecast'
 import type { Task } from '@/api/endpoints/tasks'
+import { previewHistoryForecast } from '@/api/endpoints/warehouse'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
+import { fileRows, productFileFields } from '@/data/fileFields'
+import { warehouseFile } from '@/data/warehouseFile'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import FieldSuggestions from '@/components/common/FieldSuggestions.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
@@ -129,6 +143,7 @@ const sourceLabels = { observed_sales: '成交记录', search_interest: '搜索�
 const periods = ([30, 60, 90] as const).map((value) => ({ value, label: '未来 ' + value + ' 天' }))
 const criteria = reactive<ForecastRequest>({ market: '', platform: '', horizon_days: 30, query: '' })
 const report = shallowRef<{ input: ForecastRequest; data: ForecastResponse }>()
+const historyPreview = shallowRef<Awaited<ReturnType<typeof previewHistoryForecast>>>()
 const busy = ref(false)
 const error = ref('')
 const catalog = useCatalogStore()
@@ -191,6 +206,42 @@ function applyReport({ info }: Task): boolean {
   })) return false
   Object.assign(criteria, next)
   return true
+}
+
+async function importForecastFile(file: File, signal: AbortSignal) {
+  const source = await extractFile(file, signal)
+  if (signal.aborted || busy.value) return
+  const salesRows = fileRows(source, {
+    day: ['日期', '销售日期', '成交日期', 'date'],
+    units: ['销量', '销售数量', '日销量', '成交量'],
+  }, (keys) => keys.includes('day') && keys.includes('units'))
+  if (salesRows.length) {
+    const { sales } = warehouseFile(source)
+    if (new Set(sales.map(({ sku, warehouse }) => JSON.stringify([sku ?? '', warehouse ?? '']))).size > 1) {
+      throw new Error('同一次预测只使用一个仓库的单个 SKU。请拆分表格，或到仓库风险按 SKU 分别导入。')
+    }
+    if (sales.length < 14 || sales.length > 90 || sales.length !== salesRows.length) {
+      throw new Error('请填写 14 至 90 天的有效销售日期和整数销量。')
+    }
+    const ordered = sales.map(({ day, units }) => ({ day, units })).sort((a, b) => a.day.localeCompare(b.day))
+    const result = await previewHistoryForecast(ordered, criteria.horizon_days, signal)
+    if (signal.aborted) return
+    historyPreview.value = result
+    return '已按附件里的历史销量计算预测。'
+  }
+  const rows = fileRows(source, {
+    market: productFileFields.market,
+    platform: productFileFields.platform,
+    query: [...productFileFields.category, ...productFileFields.product, '关键词', 'keyword'],
+  }, (keys) => keys.length > 0)
+  if (rows.length !== 1) throw new Error('请在文件中保留一组市场、渠道或关键词，或提供日期和日销量。')
+  const row = rows[0]
+  const next = { market: criteria.market, platform: criteria.platform, query: criteria.query ?? '' }
+  if (!fillReportBlanks(next, { market: row.market?.slice(0, 80), platform: row.platform?.slice(0, 80), query: row.query?.slice(0, 120) })) {
+    throw new Error('没有可填写的空白条件。')
+  }
+  Object.assign(criteria, next)
+  return '预测条件已带入，请核对后联网分析。'
 }
 
 async function analyze(): Promise<void> {

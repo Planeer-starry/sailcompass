@@ -49,6 +49,9 @@
 
       <ReportAutofill :key="route.fullPath" :available="canFillFromReport" :disabled="importing" :apply="applyReport" />
       <form v-if="!importing" ref="form" novalidate @submit.prevent="compareProducts">
+        <FileDrop :accept="documentFileTypes" title="拖入竞品表格或资料"
+          hint="第一条是自家商品，后续为竞品。可含商品名称、报价、币种、规格、卖点和链接。"
+          :read="importComparisonFile" />
         <div class="product-grid">
           <fieldset
             v-for="(product, index) in products"
@@ -230,6 +233,9 @@ import { useRoute } from 'vue-router'
 import { COMPETITOR_CURRENCIES, type ComparisonProduct, type ComparisonRequest } from '@/api/endpoints/competitors'
 import { getTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
+import { fileRows, productFileFields } from '@/data/fileFields'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import CompetitorAnalysis from '@/components/workbench/CompetitorAnalysis.vue'
@@ -284,6 +290,39 @@ const comparisonFields = [
 ] as const
 
 let nextId = 0
+
+async function importComparisonFile(file: File, signal: AbortSignal) {
+  const source = await extractFile(file, signal)
+  if (signal.aborted || importing.value) return
+  const rows = fileRows(source, {
+    name: productFileFields.product, specs: productFileFields.params, sellingPoints: productFileFields.selling_points,
+    price: ['价格', '报价', '单价'], currency: ['货币', '币种'], source: ['链接', '来源链接', 'url'],
+  }, (keys) => keys.includes('name'))
+  if (!rows.length || rows.some((row) => !row.name)) throw new Error('请提供商品名称列，并检查每条商品记录。')
+  if (rows.length > MAX_COMPETITORS + 1) throw new Error('每次最多导入自家商品和 4 个竞品。')
+  const next = products.value.map((item) => ({ ...item }))
+  for (const [index, row] of rows.entries()) {
+    const item = next[index] ?? blankProduct()
+    if (!reportMatchesProduct(item.name, row.name!)) {
+      throw new Error('附件与当前商品顺序或名称不同，请核对后重新导入。')
+    }
+    fillReportBlanks(item, {
+      name: row.name?.slice(0, 100), specs: row.specs?.slice(0, 240),
+      sellingPoints: row.sellingPoints?.slice(0, 240), source: row.source?.slice(0, 2048),
+    })
+    const currency = COMPETITOR_CURRENCIES.find((value) => value === row.currency?.toUpperCase())
+    if (!item.price && row.price) {
+      if (!currency) throw new Error('包含报价的商品须填写受支持的币种，例如 USD。')
+      item.currency = currency
+      item.price = row.price
+    }
+    next[index] = item
+  }
+  products.value = next
+  result.value = null
+  submitted.value = false
+  return `已带入 ${rows.length} 件商品资料，请核对后比较。`
+}
 
 function blankProduct(): ProductDraft {
   return { id: ++nextId, name: '', price: '', currency: 'USD', specs: '', sellingPoints: '', source: '' }

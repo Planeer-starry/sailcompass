@@ -11,6 +11,6 @@ export interface AskResult {
 }
 
 /** POST /api/v1/ask → 首页自由问答。 */
-export function ask(question: string, history: AskMessage[] = []): Promise<AskResult> {
-  return post<AskResult>('/api/v1/ask', { question, history })
+export function ask(question: string, history: AskMessage[] = [], attachment?: string): Promise<AskResult> {
+  return post<AskResult>('/api/v1/ask', { question, history, ...(attachment ? { attachment_text: attachment } : {}) })
 }

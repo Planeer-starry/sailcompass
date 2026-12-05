@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ... import auth
 from ...agents import llm_config, warehouse_agent
@@ -80,6 +80,25 @@ class WarehouseDemoCatalog(BaseModel):
 
 class WarehouseDemoAssessment(WarehouseAssessment):
     demo: Literal[True] = True
+
+
+class WarehousePreviewRequest(BaseModel):
+    stock: domain.WarehouseStock
+    sales: list[domain.WarehouseSale] = Field(default_factory=list, max_length=90)
+
+
+class HistoryForecastPreviewRequest(BaseModel):
+    sales: list[domain.WarehouseSale] = Field(min_length=14, max_length=90)
+    horizon_days: Literal[30, 60, 90] = 30
+
+
+def _history_forecast(entries, horizon, today):
+    try:
+        return sales.build_warehouse_forecast(
+            [entry.model_dump(mode="json") for entry in entries], horizon, today,
+        )
+    except sales.ForecastValidationError as exc:
+        raise ApiError("VALIDATION_ERROR", exc.details["sales"], 400, exc.details) from exc
 
 
 def _owner(request: Request) -> str:
@@ -161,6 +180,22 @@ def assess_demo_item(item_id: str):
     }
 
 
+@router.post(DEMO_PATH + "/preview", response_model=WarehouseDemoAssessment)
+def preview_uploaded_stock(req: WarehousePreviewRequest):
+    stock = _stock(req.stock)
+    today = _today()
+    forecast = _history_forecast(req.sales, 30, today) if req.sales else None
+    return {
+        **domain.assess(stock, forecast, today), "demo": True, "revision": 1, "assessed_on": today,
+        "ai_status": "not_requested", "ai_summary": None,
+    }
+
+
+@router.post("/api/v1/sales-forecasts/history-preview", response_model=WarehouseForecast)
+def preview_history_forecast(req: HistoryForecastPreviewRequest):
+    return _history_forecast(req.sales, req.horizon_days, _today())
+
+
 @router.get(PATH, response_model=list[WarehouseRecord])
 def list_items(request: Request):
     owner = _owner(request)
@@ -194,12 +229,7 @@ def update_item(item_id: str, req: domain.WarehouseUpdate, request: Request):
 @router.post("/api/v1/sales-forecasts/warehouse/{item_id}", response_model=WarehouseRecord)
 def generate_forecast(item_id: str, req: domain.WarehouseForecastRequest, request: Request):
     store, owner, row = _record(request, item_id, req.revision)
-    try:
-        report = sales.build_warehouse_forecast(
-            [entry.model_dump(mode="json") for entry in req.sales], req.horizon_days, _today(),
-        )
-    except sales.ForecastValidationError as exc:
-        raise ApiError("VALIDATION_ERROR", exc.details["sales"], 400, exc.details) from exc
+    report = _history_forecast(req.sales, req.horizon_days, _today())
     row.update(forecast=report, revision=req.revision + 1)
     return _replace(store, owner, row, req.revision)
 

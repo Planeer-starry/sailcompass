@@ -25,6 +25,15 @@
     </section>
 
     <template v-else>
+      <section class="bento-card panel" aria-label="导入仓库表格">
+        <FileDrop :accept="tableFileTypes" :disabled="!!pending" title="拖入仓库表格自动填写"
+          hint="XLSX、CSV 或 TSV。可导入库存与税费，另用「日期、销量」列导入日销量。" :read="readWarehouseFile" />
+        <div v-if="stagedImport" class="actions">
+          <FieldSelect v-model="importRow" label="选择要带入的 SKU" :options="importOptions" :disabled="!!pending" />
+          <button type="button" class="action-button" :disabled="!!pending" @click="applyStagedRow">填入表单</button>
+          <button type="button" class="action-button" @click="stagedImport = undefined">取消导入</button>
+        </div>
+      </section>
       <section class="bento-card panel picker" aria-label="仓库商品">
         <FieldSelect v-model="selection" label="选择仓库商品" :options="itemOptions" :disabled="!!pending" />
         <button type="button" class="action-button" :disabled="!!pending" @click="selectDraft('')">
@@ -150,15 +159,18 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/client'
 import type { ForecastDays } from '@/api/endpoints/forecast'
+import { extractFile, tableFileTypes } from '@/api/endpoints/fileIntake'
 import {
   assessWarehouse, createWarehouse, forecastWarehouse, listWarehouse, saveWarehouse,
   type DailySale, type WarehouseAssessment, type WarehouseRecord, type WarehouseStock,
 } from '@/api/endpoints/warehouse'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FieldDate from '@/components/common/FieldDate.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import WarehouseDemo from '@/components/warehouse/WarehouseDemo.vue'
+import { importedSalesText, warehouseFile } from '@/data/warehouseFile'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
@@ -176,6 +188,13 @@ const useAi = ref(false)
 const pending = ref('')
 const error = ref('')
 const notice = ref('')
+const stagedImport = ref<ReturnType<typeof warehouseFile>>()
+const importRow = ref(0)
+const importedSales = ref(false)
+const importOptions = computed(() => (stagedImport.value?.stocks ?? []).map((row, index) => ({
+  value: index,
+  label: [row.warehouse, row.sku, row.product, row.market, row.platform].filter(Boolean).join(' · ') || `第 ${index + 1} 条库存记录`,
+})))
 let request: AbortController | undefined
 
 const taxOptions = [
@@ -221,10 +240,69 @@ function selectDraft(id: string) {
   const row = current.value
   draft.value = row ? { ...row.stock, tax: { ...row.stock.tax } } : emptyStock()
   salesText.value = row?.forecast?.sales.map(({ day, units }) => day + ',' + units).join('\n') ?? ''
+  importedSales.value = false
   horizon.value = row?.forecast?.horizon_days ?? 30
   assessment.value = undefined
   error.value = ''
   notice.value = ''
+}
+
+function sameStock(left: WarehouseStock, right: WarehouseStock): boolean {
+  const fields = ['warehouse', 'sku', 'market', 'platform'] as const
+  return fields.every((key) => left[key].trim().toLowerCase() === right[key].trim().toLowerCase())
+}
+
+function applyWarehouseFile(data: ReturnType<typeof warehouseFile>, index: number) {
+  const patch = data.stocks[index]
+  const currentDraft = draft.value
+  const merged = { ...currentDraft, ...patch, tax: { ...currentDraft.tax, ...patch?.tax } }
+  const canKeepDraft = !patch || sameStock(currentDraft, merged) || !currentDraft.sku
+  const matched = records.value.find((row) => sameStock(row.stock, merged))
+  const base = canKeepDraft ? currentDraft : matched?.stock ?? emptyStock()
+  const stock = { ...base, ...patch, tax: { ...base.tax, ...patch?.tax } }
+  if (stock.reserved > stock.on_hand) throw new Error('预留库存不能大于账面库存，请核对表格后重试。')
+  const sales = importedSalesText(data, stock)
+  if (!patch && !sales) throw new Error('未找到当前仓库 SKU 的销量，请先选定对应商品。')
+  if (!canKeepDraft) selectDraft(matched?.id ?? '')
+  if (patch) draft.value = stock
+  if (sales) {
+    salesText.value = sales
+    importedSales.value = true
+  }
+  assessment.value = undefined
+  const status = patch
+    ? `已填入库存与税费表单${sales ? '，并带入日销量' : ''}。核对后保存，再运行分析。`
+    : '已填入日销量。核对日期后可生成预测。'
+  return status + (data.skipped ? '部分格式无效的值未带入，请核对。' : '')
+}
+
+async function readWarehouseFile(file: File, signal: AbortSignal) {
+  const startingSelection = selected.value
+  const extracted = await extractFile(file, signal)
+  if (signal.aborted || !session.user || demoMode.value) return
+  if (pending.value || selected.value !== startingSelection) throw new Error('仓库商品已切换，请确认后重新导入。')
+  const data = warehouseFile(extracted)
+  const first = data.stocks[0]
+  const wouldSwitch = first && draft.value.sku && !sameStock(draft.value, { ...draft.value, ...first, tax: draft.value.tax })
+  if (data.stocks.length > 1 || (wouldSwitch && (dirty.value || !current.value))) {
+    stagedImport.value = data
+    importRow.value = 0
+    return `识别到 ${data.stocks.length} 条库存记录，请确认要填入的 SKU。`
+  }
+  const status = applyWarehouseFile(data, 0)
+  stagedImport.value = undefined
+  return status
+}
+
+function applyStagedRow() {
+  if (!stagedImport.value) return
+  try {
+    notice.value = applyWarehouseFile(stagedImport.value, importRow.value)
+    stagedImport.value = undefined
+    error.value = ''
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '无法填入库存表。'
+  }
 }
 
 function setRecord(row: WarehouseRecord) {
@@ -267,13 +345,21 @@ function refresh() {
 function persist() {
   const stock = payload()
   const row = current.value
+  const stagedSales = importedSales.value ? salesText.value : ''
+  const period = horizon.value
   return run('save', async (signal) => {
     if (!stock.stock_as_of || stock.stock_as_of > today()) throw new Error('请填写有效的盘点日期，日期不得晚于今天。')
     if (!!stock.tax.amount !== !!stock.tax.currency) throw new Error('税费金额和币种须同时填写。')
     const saved = await (row ? saveWarehouse(row, stock, signal) : createWarehouse(stock, signal))
     return () => {
       setRecord(saved)
-      notice.value = row?.forecast && !saved.forecast ? '已保存。商品范围已变化，请重新录入对应销量。' : '库存与税费已保存。'
+      if (stagedSales) {
+        salesText.value = stagedSales
+        horizon.value = period
+        importedSales.value = true
+      }
+      notice.value = row?.forecast && !saved.forecast && !stagedSales
+        ? '已保存。商品范围已变化，请重新录入对应销量。' : '库存与税费已保存。'
     }
   })
 }
@@ -312,6 +398,7 @@ watch(() => demoMode.value ? undefined : session.user?.id, (id) => {
   request = undefined
   pending.value = ''
   records.value = []
+  stagedImport.value = undefined
   useAi.value = false
   selectDraft('')
   if (id) void refresh()

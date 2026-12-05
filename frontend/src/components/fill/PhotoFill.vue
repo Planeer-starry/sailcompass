@@ -15,17 +15,8 @@
         上传产品图（JPG/PNG，≤20MB），识别结果会先和当前表单逐项对比，勾选后才写入。
       </p>
 
-      <label class="upload">
-        <input
-          ref="fileRef"
-          type="file"
-          accept="image/jpeg,image/png"
-          :disabled="busy"
-          @change="onFileChange"
-        />
-        <AppIcon name="camera" />
-        <span class="upload-text">{{ busy ? '识别中…' : '选择产品图' }}</span>
-      </label>
+      <FileDrop :accept="imageFileTypes" title="拖入产品图" button-label="选择产品图"
+        :max-bytes="MAX_SIZE" :disabled="busy" :read="readProductPhoto" />
 
       <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
       <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
@@ -66,6 +57,8 @@ import { ApiError } from '@/api/client'
 import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
+import { imageFileTypes } from '@/api/endpoints/fileIntake'
 import ProductTableFill from './ProductTableFill.vue'
 import { useRecognitionNotice } from '@/composables/useRecognitionNotice'
 import { usePhotoSourceStore } from '@/stores/photoSource'
@@ -99,7 +92,6 @@ const emit = defineEmits<{
   (e: 'apply', fields: Partial<TaskInfo>, aiFields: FillField[]): void
 }>()
 
-const fileRef = ref<HTMLInputElement | null>(null)
 const busy = ref(false)
 useRecognitionNotice(busy, '商品照片')
 const error = ref('')
@@ -164,24 +156,16 @@ function readPreview(file: File): Promise<string> {
   })
 }
 
-async function onFileChange(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+async function readProductPhoto(file: File): Promise<void> {
   if (busy.value) return
   clear()
   error.value = ''
   appliedAt.value = 0
-  if (!ALLOWED_TYPES.includes(file.type)) {
+  if (file.type && !ALLOWED_TYPES.includes(file.type)) {
     error.value = '仅支持 JPG/PNG 图片'
-    input.value = ''
     return
   }
-  if (file.size > MAX_SIZE) {
-    error.value = '图片不能超过 20MB'
-    input.value = ''
-    return
-  }
+  if (!file.type) file = new File([file], file.name, { type: /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg' })
   busy.value = true
   const request = new AbortController()
   active = request
@@ -202,7 +186,6 @@ async function onFileChange(event: Event): Promise<void> {
   } finally {
     active = undefined
     busy.value = false
-    input.value = ''
   }
 }
 
@@ -261,43 +244,6 @@ function clear(): void {
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-}
-
-.upload {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  align-self: flex-start;
-  min-height: var(--h-control);
-  padding: 0 var(--sp-4);
-  border: 1px dashed var(--c-input-line);
-  border-radius: var(--r-control);
-  background: var(--c-bg);
-  color: var(--c-primary);
-  font-size: var(--fs-body);
-  cursor: pointer;
-}
-
-.upload input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.upload:hover {
-  border-color: var(--c-primary);
-  background: var(--c-selected);
-}
-
-.upload:has(input:focus-visible) {
-  box-shadow: var(--focus-ring);
-}
-
-.upload-text {
-  font-weight: 600;
 }
 
 .fill-error {

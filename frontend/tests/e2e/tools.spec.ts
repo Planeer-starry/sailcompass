@@ -2,6 +2,54 @@ import { test, expect } from '@playwright/test'
 
 // M5b 全栈 E2E（demo 后端服务 dist，baseURL http://127.0.0.1:8010；sqlite 落库）。
 
+test('拖入仓库台账后填表，确认保存前保持只读', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({
+    json: { user: { id: 'warehouse-test', username: '仓管', role: 'user' }, ai: { text: false, vision: false, image: false } },
+  }))
+  const writes: unknown[] = []
+  await page.route('**/api/v1/warehouse/items', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] })
+    const stock = route.request().postDataJSON()
+    writes.push(stock)
+    return route.fulfill({ status: 201, json: {
+      id: 'stock-1', revision: 1, stock, forecast: null,
+      overview: { level: 'unknown', available: 28, first_finding: null },
+    } })
+  })
+  await page.route('**/api/v1/files/extract', (route) => route.fulfill({ json: {
+    text: '仓库库存与日销量',
+    truncated: false,
+    tables: [
+      { name: '库存', rows: [
+        ['仓库', 'SKU', '商品名称', '目标市场', '销售渠道', '盘点日期', '账面库存（件）', '已预留', '税费金额', '币种'],
+        ['洛杉矶仓', '0032', '保温杯', '美国', 'Amazon', '2026-11-15', '30', '2', '123.50', 'USD'],
+      ] },
+      { name: '销量', rows: [['日期', '销量'], ['2026-11-14', '2'], ['2026-11-15', '0']] },
+    ],
+  } }))
+
+  await page.goto('/#/warehouse-risk')
+  const zone = page.getByRole('region', { name: '导入仓库表格' }).locator('.file-intake')
+  await expect(zone.getByRole('button', { name: '选择文件' })).toBeEnabled()
+  const dataTransfer = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['SKU,库存\n0032,30'], 'warehouse.csv', { type: 'text/csv' }))
+    return transfer
+  })
+  await zone.dispatchEvent('drop', { dataTransfer })
+
+  await expect(page.getByLabel('商品名称')).toHaveValue('保温杯')
+  await expect(page.getByLabel('SKU', { exact: true })).toHaveValue('0032')
+  await expect(page.getByLabel('税费金额')).toHaveValue('123.50')
+  await expect(page.getByLabel('日销量记录')).toHaveValue('2026-11-14,2\n2026-11-15,0')
+  expect(writes).toEqual([])
+
+  await page.getByRole('button', { name: '保存库存与税费' }).click()
+  await expect(page.getByText('库存与税费已保存。')).toBeVisible()
+  await expect(page.getByLabel('日销量记录')).toHaveValue('2026-11-14,2\n2026-11-15,0')
+  expect(writes).toEqual([expect.objectContaining({ sku: '0032', on_hand: 30, product: '保温杯' })])
+})
+
 test('窄屏生图可以多选类型并一次提交', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 760 })
   await page.route('**/api/v1/images?*', (route) => route.fulfill({ json: { images: [] } }))
@@ -40,6 +88,43 @@ test('问答：示例填入→发送→回答气泡（演示）', async ({ page 
   await page.locator('button.send').click()
   await expect(page.locator('.bubble--assistant').first()).toBeVisible({ timeout: 15000 })
   await page.screenshot({ path: '../docs/screenshots/M5/1280-ask.png', fullPage: true })
+})
+
+test('小罗盘的示例问题在回答后仍可选用', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({
+    json: { user: null, ai: { text: false, vision: false, image: false } },
+  }))
+  const questions: string[] = []
+  await page.route('**/api/v1/ask', (route) => {
+    questions.push(route.request().postDataJSON().question)
+    return route.fulfill({ json: { answer: '请先核对目标市场和商品类别。\n\n'.repeat(24), demo: true } })
+  })
+  await page.goto('/#/help')
+  await page.getByRole('button', { name: '打开小罗盘' }).click()
+  const panel = page.getByRole('dialog', { name: '小罗盘', exact: true })
+  const examples = panel.getByRole('region', { name: '示例问题' })
+  const input = panel.getByRole('textbox', { name: '给小罗盘的问题' })
+  const first = 'CE 认证一定要做吗？'
+  const next = '跨境物流怎么选？'
+
+  await expect(examples.getByRole('button')).toHaveCount(4)
+  await examples.getByRole('button', { name: first }).click()
+  await expect(input).toHaveValue(first)
+  expect(questions).toEqual([])
+  await panel.getByRole('button', { name: '发送', exact: true }).click()
+  await expect(panel.getByText('演示回复')).toBeVisible()
+
+  await expect(examples.getByRole('button')).toHaveCount(4)
+  for (const button of await examples.getByRole('button').all()) {
+    await expect(button).toBeInViewport()
+  }
+  await examples.getByRole('button', { name: next }).click()
+  await expect(input).toHaveValue(next)
+  expect(questions).toEqual([first])
+  await input.press('Enter')
+  await expect(panel.getByText('演示回复')).toHaveCount(2)
+  expect(questions).toEqual([first, next])
 })
 
 test('翻译：选 3 语言→结果带中文对照', async ({ page }) => {

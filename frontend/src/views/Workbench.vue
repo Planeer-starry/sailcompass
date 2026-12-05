@@ -64,6 +64,8 @@
           <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
             :available="!productReady || optionalFilled < 6"
             :disabled="submitting || checkingDraftScope" :apply="applyReport" />
+          <FileDrop :accept="intakeTypes" title="拖入资料自动填表" hint="支持表格、文档和 JPG / PNG 商品资料图。"
+            :disabled="submitting || checkingDraftScope" :read="importProduct" />
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
             <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
               {{ label }} · AI 推测，请确认
@@ -112,7 +114,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
+import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
@@ -120,6 +124,7 @@ import ProductForm from '@/components/workbench/ProductForm.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { fillReportBlanks, reportCatalogValue, reportLanguages, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
+import { readProductAttachment } from '@/data/productAttachment'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 import {
   emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
@@ -176,6 +181,29 @@ const optionalFilled = computed(() => {
   return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
     + Number(languages.length > 0)
 })
+const intakeTypes = documentFileTypes + ',' + imageFileTypes
+
+async function importProduct(file: File, signal: AbortSignal) {
+  const previous = { ...info.value, languages: [...info.value.languages] }
+  const source = await readProductAttachment(file, signal)
+  if (signal.aborted || submitting.value) return
+  const latest = info.value
+  if (!reportMatchesProduct(latest.product, source.product || previous.product)) {
+    throw new Error('附件商品与当前草稿不同，请新建报告或清空草稿后再导入。')
+  }
+  const next = { ...latest }
+  const filled = fillReportBlanks(next, {
+    product: source.product, selling_points: source.selling_points, params: source.params,
+    category: reportCatalogValue(source.category, catalog.categories),
+    market: reportCatalogValue(source.market, catalog.markets.flatMap(({ items }) => items)),
+    platform: reportCatalogValue(source.platform, catalog.platforms.flatMap(({ items }) => items)),
+  })
+  const languages = !next.languages.length ? reportLanguages(source.languages, catalog.languages) : []
+  if (!filled && !languages.length) throw new Error('没有可填写的空白字段，请核对附件中的商品资料。')
+  if (languages.length) next.languages = languages
+  info.value = next
+  return '资料已带入空白字段，请核对后生成报告。'
+}
 
 function applyReport(task: Task): ReportFillResult {
   const source = task.info
