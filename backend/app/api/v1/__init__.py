@@ -40,6 +40,7 @@ from . import (
     tasks_v1,
     translate,
     translate_v1,
+    warehouse_planning_v1,
     warehouse_v1,
 )
 
@@ -87,6 +88,8 @@ router.include_router(certificates_v1.router)
 # M15 第3轮：销量预测（演示版）
 router.include_router(sales_forecast_v1.router)
 router.include_router(warehouse_v1.router)
+# M36：仓库补货规划（在途 / 库存池 / 促销活动 / 多 SKU 优先级 / 演示入口）
+router.include_router(warehouse_planning_v1.router)
 # M17：公开只读 Skill 展示接口
 router.include_router(skills.router)
 # M18：专业版 Skill 导入 + 专业版 AI 模型选择

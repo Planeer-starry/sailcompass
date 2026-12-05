@@ -459,3 +459,73 @@ class SkillUpdateAudit(SQLModel, table=True):
     operator_id: str = ""
     sources_json: str = "[]"
     applied_at: float = 0.0
+
+class WarehouseShipmentLine(SQLModel, table=True):
+    """在途货件行（M36）：业务标识 (owner_id, shipment_line_id) 唯一，PUT 幂等替换。
+
+    待收 = shipped_qty - received_qty - cancelled_qty；已收部分以入仓库存快照为准，
+    不重复计入在途（handoff「仓位、库存池和在途」）。日期存 ISO 字符串。
+    """
+
+    __tablename__ = "warehouse_shipment_line"
+    __table_args__ = (UniqueConstraint("owner_id", "shipment_line_id"),)
+
+    owner_id: str = Field(primary_key=True)
+    shipment_line_id: str = Field(primary_key=True)
+    sku_id: str = Field(index=True)
+    from_warehouse: str = ""
+    to_warehouse: str = ""
+    shipped_qty: int = 0
+    received_qty: int = 0
+    cancelled_qty: int = 0
+    status: str = "in_transit"
+    eta_on: Optional[str] = None
+    available_on: Optional[str] = None
+    source: str = ""
+    updated_at: str = ""
+    revision: int = 1
+
+
+class WarehouseInventoryPool(SQLModel, table=True):
+    """库存池行（M36）：同一 pool_id 代表同一份实物库存，行按渠道（market/platform）引用。
+
+    多渠道引用同一池时按池去重；allocated_qty 为该渠道明确配额，NULL=未分配（待核对）。
+    """
+
+    __tablename__ = "warehouse_inventory_pool"
+    __table_args__ = (UniqueConstraint("owner_id", "pool_id", "market", "platform"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    owner_id: str = Field(index=True)
+    pool_id: str = Field(index=True)
+    sku_id: str = Field(index=True)
+    warehouse: str = ""
+    market: str = ""
+    platform: str = ""
+    actual_qty: int = 0
+    reserved_qty: int = 0
+    frozen_qty: int = 0
+    available_qty: int = 0
+    allocated_qty: Optional[int] = None
+    transfer_days: Optional[int] = None
+    updated_at: str = ""
+
+
+class WarehousePromotionEvent(SQLModel, table=True):
+    """促销活动（M36）：活动日需求倍率进入逐日推演，倒推最晚备货时间。"""
+
+    __tablename__ = "warehouse_promotion_event"
+    __table_args__ = (UniqueConstraint("owner_id", "event_id"),)
+
+    owner_id: str = Field(primary_key=True)
+    event_id: str = Field(primary_key=True)
+    market: str = ""
+    platform: str = ""
+    sku_ids: list = Field(default_factory=list, sa_column=Column(JSON))
+    starts_on: str = ""
+    ends_on: str = ""
+    lead_time_days: int = 0
+    demand_multiplier: str = "1"
+    scenario: str = "promotion"
+    updated_at: str = ""
+    revision: int = 1

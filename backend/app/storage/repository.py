@@ -48,6 +48,7 @@ from .models import (
     UserSession,
 )
 from .warehouse import MemoryWarehouse, SqlWarehouse
+from .warehouse_planning import MemoryWarehousePlanning, SqlWarehousePlanning
 
 MAX_TASKS = 100
 MAX_REVISIONS = 20
@@ -135,6 +136,9 @@ class TaskRepository(Protocol):
     """任务 / 版本 / 追问读写的统一接口。"""
 
     warehouse: MemoryWarehouse | SqlWarehouse
+
+    # M36：仓库补货规划（在途货件行 / 库存池 / 促销活动）
+    planning: MemoryWarehousePlanning | SqlWarehousePlanning
 
     def create_task(self, owner_id: str = "") -> str: ...
 
@@ -917,6 +921,7 @@ class MemoryRepository:
 
     def __init__(self) -> None:
         self.warehouse = MemoryWarehouse()
+        self.planning = MemoryWarehousePlanning()
         # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
         self._lock = threading.RLock()
         self._tasks: dict[str, dict] = {}
@@ -2154,6 +2159,7 @@ class SqlRepository:
         self._engine = engine or get_engine()
         init_db(self._engine)
         self.warehouse = SqlWarehouse(self._engine)
+        self.planning = SqlWarehousePlanning(self._engine)
 
     @contextmanager
     def _session(self):
