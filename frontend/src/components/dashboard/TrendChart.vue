@@ -1,7 +1,7 @@
 <template>
   <div class="trend-chart">
     <div class="series-head">
-      <p class="series-name">百分制 · 0–100 {{ unit }}</p>
+      <p class="series-name">百分制 · 0–100 {{ unit }}<span v-if="hasGaps"> · 虚线跨过未评分日期</span></p>
       <p v-if="latest" class="latest-index">
         <strong>{{ valueLabel(latest.value) }}</strong>
         <span>{{ latest.date }} · 最近有评分</span>
@@ -33,7 +33,7 @@
       <summary>评分口径</summary>
       <div class="index-method-body">
         <p>单份报告按需求（demand）、竞争（competition）、时机（timing）、差异化壁垒（moat）和单位经济（unit economics）评为 1–5 分。</p>
-        <p>指数 = 同一天已完成且有评分的报告平均分 × 20。按报告创建日（UTC+8）归组，未评分日期留空。</p>
+        <p>按报告创建日（UTC+8）归组，取当天创建且已完成的有评分报告，平均分 × 20 后取整。当天无有效评分时留空。</p>
         <RouterLink :to="{ name: 'Skills', query: { scope: 'market' } }" class="action-button">查看相关 Skill</RouterLink>
       </div>
     </details>
@@ -55,6 +55,9 @@ const props = withDefaults(defineProps<{
 const plot = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 const scored = computed(() => props.points.flatMap(({ value }, index) => hasScore(value) ? [index] : []))
+const hasGaps = computed(() => scored.value.some((index, position, indices) =>
+  position > 0 && index - indices[position - 1] > 1,
+))
 const latestIndex = computed(() => scored.value.at(-1) ?? -1)
 const latest = computed(() => props.points[latestIndex.value])
 const selected = ref(Math.max(0, latestIndex.value))
@@ -119,8 +122,21 @@ function draw(): void {
   const gradient = context.createLinearGradient(0, top, 0, baseline)
   gradient.addColorStop(0, 'rgb(109 177 255 / 52%)')
   gradient.addColorStop(1, 'rgb(109 177 255 / 0%)')
+  let previous: { x: number; y: number } | undefined
   for (const segment of segments) {
     if (!segment.length) continue
+    if (previous) {
+      context.save()
+      context.beginPath()
+      context.moveTo(previous.x, previous.y)
+      context.lineTo(segment[0].x, segment[0].y)
+      context.strokeStyle = seriesColor
+      context.lineWidth = 2.1
+      context.setLineDash([5, 4])
+      context.stroke()
+      context.restore()
+    }
+    previous = segment.at(-1)
     context.beginPath()
     context.moveTo(segment[0].x, segment[0].y)
     for (const point of segment.slice(1)) context.lineTo(point.x, point.y)

@@ -70,12 +70,12 @@ def normalize_q(q: Optional[str]) -> str:
     return text
 
 
-def validate_reason(reason: str) -> str:
-    """写操作 reason 必填，去首尾空白后 5-300 字符（文档 4 节）。"""
+def validate_reason(reason: str, *, minimum: int = REASON_MIN) -> str:
+    """写操作 reason 必填，先去除首尾空白。"""
     text = (reason or "").strip()
-    if not REASON_MIN <= len(text) <= REASON_MAX:
+    if not minimum <= len(text) <= REASON_MAX:
         raise AdminConsoleError(
-            "VALIDATION_ERROR", "reason 需为 5-300 字符", 400, {"field": "reason"},
+            "VALIDATION_ERROR", f"操作原因需为 {minimum}–{REASON_MAX} 个字", 400, {"field": "reason"},
         )
     return text
 

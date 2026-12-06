@@ -12,7 +12,9 @@ import uuid
 from openai import OpenAI
 
 from ..config import FRONTEND_DIR
+from ..domain import market_styles
 from ..security_net import safe_download_image
+from .personal_transport import personal_http_options
 from .prompts.image_templates import IMAGE_TEMPLATES
 from .subject_lock import build_subject_anchor
 
@@ -52,6 +54,7 @@ def _get_image_client(cfg=None) -> OpenAI:
             api_key=cfg["image_api_key"],
             timeout=120,
             max_retries=1,
+            **personal_http_options(cfg, "image"),
         )
     if _image_client is None:
         if not image_configured():
@@ -65,14 +68,19 @@ def _get_image_client(cfg=None) -> OpenAI:
     return _image_client
 
 
-def _build_prompt(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "") -> str:
-    """02 生图提示词：主体锚定 → 商品句与描述 → 模板构图/背景/光效 → 场景词 → 质量句与禁区 → 参考图约束（六段顺序拼接）"""
+def _build_prompt(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "", market_style: str = "") -> str:
+    """02 生图提示词：主体锚定 → 商品句与描述 → 模板构图/背景/光效 → 场景词 → 质量句与禁区 → 参考图约束（六段顺序拼接）
+
+    M38：``market_style``（studio/detail/soft/context）非空时在场景词之后追加
+    风格段（构图/布光/背景/环境道具 + 商品本体保持声明）；空串与既有提示词逐字符一致。
+    """
     # None 视为空串：外部输入不抛错；未知 kind 交由 IMAGE_TEMPLATES.get 回退 scene
     product = product or ""
     scene = scene or ""
     description = description or ""
     image_kind = image_kind or ""
     reference_image = reference_image or ""
+    market_style = market_style or ""
     template = IMAGE_TEMPLATES.get(image_kind, IMAGE_TEMPLATES["scene"])
     parts = []
     anchor = build_subject_anchor(product, description, image_kind)
@@ -87,6 +95,9 @@ def _build_prompt(product: str, scene: str, description: str = "", image_kind: s
     scene_text = SCENE_WORDS.get(scene, "")
     if scene_text:
         parts.append(scene_text)
+    style_text = market_styles.image_style_instruction(market_style)
+    if style_text:
+        parts.append(style_text)
     parts.append("画面干净、主体清晰、真实质感，突出产品本身")
     parts.append(template["forbidden"])
     if reference_image:
@@ -208,8 +219,12 @@ def _call_images_api(body: dict, cfg=None, reference_bytes=None) -> dict:
         data = client.post("/images/generations", cast_to=object, body=body)
         return data if isinstance(data, dict) else {"data": []}
 
-def generate_scene_image(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "", cfg=None) -> dict:
-    """生图主入口：支持商品主图 / 详情长图 / 场景图；失败返回 error，不抛 500"""
+def generate_scene_image(product: str, scene: str, description: str = "", image_kind: str = "scene", reference_image: str = "", cfg=None, market_style: str = "") -> dict:
+    """生图主入口：支持商品主图 / 详情长图 / 场景图；失败返回 error，不抛 500
+
+    M38：``market_style`` 透传给 _build_prompt（studio/detail/soft/context），
+    空串走原有提示词。
+    """
     if cfg:
         ready = bool(cfg.get("image_base_url") and cfg.get("image_api_key") and cfg.get("image_model"))
     else:
@@ -219,7 +234,10 @@ def generate_scene_image(product: str, scene: str, description: str = "", image_
     size = IMAGE_TEMPLATES.get(image_kind, IMAGE_TEMPLATES["scene"])["size"]
     body = {
         "model": (cfg or {}).get("image_model") or os.getenv("IMAGE_MODEL"),
-        "prompt": _build_prompt(product, scene, description, image_kind, reference_image=reference_image),
+        "prompt": _build_prompt(
+            product, scene, description, image_kind,
+            reference_image=reference_image, market_style=market_style,
+        ),
         "size": size,
     }
     reference_bytes = _decode_reference(reference_image)

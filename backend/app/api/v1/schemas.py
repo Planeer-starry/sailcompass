@@ -43,13 +43,18 @@ class AskRequest(BaseModel):
 
 
 class TranslateRequest(BaseModel):
-    """05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台"""
+    """05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台
+
+    M38：market_style 为可选文案风格（benefit/evidence/usage/lifestyle），
+    必须与 market 配对使用；省略走现有逻辑。
+    """
     text: str = ""
     doc_type: str = "商品上架文案"
     languages: list[str] = []
     terms: str = ""
     market: str = ""
     platform: str = ""
+    market_style: str = ""
 
 
 class ReviseRequest(BaseModel):
@@ -80,7 +85,11 @@ class LoginRequest(BaseModel):
 
 
 class GenerateImageRequest(BaseModel):
-    """02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图"""
+    """02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图
+
+    M38：market / market_style 为可选分市场风格（studio/detail/soft/context），
+    market_style 必须与 market 配对；同一请求内所有图共享同一风格。
+    """
     product: str
     scene: str = "outdoor"
     description: str = ""
@@ -89,6 +98,8 @@ class GenerateImageRequest(BaseModel):
     source_asset_id: str = ""
     auto_source: bool = False
     count: int = 1
+    market: str = ""
+    market_style: str = ""
 
 
 class ParseIntentRequest(BaseModel):
@@ -134,6 +145,7 @@ class ChatV1Request(BaseModel):
         description="追问段落：product / insight / listing / compliance / quality，缺省 insight",
     )
     question: str = ""
+    attachment_text: str = Field(default="", max_length=8000)
 
 
 class BatchDeleteImagesRequest(BaseModel):
@@ -366,8 +378,8 @@ class AdminUserStatusRequest(BaseModel):
 
 
 class AdminMembershipActionRequest(BaseModel):
-    """M25 权益动作请求：grant/extend/revoke；grant/extend 必填 duration_days（仓储校验）。"""
+    """专业版开通、续期或撤销。开通、续期传 30 或 90 天。撤销省略有效期。"""
     action: str
     duration_days: int | None = None
-    reason: str
+    reason: str = Field(description="去除首尾空白后须为 2–300 个字")
     expected_version: int

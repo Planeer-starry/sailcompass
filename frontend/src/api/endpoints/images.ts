@@ -1,4 +1,5 @@
 import { get, post, request } from '@/api/client'
+import type { MarketStyle, MarketStyleApplied } from '@/data/marketStyles'
 
 /** 识图结果：uncertain 为模型不确定字段，demo 标记示例数据。 */
 export interface AnalyzeResult {
@@ -38,6 +39,8 @@ export interface GenerateImagesBody {
   /** 让后端自动取当前用户最近一张拍照原图作参考。 */
   auto_source?: boolean
   count?: number
+  market?: string
+  market_style?: MarketStyle
 }
 
 /** 单张生图结果：各模型回传字段不一致，url 是后端归一后的首选地址。 */
@@ -49,6 +52,7 @@ export interface GeneratedImage {
 export interface GenerateImagesResult {
   images: GeneratedImage[]
   demo?: boolean
+  localization?: MarketStyleApplied
   /** 非 demo 响应恒有；仅首图参考降级时为 true。 */
   consistency_degraded?: boolean
   /** 仅降级时非空的说明文案。 */

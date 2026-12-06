@@ -1,11 +1,10 @@
 <template>
   <section class="about workspace-readable">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <p class="kicker">关于</p>
-        <h1 class="title">出海罗盘</h1>
+      <WorkspaceHeading feature="about" title="出海罗盘">
+        <template #kicker><p>关于</p></template>
         <p class="lead">把上架前该想清楚的事一次做完：选市场、写文案、查合规、做质检。</p>
-      </div>
+      </WorkspaceHeading>
     </header>
 
     <section class="flow-section" aria-labelledby="flow-title">
@@ -67,28 +66,11 @@
   </section>
 </template>
 
+<script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+</script>
+
 <style scoped>
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-}
-
-.lead {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-}
 
 .section-title {
   margin: 0 0 var(--sp-3);

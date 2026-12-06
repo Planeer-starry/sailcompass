@@ -71,7 +71,7 @@
             </button>
             <a class="compliance-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
             <a v-if="task" class="compliance-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
-              <AppIcon name="shield" /> 证书核验
+              <AppIcon :name="workspaceIcons.certificates" /> 证书核验
             </a>
             <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
           </div>
@@ -96,57 +96,62 @@
           </div>
         </header>
 
-        <div v-if="canRevise && store.ready" class="section-actions">
-          <div class="action-row">
-            <button
-              type="button"
-              class="btn"
-              :aria-expanded="rewriteOpen"
-              :disabled="revising || limitReached || Boolean(preview)"
-              @click="toggleRewrite"
-            >
-              {{ rewriteOpen ? '收起改写' : '改写本段' }}
-            </button>
-            <button
-              v-if="activeSection === 'quality'"
-              type="button"
-              class="btn"
-              :disabled="rechecking"
-              @click="onRecheckQuality"
-            >
-              {{ rechecking ? '质检中…' : '重新质检' }}
-            </button>
-            <span v-if="actionError" class="action-error" role="alert">{{ actionError }}</span>
-          </div>
-
-          <p v-if="limitReached" class="limit-hint" role="status">
-            已达 {{ revisionLimit }} 版上限，请先删除历史
-          </p>
-
-          <form v-if="rewriteOpen && !preview" class="rewrite-form" @submit.prevent="onRevise">
-            <label class="rewrite-label" for="rewrite-instruction">改写要求</label>
-            <textarea
-              id="rewrite-instruction"
-              v-model="instruction"
-              class="rewrite-input"
-              rows="3"
-              placeholder="例如：更简洁，突出 12 小时保温"
-              :disabled="revising"
-            ></textarea>
-            <div class="rewrite-actions">
+        <ChatPanel v-if="task" :key="task.id" :task-id="task.id" :section="activeSection" :blocked-reason="chatBlockedReason">
+          <template v-if="canRevise" #header-actions>
+            <div class="section-actions">
               <button
-                type="submit"
-                class="btn btn--primary"
-                :disabled="revising || !instruction.trim() || limitReached"
+                type="button"
+                class="btn"
+                :aria-expanded="rewriteOpen"
+                :aria-controls="rewriteOpen && !preview ? 'report-rewrite-form' : undefined"
+                :disabled="revising || limitReached || Boolean(preview)"
+                @click="toggleRewrite"
               >
-                {{ revising ? '改写中…' : '提交改写' }}
+                {{ rewriteOpen ? '收起改写' : '改写本段' }}
               </button>
-              <button type="button" class="btn" :disabled="revising" @click="rewriteOpen = false">
-                取消
+              <button
+                v-if="activeSection === 'quality'"
+                type="button"
+                class="btn"
+                :disabled="rechecking"
+                @click="onRecheckQuality"
+              >
+                {{ rechecking ? '质检中…' : '重新质检' }}
               </button>
             </div>
-          </form>
-        </div>
+          </template>
+
+          <template v-if="canRevise" #before-chat>
+            <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+            <p v-if="limitReached" class="limit-hint" role="status">
+              已达 {{ revisionLimit }} 版上限，请先删除历史
+            </p>
+
+            <form v-if="rewriteOpen && !preview" id="report-rewrite-form" class="rewrite-form" @submit.prevent="onRevise">
+              <label class="rewrite-label" for="rewrite-instruction">改写要求</label>
+              <textarea
+                id="rewrite-instruction"
+                v-model="instruction"
+                class="rewrite-input"
+                rows="3"
+                placeholder="例如：更简洁，突出 12 小时保温"
+                :disabled="revising"
+              ></textarea>
+              <div class="rewrite-actions">
+                <button
+                  type="submit"
+                  class="btn btn--primary"
+                  :disabled="revising || !instruction.trim() || limitReached"
+                >
+                  {{ revising ? '改写中…' : '提交改写' }}
+                </button>
+                <button type="button" class="btn" :disabled="revising" @click="rewriteOpen = false">
+                  取消
+                </button>
+              </div>
+            </form>
+          </template>
+        </ChatPanel>
 
         <RevisionHistory
           v-if="canRevise && store.ready && task"
@@ -154,8 +159,6 @@
           :section="activeSection"
           @export-version="onExportVersion"
         />
-
-        <ChatPanel v-if="task" :key="task.id" :task-id="task.id" :section="activeSection" :blocked-reason="chatBlockedReason" />
 
         <footer id="export-region" class="region-slot export-region" data-slot="export">
           <ExportDialog
@@ -204,6 +207,7 @@ import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import { useTaskStore } from '@/stores/task'
 import { deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
 import { isSerialWorkflow, reportSection, reportStages, reviewBlockReason } from '@/data/reportWorkflow'
+import { workspaceIcons } from '@/data/workspaceIcons'
 
 const keyTerms = REPORT_KEY_TERMS.map(findGlossaryTerm).filter((term) => term !== undefined)
 const route = useRoute()
@@ -653,16 +657,6 @@ watch(activeSection, () => {
 
 .section-actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--c-card);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
-}
-
-.action-row {
-  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
@@ -712,6 +706,7 @@ watch(activeSection, () => {
 }
 
 .action-error {
+  margin: 0;
   color: var(--c-red);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
@@ -732,6 +727,8 @@ watch(activeSection, () => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  padding-block-end: var(--sp-3);
+  border-block-end: 1px solid var(--c-line);
 }
 
 .rewrite-label {

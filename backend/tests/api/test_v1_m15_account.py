@@ -217,8 +217,8 @@ def test_test_model_not_configured_returns_400(env):
 def test_test_model_ok_uses_stored_config(env, monkeypatch):
     captured = {}
 
-    def fake_test(base_url, api_key, model):
-        captured.update(base_url=base_url, api_key=api_key, model=model)
+    def fake_test(base_url, api_key, model, *, personal_kind):
+        captured.update(base_url=base_url, api_key=api_key, model=model, kind=personal_kind)
         return {"ok": True, "latency_ms": 9}
 
     monkeypatch.setattr(llm_config, "test_llm_config", fake_test)
@@ -229,3 +229,44 @@ def test_test_model_ok_uses_stored_config(env, monkeypatch):
     assert resp.json() == {"ok": True, "latency_ms": 9}
     assert captured["api_key"] == "sk-stored"
     assert captured["model"] == "m1"
+    assert captured["kind"] == "text"
+
+
+def test_saved_text_config_reaches_ask_stream_and_other_capabilities_keep_platform_defaults(env, monkeypatch):
+    import json
+
+    from app.api.v1 import ask_v1
+
+    monkeypatch.setenv("IMAGE_BASE_URL", "https://platform.example/v1")
+    monkeypatch.setenv("IMAGE_API_KEY", "platform-key")
+    monkeypatch.setenv("IMAGE_MODEL", "platform-image")
+    captured = []
+
+    async def stream(messages, cfg=None):
+        captured.append((messages, cfg))
+        yield "小罗盘"
+        yield "在回复。"
+
+    monkeypatch.setattr(ask_v1, "stream_llm_messages", stream)
+    with _user_client() as client:
+        saved = _put(client, "text", "https://models.example/v1", "my-text", "user-key")
+        assert saved.json()["effective_ai"]["image"] is True
+        assert client.get("/api/v1/auth/session").json()["ai"]["text"] is True
+        response = client.post("/api/v1/ask", json={"question": "核对库存"}, headers={
+            "Origin": ORIGIN, "Accept": "text/event-stream, application/json",
+        })
+
+    assert response.status_code == 200
+    assert "text/event-stream" in response.headers["content-type"]
+    events = [(event[7:], json.loads(data[6:])) for event, data in (
+        block.splitlines() for block in response.text.strip().split("\n\n")
+    )]
+    assert events == [
+        ("answer_delta", {"text": "小罗盘", "demo": False}),
+        ("answer_delta", {"text": "在回复。", "demo": False}),
+        ("done", {"answer": "小罗盘在回复。", "demo": False}),
+    ]
+    messages, config = captured[0]
+    assert messages[-1] == {"role": "user", "content": "核对库存"}
+    assert config["base_url"] == "https://models.example/v1" and config["text_model"] == "my-text"
+    assert config["personal_kinds"] == ("text",) and config["image_model"] == "platform-image"

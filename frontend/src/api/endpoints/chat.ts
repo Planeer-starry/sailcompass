@@ -11,9 +11,11 @@ export function chat(
   id: string,
   section: TaskSection,
   question: string,
+  attachmentText?: string,
 ): Promise<ChatResult> {
   return post<ChatResult>(`/api/v1/tasks/${encodeURIComponent(id)}/chat`, {
     section,
     question,
+    ...(attachmentText ? { attachment_text: attachmentText } : {}),
   })
 }

@@ -45,6 +45,7 @@ const routes: RouteRecordRaw[] = [
   },
   { path: '/plans', name: 'Plans', component: () => import('@/views/Plans.vue') },
   { path: '/settings', name: 'Settings', component: Settings },
+  { path: '/settings/personal-api', name: 'PersonalApi', component: () => import('@/views/PersonalApi.vue') },
   { path: '/settings/skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
   { path: '/settings/compliance-watch', name: 'ComplianceWatch', component: () => import('@/views/ComplianceWatch.vue') },

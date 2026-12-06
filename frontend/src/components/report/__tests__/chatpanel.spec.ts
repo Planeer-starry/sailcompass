@@ -24,6 +24,11 @@ vi.mock('@/api/endpoints/chat', () => ({
   chat: vi.fn(),
 }))
 
+vi.mock('@/api/endpoints/fileIntake', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/endpoints/fileIntake')>(),
+  readAnalysisAttachment: vi.fn(),
+}))
+
 vi.mock('@/api/endpoints/export', () => ({
   exportTask: vi.fn(),
 }))
@@ -45,6 +50,7 @@ import { ApiError } from '@/api/client'
 import type { Task, TaskInfo, TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import { getRevisions } from '@/api/endpoints/sections'
 import { chat } from '@/api/endpoints/chat'
+import { readAnalysisAttachment } from '@/api/endpoints/fileIntake'
 import ChatPanel from '@/components/report/ChatPanel.vue'
 import Report from '@/views/Report.vue'
 import { useTaskStore } from '@/stores/task'
@@ -134,6 +140,25 @@ afterEach(() => {
 })
 
 describe('ChatPanel 发送', () => {
+  it('把拖入的资料随本段问题发送，切换段落后不外带附件', async () => {
+    vi.mocked(readAnalysisAttachment).mockResolvedValue({ name: '规格表.csv', text: '容量,450 mL' })
+    mockedChat.mockResolvedValue({ answer: '附件容量 450 mL。' })
+    const { wrapper } = mountPanel()
+    const zone = wrapper.get('.file-intake')
+    const input = zone.get('input[type=file]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['容量,450 mL'], '规格表.csv')] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(wrapper.text()).toContain('规格表.csv')
+    const question = textareaValue(wrapper)
+    await wrapper.get('.cp-form').trigger('submit')
+    await flushPromises()
+    expect(mockedChat).toHaveBeenCalledWith('task-1', 'insight', question, '容量,450 mL')
+
+    await wrapper.setProps({ section: 'listing' })
+    expect(wrapper.text()).not.toContain('规格表.csv')
+  })
+
   it('发送问题并在 assistant 气泡内以 Markdown 渲染回答', async () => {
     mockedChat.mockResolvedValue({ answer: '## 结论\n\n建议突出 12 小时保温。' })
     const { wrapper, store } = mountPanel()

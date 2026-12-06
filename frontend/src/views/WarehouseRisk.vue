@@ -1,16 +1,15 @@
 <template>
   <section class="warehouse-page">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1><AppIcon name="box" /> 仓库风险</h1>
+      <WorkspaceHeading feature="warehouse" title="仓库风险">
         <p>查看 SKU 可售库存、销量预测和税费台账，判断补货、积压与到期风险。</p>
-      </div>
+      </WorkspaceHeading>
       <div class="actions">
         <RouterLink v-if="demoMode" class="action-button" :to="{ name: 'WarehouseRisk' }">返回仓库工作台</RouterLink>
         <RouterLink v-else class="action-button action-button--primary" :to="{ name: 'WarehouseRisk', query: { demo: '1' } }">
           <AppIcon name="spark" /> 打开答辩演示
         </RouterLink>
-        <RouterLink class="action-button" to="/sales-forecast"><AppIcon name="insight" /> 销量预测与选品</RouterLink>
+        <RouterLink class="action-button" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /> 销量预测与选品</RouterLink>
       </div>
     </header>
 
@@ -100,12 +99,16 @@
             <p class="muted">粘贴最近 14 至 90 天的连续日销量，零销量日填 0。每行一条，格式为“日期,销量”。</p>
             <label class="sales-label">日销量记录
               <textarea v-model="salesText" class="field-control" rows="4" maxlength="3000"
-                placeholder="YYYY-MM-DD,数量" required :disabled="!current || !!pending"></textarea>
+                placeholder="YYYY-MM-DD,数量" required :disabled="(!current && !importedSales) || !!pending"></textarea>
             </label>
-            <div class="field">预测周期 <FieldSelect v-model="horizon" label="预测周期" :options="horizonOptions" :disabled="!current || !!pending" /></div>
+            <div class="field">预测周期 <FieldSelect v-model="horizon" label="预测周期" :options="horizonOptions" :disabled="(!current && !importedSales) || !!pending" /></div>
             <button class="action-button" type="submit" :disabled="!current || dirty || !!pending">
-              <AppIcon name="insight" /> {{ pending === 'forecast' ? '正在生成…' : '生成并保存预测' }}
+              <AppIcon :name="workspaceIcons.forecast" /> {{ pending === 'forecast' ? '正在生成…' : '生成并保存预测' }}
             </button>
+            <div v-if="importedSales" class="actions">
+              <p class="muted">保存新的销量预测后，仓库风险分析会使用这份数据。</p>
+              <button class="action-button" type="button" :disabled="!!pending" @click="resetSales">撤销销量导入</button>
+            </div>
             <div v-if="current?.forecast" class="forecast-result">
               <div class="muted">未来 {{ current.forecast.horizon_days }} 天 · 历史成交推算</div>
               <strong>{{ number(current.forecast.units_low) }}–{{ number(current.forecast.units_high) }} 件</strong>
@@ -117,7 +120,7 @@
           <section class="bento-card panel" aria-labelledby="warehouse-agent">
             <h2 id="warehouse-agent"><AppIcon name="spark" /> 仓库风险 Agent</h2>
             <label class="model-option"><input v-model="useAi" type="checkbox" :disabled="!!pending" /> 用已配置的 AI 整理行动优先级</label>
-            <button class="action-button action-button--primary" type="button" :disabled="!current || dirty || !!pending" @click="analyze">
+            <button class="action-button action-button--primary" type="button" :disabled="!current || dirty || importedSales || !!pending" @click="analyze">
               {{ pending === 'assess' ? '正在分析…' : '分析库存与税费风险' }}
             </button>
             <p v-if="!current" class="muted">先保存仓库商品，再开始分析。</p>
@@ -155,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/client'
@@ -171,6 +175,7 @@ import FieldSelect from '@/components/common/FieldSelect.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import WarehouseDemo from '@/components/warehouse/WarehouseDemo.vue'
 import { importedSalesText, warehouseFile } from '@/data/warehouseFile'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
@@ -239,12 +244,17 @@ function selectDraft(id: string) {
   selected.value = id
   const row = current.value
   draft.value = row ? { ...row.stock, tax: { ...row.stock.tax } } : emptyStock()
-  salesText.value = row?.forecast?.sales.map(({ day, units }) => day + ',' + units).join('\n') ?? ''
-  importedSales.value = false
-  horizon.value = row?.forecast?.horizon_days ?? 30
+  resetSales()
   assessment.value = undefined
   error.value = ''
   notice.value = ''
+}
+
+function resetSales() {
+  const forecast = current.value?.forecast
+  salesText.value = forecast?.sales.map(({ day, units }) => `${day},${units}`).join('\n') ?? ''
+  importedSales.value = false
+  horizon.value = forecast?.horizon_days ?? 30
 }
 
 function sameStock(left: WarehouseStock, right: WarehouseStock): boolean {
@@ -386,7 +396,7 @@ function generate() {
 
 function analyze() {
   const row = current.value
-  if (!row || dirty.value) return
+  if (!row || dirty.value || importedSales.value) return
   return run('assess', async (signal) => {
     const result = await assessWarehouse(row, useAi.value, signal)
     return () => { assessment.value = result }
@@ -414,11 +424,10 @@ onBeforeUnmount(() => { request?.abort(); request = undefined })
 .panel { padding: clamp(16px, 2.4vw, 24px); justify-items: start; }
 .picker { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
 .picker > :first-child, fieldset, .field, .sales-label, .forecast-result, .risk-metrics, .findings { width: 100%; min-width: 0; }
-h1, h2, p, dl, dd, ul { margin: 0; overflow-wrap: anywhere; }
-h1, h2 { display: flex; align-items: center; gap: var(--sp-2); }
-h1 { font-size: var(--fs-title); }
+h2, p, dl, dd, ul { margin: 0; overflow-wrap: anywhere; }
+h2 { display: flex; align-items: center; gap: var(--sp-2); }
 h2 { font-size: var(--fs-section); }
-h1 .app-icon, h2 .app-icon { color: var(--c-primary); }
+h2 .app-icon { color: var(--c-primary); }
 fieldset { padding: 0; margin: 0; border: 0; }
 .tax-fields { border-top: 1px solid var(--c-line); padding-top: var(--sp-3); }
 .inventory-overview { padding: var(--sp-3); }

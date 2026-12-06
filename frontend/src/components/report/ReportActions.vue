@@ -12,7 +12,7 @@
         </a>
         <template v-if="task.status === 'done'">
           <a class="report-action" :href="'#/brand-operations?report=' + taskParam" @click="actionsOpen = false">
-            <AppIcon name="spark" /> 品牌运营
+            <AppIcon :name="workspaceIcons.brand" /> 品牌运营
           </a>
           <a class="report-action" :href="'#/image?report=' + taskParam" @click="actionsOpen = false">
             <AppIcon name="image" /> 用报告卖点生图
@@ -66,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+import { workspaceIcons } from '@/data/workspaceIcons'
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { ApiError } from '@/api/client'
 import { deleteTask, type Task } from '@/api/endpoints/tasks'

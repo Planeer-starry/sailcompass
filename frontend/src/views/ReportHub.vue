@@ -1,21 +1,18 @@
 <template>
   <section class="hub">
     <header class="workspace-header">
-      <div class="workspace-intro">
-        <span class="workspace-emblem"><AppIcon :name="page.icon" /></span>
-        <div class="workspace-heading"><h1>{{ page.title }}</h1><p>{{ page.description }}</p></div>
-      </div>
+      <WorkspaceHeading :feature="page.feature" :title="page.title"><p>{{ page.description }}</p></WorkspaceHeading>
       <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
     <FileDrop :accept="intakeTypes" title="拖入资料开始分析" hint="支持表格、文档和 JPG / PNG 商品资料图。" :read="importReportFile" />
 
     <section v-if="showRating" class="panel bento-card" aria-labelledby="hub-rating">
-      <h2 id="hub-rating"><AppIcon name="star" /> 平均评分</h2>
+      <h2 id="hub-rating"><AppIcon name="star" /> 平均机会评分</h2>
       <p v-if="trendLoading">正在读取评分…</p>
       <p v-else-if="trendError">暂时无法读取评分。</p>
       <template v-else-if="overview?.metrics.rating?.value != null">
-        <strong class="result-number">{{ overview.metrics.rating.value.toFixed(1) }}</strong>
+        <strong class="result-number">{{ overview.metrics.rating.value.toFixed(1) }} / 5</strong>
         <span v-if="overview.demo" class="tag">示例数据</span>
       </template>
       <p v-else>暂无评分数据。</p>
@@ -90,7 +87,7 @@
     <div class="records" :class="'records--' + section">
       <section class="panel task-panel bento-card" aria-labelledby="hub-reports">
         <header class="panel-head">
-          <h2 id="hub-reports"><AppIcon :name="page.icon" /> {{ page.list }}</h2>
+          <h2 id="hub-reports"><AppIcon :name="workspaceIcons[page.feature]" /> {{ page.list }}</h2>
           <div v-if="section === 'compliance'" class="filters" role="group" aria-label="按报告状态筛选">
             <button v-for="item in statusFilters" :key="item.value" type="button" :aria-pressed="filter === item.value" @click="filter = item.value">{{ item.label }}</button>
           </div>
@@ -148,7 +145,7 @@
         <RouterLink v-if="activeTask" class="button primary" :to="reportTarget(activeTask.id)">打开{{ section === 'listing' ? '上架文案' : '合规报告' }} <AppIcon name="arrow" /></RouterLink>
         <div v-if="section === 'compliance'" class="aside-links">
           <RouterLink class="action-button" to="/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</RouterLink>
-          <RouterLink class="action-button" to="/certificates"><AppIcon name="shield" /> 证书核验</RouterLink>
+          <RouterLink class="action-button" to="/certificates"><AppIcon :name="workspaceIcons.certificates" /> 证书核验</RouterLink>
           <RouterLink class="action-button" :to="{ name: 'ComplianceWatch' }"><AppIcon name="refresh" /> 合规变化 Agent</RouterLink>
         </div>
       </aside>
@@ -163,6 +160,8 @@ import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import FileDrop from '@/components/common/FileDrop.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
@@ -182,10 +181,10 @@ const prefill = usePrefillStore()
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const showRating = computed(() => props.section === 'insight' && route.query.metric === 'rating')
 const pages = {
-  product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', icon: 'box' },
-  insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', icon: 'insight' },
-  listing: { title: 'Listing 优化', description: '查阅已有报告中的上架文案，继续改写与审阅。', action: '生成上架文案', list: '产品报告', icon: 'edit' },
-  compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', icon: 'shield' },
+  product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', feature: 'product' },
+  insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', feature: 'insights' },
+  listing: { title: 'Listing 优化', description: '查阅已有报告中的上架文案，继续改写与审阅。', action: '生成上架文案', list: '产品报告', feature: 'listing' },
+  compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', feature: 'compliance' },
 } as const
 const page = computed(() => pages[props.section])
 const workbenchTarget = computed(() => ({ name: 'Workbench', query: { section: props.section } }))
@@ -298,7 +297,6 @@ function taskDate(task: TaskLite): Date {
 .status-icon { display: grid; place-items: center; flex: none; width: 51px; height: 51px; border-radius: 15px; background: linear-gradient(146deg, #e7f4ff, #bdddff); color: var(--c-primary); font-size: 24px; }
 .panel-head { justify-content: space-between; }
 h1, h2, p, ul, ol, dl, dd { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
 h2 { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); line-height: var(--lh-section); }
 h2 .app-icon, .task-row > .app-icon { color: var(--c-primary); }
 p, small { color: var(--c-ink-2); }

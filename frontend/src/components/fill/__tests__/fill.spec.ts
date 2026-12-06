@@ -8,11 +8,16 @@ vi.mock('@/api/endpoints/intent', () => ({ parseIntent: vi.fn() }))
 vi.mock('@/api/endpoints/images', () => ({ analyzeImage: vi.fn() }))
 vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
 vi.mock('@/api/endpoints/tasks', () => ({ createTask: vi.fn() }))
+vi.mock('@/api/endpoints/competitors', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/endpoints/competitors')>(),
+  importCompetitor: vi.fn(),
+}))
 
 import { parseIntent, type IntentResult } from '@/api/endpoints/intent'
 import { ApiError } from '@/api/client'
 import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import { getCatalog } from '@/api/endpoints/catalog'
+import { importCompetitor } from '@/api/endpoints/competitors'
 import type { CatalogResponse } from '@/api/endpoints/catalog'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import IntentFill from '@/components/fill/IntentFill.vue'
@@ -22,6 +27,7 @@ import Workbench from '@/views/Workbench.vue'
 const mockedParse = vi.mocked(parseIntent)
 const mockedAnalyze = vi.mocked(analyzeImage)
 const mockedCatalog = vi.mocked(getCatalog)
+const mockedImportCompetitor = vi.mocked(importCompetitor)
 
 const CATALOG: CatalogResponse = {
   version: 'testsuite',
@@ -102,6 +108,7 @@ beforeEach(() => {
   mockedParse.mockReset()
   mockedAnalyze.mockReset()
   mockedCatalog.mockReset()
+  mockedImportCompetitor.mockReset()
   mockedCatalog.mockResolvedValue(CATALOG)
 })
 
@@ -190,6 +197,10 @@ describe('IntentFill', () => {
 })
 
 describe('PhotoFill', () => {
+  function mountPhotoFill(modelValue: TaskInfo) {
+    return mount(PhotoFill, { props: { modelValue }, global: { plugins: [createPinia()] } })
+  }
+
   it('识别中显示 is-busy 并禁用再次上传', async () => {
     let resolve: (value: AnalyzeResult) => void = () => {}
     mockedAnalyze.mockReturnValue(
@@ -197,7 +208,7 @@ describe('PhotoFill', () => {
         resolve = done
       }),
     )
-    const wrapper = mount(PhotoFill, { props: { modelValue: { ...BLANK, product: '旧产品' } } })
+    const wrapper = mountPhotoFill({ ...BLANK, product: '旧产品' })
 
     await uploadFile(wrapper, new File(['x'], 'p.jpg', { type: 'image/jpeg' }))
 
@@ -213,7 +224,7 @@ describe('PhotoFill', () => {
 
   it('识别结果与当前表单逐字段 diff，且勾选框默认全部未勾选', async () => {
     mockedAnalyze.mockResolvedValue(analyzed())
-    const wrapper = mount(PhotoFill, { props: { modelValue: { ...BLANK, product: '旧产品' } } })
+    const wrapper = mountPhotoFill({ ...BLANK, product: '旧产品' })
 
     await uploadFile(wrapper, new File(['x'], 'p.jpg', { type: 'image/jpeg' }))
     await flushPromises()
@@ -234,7 +245,7 @@ describe('PhotoFill', () => {
 
   it('勾选后才写入对应字段', async () => {
     mockedAnalyze.mockResolvedValue(analyzed())
-    const wrapper = mount(PhotoFill, { props: { modelValue: { ...BLANK, product: '旧产品' } } })
+    const wrapper = mountPhotoFill({ ...BLANK, product: '旧产品' })
 
     await uploadFile(wrapper, new File(['x'], 'p.jpg', { type: 'image/jpeg' }))
     await flushPromises()
@@ -249,10 +260,10 @@ describe('PhotoFill', () => {
   })
 
   it('拒绝非 JPG/PNG 文件', async () => {
-    const wrapper = mount(PhotoFill, { props: { modelValue: BLANK } })
+    const wrapper = mountPhotoFill(BLANK)
     await uploadFile(wrapper, new File(['x'], 'p.gif', { type: 'image/gif' }))
 
-    expect(wrapper.text()).toContain('仅支持 JPG/PNG 图片')
+    expect(wrapper.text()).toContain('文件格式不受支持')
     expect(mockedAnalyze).not.toHaveBeenCalled()
   })
 })
@@ -268,10 +279,10 @@ describe('Workbench 填表入口', () => {
     })
   }
 
-  it('三种入口共用同一个 ProductForm', async () => {
+  it('四种入口共用同一个 ProductForm', async () => {
     const wrapper = await mountWorkbench(makeRouter())
 
-    expect(wrapper.findAll('.entry-card')).toHaveLength(3)
+    expect(wrapper.findAll('.entry-card')).toHaveLength(4)
     await findButton(wrapper, '拍照填表').trigger('click')
     expect(wrapper.findAll('.photo-fill')).toHaveLength(1)
     expect(wrapper.findAll('#pf-product')).toHaveLength(1)
@@ -280,6 +291,33 @@ describe('Workbench 填表入口', () => {
     expect(wrapper.findAll('.intent-fill')).toHaveLength(1)
     expect(wrapper.findAll('.photo-fill')).toHaveLength(0)
     expect(wrapper.findAll('#pf-product')).toHaveLength(1)
+  })
+
+  it('导入商品链接后只写入勾选字段，已填卖点默认保留', async () => {
+    mockedImportCompetitor.mockResolvedValue({
+      product: { name: '保温杯', specs: '500 mL', selling_points: '防漏', quote: { amount_minor: 1999, currency: 'USD' } },
+      demo: false,
+    })
+    const wrapper = await mountWorkbench(makeRouter())
+    const name = wrapper.get<HTMLInputElement>('#pf-product')
+    const specs = wrapper.get<HTMLTextAreaElement>('#pf-params')
+    const sellingPoints = wrapper.get<HTMLTextAreaElement>('#pf-selling-points')
+    await sellingPoints.setValue('自有文案')
+    await findButton(wrapper, '链接填表').trigger('click')
+    await wrapper.get('input[aria-label="商品链接"]').setValue('https://example.com/product')
+    await findButton(wrapper, '导入资料').trigger('click')
+    await flushPromises()
+
+    expect(mockedImportCompetitor).toHaveBeenCalledWith('https://example.com/product', expect.any(AbortSignal))
+    expect(name.element.value).toBe('')
+    const preview = wrapper.get('.import-preview')
+    expect(preview.text()).not.toContain('报价')
+    expect(preview.get<HTMLInputElement>('input[value="sellingPoints"]').element.checked).toBe(false)
+    await findButton(wrapper, '填入所选资料').trigger('click')
+    expect(name.element.value).toBe('保温杯')
+    expect(specs.element.value).toBe('500 mL')
+    expect(sellingPoints.element.value).toBe('自有文案')
+    wrapper.unmount()
   })
 
   it('AI 写入字段显示黄标，用户输入后摘除', async () => {

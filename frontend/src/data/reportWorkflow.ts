@@ -1,4 +1,5 @@
 import type { ComplianceReview, Task, TaskSection } from '@/api/endpoints/tasks'
+import { workspaceIcons } from './workspaceIcons'
 
 export const REVIEW_SOURCES = ['product', 'insight', 'listing'] as const
 export const REPORT_STAGES = [...REVIEW_SOURCES, 'compliance'] as const
@@ -19,7 +20,11 @@ export const LEGACY_STAGE_LABELS = {
 }
 
 export const STAGE_ICONS = {
-  product: 'box', insight: 'insight', listing: 'edit', compliance: 'shield', quality: 'quality',
+  product: workspaceIcons.product,
+  insight: workspaceIcons.insights,
+  listing: workspaceIcons.listing,
+  compliance: workspaceIcons.compliance,
+  quality: 'quality',
 } as const
 
 export function isSerialWorkflow(version?: number): boolean {

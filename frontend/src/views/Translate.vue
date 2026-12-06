@@ -1,10 +1,9 @@
 <template>
   <section class="translate">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1 class="title">翻译</h1>
-        <p class="desc">粘贴原文或拍摄文档，查看保留型号与认证编号的译文与中文对照。</p>
-      </div>
+      <WorkspaceHeading feature="translate" title="翻译">
+        <p>粘贴原文或拍摄文档，查看保留型号与认证编号的译文与中文对照。</p>
+      </WorkspaceHeading>
     </header>
 
     <div class="workspace-split">
@@ -63,7 +62,9 @@
               :menu-max-height="320" />
           </div>
         </div>
-        <p class="hint">商品上架文案会按市场与平台调整表达；其它材料类型只保留原结构与术语。</p>
+        <MarketStyleField v-if="docType === DOC_TYPES[0] && market" v-model="copyStyle"
+          :market="market" purpose="copy" :disabled="phase === 'loading'" />
+        <p v-else class="hint">{{ docType === DOC_TYPES[0] ? '选择目标市场后可设置商品上架文案风格。' : '按原结构和术语翻译。' }}</p>
 
         <fieldset class="field lang-field">
           <legend class="label">目标语言（最多 {{ MAX_LANGS }} 种，已选 {{ selected.length }}/{{ MAX_LANGS }}）</legend>
@@ -92,6 +93,8 @@
 
         <template v-else>
           <SuccessState :text="`翻译完成 · ${sections.length} 种语言${result?.demo ? '（演示）' : ''}`" />
+          <p v-if="requestedStyle" class="hint">{{ marketStyleLabel(requestedStyle) }} ·
+            {{ result && !result.demo && matchesMarketStyle(requestedStyle, result.localization) ? '已应用' : '服务未确认应用所选风格' }}</p>
           <p v-if="result?.demo" class="demo-note">
             演示模式：仅生成术语与占位结构，配置文本模型后输出完整译文。
           </p>
@@ -139,7 +142,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { MAX_TRANSLATION_SOURCE } from '@/api/endpoints/photoIntake'
@@ -150,6 +154,8 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import MarketStyleField from '@/components/common/MarketStyleField.vue'
+import { marketStyles, marketStyleLabel, matchesMarketStyle, type MarketStyle, type MarketStyleApplied } from '@/data/marketStyles'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
@@ -185,6 +191,8 @@ const sourceInput = ref<HTMLTextAreaElement>()
 const sourceLength = computed(() => Array.from(text.value.trim()).length)
 const terms = ref('')
 const market = ref('')
+const copyStyle = ref<MarketStyle>()
+watch(market, () => { copyStyle.value = undefined }, { flush: 'sync' })
 const platform = ref('')
 const selected = ref<string[]>([])
 const canFillFromReport = computed(() =>
@@ -194,6 +202,7 @@ const canFillFromReport = computed(() =>
 const phase = ref<Phase>('idle')
 const error = ref('')
 const result = ref<TranslateResult | null>(null)
+const requestedStyle = ref<MarketStyleApplied>()
 const requested = ref<string[]>([])
 const selectedLang = ref('')
 const copyHint = ref('')
@@ -324,6 +333,7 @@ async function writeClipboard(value: string): Promise<boolean> {
 }
 
 async function onSubmit(): Promise<void> {
+  if (phase.value === 'loading') return
   copyHint.value = ''
   error.value = ''
   if (!text.value.trim()) {
@@ -350,6 +360,9 @@ async function onSubmit(): Promise<void> {
   phase.value = 'loading'
   result.value = null
   requested.value = [...selected.value]
+  requestedStyle.value = docType.value === DOC_TYPES[0] && market.value
+    ? { market: market.value, market_style: copyStyle.value ?? marketStyles(market.value, 'copy')[0].value }
+    : undefined
   try {
     result.value = await translate(
       text.value.trim(),
@@ -358,6 +371,8 @@ async function onSubmit(): Promise<void> {
       terms.value.trim(),
       market.value,
       platform.value,
+      undefined,
+      requestedStyle.value?.market_style,
     )
     phase.value = 'done'
     selectedLang.value = sections.value[0]?.lang ?? ''
@@ -373,20 +388,11 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.desc,
 .hint {
   margin: 0;
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-}
-
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
   overflow-wrap: anywhere;
 }
 

@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, Request, Response, UploadFile
 
 from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
+from ...domain import market_styles
 from ...observability import mask_secret
 from ...security import sniff_image_kind
 from ...storage import objects
@@ -185,7 +186,8 @@ def _asset_item_schema() -> dict:
     responses={
         200: {
             "description": "每张成功图片返回 {id, url}；images 仅含确实可读的图片（部分成功）。"
-                           "演示模式含 demo:true；真实模式含 consistency_degraded 与可选 note",
+                           "演示模式含 demo:true；真实模式含 consistency_degraded 与可选 note；"
+                           "真实模式实际应用市场风格时附加 localization（同一请求所有图共享，演示省略）",
             "content": {"application/json": {"schema": {
                 "type": "object",
                 "properties": {
@@ -193,11 +195,21 @@ def _asset_item_schema() -> dict:
                     "demo": {"type": "boolean"},
                     "consistency_degraded": {"type": "boolean"},
                     "note": {"type": "string"},
+                    "localization": {
+                        "type": "object",
+                        "description": "仅在实际使用对应风格指令时返回",
+                        "properties": {
+                            "market": {"type": "string"},
+                            "market_style": {"type": "string", "enum": list(market_styles.IMAGE_STYLES)},
+                        },
+                        "required": ["market", "market_style"],
+                    },
                 },
                 "required": ["images"],
             }}},
         },
         400: _error_response("VALIDATION_ERROR / IMAGE_GENERATE_FAILED（全部失败）"),
+        422: _error_response("VALIDATION_ERROR：market_style / market 组合不合法（details.field 指向问题字段）"),
     },
 )
 def generate_image_v1(req: GenerateImageRequest, request: Request):
@@ -205,6 +217,9 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
 
     M33：失败图片不写入历史图集；images 仅返回确实可读的图片（部分成功）；
     全部失败抛现有 IMAGE_GENERATE_FAILED。
+    M38：可选 market / market_style（studio/detail/soft/context）分市场风格，
+    校验失败 422 + details.field；同一请求内所有图共享同一风格；
+    商品本体由参考图与商品资料决定，风格只调整构图/布光/背景/环境道具。
     """
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
@@ -218,6 +233,13 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         raise ApiError("VALIDATION_ERROR", f"非法图片类型：{kind}", 400)
     if not product:
         raise ApiError("VALIDATION_ERROR", "请先填写产品名称", 400)
+    # M38：market_style 校验先于演示/真实分支（无效组合与模式无关）
+    market = (req.market or "").strip()
+    style = (req.market_style or "").strip()
+    problem = market_styles.validate_market_style(market, style, market_styles.IMAGE_STYLES)
+    if problem:
+        field, message = problem
+        raise ApiError("VALIDATION_ERROR", message, 422, {"field": field})
     count = max(1, min(6, req.count))
     viewer(request)
     owner = owner_key(request)
@@ -247,7 +269,8 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         for index in range(count):
             item_ref = reference_image or (first_ref if index > 0 else "")
             item = image_gen.generate_scene_image(
-                product, scene, description, kind, item_ref, cfg=agent_cfg(cfg)
+                product, scene, description, kind, item_ref,
+                cfg=agent_cfg(cfg), market_style=style,
             )
             # 首图参考：第 1 张提取字节作后续参考；error dict / 提取失败降级纯文生图
             if not reference_image and index == 0 and count > 1:
@@ -277,6 +300,9 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
     response = {"images": images, "consistency_degraded": degraded}
     if degraded:
         response["note"] = note
+    if style:
+        # 真实模式每张都带同一风格指令（含部分成功），实际使用即返回
+        response["localization"] = {"market": market, "market_style": style}
     return response
 
 

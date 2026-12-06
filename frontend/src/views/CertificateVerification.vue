@@ -1,29 +1,34 @@
 <template>
   <section class="certificate-page">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1><AppIcon name="shield" /> 证书核验</h1>
+      <WorkspaceHeading feature="certificates" title="证书核验">
         <p>从证书中提取编号，查询官方登记，并记录对持有人、型号和认证范围的复核。</p>
-      </div>
+      </WorkspaceHeading>
       <a v-if="taskId" class="action-button" :href="'#/report/' + encodeURIComponent(taskId)"><AppIcon name="report" /> 返回来源报告</a>
     </header>
 
     <div class="workspace-split">
       <div class="stack">
-        <FileDrop :accept="'.pdf,' + imageFileTypes" title="拖入证书直接识别" hint="PDF、JPG 或 PNG，最大 20 MB。"
-          :max-bytes="20 * 1024 * 1024" :disabled="recognizing" :read="importCertificate" />
-        <details class="panel intake bento-card" :open="cameraOpen" @toggle="cameraOpen = ($event.currentTarget as HTMLDetailsElement).open">
-          <summary><AppIcon name="camera" /> 拍照或上传证书</summary>
-          <PhotoPicker v-if="cameraOpen" :model-value="photo?.type === 'application/pdf' ? null : photo" photo-label="证书" @update:model-value="choosePhoto" />
-          <div class="actions">
-            <button class="btn" type="button" @click="pdfInput?.click()">选择 PDF</button>
-            <input ref="pdfInput" type="file" hidden accept="application/pdf,.pdf" @change="selectPdf" />
-            <span v-if="photo?.type === 'application/pdf'" class="file-name">{{ photo.name }}</span>
-            <button v-if="photo?.type === 'application/pdf'" class="btn" type="button" @click="choosePhoto(null)">移除 PDF</button>
-            <button v-if="photo" class="btn primary" type="button" :disabled="recognizing" @click="recognize">{{ recognizing ? '识别中…' : '识别证书' }}</button>
-            <button v-if="recognizing" class="btn" type="button" @click="cancelRecognition">取消识别</button>
+        <section class="panel bento-card" aria-labelledby="certificate-intake-title">
+          <h2 id="certificate-intake-title">识别证书</h2>
+          <FileDrop ref="certificatePicker" :accept="'.pdf,' + imageFileTypes" title="拖入证书"
+            hint="PDF、JPG 或 PNG，最大 20 MB。" :button-label="photo ? '更换文件' : '选择文件'"
+            :max-bytes="20 * 1024 * 1024" :disabled="recognizing" :read="importCertificate" />
+          <PhotoPicker :model-value="null" photo-label="证书" camera-only :disabled="recognizing" @update:model-value="captureCertificate" />
+          <div v-if="photo" class="intake-file bento-inset">
+            <img v-if="thumbnail" class="intake-thumbnail" :src="thumbnail" alt="证书预览" />
+            <AppIcon v-else name="report" />
+            <span class="intake-file-name">{{ photo.name }}</span>
+            <span v-if="recognizing" role="status">正在识别…</span>
+            <div class="actions">
+              <button v-if="recognizing" class="btn" type="button" @click="cancelRecognition">取消识别</button>
+              <template v-else>
+                <button v-if="!recognizedFields.length" class="btn" type="button" @click="recognize">重新识别</button>
+                <button class="btn" type="button" aria-label="移除证书文件" @click="clearCertificate"><AppIcon name="close" /></button>
+              </template>
+            </div>
           </div>
-          <p v-if="fileError || recognitionError" class="error" role="alert">{{ fileError || recognitionError }}</p>
+          <p v-if="recognitionError" class="error" role="alert">{{ recognitionError }}</p>
           <div v-if="recognition" class="subpanel">
             <p v-if="recognition.demo" class="tag">演示识别结果</p>
             <dl v-if="recognizedFields.length" class="details-list">
@@ -38,7 +43,7 @@
             <button v-if="recognizedFields.length" class="btn" type="button" @click="applyRecognition">带入空白字段</button>
           </div>
           <p v-if="recognitionNotice" role="status">{{ recognitionNotice }}</p>
-        </details>
+        </section>
 
         <form ref="certificateForm" class="panel bento-card" @submit.prevent="verify">
           <h2>确认查询资料</h2>
@@ -124,7 +129,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import {
   lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
@@ -159,10 +165,14 @@ const review = reactive<Pick<CertificateReview, 'outcome' | 'checked_fields' | '
 })
 const { photo, result: recognition, busy: recognizing, error: recognitionError, run: recognize, cancel: cancelRecognition } =
   usePhotoRecognition(recognizeCertificate, '当前服务尚未接通证书识别。请手动填入证书资料。', '证书')
-const cameraOpen = ref(false)
+const thumbnail = ref('')
+watch(photo, (file, _, onCleanup) => {
+  const url = file?.type.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''
+  thumbnail.value = url
+  if (url) onCleanup(() => URL.revokeObjectURL(url))
+})
+const certificatePicker = ref<InstanceType<typeof FileDrop>>()
 const certificateForm = ref<HTMLFormElement>()
-const pdfInput = ref<HTMLInputElement>()
-const fileError = ref('')
 const recognitionNotice = ref('')
 const lookup = shallowRef<CertificateLookup>()
 const checking = ref(false)
@@ -209,26 +219,22 @@ function formatTime(value: string): string {
 
 function choosePhoto(file: File | null): void {
   photo.value = file
-  fileError.value = recognitionNotice.value = ''
+  recognitionNotice.value = ''
 }
 
-async function importCertificate(file: File) {
+function importCertificate(file: File): void {
   const type = /\.pdf$/i.test(file.name) ? 'application/pdf' : /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg'
-  choosePhoto(new File([file], file.name, { type }))
-  cameraOpen.value = true
-  await recognize()
+  choosePhoto(file.type === type ? file : new File([file], file.name, { type }))
+  void recognize()
 }
 
-function selectPdf(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  if ((file.type && file.type !== 'application/pdf') || !/\.pdf$/i.test(file.name) || !file.size || file.size > 20 * 1024 * 1024) {
-    fileError.value = '请选择有效的 PDF，最大 20 MB。'
-    return
-  }
-  choosePhoto(file.type ? file : new File([file], file.name, { type: 'application/pdf' }))
+function captureCertificate(file: File | null): void {
+  if (file) importCertificate(file)
+}
+
+function clearCertificate(): void {
+  choosePhoto(null)
+  void nextTick(() => certificatePicker.value?.focus())
 }
 
 function applyRecognition(): void {
@@ -363,9 +369,11 @@ h1,h2,h3,p,ul,dl,dd { margin:0; overflow-wrap:anywhere; }
 h2 { font-size:var(--fs-section); line-height:var(--lh-section); }
 h3 { font-size:var(--fs-body); }
 .panel { padding:var(--sp-4);  align-content:start; }
-.panel.intake:not([open]) > :not(summary) { display:none; }
-summary { min-height:var(--h-control); line-height:var(--h-control); color:var(--c-primary); font-weight:700; cursor:pointer; }
-summary .app-icon { margin-inline:var(--sp-1); }
+.intake-file { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); min-width:0; padding:var(--sp-2) var(--sp-3); }
+.intake-file-name { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
+.intake-file > .app-icon { color:var(--c-primary); }
+.intake-thumbnail { width:44px; height:44px; flex:none; object-fit:contain; border-radius:var(--r-control); background:var(--c-card); }
+.intake-file > [role="status"] { color:var(--c-ink-2); }
 .fields,.outcomes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-3); }
 .full-row { grid-column:1 / -1; }
 label,.certificate-field { display:grid; gap:var(--sp-1); min-width:0; font-weight:650; }
@@ -386,7 +394,6 @@ label small,.certificate-field small { font-weight:400; }
 .btn:disabled { background:var(--c-disabled); color:var(--c-ink-2); border-color:var(--c-line); cursor:default; }
 .error { color:var(--c-red); }
 .tag { justify-self:start; padding-inline:var(--sp-2); border-radius:var(--r-control); background:var(--c-yellow-bg); color:var(--c-yellow); }
-.file-name { overflow-wrap:anywhere; }
 :is(input,select,textarea,summary,button,a):focus-visible { outline:none; box-shadow:var(--focus-ring); }
 @media(max-width:400px) { .fields { grid-template-columns:minmax(0,1fr); } }
 </style>

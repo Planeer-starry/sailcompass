@@ -2,7 +2,11 @@
 
 业务全部复用 domain.revision，api 层只做请求校验、响应组装与错误模型转换。
 """
+from typing import Literal
+from uuid import UUID
+
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from ...agents import llm_config
 from ...domain.revision import (
@@ -21,6 +25,35 @@ router = APIRouter()
 
 WRITABLE_SECTIONS = ("product", "insight", "listing", "quality")
 REVISION_FIELDS = ("section", "content", "quality", "revision", "previous")
+
+
+class ReportFeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    submission_id: UUID
+    rating: Literal["helpful", "needs_improvement"]
+    comment: str = Field(default="", max_length=500)
+
+
+@router.post("/api/v1/tasks/{task_id}/sections/{section}/feedback")
+def submit_feedback(
+    task_id: str,
+    section: Literal["product", "insight", "listing", "compliance", "quality"],
+    req: ReportFeedbackRequest,
+    request: Request,
+) -> dict[str, str]:
+    task = require_task(request, task_id)
+    result = task.get("result") or {}
+    content = result.get(section)
+    if section == "compliance":
+        content = content or result.get("compliance_raw")
+    if task.get("status") != "done" or not content or isinstance(content, str) and not content.strip():
+        raise ApiError("SECTION_UNAVAILABLE", "该段生成后可提交反馈。", 409)
+
+    feedback_id = str(req.submission_id)
+    if not get_repository().add_report_feedback(feedback_id, task_id, section, req.rating, req.comment):
+        raise ApiError("FEEDBACK_CONFLICT", "该提交标识已使用，请重新提交。", 409)
+    return {"id": feedback_id}
 
 
 def raise_domain_error(payload: dict) -> None:

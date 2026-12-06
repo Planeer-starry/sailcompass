@@ -16,7 +16,7 @@
     <DashboardOverview />
 
     <aside class="quick-links" aria-label="选品和专业版">
-      <RouterLink class="bento-card" to="/sales-forecast"><AppIcon name="insight" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink class="bento-card" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
       <RouterLink class="bento-card" to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
     </aside>
 
@@ -41,6 +41,7 @@ import RevealText from '@/components/common/RevealText.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
 import { homeIntroKey } from '@/composables/useHomeIntro'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
+import { workspaceIcons } from '@/data/workspaceIcons'
 
 const intro = inject(homeIntroKey)
 const phase = intro?.phase
@@ -74,7 +75,7 @@ h1, h2, p { margin: 0; overflow-wrap: anywhere; }
 .quick-links small { display: block; color: var(--c-ink-2); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .fill-links p { color: var(--c-ink-2); }
-.fill-links { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.fill-links { grid-template-columns: repeat(4,minmax(0,1fr)); }
 :is(a, .replay-intro):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 @media (prefers-reduced-motion: no-preference) {

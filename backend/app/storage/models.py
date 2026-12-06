@@ -66,6 +66,31 @@ class TaskSection(SQLModel, table=True):
     updated_at: float = 0.0
 
 
+class ReportFeedback(SQLModel, table=True):
+    """一条报告段落反馈，提交标识用于合并网络重试。"""
+
+    __tablename__ = "report_feedback"
+
+    id: str = Field(primary_key=True)
+    task_id: str = Field(index=True, foreign_key="task.id")
+    section: str
+    rating: str
+    comment: str = Field(default="", sa_column=Column(Text))
+    created_at: float
+
+
+class ProductSuggestion(SQLModel, table=True):
+    """用户提交的产品建议，独立于报告及段落。"""
+
+    __tablename__ = "product_suggestion"
+
+    id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    category: str
+    content: str = Field(sa_column=Column(Text, nullable=False))
+    created_at: float
+
+
 class SectionRevision(SQLModel, table=True):
     """段落历史版本表。"""
 

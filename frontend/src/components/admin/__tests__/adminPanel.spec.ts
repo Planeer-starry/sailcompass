@@ -32,9 +32,9 @@ it('说明原因长度的限制，并允许提交符合要求的开通请求', a
     const hint = wrapper.get('#admin-reason-hint')
     const submit = wrapper.get('.action-form button[type="submit"]')
 
-    expect(hint.text()).toContain('5–300')
-    await reason.setValue('答辩')
-    expect(hint.text()).toContain('还差 3 个字')
+    expect(hint.text()).toContain('2–300')
+    await reason.setValue('答')
+    expect(hint.text()).toContain('还差 1 个字')
     expect(submit.attributes()).toHaveProperty('disabled')
 
     await reason.setValue('测'.repeat(301))
@@ -42,14 +42,14 @@ it('说明原因长度的限制，并允许提交符合要求的开通请求', a
     expect(submit.attributes()).toHaveProperty('disabled')
     expect(changeAdminMembership).not.toHaveBeenCalled()
 
-    await reason.setValue('  决赛答辩临时开通  ')
+    await reason.setValue('  答辩  ')
     expect(submit.attributes('disabled')).toBeUndefined()
     await wrapper.get('.action-form').trigger('submit')
     await flushPromises()
 
     expect(changeAdminMembership).toHaveBeenCalledWith(
       'test-user',
-      { action: 'grant', duration_days: 30, reason: '决赛答辩临时开通', expected_version: 0 },
+      { action: 'grant', duration_days: 30, reason: '答辩', expected_version: 0 },
       expect.any(AbortSignal),
     )
     expect(wrapper.text()).toContain('生效中')

@@ -27,6 +27,8 @@ SKILL_SOURCES: dict[str, str] = {
     "fal-prompting": "fal-ai-community/skills",
     "model-routing": "fal-ai-community/skills",
     "market-localized-copy": "本项目自建",
+    "market-localized-imagery": "本项目自建",
+    "product-link-intake": "本项目自建",
     "translate-materials": "本项目自建",
     # M20 换成真实原文的 scanner（scout 官方原文已不可得，已移除）
     "market-opportunity-scanner": "codejunkie99/prompt-skills（真实原文 26 行）",
@@ -65,6 +67,20 @@ SKILL_USAGE: dict[str, list[dict[str, str]]] = {
             "feature": "商品文案翻译按市场本地化",
             "prompt": "backend/app/agents/prompts/translate.md",
             "endpoint": "POST /api/v1/translate",
+        },
+    ],
+    "market-localized-imagery": [
+        {
+            "feature": "分市场商品图风格接入规范",
+            "prompt": ".codeartsdoer/skills/market-localized-imagery/SKILL.md",
+            "endpoint": IMAGES_ENDPOINT,
+        },
+    ],
+    "product-link-intake": [
+        {
+            "feature": "从公开商品链接提取填表资料",
+            "prompt": ".codeartsdoer/skills/product-link-intake/SKILL.md",
+            "endpoint": "POST /api/v1/competitors/import",
         },
     ],
     "translate-materials": [

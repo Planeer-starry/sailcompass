@@ -1327,7 +1327,7 @@
     "/api/v1/images/generate": {
       "post": {
         "summary": "Generate Image V1",
-        "description": "生图：演示模式本地合成，真实模式调生图模型；每张成功结果保存为持久资产并返回同源 url。\n\nM33：失败图片不写入历史图集；images 仅返回确实可读的图片（部分成功）；\n全部失败抛现有 IMAGE_GENERATE_FAILED。",
+        "description": "生图：演示模式本地合成，真实模式调生图模型；每张成功结果保存为持久资产并返回同源 url。\n\nM33：失败图片不写入历史图集；images 仅返回确实可读的图片（部分成功）；\n全部失败抛现有 IMAGE_GENERATE_FAILED。\nM38：可选 market / market_style（studio/detail/soft/context）分市场风格，\n校验失败 422 + details.field；同一请求内所有图共享同一风格；\n商品本体由参考图与商品资料决定，风格只调整构图/布光/背景/环境道具。",
         "operationId": "generate_image_v1_api_v1_images_generate_post",
         "requestBody": {
           "content": {
@@ -1341,7 +1341,7 @@
         },
         "responses": {
           "200": {
-            "description": "每张成功图片返回 {id, url}；images 仅含确实可读的图片（部分成功）。演示模式含 demo:true；真实模式含 consistency_degraded 与可选 note",
+            "description": "每张成功图片返回 {id, url}；images 仅含确实可读的图片（部分成功）。演示模式含 demo:true；真实模式含 consistency_degraded 与可选 note；真实模式实际应用市场风格时附加 localization（同一请求所有图共享，演示省略）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1374,6 +1374,28 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "localization": {
+                      "properties": {
+                        "market": {
+                          "type": "string"
+                        },
+                        "market_style": {
+                          "type": "string",
+                          "enum": [
+                            "studio",
+                            "detail",
+                            "soft",
+                            "context"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "market",
+                        "market_style"
+                      ],
+                      "description": "仅在实际使用对应风格指令时返回"
                     }
                   },
                   "type": "object",
@@ -1418,11 +1440,34 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "VALIDATION_ERROR：market_style / market 组合不合法（details.field 指向问题字段）",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object"
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ]
                 }
               }
             }
@@ -2140,10 +2185,45 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "translation 为译文文本；demo 为演示标记；真实模式实际应用市场风格时附加 localization（演示/降级省略）",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "properties": {
+                    "translation": {
+                      "type": "string"
+                    },
+                    "demo": {
+                      "type": "boolean"
+                    },
+                    "localization": {
+                      "properties": {
+                        "market": {
+                          "type": "string"
+                        },
+                        "market_style": {
+                          "type": "string",
+                          "enum": [
+                            "benefit",
+                            "evidence",
+                            "usage",
+                            "lifestyle"
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "market",
+                        "market_style"
+                      ],
+                      "description": "仅在实际使用对应风格指令时返回"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "translation"
+                  ]
+                }
               }
             }
           },
@@ -2296,7 +2376,7 @@
     "/api/v1/ask": {
       "post": {
         "summary": "Ask V1",
-        "description": "小罗盘问答 v1：校验通过后按演示模式或真实模型返回 {answer, demo}。",
+        "description": "小罗盘问答。Accept 包含 text/event-stream 时返回增量，否则返回 JSON。",
         "operationId": "ask_v1_api_v1_ask_post",
         "requestBody": {
           "content": {
@@ -2310,10 +2390,17 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Answer JSON or SSE: answer_delta, done, error",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -2541,7 +2628,7 @@
     "/api/v1/account/models": {
       "get": {
         "summary": "Get Personal Models",
-        "description": "读取当前账号的三类能力配置摘要。",
+        "description": "读取本人三类模型配置。ai 表示个人配置，effective_ai 表示当前实际可用能力。",
         "operationId": "get_personal_models_api_v1_account_models_get",
         "responses": {
           "200": {
@@ -4846,7 +4933,8 @@
           },
           "reason": {
             "type": "string",
-            "title": "Reason"
+            "title": "Reason",
+            "description": "去除首尾空白后须为 2–300 个字"
           },
           "expected_version": {
             "type": "integer",
@@ -4860,7 +4948,7 @@
           "expected_version"
         ],
         "title": "AdminMembershipActionRequest",
-        "description": "M25 权益动作请求：grant/extend/revoke；grant/extend 必填 duration_days（仓储校验）。"
+        "description": "专业版开通、续期或撤销。开通、续期传 30 或 90 天。撤销省略有效期。"
       },
       "AdminUserStatusRequest": {
         "properties": {
@@ -5325,6 +5413,12 @@
             "type": "string",
             "title": "Question",
             "default": ""
+          },
+          "attachment_text": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Attachment Text",
+            "default": ""
           }
         },
         "type": "object",
@@ -5592,6 +5686,16 @@
             "type": "integer",
             "title": "Count",
             "default": 1
+          },
+          "market": {
+            "type": "string",
+            "title": "Market",
+            "default": ""
+          },
+          "market_style": {
+            "type": "string",
+            "title": "Market Style",
+            "default": ""
           }
         },
         "type": "object",
@@ -5599,7 +5703,7 @@
           "product"
         ],
         "title": "GenerateImageRequest",
-        "description": "02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图"
+        "description": "02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图\n\nM38：market / market_style 为可选分市场风格（studio/detail/soft/context），\nmarket_style 必须与 market 配对；同一请求内所有图共享同一风格。"
       },
       "GenerateRequest": {
         "properties": {
@@ -6748,11 +6852,16 @@
             "type": "string",
             "title": "Platform",
             "default": ""
+          },
+          "market_style": {
+            "type": "string",
+            "title": "Market Style",
+            "default": ""
           }
         },
         "type": "object",
         "title": "TranslateRequest",
-        "description": "05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台"
+        "description": "05 多语翻译请求：材料类型 + 原文 + 目标语言 + 可选术语/市场/平台\n\nM38：market_style 为可选文案风格（benefit/evidence/usage/lifestyle），\n必须与 market 配对使用；省略走现有逻辑。"
       },
       "UpgradeRequestModel": {
         "properties": {

@@ -105,12 +105,14 @@ import { useSessionStore } from '@/stores/session'
 const filters = [
   { id: 'all', label: '全部' },
   { id: 'market', label: '市场分析' },
+  { id: 'intake', label: '商品资料' },
   { id: 'image', label: '商品生图' },
   { id: 'copy', label: '文案与翻译' },
 ] as const
 type Scope = (typeof filters)[number]['id']
 const tools = new Map(Object.entries({
   'GET /api/v1/dashboard/overview': { scope: 'market', label: '查看市场洞察', to: '/insights', icon: 'bars' },
+  'POST /api/v1/competitors/import': { scope: 'intake', label: '打开链接填表', to: '/report?mode=link', icon: 'link' },
   'POST /api/v1/images/generate': { scope: 'image', label: '打开智能生图', to: '/image', icon: 'image' },
   'POST /api/v1/tasks': { scope: 'copy', label: '查看 Listing 优化', to: '/listing', icon: 'edit' },
   'POST /api/v1/translate': { scope: 'copy', label: '打开多语翻译', to: '/translate', icon: 'translate' },

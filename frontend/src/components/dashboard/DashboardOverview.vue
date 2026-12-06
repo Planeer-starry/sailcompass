@@ -81,9 +81,9 @@ const questionInput = ref('')
 const router = useRouter()
 const cards = [
   { label: '今日分析产品', key: 'products', icon: 'box', to: '/products' },
-  { label: '市场机会', key: 'opportunities', icon: 'bars', to: '/insights' },
+  { label: '市场机会条目', key: 'opportunities', icon: 'bars', to: '/insights' },
   { label: '合规风险', key: 'risks', icon: 'shield', to: '/compliance' },
-  { label: '平均评分', key: 'rating', icon: 'star', to: { path: '/insights', query: { metric: 'rating' } } },
+  { label: '平均机会评分', key: 'rating', icon: 'star', to: { path: '/insights', query: { metric: 'rating' } } },
 ] as const
 const questions = [
   '当前类目的竞争情况如何？',
@@ -113,7 +113,9 @@ const view = computed<DashboardOverview | null>(() => {
 })
 
 function metricLabel(value: number | null | undefined, key: MetricKey): string {
-  return value == null ? '—' : key === 'rating' ? value.toFixed(1) : number.format(value)
+  if (value == null) return '—'
+  if (key === 'rating') return `${value.toFixed(1)} / 5`
+  return number.format(value) + (key === 'opportunities' ? ' 条' : '')
 }
 
 function metricChange(value: number, key: MetricKey): string {

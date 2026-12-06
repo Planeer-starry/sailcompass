@@ -1,13 +1,9 @@
 <template>
   <div class="compare-page">
     <header class="workspace-header">
-      <div class="workspace-intro">
-        <span class="workspace-emblem"><AppIcon name="compare" /></span>
-        <div class="workspace-heading">
-          <h1>竞品对比</h1>
-          <p>从商品链接导入资料或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
-        </div>
-      </div>
+      <WorkspaceHeading feature="compare" title="竞品对比">
+        <p>从商品链接导入资料或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
+      </WorkspaceHeading>
     </header>
 
     <div v-if="importing" class="import-context bento-card" role="status">正在读取报告资料…</div>
@@ -233,6 +229,7 @@ import { useRoute } from 'vue-router'
 import { COMPETITOR_CURRENCIES, type ComparisonProduct, type ComparisonRequest } from '@/api/endpoints/competitors'
 import { getTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
 import { fileRows, productFileFields } from '@/data/fileFields'

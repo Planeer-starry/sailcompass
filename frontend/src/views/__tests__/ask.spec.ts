@@ -145,7 +145,7 @@ describe('Ask 视图', () => {
     expect(vi.mocked(parseIntent).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(ask).mock.invocationCallOrder[0],
     )
-    expect(ask).toHaveBeenCalledWith(QUESTION, [])
+    expect(ask).toHaveBeenCalledWith(QUESTION, [], undefined, expect.objectContaining({ onPreview: expect.any(Function) }))
     expect(wrapper.find('.bubble--user').text()).toBe(QUESTION)
     expect(wrapper.find('.bubble--assistant .md-body h2').text()).toBe('结论')
     expect(pushMock).not.toHaveBeenCalled()
@@ -158,7 +158,7 @@ describe('Ask 视图', () => {
 
     await askQuestion(wrapper)
 
-    expect(ask).toHaveBeenCalledWith(QUESTION, [])
+    expect(ask).toHaveBeenCalledWith(QUESTION, [], undefined, expect.objectContaining({ onPreview: expect.any(Function) }))
     expect(wrapper.find('.bubble--assistant').text()).toContain('可先看平台规则')
   })
 

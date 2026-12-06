@@ -1,10 +1,9 @@
 <template>
   <section class="image-studio">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1 class="title">生图</h1>
-        <p class="desc">填写产品与场景后生成，可在图集中勾选并批量保存主图、详情图和场景图。</p>
-      </div>
+      <WorkspaceHeading feature="image" title="生图">
+        <p>填写产品与场景后生成，可在图集中勾选并批量保存主图、详情图和场景图。</p>
+      </WorkspaceHeading>
     </header>
 
     <div class="workspace-split">
@@ -52,6 +51,15 @@
         </div>
 
         <div class="field">
+          <label class="label" for="im-market">目标市场（可选）</label>
+          <FieldSelect v-model="market" input-id="im-market" label="目标市场" :options="marketOptions"
+            :disabled="genPhase === 'loading'" :menu-max-height="320" />
+          <button v-if="catalog.error && !catalog.markets.length" type="button" class="action-button"
+            @click="catalog.load(true)">重试市场列表</button>
+        </div>
+        <MarketStyleField v-if="market" v-model="imageStyle" :market="market" purpose="image" :disabled="genPhase === 'loading'" />
+
+        <div class="field">
           <label class="label" for="im-desc">卖点与画面描述（可选）</label>
           <textarea
             id="im-desc"
@@ -83,7 +91,10 @@
             :disabled="genPhase === 'loading' || refLoading" :read="importImageInput" />
           <p v-if="refError" class="form-error reference-error" role="alert"><AppIcon name="alert" /> {{ refError }}</p>
           <figure v-if="reference" class="ref-preview">
-            <img :src="reference" alt="参考图预览" />
+            <button type="button" class="image-preview-trigger" aria-label="查看参考图大图"
+              @click="openPreview([{ url: reference, label: referenceName || '参考图' }], 0)">
+              <img :src="reference" alt="参考图预览" />
+            </button>
           </figure>
         </div>
 
@@ -103,11 +114,18 @@
         />
         <LoadingState v-else-if="genPhase === 'loading'" :text="generationProgress" />
         <SuccessState v-else-if="!failedKinds.length && generatedCount" :text="`已生成 ${generatedCount} 张图片`" />
+        <p v-if="batchStyle && generatedCount && genPhase === 'done'" class="market-result">
+          {{ marketStyleLabel(batchStyle) }} · 已确认应用于 {{ localizedCount }} / {{ generatedCount }} 张
+        </p>
         <section v-for="{ kind, images: results } in resultGroups" :key="kind" class="result-group" :aria-label="KIND_LABELS[kind]">
           <h3>{{ KIND_LABELS[kind] }} <small>{{ results.length }} 张</small></h3>
           <div class="result-grid">
             <figure v-for="(result, index) in results" :key="index" class="hero">
-              <img :src="result.url" :alt="`${batch?.params.product ?? '产品'}${KIND_LABELS[kind]} ${index + 1}`" />
+              <button type="button" class="image-preview-trigger" :aria-label="`预览${KIND_LABELS[kind]} ${index + 1}`"
+                @click="previewResults(kind, results, index)">
+                <img :src="result.url" :alt="`${batch?.params.product ?? '产品'}${KIND_LABELS[kind]} ${index + 1}`" />
+                <span class="preview-affordance" aria-hidden="true"><AppIcon name="search" /></span>
+              </button>
               <figcaption class="hero-meta">
                 <span class="ai-badge">AI 生成</span>
                 <span v-if="result.demo" class="demo-badge">演示</span>
@@ -154,11 +172,12 @@
                   />
                   <span class="check-text">选择</span>
                 </label>
-                <a v-if="asset.url && failedThumbnails.get(asset.id) !== asset.url" class="thumb"
-                  :href="asset.url" target="_blank" rel="noopener">
+                <button v-if="asset.url && failedThumbnails.get(asset.id) !== asset.url" class="thumb image-preview-trigger" type="button"
+                  :aria-label="`预览图集图片 ${KIND_LABELS[asset.kind] ?? asset.kind}`" @click="previewGallery(asset.id)">
                   <img :src="asset.url" :alt="KIND_LABELS[asset.kind] ?? asset.kind" loading="lazy"
                     @error="failedThumbnails.set(asset.id, asset.url)" />
-                </a>
+                  <span class="preview-affordance" aria-hidden="true"><AppIcon name="search" /></span>
+                </button>
                 <div v-else class="thumb-placeholder"><AppIcon name="image" /> 图片暂不可用</div>
                 <p class="badges">
                   <span class="ai-badge">AI 生成</span>
@@ -176,6 +195,31 @@
       </section>
     </div>
     <Teleport to="body">
+      <Transition name="dialog-layer">
+        <div v-if="previewImage" class="gallery-delete-backdrop" @click.self="closePreview">
+          <section ref="previewDialog" class="image-viewer bento-card dialog-layer-panel" role="dialog" aria-modal="true"
+            aria-labelledby="image-preview-title" @keydown.left.prevent="movePreview(-1)" @keydown.right.prevent="movePreview(1)">
+            <header class="image-viewer-head">
+              <div><h2 id="image-preview-title">{{ previewImage.label }}</h2>
+                <span v-if="previewList.length > 1" class="preview-position" aria-live="polite">{{ previewIndex + 1 }} / {{ previewList.length }}</span>
+              </div>
+              <button type="button" class="action-button" aria-label="关闭图片预览" @click="closePreview"><AppIcon name="close" /></button>
+            </header>
+            <div class="image-viewer-body">
+              <p v-if="previewFailed" role="status">图片无法加载，可能已失效。</p>
+              <img v-else :key="previewImage.url" :src="previewImage.url" :alt="previewImage.label" @error="previewFailed = true" />
+            </div>
+            <footer class="image-viewer-actions">
+              <template v-if="previewList.length > 1">
+                <button type="button" class="action-button" :disabled="previewIndex === 0" @click="movePreview(-1)">上一张</button>
+                <button type="button" class="action-button" :disabled="previewIndex === previewList.length - 1" @click="movePreview(1)">下一张</button>
+              </template>
+              <a v-if="!previewFailed" class="action-button action-button--primary" :href="previewImage.url"
+                :download="`${previewImage.label}.${extensionOf(previewImage.url)}`" target="_blank" rel="noopener">保存原图</a>
+            </footer>
+          </section>
+        </div>
+      </Transition>
       <Transition name="dialog-layer">
         <div v-if="confirmOpen" class="gallery-delete-backdrop" @click.self="closeDeletion">
           <section ref="deleteDialog" class="gallery-delete-dialog bento-card dialog-layer-panel"
@@ -202,6 +246,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import {
@@ -225,6 +270,9 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import MarketStyleField from '@/components/common/MarketStyleField.vue'
+import { marketStyles, marketStyleLabel, matchesMarketStyle, type MarketStyle } from '@/data/marketStyles'
+import { useCatalogStore } from '@/stores/catalog'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -234,9 +282,18 @@ type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
 type ImageParameters = Omit<GenerateImagesBody, 'image_kind' | 'count'>
 type ImageJob = { kind: ImageKind; count: number }
 type Batch = { params: ImageParameters; jobs: ImageJob[] }
-type PreviewImage = { url: string; demo: boolean }
+type PreviewImage = { url: string; demo: boolean; localized: boolean }
+type PreviewEntry = { url: string; label: string }
 
 const LIMIT = 60
+const catalog = useCatalogStore()
+const market = ref('')
+const imageStyle = ref<MarketStyle>()
+watch(market, () => { imageStyle.value = undefined }, { flush: 'sync' })
+const marketOptions = computed(() => [
+  { value: '', label: '不限市场' },
+  ...catalog.markets.flatMap(({ group, items }) => items.map((value) => ({ value, label: value, group }))),
+])
 const MAX_REF_BYTES = 8 * 1024 * 1024
 const REF_TYPES = ['image/jpeg', 'image/png']
 const GENERATION_CONCURRENCY = 2
@@ -294,6 +351,12 @@ const resultGroups = computed(() => batch.value?.jobs.flatMap(({ kind }) => {
   return images?.length ? [{ kind, images }] : []
 }) ?? [])
 const generatedCount = computed(() => resultGroups.value.reduce((total, group) => total + group.images.length, 0))
+const localizedCount = computed(() => resultGroups.value.reduce((total, group) =>
+  total + group.images.filter((image) => image.localized).length, 0))
+const batchStyle = computed(() => {
+  const params = batch.value?.params
+  return params?.market && params.market_style ? { market: params.market, market_style: params.market_style } : undefined
+})
 const failedKinds = computed(() => batch.value?.jobs.filter(({ kind }) => failures.value[kind]) ?? [])
 const generationProgress = computed(() => `生成中，已处理 ${completedJobs.value} / ${pendingJobs.value} 种。`)
 const generationError = computed(() => failedKinds.value.map(({ kind }) => {
@@ -317,6 +380,53 @@ let galleryRequest = 0
 let deleteRequest: AbortController | undefined
 
 useFocusTrap(deleteDialog, confirmOpen, closeDeletion)
+
+const previewDialog = ref<HTMLElement | null>(null)
+const previewList = ref<PreviewEntry[]>([])
+const previewIndex = ref(0)
+const previewFailed = ref(false)
+const previewImage = computed(() => previewList.value[previewIndex.value])
+useFocusTrap(previewDialog, computed(() => Boolean(previewImage.value)), closePreview)
+
+function openPreview(entries: PreviewEntry[], index: number) {
+  if (!entries[index]?.url) return
+  previewIndex.value = index
+  previewFailed.value = false
+  previewList.value = entries
+}
+
+function closePreview() { previewList.value = [] }
+
+function movePreview(offset: number) {
+  const index = previewIndex.value + offset
+  if (!previewList.value[index]) return
+  previewFailed.value = false
+  previewIndex.value = index
+}
+
+function previewResults(kind: ImageKind, results: PreviewImage[], index: number) {
+  openPreview(results.map(({ url }, cursor) => ({ url, label: `${KIND_LABELS[kind]} ${cursor + 1}` })), index)
+}
+
+function previewGallery(id: number) {
+  const available = images.value.filter((asset) => asset.url && failedThumbnails.value.get(asset.id) !== asset.url)
+  openPreview(available.map(({ url, kind, scene }) => ({ url, label: `${KIND_LABELS[kind] ?? kind} · ${SCENE_LABELS[scene] ?? scene}` })),
+    available.findIndex((asset) => asset.id === id))
+}
+
+function safeImageUrl(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  const text = value.trim()
+  if (/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(text)) return text
+  try {
+    const parsed = new URL(text, window.location.origin)
+    if (parsed.username || parsed.password) return ''
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && parsed.origin === window.location.origin)) return parsed.href
+  } catch {
+    return ''
+  }
+  return ''
+}
 
 const productMismatch = computed(() => Boolean(imported.value && product.value.trim() && product.value.trim() !== imported.value.product))
 const canAppend = computed(() => Boolean(
@@ -374,7 +484,7 @@ async function loadGallery(quiet = false): Promise<void> {
   try {
     const res = await listImages(LIMIT)
     if (disposed || request !== galleryRequest) return
-    images.value = res.images.slice(0, LIMIT)
+    images.value = res.images.slice(0, LIMIT).map((asset) => ({ ...asset, url: safeImageUrl(asset.url) }))
     const loadedIds = new Set(images.value.map(({ id }) => id))
     selectedIds.value = new Set([...selectedIds.value].filter((id) => loadedIds.has(id)))
     for (const id of failedThumbnails.value.keys()) {
@@ -403,6 +513,10 @@ async function onGenerate(): Promise<void> {
     scene: scene.value,
     description: description.value.trim() || undefined,
     reference_image: reference.value || undefined,
+    ...(market.value ? {
+      market: market.value,
+      market_style: imageStyle.value ?? marketStyles(market.value, 'image')[0].value,
+    } : {}),
   }
   const jobs = KIND_OPTIONS.filter(({ value }) => kinds.value.includes(value))
     .map(({ value }) => ({ kind: value, count: count.value }))
@@ -438,9 +552,10 @@ async function generateKind(params: ImageParameters, { kind, count }: ImageJob):
   try {
     const result = await generateImages({ ...params, image_kind: kind, count })
     if (disposed) return
+    const localized = Boolean(batchStyle.value && !result.demo && matchesMarketStyle(batchStyle.value, result.localization))
     const previews = result.images.flatMap((item) => {
-      const url = item?.url
-      return typeof url === 'string' && url.trim() ? [{ url: url.trim(), demo: Boolean(result.demo) }] : []
+      const url = safeImageUrl(item?.url) || safeImageUrl(item?.image_path) || safeImageUrl(item?.image_url) || safeImageUrl(item?.image_b64)
+      return url ? [{ url, demo: Boolean(result.demo), localized }] : []
     })
     if (previews.length) generated.value[kind] = [...(generated.value[kind] ?? []), ...previews]
     const remaining = count - previews.length
@@ -611,6 +726,7 @@ async function confirmDeletion(): Promise<void> {
 
 onMounted(() => {
   void loadGallery()
+  void catalog.load()
 })
 onBeforeUnmount(() => {
   disposed = true
@@ -620,6 +736,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.market-result { margin: 0; color: var(--c-ink-2); }
 .report-source {
   display: grid;
   gap: var(--sp-2);
@@ -634,22 +751,6 @@ onBeforeUnmount(() => {
 .report-source p { margin: 0; color: var(--c-ink-2); }
 .report-source .form-error { color: var(--c-red); }
 .report-source .compact-button { justify-self: start; }
-
-.desc {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-}
-
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  overflow-wrap: anywhere;
-}
 
 .panel {
   display: flex;
@@ -951,6 +1052,10 @@ onBeforeUnmount(() => {
   display: block;
 }
 
+.image-preview-trigger { position: relative; display: block; width: 100%; border: 0; padding: 0; background: none; cursor: zoom-in; border-radius: var(--r-control); }
+.image-preview-trigger:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
+.preview-affordance { position: absolute; inset: auto var(--sp-2) var(--sp-2) auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--c-primary); background: var(--c-card); box-shadow: var(--shadow-card); }
+
 .thumb img, .thumb-placeholder {
   display: block;
   width: 100%;
@@ -990,6 +1095,14 @@ onBeforeUnmount(() => {
   background: var(--c-card);
   box-shadow: var(--shadow-panel);
 }
+
+.image-viewer { display: grid; gap: var(--sp-3); width: min(100%, 820px); max-height: calc(100dvh - 24px); padding: var(--bento-padding); background: var(--c-card); box-shadow: var(--shadow-panel); overflow: auto; }
+.image-viewer-head, .image-viewer-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.image-viewer-head h2 { margin: 0; font-size: var(--fs-section); overflow-wrap: anywhere; }
+.preview-position { color: var(--c-ink-2); font-variant-numeric: tabular-nums; }
+.image-viewer-body { min-height: 120px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--c-bg); }
+.image-viewer-body img { display: block; max-width: 100%; max-height: min(66dvh, 700px); object-fit: contain; }
+.image-viewer-actions { justify-content: flex-end; }
 
 .gallery-delete-heading { display: flex; align-items: center; gap: var(--sp-3); }
 .gallery-delete-heading h2 { margin: 0; font-size: var(--fs-section); }

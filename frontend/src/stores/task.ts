@@ -29,6 +29,7 @@ import { isSerialWorkflow } from '@/data/reportWorkflow'
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  attachmentText?: string
   /** assistant 气泡回答失败标记，供 UI 展示「重试」。 */
   error?: boolean
   demo?: boolean
@@ -277,13 +278,15 @@ export const useTaskStore = defineStore('task', {
     },
 
     /** 就当前段追问：先落用户气泡，失败时落带 error 标记的 assistant 气泡供重试。 */
-    async sendChat(section: TaskSection, question: string): Promise<void> {
+    async sendChat(section: TaskSection, question: string, attachmentText?: string): Promise<void> {
       if (!this.current || !question.trim()) return
       const messages = this.chatMessages[section]
-      messages.push({ role: 'user', content: question })
+      messages.push(attachmentText ? { role: 'user', content: question, attachmentText } : { role: 'user', content: question })
       this.chatDrafts[section] = ''
       try {
-        const { answer, demo } = await chat(this.current.id, section, question)
+        const { answer, demo } = attachmentText
+          ? await chat(this.current.id, section, question, attachmentText)
+          : await chat(this.current.id, section, question)
         messages.push({ role: 'assistant', content: answer, demo })
       } catch (err) {
         messages.push({ role: 'assistant', content: chatError(err, section), error: true })

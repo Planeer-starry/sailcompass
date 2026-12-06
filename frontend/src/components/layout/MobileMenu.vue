@@ -21,7 +21,7 @@
         :aria-controls="open ? 'mobile-drawer' : undefined"
         @click="open = true"
       >
-        <AppIcon name="menu" />
+        <AppIcon name="tools" />
         <span class="nav-underline">工具</span>
       </button>
     </nav>
@@ -219,6 +219,8 @@ function close(): void {
   background: var(--c-selected);
   color: var(--c-primary);
 }
+
+.tool-icon .app-icon { width: 20px; height: 20px; }
 
 .tool-arrow {
   margin-left: auto;

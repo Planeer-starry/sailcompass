@@ -21,6 +21,8 @@ import { getTask, type Task } from '@/api/endpoints/tasks'
 import type { ImageAsset } from '@/api/endpoints/images'
 import Translate from '@/views/Translate.vue'
 import FieldMultiSelect from '@/components/common/FieldMultiSelect.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
+import MarketStyleField from '@/components/common/MarketStyleField.vue'
 import ImageStudio from '@/views/ImageStudio.vue'
 
 const mockedCatalog = vi.mocked(getCatalog)
@@ -33,7 +35,7 @@ const CATALOG: CatalogResponse = {
   version: 'testsuite',
   categories: ['3C电子'],
   platforms: [{ group: '主流平台', items: ['Amazon'] }],
-  markets: [{ group: '北美', items: ['美国'] }],
+  markets: [{ group: '北美', items: ['美国'] }, { group: '亚洲', items: ['日本'] }],
   languages: [
     { value: 'English', zh: '英语' },
     { value: 'Deutsch', zh: '德语' },
@@ -83,6 +85,10 @@ function mountTranslate(): VueWrapper {
   return mount(Translate, { global: { plugins: [createPinia()] } })
 }
 
+function mountImageStudio(props: { report?: string } = {}): VueWrapper {
+  return mount(ImageStudio, { props, global: { plugins: [createPinia()], stubs: { teleport: true } } })
+}
+
 async function pickLanguages(wrapper: VueWrapper, labels: string[]): Promise<void> {
   for (const label of labels) {
     const chip = wrapper.findAll('button.lang-chip').find((item) => item.text() === label)
@@ -119,7 +125,9 @@ describe('Translate.vue', () => {
   })
 
   it('提交后按语言分节切换并显示每节中文对照', async () => {
-    mockedTranslate.mockResolvedValue({ translation: TRANSLATION })
+    mockedTranslate.mockResolvedValue({
+      translation: TRANSLATION, localization: { market: '美国', market_style: 'evidence' },
+    })
     const wrapper = mountTranslate()
     await flushPromises()
 
@@ -128,6 +136,7 @@ describe('Translate.vue', () => {
     fields.find((field) => field.props('inputId') === 'tr-market')!.vm.$emit('update:modelValue', '美国')
     fields.find((field) => field.props('inputId') === 'tr-platform')!.vm.$emit('update:modelValue', 'Amazon')
     await flushPromises()
+    wrapper.getComponent(MarketStyleField).getComponent(FieldSelect).vm.$emit('update:modelValue', 'evidence')
     await pickLanguages(wrapper, ['英语', '德语'])
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -139,8 +148,11 @@ describe('Translate.vue', () => {
       '',
       '美国',
       'Amazon',
+      undefined,
+      'evidence',
     )
     expect(wrapper.text()).toContain('翻译完成 · 2 种语言')
+    expect(wrapper.text()).toContain('美国 · 参数与证据 · 已应用')
     expect(wrapper.text()).toContain('保温杯 500ml，保温 12 小时。')
     expect(wrapper.text()).toContain('中文对照')
 
@@ -180,7 +192,7 @@ describe('ImageStudio.vue', () => {
   })
 
   it('图集来自 listImages(60)，每条含 AI 角标（demo 标演示）', async () => {
-    const wrapper = mount(ImageStudio)
+    const wrapper = mountImageStudio()
     await flushPromises()
 
     expect(mockedList).toHaveBeenCalledWith(60)
@@ -199,7 +211,7 @@ describe('ImageStudio.vue', () => {
 
   it('确认后调用批量删除接口并刷新图集，取消不删除', async () => {
     mockedDelete.mockResolvedValue({ deleted_ids: [1] })
-    const wrapper = mount(ImageStudio, { global: { stubs: { teleport: true } } })
+    const wrapper = mountImageStudio()
     await flushPromises()
 
     await wrapper.findAll('.gallery-item input[type="checkbox"]')[0].setValue(true)
@@ -230,7 +242,7 @@ describe('ImageStudio.vue', () => {
 
   it('删除接口未接通时保留图片和勾选状态', async () => {
     mockedDelete.mockRejectedValue(new ApiError('HTTP_404', 'Not Found', undefined, 404))
-    const wrapper = mount(ImageStudio, { global: { stubs: { teleport: true } } })
+    const wrapper = mountImageStudio()
     await flushPromises()
     const checkbox = wrapper.get<HTMLInputElement>('.gallery-item input[type="checkbox"]')
     await checkbox.setValue(true)
@@ -249,7 +261,7 @@ describe('ImageStudio.vue', () => {
       images: [{ url: 'https://cdn.example.com/gen.png' }],
       demo: true,
     })
-    const wrapper = mount(ImageStudio)
+    const wrapper = mountImageStudio()
     await flushPromises()
 
     await wrapper.find('#im-product').setValue('保温杯')
@@ -271,10 +283,20 @@ describe('ImageStudio.vue', () => {
 
   it('按类型保留成功图片，重试只提交失败类型', async () => {
     mockedGenerate
-      .mockResolvedValueOnce({ images: [{ url: 'https://cdn.example.com/main.png' }] })
+      .mockResolvedValueOnce({
+        images: [{ url: 'https://cdn.example.com/main.png' }], localization: { market: '日本', market_style: 'soft' },
+      })
       .mockRejectedValueOnce(new Error('暂时不可用'))
       .mockResolvedValueOnce({ images: [{ url: 'https://cdn.example.com/detail.png' }] })
-    const wrapper = mount(ImageStudio)
+    const wrapper = mountImageStudio()
+    await flushPromises()
+    const market = wrapper.findAllComponents({ name: 'FieldSelect' }).find((field) => field.props('inputId') === 'im-market')!
+    market.vm.$emit('update:modelValue', '美国')
+    await flushPromises()
+    expect(wrapper.getComponent(MarketStyleField).text()).toContain('清晰棚拍')
+    market.vm.$emit('update:modelValue', '日本')
+    await flushPromises()
+    expect(wrapper.getComponent(MarketStyleField).text()).toContain('柔光简约')
     await wrapper.get('#im-product').setValue('保温杯')
     wrapper.getComponent(FieldMultiSelect).vm.$emit('update:modelValue', ['main', 'detail'])
     await wrapper.get('form').trigger('submit')
@@ -289,6 +311,10 @@ describe('ImageStudio.vue', () => {
     await retry?.trigger('click')
     await flushPromises()
     expect(mockedGenerate.mock.calls.map(([body]) => body.image_kind)).toEqual(['main', 'detail', 'detail'])
+    expect(mockedGenerate.mock.calls.map(([body]) => [body.market, body.market_style])).toEqual([
+      ['日本', 'soft'], ['日本', 'soft'], ['日本', 'soft'],
+    ])
+    expect(wrapper.text()).toContain('已确认应用于 1 / 2 张')
     expect(wrapper.findAll('.result-group img').map((image) => image.attributes('src'))).toEqual([
       'https://cdn.example.com/main.png', 'https://cdn.example.com/detail.png',
     ])
@@ -305,7 +331,7 @@ describe('ImageStudio.vue', () => {
     const mockedTask = vi.mocked(getTask)
     mockedTask.mockResolvedValue({ task })
     mockedGenerate.mockResolvedValue({ images: [{ url: 'https://cdn.example.com/gen.png' }] })
-    const wrapper = mount(ImageStudio, { props: { report: task.id } })
+    const wrapper = mountImageStudio({ report: task.id })
     await flushPromises()
 
     expect(wrapper.get('#im-product').element).toHaveProperty('value', '保温杯')
