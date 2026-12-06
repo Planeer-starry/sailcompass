@@ -57,7 +57,8 @@
           <button v-if="catalog.error && !catalog.markets.length" type="button" class="action-button"
             @click="catalog.load(true)">重试市场列表</button>
         </div>
-        <MarketStyleField v-if="market" v-model="imageStyle" :market="market" purpose="image" :disabled="genPhase === 'loading'" />
+        <MarketStyleField v-if="market" v-model="imageStyle" :market="market" purpose="image"
+          :context="styleContext" :disabled="genPhase === 'loading'" />
 
         <div class="field">
           <label class="label" for="im-desc">卖点与画面描述（可选）</label>
@@ -330,6 +331,10 @@ const reportError = ref('')
 const kinds = ref<ImageKind[]>(['main'])
 const count = ref(1)
 const scene = ref<ImageScene>('outdoor')
+const styleContext = computed(() => {
+  const types = kinds.value.map((kind) => KIND_LABELS[kind]).join('、')
+  return [types && `图种为${types}`, `场景为${SCENE_LABELS[scene.value]}`].filter(Boolean).join('，')
+})
 const description = ref('')
 const reference = ref('')
 const referenceName = ref('')

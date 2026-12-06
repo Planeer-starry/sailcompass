@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 vi.mock('@/api/endpoints/catalog', () => ({ getCatalog: vi.fn() }))
 vi.mock('@/api/endpoints/tasks', () => ({ getTask: vi.fn() }))
 vi.mock('@/api/endpoints/translate', () => ({ translate: vi.fn() }))
+vi.mock('@/api/endpoints/ask', () => ({ ask: vi.fn() }))
 vi.mock('@/api/endpoints/images', () => ({
   deleteImages: vi.fn(),
   generateImages: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('@/api/endpoints/images', () => ({
 import { getCatalog } from '@/api/endpoints/catalog'
 import type { CatalogResponse } from '@/api/endpoints/catalog'
 import { translate } from '@/api/endpoints/translate'
+import { ask } from '@/api/endpoints/ask'
 import { ApiError } from '@/api/client'
 import { deleteImages, generateImages, listImages } from '@/api/endpoints/images'
 import { getTask, type Task } from '@/api/endpoints/tasks'
@@ -27,6 +29,7 @@ import ImageStudio from '@/views/ImageStudio.vue'
 
 const mockedCatalog = vi.mocked(getCatalog)
 const mockedTranslate = vi.mocked(translate)
+const mockedAsk = vi.mocked(ask)
 const mockedGenerate = vi.mocked(generateImages)
 const mockedList = vi.mocked(listImages)
 const mockedDelete = vi.mocked(deleteImages)
@@ -101,6 +104,7 @@ describe('Translate.vue', () => {
   beforeEach(() => {
     mockedCatalog.mockResolvedValue(CATALOG)
     mockedTranslate.mockReset()
+    mockedAsk.mockReset()
     mockedList.mockResolvedValue({ images: [] })
     mockedGenerate.mockReset()
   })
@@ -179,6 +183,38 @@ describe('Translate.vue', () => {
     expect(wrapper.text()).toContain('翻译失败：模型不可用')
     expect(wrapper.find('#tr-text').element).toHaveProperty('value', '保温杯 500ml 保冷 12 小时。')
   })
+
+  it('按当前市场和风格解析理由，切换市场后不展示旧回复', async () => {
+    mockedAsk.mockResolvedValueOnce({ answer: '参数清楚时，买家能直接比较可用规格。', demo: false })
+    const wrapper = mountTranslate()
+    await flushPromises()
+    const market = wrapper.findAllComponents({ name: 'FieldSelect' }).find((item) => item.props('inputId') === 'tr-market')!
+    market.vm.$emit('update:modelValue', '美国')
+    await flushPromises()
+    const field = wrapper.getComponent(MarketStyleField)
+    expect(field.text()).toContain('市场预设')
+    expect(mockedAsk).not.toHaveBeenCalled()
+    field.getComponent(FieldSelect).vm.$emit('update:modelValue', 'evidence')
+    await flushPromises()
+    await field.get('button.reason-button').trigger('click')
+    await flushPromises()
+    expect(mockedAsk).toHaveBeenCalledWith(expect.stringContaining('面向美国，采用「参数与证据」'), [], undefined,
+      { signal: expect.any(AbortSignal) })
+    expect(field.text()).toContain('参数清楚时，买家能直接比较可用规格。')
+
+    let finish!: (value: Awaited<ReturnType<typeof ask>>) => void
+    mockedAsk.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    await field.get('button.reason-button').trigger('click')
+    const signal = mockedAsk.mock.calls.at(-1)?.[3]?.signal
+    market.vm.$emit('update:modelValue', '日本')
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    finish({ answer: '已取消的旧解析', demo: false })
+    await flushPromises()
+    expect(field.text()).toContain('使用细节')
+    expect(field.text()).not.toContain('已取消的旧解析')
+    wrapper.unmount()
+  })
 })
 
 describe('ImageStudio.vue', () => {
@@ -188,6 +224,7 @@ describe('ImageStudio.vue', () => {
     mockedGenerate.mockReset()
     mockedCatalog.mockResolvedValue(CATALOG)
     mockedTranslate.mockReset()
+    mockedAsk.mockReset()
     vi.mocked(getTask).mockReset()
   })
 
@@ -297,6 +334,13 @@ describe('ImageStudio.vue', () => {
     market.vm.$emit('update:modelValue', '日本')
     await flushPromises()
     expect(wrapper.getComponent(MarketStyleField).text()).toContain('柔光简约')
+    mockedAsk.mockResolvedValueOnce({ answer: '演示回答', demo: true })
+    await wrapper.getComponent(MarketStyleField).get('button.reason-button').trigger('click')
+    await flushPromises()
+    expect(mockedAsk).toHaveBeenCalledWith(expect.stringContaining('图种为主图，场景为户外，采用「柔光简约」'), [], undefined,
+      { signal: expect.any(AbortSignal) })
+    expect(wrapper.text()).toContain('当前为演示模式，已保留风格参考')
+    expect(wrapper.text()).not.toContain('演示回答')
     await wrapper.get('#im-product').setValue('保温杯')
     wrapper.getComponent(FieldMultiSelect).vm.$emit('update:modelValue', ['main', 'detail'])
     await wrapper.get('form').trigger('submit')

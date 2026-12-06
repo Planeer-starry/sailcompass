@@ -420,13 +420,16 @@ describe('api endpoints', () => {
     vi.stubGlobal('fetch', fetchMock)
     const history = [{ role: 'user' as const, content: '亚马逊怎么开店？' }]
 
-    const res = await ask('日本站要什么认证？', history)
+    const { signal } = new AbortController()
+    const res = await ask('日本站要什么认证？', history, undefined, { signal })
 
     expect(res.answer).toBe('先做认证再上架')
     expect(res.demo).toBe(true)
     const { url, init } = callOf(fetchMock)
     expect(url).toBe('/api/v1/ask')
     expect(init.method).toBe('POST')
+    expect(init.signal).toBe(signal)
+    expect(new Headers(init.headers).get('Accept')).toBe('application/json')
     expect(init.body).toBe(JSON.stringify({ question: '日本站要什么认证？', history }))
   })
 

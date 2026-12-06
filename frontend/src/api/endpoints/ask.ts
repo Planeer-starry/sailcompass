@@ -11,16 +11,19 @@ export interface AskResult {
   demo?: boolean
 }
 
-interface AskStreamOptions {
+interface AskOptions {
   signal: AbortSignal
-  onPreview: (preview: { text: string; demo: boolean }) => void
+  onPreview?: (preview: { text: string; demo: boolean }) => void
 }
 
 /** POST /api/v1/ask → 首页自由问答。 */
-export async function ask(question: string, history: AskMessage[] = [], attachment?: string, options?: AskStreamOptions): Promise<AskResult> {
+export async function ask(question: string, history: AskMessage[] = [], attachment?: string, options?: AskOptions): Promise<AskResult> {
   const response = await post<AskResult | ReadableStream<Uint8Array>>('/api/v1/ask', {
     question, history, ...(attachment ? { attachment_text: attachment } : {}),
-  }, options && { signal: options.signal, headers: { Accept: 'text/event-stream, application/json' } })
+  }, options && {
+    signal: options.signal,
+    headers: options.onPreview ? { Accept: 'text/event-stream, application/json' } : undefined,
+  })
   if (!response || !('getReader' in response)) return response
 
   let result: AskResult | undefined
@@ -30,7 +33,7 @@ export async function ask(question: string, history: AskMessage[] = [], attachme
     if (!data || typeof data !== 'object') return
     if (event === 'answer_delta' && 'text' in data && typeof data.text === 'string') {
       text += data.text
-      options?.onPreview({ text, demo: 'demo' in data && data.demo === true })
+      options?.onPreview?.({ text, demo: 'demo' in data && data.demo === true })
     }
     if (event === 'done' && 'answer' in data && typeof data.answer === 'string') {
       result = { answer: data.answer, demo: 'demo' in data && data.demo === true }

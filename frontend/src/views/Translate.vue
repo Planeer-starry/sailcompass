@@ -63,7 +63,8 @@
           </div>
         </div>
         <MarketStyleField v-if="docType === DOC_TYPES[0] && market" v-model="copyStyle"
-          :market="market" purpose="copy" :disabled="phase === 'loading'" />
+          :market="market" purpose="copy" :context="platform ? `平台为${platform}` : undefined"
+          :disabled="phase === 'loading'" />
         <p v-else class="hint">{{ docType === DOC_TYPES[0] ? '选择目标市场后可设置商品上架文案风格。' : '按原结构和术语翻译。' }}</p>
 
         <fieldset class="field lang-field">
