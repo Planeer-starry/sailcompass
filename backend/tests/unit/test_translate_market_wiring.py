@@ -101,7 +101,7 @@ def test_v1_translate_forwards_market_and_platform(monkeypatch):
     monkeypatch.setattr(translate_v1, "agent_cfg", lambda cfg: cfg)
     calls = {}
 
-    def fake_translate(text, doc_type, languages, terms, market, platform, cfg=None):
+    def fake_translate(text, doc_type, languages, terms, market, platform, market_style="", cfg=None):
         calls.update({
             "text": text,
             "doc_type": doc_type,
@@ -109,6 +109,7 @@ def test_v1_translate_forwards_market_and_platform(monkeypatch):
             "terms": terms,
             "market": market,
             "platform": platform,
+            "market_style": market_style,
         })
         return "## English\n\nCopy.\n\n### 中文对照\n\n中文。"
 

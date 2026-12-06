@@ -76,8 +76,8 @@ export function warehouseFile(source: ExtractedFile) {
       else skipped = true
     }
     if (row.status) {
-      const status = taxStatuses[row.status.toLowerCase()]
-      if (status) stock.tax.status = status
+      const key = row.status.toLowerCase()
+      if (Object.prototype.hasOwnProperty.call(taxStatuses, key)) stock.tax.status = taxStatuses[key]
       else skipped = true
     }
     if (row.reference) stock.tax.reference = row.reference.slice(0, 300)

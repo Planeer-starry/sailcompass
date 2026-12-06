@@ -43,7 +43,7 @@
           </section>
           <section class="account-card bento-card" aria-labelledby="account-ai-title">
             <h2 id="account-ai-title">AI 能力</h2>
-            <p v-if="!session.isAdmin">普通账号可配置自己的 API。未配置的能力使用可用的演示功能。</p>
+            <p v-if="!session.isAdmin">可为文本、识图和生图分别配置自己的 API。</p>
             <ul class="capabilities">
               <li v-for="item in AI_CAPABILITIES" :key="item.key">
                 <div><strong>{{ item.label }}</strong><p>{{ item.description }}</p></div>
@@ -52,7 +52,7 @@
                 </span>
               </li>
             </ul>
-            <a v-if="!session.isAdmin" href="#/settings" class="control" @click="onNavigate">配置个人 API <AppIcon name="settings" /></a>
+            <a v-if="!session.isAdmin" href="#/settings/personal-api" class="control" @click="onNavigate">配置个人 API <AppIcon name="settings" /></a>
             <a v-if="session.hasLiveAI" href="#/" class="control primary" @click="onNavigate">返回首页使用 AI <AppIcon name="arrow" /></a>
           </section>
         </template>
@@ -78,6 +78,7 @@ const router = useRouter()
 const loginDescription = computed(() => {
   switch (route.query.from) {
     case 'plans': return '登录后将返回专业版页面。'
+    case 'personal-api': return '登录后将返回个人 API 配置。'
     case 'skills': return '登录后将返回项目 Skill 导入。'
     case 'admin': return '请使用管理员账号登录后台。'
     default: return '登录后可查看和使用账号可用的 AI 能力。'
@@ -99,6 +100,7 @@ async function signIn(): Promise<void> {
     await session.login(username.value, password.value)
     if (!props.drawer && session.user && route.name === 'Account') {
       if (route.query.from === 'plans') await router.replace({ name: 'Plans' })
+      if (route.query.from === 'personal-api') await router.replace({ name: 'PersonalApi' })
       if (route.query.from === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
       if (route.query.from === 'admin') await router.replace({ name: 'AdminConsole' })
     }

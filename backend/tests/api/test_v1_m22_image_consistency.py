@@ -111,13 +111,14 @@ def _install_generate_spy(monkeypatch, results: list) -> list:
     calls = []
     queue = list(results)
 
-    def fake(product, scene, description, kind, reference_image, cfg=None):
+    def fake(product, scene, description, kind, reference_image, cfg=None, market_style=""):
         calls.append({
             "product": product,
             "scene": scene,
             "description": description,
             "kind": kind,
             "reference_image": reference_image,
+            "market_style": market_style,
         })
         if len(queue) > 1:
             return queue.pop(0)

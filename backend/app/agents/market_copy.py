@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..domain import catalog
+from ..domain import catalog, market_styles
 
 
 @dataclass(frozen=True)
@@ -378,11 +378,19 @@ def build_listing_market_brief(info: dict) -> str:
     return "\n".join(lines)
 
 
-def build_translation_brief(doc_type: str, market, platform, languages) -> str:
-    """商品上架文案的翻译约束；其他材料类型返回空串，保持原翻译规则。"""
+def is_listing_doc(doc_type) -> bool:
+    """材料类型是否为商品上架文案：决定翻译是否注入本地化/风格指令。"""
     doc = _clean(doc_type)
-    is_listing = "上架" in doc or "listing" in doc.casefold()
-    if not is_listing:
+    return "上架" in doc or "listing" in doc.casefold()
+
+
+def build_translation_brief(doc_type: str, market, platform, languages, market_style: str = "") -> str:
+    """商品上架文案的翻译约束；其他材料类型返回空串，保持原翻译规则。
+
+    M38：``market_style``（benefit/evidence/usage/lifestyle）提供时追加风格段，
+    确定开头、卖点顺序和场景侧重；只加段落，不改既有市场/平台/事实约束。
+    """
+    if not is_listing_doc(doc_type):
         return ""
 
     decision = resolve_market(market)
@@ -410,4 +418,7 @@ def build_translation_brief(doc_type: str, market, platform, languages) -> str:
         lines.append(f"市场提示：{decision.note}")
     if language.note:
         lines.append(f"语言提示：{language.note}")
+    style_clause = market_styles.copy_style_instruction(_clean(market_style))
+    if style_clause:
+        lines.append(style_clause)
     return "\n".join(lines)

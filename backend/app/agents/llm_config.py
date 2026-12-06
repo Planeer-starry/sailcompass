@@ -8,6 +8,7 @@ import time
 from openai import OpenAI
 
 from ..auth import current_user_id, principal
+from .personal_transport import personal_http_options
 
 
 def _header(request, name: str) -> str:
@@ -75,14 +76,11 @@ def env_config() -> dict:
 
 
 def resolve_llm_config(request) -> dict:
-    """请求级配置解析。
-
-    账号系统启用时，模型访问只由服务端会话决定：
-    - admin：用服务端 .env 配置，忽略浏览器提交的 X-LLM-* 头；
-    - user / visitor：同样忽略请求头（其请求会被强制走演示，不会真调供应商）。
-    账号系统未启用、或携带有效 X-App-Key 的机器身份：沿用旧 header > .env 行为。
-    """
-    if principal(request) in ("admin", "user", "visitor"):
+    """按会话解析：普通账号可覆盖平台默认模型，管理员使用平台配置。"""
+    identity = principal(request)
+    if identity == "user":
+        return effective_user_config(current_user_id(request))
+    if identity in ("admin", "visitor"):
         return _env_config()
     return _header_config(request)
 
@@ -102,7 +100,7 @@ def image_ready(cfg: dict) -> bool:
     return bool(cfg.get("image_base_url") and cfg.get("image_api_key") and cfg.get("image_model"))
 
 
-def test_llm_config(base_url: str, api_key: str, model: str) -> dict:
+def test_llm_config(base_url: str, api_key: str, model: str, *, personal_kind: str = "") -> dict:
     """极小请求测试连通：成功返回延迟，失败返回原因；不打印密钥"""
     base_url = (base_url or "").strip()
     api_key = (api_key or "").strip()
@@ -111,12 +109,16 @@ def test_llm_config(base_url: str, api_key: str, model: str) -> dict:
         return {"ok": False, "error": "请填写 base_url、api_key 和 model"}
     started = time.time()
     try:
-        client = OpenAI(base_url=base_url, api_key=api_key, timeout=20, max_retries=0)
-        client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": "回复 OK"}],
-            temperature=0,
-        )
+        options = personal_http_options({"personal_kinds": (personal_kind,)}, personal_kind) if personal_kind else {}
+        with OpenAI(base_url=base_url, api_key=api_key, timeout=20, max_retries=0, **options) as client:
+            if personal_kind == "image":
+                client.models.retrieve(model)
+            else:
+                client.chat.completions.create(
+                    model=model,
+                    messages=[{"role": "user", "content": "回复 OK"}],
+                    temperature=0,
+                )
     except Exception as e:
         return {"ok": False, "error": (f"{type(e).__name__}: {e}")[:300]}
     return {"ok": True, "latency_ms": int((time.time() - started) * 1000)}
@@ -174,6 +176,7 @@ def _user_capability_config(user_id: str) -> dict:
     from ..storage.repository import get_repository
 
     overrides = pmodels.active_selection_models(user_id, get_repository())
+    cfg["personal_kinds"] = tuple(kind for kind in ("text", "vision", "image") if capability_ready(cfg, kind) and kind not in overrides)
     if not overrides:
         return cfg
 
@@ -194,11 +197,30 @@ def _user_capability_config(user_id: str) -> dict:
     return merged
 
 
+def effective_user_config(user_id: str) -> dict:
+    """Prefer configured selections or personal credentials, with platform defaults for other capabilities."""
+    env = _env_config()
+    if not user_id:
+        return env
+    overrides = _user_capability_config(user_id)
+    keys_by_kind = {
+        "text": ("base_url", "api_key", "text_model"),
+        "vision": ("vision_base_url", "vision_api_key", "vision_model"),
+        "image": ("image_base_url", "image_api_key", "image_model"),
+    }
+    for kind, keys in keys_by_kind.items():
+        if capability_ready(overrides, kind):
+            env.update({key: overrides[key] for key in keys})
+            env["runtime_override"] = True
+    env["personal_kinds"] = overrides["personal_kinds"]
+    return env
+
+
 def resolve_capability_config(request) -> dict:
     """按会话身份解析能力配置（M15 第2轮，M18 增加专业版选择优先）。
 
     - admin：平台 .env 配置（不受专业版选择影响）；
-    - user：专业版有效选择优先，其次本人个人配置（不回落平台，防止越权）；
+    - user：专业版有效选择优先，其次本人个人配置，再用平台默认配置；
     - legacy / machine：沿用 header > .env 旧语义；
     - visitor：全空（只能走演示）。
     """
@@ -206,7 +228,7 @@ def resolve_capability_config(request) -> dict:
     if identity == "admin":
         return _env_config()
     if identity == "user":
-        return _user_capability_config(current_user_id(request))
+        return effective_user_config(current_user_id(request))
     if identity in ("legacy", "machine"):
         return _header_config(request)
     return _empty_config()

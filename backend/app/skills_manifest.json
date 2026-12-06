@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T16:44:36+08:00",
+  "generated_at": "2026-12-06T19:21:34+08:00",
   "skills": [
     {
       "id": "agency-trend-researcher",
@@ -102,6 +102,19 @@
       ]
     },
     {
+      "id": "market-localized-imagery",
+      "name": "market-localized-imagery",
+      "description": "依据目标市场和用户选定的风格组织电商商品主图、详情图和场景图，锁定参考商品外观。用于设计或接入 SailCompass 的分市场生图。",
+      "source": "本项目自建",
+      "used_in": [
+        {
+          "feature": "分市场商品图风格接入规范",
+          "prompt": ".codeartsdoer/skills/market-localized-imagery/SKILL.md",
+          "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
       "id": "market-opportunity-scanner",
       "name": "market-opportunity-scanner",
       "description": "Use when the user wants to evaluate a product or service idea on demand, competition, timing, moat, and unit economics. Triggers include \"evaluate this idea\", \"is there a market for\", \"market opportunity\".",
@@ -134,6 +147,19 @@
           "feature": "商品场景图生成",
           "prompt": "backend/app/agents/prompts/image_agent.md",
           "endpoint": "POST /api/v1/images/generate"
+        }
+      ]
+    },
+    {
+      "id": "product-link-intake",
+      "name": "product-link-intake",
+      "description": "从公开商品页提取可核对的名称、规格和卖点，用于 SailCompass 工作台链接填表及商品导入验收。",
+      "source": "本项目自建",
+      "used_in": [
+        {
+          "feature": "从公开商品链接提取填表资料",
+          "prompt": ".codeartsdoer/skills/product-link-intake/SKILL.md",
+          "endpoint": "POST /api/v1/competitors/import"
         }
       ]
     },

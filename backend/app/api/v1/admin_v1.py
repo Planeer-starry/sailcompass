@@ -133,7 +133,7 @@ def admin_membership_action_v1(user_id: str, req: AdminMembershipActionRequest,
         if (req.action or "").strip() not in admin_console.MEMBERSHIP_ACTIONS:
             raise admin_console.AdminConsoleError(
                 "VALIDATION_ERROR", "action 只允许 grant、extend 或 revoke", 400, {"field": "action"})
-        reason = admin_console.validate_reason(req.reason)
+        reason = admin_console.validate_reason(req.reason, minimum=2)
         if req.expected_version < 0:
             raise admin_console.AdminConsoleError("VALIDATION_ERROR", "expected_version 需为非负整数", 400, {"field": "expected_version"})
         result = repo.admin_membership_action(

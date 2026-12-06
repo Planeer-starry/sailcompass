@@ -150,7 +150,7 @@ afterEach(() => {
 })
 
 describe('Report 改写流程', () => {
-  it('提交改写指令后替换当前段内容', async () => {
+  it('在追问面板内改写本段并保留追问草稿', async () => {
     mockedPatch.mockImplementation(async (_id, section, body) => {
       const content = `## 市场机会\n\n${body.instruction ?? ''}改写后的内容`
       serverTask = { ...serverTask, sections: { ...serverTask.sections, [section]: content } }
@@ -160,11 +160,14 @@ describe('Report 改写流程', () => {
     const wrapper = mountReport()
     await flushPromises()
 
-    const openButton = buttonNamed(wrapper, '改写本段')
+    const panel = wrapper.get('.chat-panel')
+    const chatInput = panel.get<HTMLTextAreaElement>('#chat-input')
+    await chatInput.setValue('市场机会如何判断？')
+    const openButton = panel.findAll('button').find((button) => button.text() === '改写本段')
     expect(openButton).toBeTruthy()
     await openButton!.trigger('click')
 
-    const input = wrapper.find('#rewrite-instruction')
+    const input = panel.find('#rewrite-instruction')
     expect(input.exists()).toBe(true)
     await input.setValue('更简洁，突出 12 小时保温')
     await wrapper.find('.rewrite-form').trigger('submit')
@@ -175,6 +178,7 @@ describe('Report 改写流程', () => {
     })
     expect(wrapper.find('.md-body').text()).toContain('改写后的内容')
     expect(wrapper.find('.rewrite-form').exists()).toBe(false)
+    expect(panel.get<HTMLTextAreaElement>('#chat-input').element.value).toBe('市场机会如何判断？')
   })
 })
 

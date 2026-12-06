@@ -90,7 +90,7 @@ test('问答：示例填入→发送→回答气泡（演示）', async ({ page 
   await page.screenshot({ path: '../docs/screenshots/M5/1280-ask.png', fullPage: true })
 })
 
-test('小罗盘的示例问题在回答后仍可选用', async ({ page }) => {
+test('小罗盘默认收起附件与示例，回复后仍可再次展开', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 760 })
   await page.route('**/api/v1/auth/session', (route) => route.fulfill({
     json: { user: null, ai: { text: false, vision: false, image: false } },
@@ -103,18 +103,30 @@ test('小罗盘的示例问题在回答后仍可选用', async ({ page }) => {
   await page.goto('/#/help')
   await page.getByRole('button', { name: '打开小罗盘' }).click()
   const panel = page.getByRole('dialog', { name: '小罗盘', exact: true })
+  const tools = panel.getByRole('button', { name: '附件与示例问题' })
+  const transcript = panel.getByRole('region', { name: '小罗盘对话' })
   const examples = panel.getByRole('region', { name: '示例问题' })
   const input = panel.getByRole('textbox', { name: '给小罗盘的问题' })
   const first = 'CE 认证一定要做吗？'
   const next = '跨境物流怎么选？'
 
+  await expect(tools).toHaveAttribute('aria-expanded', 'false')
+  await expect(examples).toHaveCount(0)
+  const height = () => transcript.evaluate((element) => element.clientHeight)
+  const collapsedHeight = await height()
+  await tools.click()
+  await expect(tools).toHaveAttribute('aria-expanded', 'true')
   await expect(examples.getByRole('button')).toHaveCount(4)
+  await expect.poll(height).toBeLessThan(collapsedHeight - 60)
   await examples.getByRole('button', { name: first }).click()
   await expect(input).toHaveValue(first)
+  await expect(input).toBeFocused()
+  await expect(tools).toHaveAttribute('aria-expanded', 'false')
   expect(questions).toEqual([])
   await panel.getByRole('button', { name: '发送', exact: true }).click()
   await expect(panel.getByText('演示回复')).toBeVisible()
 
+  await tools.click()
   await expect(examples.getByRole('button')).toHaveCount(4)
   for (const button of await examples.getByRole('button').all()) {
     await expect(button).toBeInViewport()
@@ -125,6 +137,37 @@ test('小罗盘的示例问题在回答后仍可选用', async ({ page }) => {
   await input.press('Enter')
   await expect(panel.getByText('演示回复')).toHaveCount(2)
   expect(questions).toEqual([first, next])
+})
+
+test('小罗盘收起工具后继续读取附件并保留发送内容', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({
+    json: { user: null, ai: { text: false, vision: false, image: false } },
+  }))
+  let finishExtraction!: () => void
+  const extractionReady = new Promise<void>((resolve) => { finishExtraction = resolve })
+  await page.route('**/api/v1/files/extract', async (route) => {
+    await extractionReady
+    await route.fulfill({ json: { text: 'SKU 42 的可售库存为 30 件。', truncated: false, tables: [] } })
+  })
+  await page.route('**/api/v1/ask', (route) => route.fulfill({ json: { answer: '附件已收到。', demo: true } }))
+
+  await page.goto('/#/help')
+  await page.getByRole('button', { name: '打开小罗盘' }).click()
+  const panel = page.getByRole('dialog', { name: '小罗盘', exact: true })
+  const toggle = panel.getByRole('button', { name: '附件与示例问题' })
+  await toggle.click()
+  await panel.locator('input[type=file]').setInputFiles({ name: '库存.txt', mimeType: 'text/plain', buffer: Buffer.from('库存') })
+  await expect(panel.getByText('正在读取附件…')).toBeVisible()
+  await toggle.click()
+  finishExtraction()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel.getByRole('group', { name: '已添加的附件' })).toContainText('库存.txt')
+  const outgoing = page.waitForRequest('**/api/v1/ask')
+  await panel.getByRole('button', { name: '发送', exact: true }).click()
+  expect((await outgoing).postDataJSON().attachment_text).toBe('SKU 42 的可售库存为 30 件。')
+  await expect(panel.getByText('附件已收到。')).toBeVisible()
+  await panel.getByRole('button', { name: '移除附件' }).click()
+  await expect(panel.getByRole('group', { name: '已添加的附件' })).toHaveCount(0)
 })
 
 test('翻译：选 3 语言→结果带中文对照', async ({ page }) => {

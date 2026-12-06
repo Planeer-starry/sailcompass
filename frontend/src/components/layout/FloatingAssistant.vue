@@ -123,30 +123,45 @@
               </div>
             </template>
           </div>
-          <p v-if="pending" class="assistant-pending" role="status">
+          <div v-if="preview" class="assistant-response" aria-live="off">
+            <ModeIndicator v-if="preview.demo" class="assistant-demo" demo compact>演示回复</ModeIndicator>
+            <p class="assistant-stream">{{ preview.text }}</p>
+          </div>
+          <p v-else-if="pending" class="assistant-pending" role="status">
             <span class="pending-dot" aria-hidden="true"></span>
             小罗盘正在回复…
           </p>
         </div>
 
         <div class="assistant-composer">
-          <FileDrop class="assistant-attachment" :accept="documentFileTypes" title="拖入附件提问"
-            :disabled="pending" :read="attachFile" />
-          <p v-if="attachment" class="assistant-attachment">已添加 {{ attachment.name }}
-            <button type="button" class="action-button" :disabled="pending" @click="removeAttachment">移除附件</button>
-          </p>
-          <section class="assistant-examples" aria-labelledby="assistant-examples-title">
-            <h3 id="assistant-examples-title">示例问题</h3>
-            <div class="assistant-example-grid">
-              <button
-                v-for="example in ASK_EXAMPLES"
-                :key="example.key"
-                type="button"
-                class="assistant-example action-card"
-                @click="chooseExample(example.question)"
-              >{{ example.question }}</button>
+          <button type="button" class="assistant-tools-toggle" :aria-expanded="toolsOpen" aria-controls="compass-tools"
+            @click="toolsOpen = !toolsOpen">
+            <AppIcon name="upload" />
+            附件与示例问题
+            <AppIcon class="assistant-tools-chevron" name="chevron" />
+          </button>
+          <div id="compass-tools" class="assistant-tools" :data-expanded="toolsOpen || undefined"
+            :aria-hidden="!toolsOpen" :inert="!toolsOpen">
+            <div class="assistant-tools-content">
+              <FileDrop :accept="documentFileTypes" title="拖入附件提问" :disabled="pending" :read="attachFile" />
+              <section class="assistant-examples" aria-labelledby="assistant-examples-title">
+                <h3 id="assistant-examples-title">示例问题</h3>
+                <div class="assistant-example-grid">
+                  <button
+                    v-for="example in ASK_EXAMPLES"
+                    :key="example.key"
+                    type="button"
+                    class="assistant-example action-card"
+                    @click="chooseExample(example.question)"
+                  >{{ example.question }}</button>
+                </div>
+              </section>
             </div>
-          </section>
+          </div>
+          <div v-if="attachment" class="assistant-attachment" role="group" aria-label="已添加的附件">
+            <span :title="attachment.name">{{ attachment.name }}</span>
+            <button type="button" class="assistant-remove-file" :disabled="pending" @click="removeAttachment">移除附件</button>
+          </div>
           <form class="assistant-form" @submit.prevent="submit">
             <textarea
               ref="input"
@@ -219,9 +234,10 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 const transcript = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
+const toolsOpen = ref(false)
 const closing = ref(false)
 const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
-const { question, messages, pending, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation()
+const { question, messages, pending, preview, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation()
 
 let opener: HTMLElement | null = null
 let panelMotion: Animation | undefined
@@ -546,6 +562,7 @@ function onClose(): void {
   panelMotion = undefined
   closing.value = false
   isOpen.value = false
+  toolsOpen.value = false
   stopViewportSync()
   const previousFocus = opener
   void nextTick(() => {
@@ -558,7 +575,8 @@ function onClose(): void {
 
 function chooseExample(example: string): void {
   question.value = example
-  void nextTick(() => input.value?.focus({ preventScroll: true }))
+  input.value?.focus({ preventScroll: true })
+  toolsOpen.value = false
 }
 
 function sendOnEnter(event: KeyboardEvent): void {
@@ -567,9 +585,14 @@ function sendOnEnter(event: KeyboardEvent): void {
   submit()
 }
 
-watch([isOpen, () => messages.value.length, pending], () => {
-  if (isOpen.value && transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
-}, { flush: 'post' })
+watch([isOpen, () => messages.value.length, pending, () => preview.value?.text], (state, previous) => {
+  const scroll = transcript.value
+  if (!isOpen.value) return
+  if (state[2] && !previous[2]) toolsOpen.value = false
+  const started = !previous[0] || (state[2] && !previous[2])
+  if (!started && scroll && scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 72) return
+  void nextTick(() => { if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight })
+})
 
 onMounted(() => {
   measureDock()
@@ -927,10 +950,6 @@ defineExpose({ open })
   gap: 8px;
 }
 
-.assistant-examples {
-  margin-bottom: var(--sp-2);
-}
-
 .assistant-examples h3 {
   margin: 0 0 var(--sp-1);
   color: var(--c-ink-2);
@@ -999,6 +1018,12 @@ defineExpose({ open })
   color: var(--c-ink-2);
 }
 
+.assistant-stream {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pending-dot {
   width: 8px;
   height: 8px;
@@ -1011,7 +1036,73 @@ defineExpose({ open })
   padding: 11px 14px 10px;
   border-top: 1px solid var(--c-line);
 }
-.assistant-composer .assistant-attachment { margin-bottom: var(--sp-2); }
+
+.assistant-tools-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--bento-tint);
+  color: var(--c-primary);
+  font: 650 12px/1.35 var(--font-stack);
+  cursor: pointer;
+}
+.assistant-tools-toggle:hover { background: var(--c-selected); }
+.assistant-tools-chevron {
+  margin-inline-start: auto;
+  transform: rotate(90deg);
+  transition: transform 200ms cubic-bezier(.22, 1, .36, 1);
+}
+.assistant-tools-toggle[aria-expanded='true'] .assistant-tools-chevron { transform: rotate(270deg); }
+.assistant-tools {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-block-end: var(--sp-2);
+  transition: grid-template-rows 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.assistant-tools[data-expanded] { grid-template-rows: 1fr; }
+.assistant-tools-content {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  max-block-size: min(215px, 36dvh);
+  gap: var(--sp-2);
+  overflow: hidden;
+}
+.assistant-tools[data-expanded] .assistant-tools-content { overflow-y: auto; }
+.assistant-tools-content > :first-child { margin-block-start: var(--sp-2); }
+
+.assistant-attachment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  color: var(--c-ink-2);
+  font-size: 12px;
+}
+.assistant-attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-remove-file {
+  flex: none;
+  min-height: 30px;
+  padding: 0 var(--sp-1);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--c-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.assistant-remove-file:disabled { color: var(--c-ink-2); cursor: default; }
 
 .assistant-form {
   display: flex;
@@ -1064,6 +1155,8 @@ defineExpose({ open })
 .shortcuts-toggle:focus-visible,
 .shortcut-link:focus-visible,
 .assistant-example:focus-visible,
+.assistant-tools-toggle:focus-visible,
+.assistant-remove-file:focus-visible,
 .assistant-form textarea:focus-visible,
 .assistant-send:focus-visible {
   outline: none;
@@ -1110,6 +1203,8 @@ defineExpose({ open })
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .assistant-tools,
+  .assistant-tools-chevron { transition: none; }
   .shortcuts-enter-active li:nth-child(2) { transition-delay: 0ms; }
   .shortcuts-enter-from li,
   .shortcuts-leave-to li { transform: none; }

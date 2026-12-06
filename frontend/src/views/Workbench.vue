@@ -1,13 +1,9 @@
 <template>
   <section class="workbench">
     <header class="workspace-header">
-      <div class="workspace-intro">
-        <span class="workspace-emblem"><AppIcon name="box" /></span>
-        <div class="workspace-heading">
-          <h1 class="title">出海四项报告</h1>
-          <p class="desc">填写产品资料，生成并审阅报告。</p>
-        </div>
-      </div>
+      <WorkspaceHeading feature="report" title="出海四项报告">
+        <p>填写产品资料，生成并审阅报告。</p>
+      </WorkspaceHeading>
       <a class="example-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
     </header>
 
@@ -52,6 +48,8 @@
 
         <IntentFill v-if="mode === 'intent'" :model-value="info" :catalog="catalog.data" @apply="onIntentApply" />
         <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table" @apply="onPhotoApply" />
+        <CompetitorLinkImport v-if="mode === 'link'" :key="draftScope ?? undefined" workbench :product="linkedProduct"
+          @update-source="productUrl = $event" @apply="applyProductLink" />
 
         <section class="form-card bento-card" aria-labelledby="product-form-title">
           <div class="form-head">
@@ -116,15 +114,18 @@ import { ApiError } from '@/api/client'
 import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
+import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { fillReportBlanks, reportCatalogValue, reportLanguages, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { readProductAttachment } from '@/data/productAttachment'
+import type { ImportPatch } from '@/data/competitorProducts'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 import {
   emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
@@ -162,10 +163,15 @@ let disposed = false
 const mode = ref<FillMode>('manual')
 watch(
   () => props.initialMode,
-  (value) => { mode.value = value === 'intent' || value === 'photo' ? value : 'manual' },
+  (value) => { mode.value = value === 'intent' || value === 'photo' || value === 'link' ? value : 'manual' },
   { immediate: true },
 )
 const info = ref<TaskInfo>(emptyReportInfo())
+const productUrl = ref('')
+const linkedProduct = computed(() => ({
+  name: info.value.product, specs: info.value.params, sellingPoints: info.value.selling_points,
+  source: productUrl.value, price: '', currency: 'USD' as const,
+}))
 watch([() => props.initialCategory, () => catalog.categories], ([category, available]) => {
   if (!props.initialDraft && typeof category === 'string' && available.includes(category) && !info.value.category) {
     info.value.category = category
@@ -182,6 +188,14 @@ const optionalFilled = computed(() => {
     + Number(languages.length > 0)
 })
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
+
+function applyProductLink(patch: ImportPatch): void {
+  const fields: Partial<TaskInfo> = {}
+  if (patch.name) fields.product = patch.name
+  if (patch.specs) fields.params = patch.specs
+  if (patch.sellingPoints) fields.selling_points = patch.sellingPoints
+  markAi(fields, Object.keys(fields) as FillField[])
+}
 
 async function importProduct(file: File, signal: AbortSignal) {
   const previous = { ...info.value, languages: [...info.value.languages] }
@@ -310,6 +324,7 @@ function saveManually(): void {
 
 function detachDraft(): void {
   persistDraft()
+  productUrl.value = ''
   const kept = currentDraft !== null
   currentDraft = null
   savedContent = ''
@@ -318,6 +333,7 @@ function detachDraft(): void {
 
 watch([draftScope, () => props.initialDraft], ([scope, id], previous) => {
   persistDraft()
+  productUrl.value = ''
   const [, previousId] = previous ?? []
   const accountChanged = activeScope !== null && activeScope !== scope
   activeScope = scope
@@ -454,23 +470,9 @@ watch(
 }
 
 
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-}
-
-.desc {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
 .entry-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--bento-gap);
 }
 
@@ -685,6 +687,7 @@ watch(
 
   .entry-cards {
     gap: var(--sp-2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .entry-card {

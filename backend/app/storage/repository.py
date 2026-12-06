@@ -35,6 +35,8 @@ from .models import (
     PersonalModelConfig,
     PlanMembership,
     PlanModelSelection,
+    ProductSuggestion,
+    ReportFeedback,
     SectionRevision,
     SkillImport,
     SkillLifecycle,
@@ -143,6 +145,10 @@ class TaskRepository(Protocol):
     def create_task(self, owner_id: str = "") -> str: ...
 
     def get_task(self, task_id: str) -> Optional[dict]: ...
+
+    def add_report_feedback(self, feedback_id: str, task_id: str, section: str, rating: str, comment: str) -> bool: ...
+
+    def add_product_suggestion(self, suggestion_id: str, owner_id: str, category: str, content: str) -> bool: ...
 
     def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str: ...
 
@@ -925,6 +931,8 @@ class MemoryRepository:
         # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
         self._lock = threading.RLock()
         self._tasks: dict[str, dict] = {}
+        self._report_feedback: dict[str, tuple[str, str, str, str]] = {}
+        self._product_suggestions: dict[str, tuple[str, str, str]] = {}
         self.llm_calls: list[dict] = []
         self._images: list[dict] = []
         self._next_image_id = 1
@@ -950,6 +958,16 @@ class MemoryRepository:
         self._skill_lifecycles: dict[tuple[str, str], dict] = {}
         self._skill_source_snapshots: dict[str, dict] = {}
         self._skill_update_audits: dict[str, dict] = {}
+
+    def add_report_feedback(self, feedback_id: str, task_id: str, section: str, rating: str, comment: str) -> bool:
+        entry = (task_id, section, rating, comment)
+        with self._lock:
+            return self._report_feedback.setdefault(feedback_id, entry) == entry
+
+    def add_product_suggestion(self, suggestion_id: str, owner_id: str, category: str, content: str) -> bool:
+        entry = (owner_id, category, content)
+        with self._lock:
+            return self._product_suggestions.setdefault(suggestion_id, entry) == entry
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]
@@ -2172,6 +2190,38 @@ class SqlRepository:
             raise
         finally:
             session.close()
+
+    def add_report_feedback(self, feedback_id: str, task_id: str, section: str, rating: str, comment: str) -> bool:
+        try:
+            with self._session() as session:
+                session.add(ReportFeedback(
+                    id=feedback_id, task_id=task_id, section=section, rating=rating,
+                    comment=comment, created_at=time.time(),
+                ))
+        except IntegrityError:
+            with self._session() as session:
+                existing = session.get(ReportFeedback, feedback_id)
+                if existing is None:
+                    raise
+                return (existing.task_id, existing.section, existing.rating, existing.comment) == (
+                    task_id, section, rating, comment,
+                )
+        return True
+
+    def add_product_suggestion(self, suggestion_id: str, owner_id: str, category: str, content: str) -> bool:
+        try:
+            with self._session() as session:
+                session.add(ProductSuggestion(
+                    id=suggestion_id, owner_id=owner_id, category=category,
+                    content=content, created_at=time.time(),
+                ))
+        except IntegrityError:
+            with self._session() as session:
+                existing = session.get(ProductSuggestion, suggestion_id)
+                if existing is None:
+                    raise
+                return (existing.owner_id, existing.category, existing.content) == (owner_id, category, content)
+        return True
 
     def create_user(self, username: str, password_hash: str, role: str = "user") -> dict:
         user_id = "user-" + uuid4().hex[:16]

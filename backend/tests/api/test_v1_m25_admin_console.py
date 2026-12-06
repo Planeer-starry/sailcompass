@@ -308,7 +308,7 @@ def test_membership_grant_extend_revoke_state_machine(env):
     base = _now()
     # grant 30 天
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
-                      json={"action": "grant", "duration_days": 30, "reason": "开通合作方试用权益", "expected_version": 0}, headers=H)
+                      json={"action": "grant", "duration_days": 30, "reason": "答辩", "expected_version": 0}, headers=H)
     assert resp.status_code == 200
     m = resp.json()["membership"]
     assert m["status"] == "active" and m["version"] == 1
@@ -356,6 +356,9 @@ def test_membership_actions_validation(env):
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "grant", "duration_days": 60, "reason": "测试天数校验", "expected_version": 0}, headers=headers)
     assert resp.status_code == 400 and resp.json()["error"]["details"]["field"] == "duration_days"
+    resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
+                      json={"action": "grant", "duration_days": 30, "reason": "答", "expected_version": 0}, headers=headers)
+    assert resp.status_code == 400 and resp.json()["error"]["details"]["field"] == "reason"
     # action 枚举
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "pause", "reason": "测试动作校验", "expected_version": 0}, headers=headers)

@@ -15,6 +15,7 @@ from ..observability.logging import mask_secret
 from ..observability.metrics import observe_llm
 from ..storage.llm_trace import get_llm_context, get_llm_preview
 from ..storage.repository import record_llm_call
+from .personal_transport import personal_http_options
 
 # 提示词目录：backend/app/agents/prompts/
 PROMPT_DIR = APP_DIR / "agents" / "prompts"
@@ -38,6 +39,7 @@ def _get_client(cfg=None) -> OpenAI:
             api_key=cfg["api_key"],
             timeout=180,
             max_retries=1,
+            **personal_http_options(cfg, "text"),
         )
     if _client is None:
         base_url = os.getenv("API_BASE_URL")
@@ -140,7 +142,8 @@ def _new_stream_client(cfg=None) -> AsyncOpenAI:
     api_key = (cfg or {}).get("api_key") or os.getenv("API_KEY")
     if not base_url or not api_key:
         raise RuntimeError("缺少 API_BASE_URL 或 API_KEY，请检查 .env 文件")
-    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=180, max_retries=0)
+    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=180, max_retries=0,
+                       **personal_http_options(cfg, "text", asynchronous=True))
 
 
 async def _open_text_stream(client, options, **request):

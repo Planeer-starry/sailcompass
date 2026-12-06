@@ -10,6 +10,7 @@ export interface PersonalModel {
 export interface PersonalModelsResponse {
   providers: Record<AICapability, PersonalModel>
   ai: AccountAI
+  effective_ai?: AccountAI
 }
 
 export interface PersonalModelInput {

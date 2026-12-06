@@ -1,10 +1,9 @@
 <template>
   <section class="draft-box">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1><AppIcon name="draft" /> 草稿箱</h1>
+      <WorkspaceHeading feature="drafts" title="草稿箱">
         <p>{{ scope === 'guest' ? '访客草稿保存在当前浏览器。' : '继续编辑未完成的报告资料。草稿保存在当前浏览器。' }}</p>
-      </div>
+      </WorkspaceHeading>
       <RouterLink class="button primary" to="/report"><AppIcon name="plus" /> 新建报告</RouterLink>
     </header>
 
@@ -37,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -92,8 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 .items { display: grid; gap: var(--sp-4); }
 .items { padding: 0; list-style: none; }
 .row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
-h1, h2, p, ul { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
+h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 .panel { padding: var(--sp-4);  }
 .summary { flex: 1 1 230px; min-width: 0; }
 .summary h2 { font-size: var(--fs-section); line-height: var(--lh-section); }

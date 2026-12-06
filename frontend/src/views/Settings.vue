@@ -1,10 +1,9 @@
 <template>
   <section class="settings workspace-readable">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1 class="title">设置</h1>
-        <p class="lead">{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
-      </div>
+      <WorkspaceHeading feature="settings" title="设置">
+        <p>{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
+      </WorkspaceHeading>
       <AccountDrawerTrigger v-if="!legacySettings" class="action-button settings-action">
         <AppIcon name="user" /> {{ session.user ? '查看账号' : '前往登录' }}
       </AccountDrawerTrigger>
@@ -14,6 +13,11 @@
       <a v-if="session.isAdmin" class="settings-shortcut bento-card action-card" href="#/admin">
         <AppIcon name="shield" />
         <div><strong>后台管理</strong><p>管理账号、专业版权益和平台运行。</p></div>
+        <AppIcon name="chevron" />
+      </a>
+      <a v-if="session.user?.role === 'user'" class="settings-shortcut bento-card action-card" href="#/settings/personal-api">
+        <AppIcon name="settings" />
+        <div><strong>个人 API 配置</strong><p>设置文本、识图和生图模型。</p></div>
         <AppIcon name="chevron" />
       </a>
       <a class="settings-shortcut bento-card action-card" :href="'#' + skillsLink.to">
@@ -33,13 +37,12 @@
       </a>
     </section>
 
-    <PersonalModels v-if="session.user?.role === 'user'" />
-    <section v-else-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
+    <section v-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
       <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
       <p class="section-hint">
         {{ session.hasLiveAI ? '已启用服务端 AI，打开账号页可查看具体能力。'
           : session.isAdmin ? '当前管理员账号暂未开通模型能力。'
-          : '管理员登录后可调用已配置的模型。' }}
+          : session.user ? '可在个人 API 配置中添加模型。' : '登录后可查看账号可用的模型。' }}
       </p>
     </section>
     <template v-else>
@@ -188,6 +191,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
@@ -195,7 +199,6 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
-import PersonalModels from '@/components/settings/PersonalModels.vue'
 import { skillsLink } from '@/components/layout/navLinks'
 import type { ProviderKey } from '@/api/endpoints/settings'
 import { useSessionStore } from '@/stores/session'
@@ -296,21 +299,6 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
 <style scoped>
 .settings-action {
   align-self: flex-start;
-}
-
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  overflow-wrap: anywhere;
-}
-
-.lead {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
 }
 
 .managed-note {

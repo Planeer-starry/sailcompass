@@ -4,6 +4,8 @@
 
 后台管理的页面、API、权限、迁移与验收见 [码道后台管理实现规范](admin-console-handoff.md)。
 
+商品链接填表与分市场文案、生图的字段、Skill 和验收见 [分市场生成交接](market-localization-handoff.md)。
+
 ## 码道联调协议（2026-12-02）
 
 适用于 SailCompass 当前前端。以下状态以工作区源码和 [OpenAPI](../api/openapi.json) 为准。已注册表示代码具备相应入口，真实来源是否可用仍取决于部署配置与数据授权。

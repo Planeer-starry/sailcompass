@@ -170,7 +170,13 @@ function message(cause: unknown, writing = false): string {
   if (status === 501) return '后台接口尚未接通，请稍后刷新。'
   if (status === 409) return '记录已变化或当前状态无法执行此操作，请刷新后再试。'
   if (status === 429) return '请求过于频繁，请稍后重试。'
-  if (status === 400 || status === 422) return '请检查输入内容后重试。'
+  if (status === 400 || status === 422) {
+    const field = (cause instanceof ApiError ? cause.details : null) as { field?: string } | null
+    if (field?.field === 'duration_days') return '有效期请选择 30 天或 90 天。'
+    if (field?.field === 'reason') return '请按提示填写操作原因。'
+    if (field?.field === 'expected_version') return '列表版本不正确，请重新加载。'
+    return '请检查输入内容后重试。'
+  }
   return '后台服务暂时无法完成请求，请稍后重试。'
 }
 
@@ -261,16 +267,16 @@ const selected = ref<{ row: Row; action: Action }>()
 const dialog = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const reason = ref('')
-const minReasonLength = 5
+const minReasonLength = computed(() => props.section === 'memberships' ? 2 : 5)
 const maxReasonLength = 300
-const reasonLength = computed(() => Array.from(reason.value).length)
-const reasonValid = computed(() => reasonLength.value >= minReasonLength && reasonLength.value <= maxReasonLength)
+const reasonLength = computed(() => Array.from(reason.value.trim()).length)
+const reasonValid = computed(() => reasonLength.value >= minReasonLength.value && reasonLength.value <= maxReasonLength)
 const hasReasonError = computed(() => reasonLength.value > 0 && !reasonValid.value)
 const reasonHint = computed(() => {
   const length = reasonLength.value
   if (length > maxReasonLength) return `最多 ${maxReasonLength} 个字，请删去 ${length - maxReasonLength} 个字。`
-  if (length > 0 && length < minReasonLength) return `至少填写 ${minReasonLength} 个字，还差 ${minReasonLength - length} 个字。`
-  return `请填写 ${minReasonLength}–${maxReasonLength} 个字。`
+  if (length > 0 && length < minReasonLength.value) return `至少填写 ${minReasonLength.value} 个字，还差 ${minReasonLength.value - length} 个字。`
+  return `请填写 ${minReasonLength.value}–${maxReasonLength} 个字。`
 })
 const duration = ref(30)
 const durationOptions = [30, 90].map((value) => ({ value, label: `${value} 天` }))
@@ -295,12 +301,18 @@ async function refreshAfterConflict(): Promise<void> {
 
 async function save(): Promise<void> {
   const item = selected.value
-  if (!item || saving.value || outdated.value || item.row.version === undefined || !reasonValid.value) return
+  if (!item || saving.value || outdated.value || !reasonValid.value) return
+  const version = item.row.version
+  if (version === undefined || !Number.isSafeInteger(version) || version < 0) {
+    saveError.value = '列表版本不正确，请重新加载。'
+    outdated.value = true
+    return
+  }
   const current = new AbortController()
   mutation = current
   saving.value = true
   saveError.value = ''
-  const input = { reason: reason.value, expected_version: item.row.version }
+  const input = { reason: reason.value.trim(), expected_version: version }
   const action = item.action.kind
   try {
     if (action === 'active' || action === 'disabled') {

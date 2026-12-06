@@ -27,8 +27,8 @@ def force_demo(request) -> bool:
 
 
 def agent_cfg(cfg: dict):
-    """请求头触发的配置才透传给 Agent；.env / 个人配置返回 None，沿用按 cfg 构造的临时客户端"""
-    return cfg if cfg.get("from_header") else None
+    """透传覆盖项；纯平台配置继续复用默认客户端。"""
+    return cfg if cfg.get("from_header") or cfg.get("runtime_override") else None
 
 
 def demo_for(request, cfg: dict, capability: str) -> bool:

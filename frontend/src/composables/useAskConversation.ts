@@ -1,7 +1,7 @@
 import { onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { ask, type AskMessage } from '@/api/endpoints/ask'
-import { extractFile } from '@/api/endpoints/fileIntake'
+import { readAnalysisAttachment, type AnalysisAttachment } from '@/api/endpoints/fileIntake'
 
 export const ASK_QUESTION_LIMIT = 200
 
@@ -35,15 +35,20 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
   const messages = ref<Bubble[]>([])
   const history = ref<AskMessage[]>([])
   const pending = ref(false)
-  const attachment = ref<{ name: string; text: string }>()
+  const preview = ref<{ text: string; demo: boolean }>()
+  const attachment = ref<AnalysisAttachment>()
 
   let sequence = 0
   let lastQuestion = ''
   let lastAttachment: string | undefined
   let disposed = false
+  let request: AbortController | undefined
 
   async function requestAnswer(content: string, source?: string): Promise<void> {
     pending.value = true
+    const current = new AbortController()
+    request = current
+    preview.value = undefined
     try {
       const action = source ? undefined : await prepareQuestion?.(content)
       if (disposed) return
@@ -52,7 +57,10 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
         return
       }
 
-      const result = source ? await ask(content, history.value.slice(-6), source) : await ask(content, history.value.slice(-6))
+      const result = await ask(content, history.value.slice(-6), source, {
+        signal: current.signal,
+        onPreview: (part) => { if (!current.signal.aborted) preview.value = part },
+      })
       if (disposed) return
       if (!result.answer.trim()) throw new Error('Empty answer')
       messages.value.push({ id: ++sequence, role: 'assistant', content: result.answer, demo: result.demo })
@@ -68,7 +76,11 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
         content: answerError(error),
       })
     } finally {
-      if (!disposed) pending.value = false
+      if (!disposed) {
+        preview.value = undefined
+        pending.value = false
+        request = undefined
+      }
     }
   }
 
@@ -89,12 +101,9 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
   }
 
   async function attachFile(file: File, signal: AbortSignal) {
-    const source = await extractFile(file, signal)
+    const source = await readAnalysisAttachment(file, signal)
     if (signal.aborted || disposed) return
-    if (source.truncated || Array.from(source.text).length > 8_000) {
-      throw new Error('附件正文超过 8,000 字，请拆分后再分析。')
-    }
-    attachment.value = { name: file.name, text: source.text }
+    attachment.value = source
     if (!question.value.trim()) question.value = '请分析附件内容，提炼关键信息并给出下一步建议。'
   }
 
@@ -102,6 +111,7 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
 
   onUnmounted(() => {
     disposed = true
+    request?.abort()
     question.value = ''
     pending.value = false
     messages.value.length = 0
@@ -109,5 +119,5 @@ export function useAskConversation(prepareQuestion?: PrepareQuestion) {
     lastQuestion = ''
   })
 
-  return { question, messages, history, pending, attachment, attachFile, removeAttachment, submit, retry }
+  return { question, messages, history, pending, preview, attachment, attachFile, removeAttachment, submit, retry }
 }

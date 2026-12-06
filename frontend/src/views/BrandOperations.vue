@@ -1,10 +1,9 @@
 <template>
   <section class="brand-page">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1><AppIcon name="spark" /> 品牌运营</h1>
+      <WorkspaceHeading feature="brand" title="品牌运营">
         <p>从一个商品出发，制定目标市场的品牌定位、内容栏目和执行计划。</p>
-      </div>
+      </WorkspaceHeading>
       <button class="control hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
     </header>
 
@@ -89,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { ApiError } from '@/api/client'
 import { exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
@@ -277,9 +277,7 @@ async function exportPlan(): Promise<void> {
 </script>
 
 <style scoped>
-h1,h2,p { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: var(--fs-title); line-height: var(--lh-title); }
-h1 .app-icon { color: var(--c-primary); }
+h2,p { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .panel, fieldset, .revision { display: grid; gap: var(--sp-3); min-width: 0; }
 .panel { padding: var(--sp-4);  }

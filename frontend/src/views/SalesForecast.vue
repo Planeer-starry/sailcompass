@@ -1,13 +1,12 @@
 <template>
   <section class="forecast">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1><AppIcon name="insight" /> 销量预测与选品</h1>
+      <WorkspaceHeading feature="forecast" title="销量预测与选品">
         <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
-      </div>
+      </WorkspaceHeading>
       <div class="actions">
-        <RouterLink class="action-button" to="/strategies"><AppIcon name="insight" /> 选品策略</RouterLink>
-        <RouterLink class="action-button" to="/warehouse-risk"><AppIcon name="box" /> 按真实销量分析仓库</RouterLink>
+        <RouterLink class="action-button" to="/strategies"><AppIcon :name="workspaceIcons.strategies" /> 选品策略</RouterLink>
+        <RouterLink class="action-button" to="/warehouse-risk"><AppIcon :name="workspaceIcons.warehouse" /> 按真实销量分析仓库</RouterLink>
       </div>
     </header>
 
@@ -116,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
@@ -133,6 +133,7 @@ import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { sourceUrl } from '@/data/competitorProducts'
 import { fillReportBlanks } from '@/data/reportAutofill'
 import { forecastExample, forecastExampleInput } from '@/data/forecast'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import { useCatalogStore } from '@/stores/catalog'
 import { usePrefillStore } from '@/stores/prefill'
 
@@ -288,9 +289,7 @@ onBeforeUnmount(cancel)
 
 <style scoped>
 .results { display: grid; gap: var(--workspace-section-gap); min-width: 0; }
-h1, h2, h3, p, dl, dd, ul, ol { margin: 0; overflow-wrap: anywhere; }
-h1 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-title); line-height: var(--lh-title); }
-h1 .app-icon { color: var(--c-brass); }
+h2, h3, p, dl, dd, ul, ol { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 h3 { font-size: 19px; }
 .panel { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: clamp(16px, 2.4vw, 24px);  }

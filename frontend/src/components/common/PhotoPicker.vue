@@ -1,6 +1,6 @@
 <template>
   <div class="photo-picker">
-    <div v-if="modelValue" class="selected-photo">
+    <div v-if="modelValue && !cameraOnly" class="selected-photo">
       <img v-if="preview" :src="preview" :alt="photoLabel + '预览'" />
       <AppIcon v-else name="image" />
       <div class="photo-meta">
@@ -13,13 +13,13 @@
     </div>
 
     <div class="photo-actions">
-      <button ref="takeButton" type="button" class="photo-button photo-button--camera" :disabled="opening || Boolean(stream)" @click="openCamera">
+      <button ref="takeButton" type="button" class="photo-button photo-button--camera" :disabled="disabled || opening || Boolean(stream)" @click="openCamera">
         <AppIcon name="camera" /> {{ opening ? '正在打开相机…' : modelValue ? '重新拍摄' : '拍摄' + photoLabel }}
       </button>
     </div>
-    <input ref="captureInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" hidden @change="onChoose" />
-    <FileDrop :accept="imageFileTypes" :title="'拖入' + photoLabel + '照片'" :max-bytes="MAX_BYTES"
-      :button-label="modelValue ? '更换照片' : '选择照片'" :read="acceptPhoto" />
+    <input ref="captureInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" :disabled="disabled" hidden @change="onChoose" />
+    <FileDrop v-if="!cameraOnly" :accept="imageFileTypes" :title="'拖入' + photoLabel + '照片'" :max-bytes="MAX_BYTES"
+      :button-label="modelValue ? '更换照片' : '选择照片'" :disabled="disabled" :read="acceptPhoto" />
 
     <div v-if="opening || stream" class="camera-panel">
       <video v-if="stream" ref="video" autoplay playsinline muted :aria-label="photoLabel + '拍摄预览'" />
@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <p v-if="!modelValue" class="photo-hint">JPG 或 PNG，最大 20 MB</p>
+    <p v-if="!modelValue && !cameraOnly" class="photo-hint">JPG 或 PNG，最大 20 MB</p>
     <p v-if="error" class="photo-error" role="alert">{{ error }}</p>
   </div>
 </template>
@@ -43,7 +43,7 @@ import AppIcon from './AppIcon.vue'
 import FileDrop from './FileDrop.vue'
 import { imageFileTypes } from '@/api/endpoints/fileIntake'
 
-const props = defineProps<{ modelValue: File | null; photoLabel: string }>()
+const props = defineProps<{ modelValue: File | null; photoLabel: string; cameraOnly?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [file: File | null] }>()
 
 const MAX_BYTES = 20 * 1024 * 1024
@@ -70,7 +70,7 @@ function clearPreview(): void {
 
 watch(() => props.modelValue, (file) => {
   clearPreview()
-  if (file && typeof URL.createObjectURL === 'function') preview.value = URL.createObjectURL(file)
+  if (file && !props.cameraOnly && typeof URL.createObjectURL === 'function') preview.value = URL.createObjectURL(file)
 }, { immediate: true })
 
 function closeCamera(refocus = false): void {
@@ -82,6 +82,10 @@ function closeCamera(refocus = false): void {
   snapping.value = false
   if (refocus) void nextTick(() => takeButton.value?.focus())
 }
+
+watch(() => props.disabled, (disabled) => {
+  if (disabled) closeCamera()
+})
 
 function acceptPhoto(file: File): void {
   error.value = ''

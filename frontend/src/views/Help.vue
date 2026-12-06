@@ -1,10 +1,9 @@
 <template>
   <section class="help workspace-readable">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <p class="kicker">使用帮助</p>
-        <h1 class="title">三步拿到出海四项报告</h1>
-      </div>
+      <WorkspaceHeading feature="help" title="三步拿到出海四项报告">
+        <template #kicker><p>使用帮助</p></template>
+      </WorkspaceHeading>
     </header>
 
     <ol class="steps">
@@ -27,26 +26,12 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
 import { GLOSSARY } from '@/data/glossary'
 </script>
 
 <style scoped>
-.kicker {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  overflow-wrap: anywhere;
-}
-
 .steps {
   display: flex;
   flex-direction: column;

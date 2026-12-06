@@ -35,7 +35,10 @@ def _require_account(request: Request) -> str:
 def _summary(user_id: str) -> JSONResponse:
     """读取当前账号全部配置并组装摘要（含 no-store）。"""
     rows = get_repository().list_personal_models(user_id)
-    return JSONResponse(content=pm.build_summary(rows), headers=NO_STORE)
+    content = pm.build_summary(rows)
+    config = llm_config.effective_user_config(user_id)
+    content["effective_ai"] = {kind: llm_config.capability_ready(config, kind) for kind in pm.KINDS}
+    return JSONResponse(content=content, headers=NO_STORE)
 
 
 def _validated_kind(kind: str) -> str:
@@ -47,7 +50,7 @@ def _validated_kind(kind: str) -> str:
 
 @router.get("/api/v1/account/models")
 def get_personal_models(request: Request):
-    """读取当前账号的三类能力配置摘要。"""
+    """读取本人三类模型配置。ai 表示个人配置，effective_ai 表示当前实际可用能力。"""
     return _summary(_require_account(request))
 
 
@@ -87,7 +90,7 @@ def test_personal_model(kind: str, request: Request):
     api_key = decrypt_secret(cfg.get("api_key_enc", ""))
     if not api_key:
         raise ApiError("MODEL_NOT_CONFIGURED", "已存密钥不可用，请重新填写", 400)
-    result = llm_config.test_llm_config(cfg.get("base_url", ""), api_key, cfg.get("model", ""))
+    result = llm_config.test_llm_config(cfg.get("base_url", ""), api_key, cfg.get("model", ""), personal_kind=kind)
     if result.get("ok"):
         return {"ok": True, "latency_ms": int(result.get("latency_ms", 0) or 0)}
     return {"ok": False}

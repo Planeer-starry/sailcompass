@@ -28,7 +28,7 @@
     </ul>
     <details ref="toolsMenu" class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)" @toggle="measureHighlight">
       <summary class="nav-link nav-underlined" @click="nudgeToolsArrow">
-        <AppIcon name="menu" />
+        <AppIcon name="tools" />
         <span class="nav-underline">更多工具</span>
         <AppIcon class="summary-arrow" name="chevron" />
       </summary>
@@ -193,9 +193,10 @@ onBeforeUnmount(() => {
   transition: color var(--motion-fast), background var(--motion-fast);
 }
 
-.nav-link .app-icon {
-  width: 17px;
-  height: 17px;
+.nav-link .app-icon,
+.plan-link .app-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .nav-link:hover {
@@ -265,10 +266,8 @@ onBeforeUnmount(() => {
 .plan-link { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
 .plan-link span { font-weight: 700; }
 .plan-arrow { margin-inline-start: auto; }
-.plan-link .app-icon { color: #d3ecff; }
 .plan-link:hover { background: #173d6dc4; }
 .plan-link[data-rail-active] { border-color: transparent; background: transparent; color: #143f79; }
-.plan-link[data-rail-active] .app-icon { color: inherit; }
 .sidenav:not([data-highlight-ready]) [data-rail-active] { background: linear-gradient(90deg, #bde3ff, var(--workspace-edge)); }
 
 .rail-brand:focus-visible,

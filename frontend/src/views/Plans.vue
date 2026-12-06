@@ -2,13 +2,15 @@
   <div class="plans-page">
     <header class="workspace-header plans-hero">
       <RouterLink class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
-      <div class="hero-copy">
-        <h1>专业版</h1>
-        <p>比较套餐能力，按团队需求申请升级。</p>
-      </div>
+      <WorkspaceHeading class="hero-copy" feature="plans" title="专业版">
+        <p>{{ session.isAdmin ? '使用专业版工具，或前往后台管理普通账号的权益。' : '比较套餐能力，按团队需求申请升级。' }}</p>
+        <RouterLink v-if="session.isAdmin" class="action-button action-button--primary" to="/admin?section=memberships">
+          <AppIcon name="shield" /> 管理专业版权益
+        </RouterLink>
+      </WorkspaceHeading>
     </header>
 
-    <section class="plan-catalog" aria-labelledby="plan-catalog-title">
+    <section v-if="showCatalog" class="plan-catalog" aria-labelledby="plan-catalog-title">
       <h2 id="plan-catalog-title" ref="catalogTitle" tabindex="-1">套餐与权益</h2>
       <template v-if="loading && !retrying">
         <p role="status">正在读取套餐…</p>
@@ -68,7 +70,7 @@
       </div>
     </section>
 
-    <PlanModelPicker :key="session.user?.id ?? 'guest'" :owner="session.user?.id" />
+    <PlanModelPicker v-if="showCatalog" :key="session.user?.id ?? 'guest'" :owner="session.user?.id" />
 
     <section class="plan-tools" aria-labelledby="plan-tools-title">
       <h2 id="plan-tools-title">工作台工具</h2>
@@ -84,23 +86,26 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { getPlans, requestUpgrade } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import PlanModelPicker from '@/components/settings/PlanModelPicker.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useSessionStore } from '@/stores/session'
 
 const tools = [
-  { to: '/report', icon: 'report', label: '报告工作台', description: '整理商品资料，生成出海分析' },
-  { to: '/brand-operations', icon: 'spark', label: '品牌运营', description: '规划品牌定位与运营内容' },
-  { to: '/certificates', icon: 'shield', label: '证书核验', description: '识别证书并核对认证信息' },
+  { to: '/report', icon: workspaceIcons.report, label: '报告工作台', description: '整理商品资料，生成出海分析' },
+  { to: '/brand-operations', icon: workspaceIcons.brand, label: '品牌运营', description: '规划品牌定位与运营内容' },
+  { to: '/certificates', icon: workspaceIcons.certificates, label: '证书核验', description: '识别证书并核对认证信息' },
   { to: '/settings/skills?import=1', icon: 'upload', label: '导入 Skill', description: '预览文件并查看专业版导入权益' },
 ] as const
 
 const session = useSessionStore()
+const showCatalog = computed(() => !session.isAdmin && !['checking', 'idle'].includes(session.status))
 const { data: catalog, loading, error, load } = useDashboardResource(async (signal) => {
   const result = await getPlans(signal)
   if (!Array.isArray(result?.plans)) throw new Error('Invalid plan catalog')
@@ -115,10 +120,15 @@ const displayPlans = computed(() => catalog.value?.plans.map((plan) => ({
   request_status: requests.value[plan.id] ?? plan.request_status,
 })) ?? [])
 const requestError = ref<{ id: string; message: string }>()
-const controller = new AbortController()
-
-onMounted(load)
-onBeforeUnmount(() => controller.abort())
+let mutation: AbortController | undefined
+watch([showCatalog, () => session.user?.id], ([show]) => {
+  mutation?.abort()
+  busy.value = ''
+  requests.value = {}
+  requestError.value = undefined
+  if (show) void load()
+}, { immediate: true })
+onBeforeUnmount(() => mutation?.abort())
 
 async function retry(event: MouseEvent): Promise<void> {
   if (loading.value) return
@@ -133,7 +143,9 @@ async function retry(event: MouseEvent): Promise<void> {
 }
 
 async function upgrade(id: string): Promise<void> {
-  if (!session.user || busy.value || requests.value[id]) return
+  if (!session.user || session.isAdmin || busy.value || requests.value[id]) return
+  const controller = new AbortController()
+  mutation = controller
   busy.value = id
   requestError.value = undefined
   try {
@@ -141,6 +153,10 @@ async function upgrade(id: string): Promise<void> {
     if (result.status !== 'pending' && result.status !== 'approved') throw new Error('Invalid upgrade status')
     if (!controller.signal.aborted) requests.value[id] = result.status
   } catch (cause) {
+    if (!controller.signal.aborted && cause instanceof ApiError && cause.code === 'PLAN_ALREADY_ACTIVE') {
+      await load()
+      return
+    }
     if (!controller.signal.aborted) requestError.value = {
       id,
       message: cause instanceof ApiError && cause.status === 401
@@ -148,7 +164,7 @@ async function upgrade(id: string): Promise<void> {
         : '申请暂未提交，请稍后重试。',
     }
   } finally {
-    busy.value = ''
+    if (!controller.signal.aborted) busy.value = ''
   }
 }
 </script>
@@ -172,8 +188,9 @@ h3 { color: var(--c-ink); line-height: 1.25; }
   box-shadow: var(--shadow-card);
 }
 
-.hero-copy { display: grid; gap: var(--sp-2); }
-.hero-copy h1 { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.15; font-weight: 750; }
+.hero-copy :deep(.workspace-heading) { gap: var(--sp-2); }
+.hero-copy a { justify-self: start; }
+.hero-copy :deep(h1) { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.15; font-weight: 750; }
 .hero-copy p { color: var(--c-ink-2); font-size: clamp(15px, 1.25vw, 17px); }
 
 .plan-catalog, .plan-tools { display: grid; min-width: 0; gap: var(--sp-3); }

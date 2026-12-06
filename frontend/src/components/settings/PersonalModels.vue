@@ -36,6 +36,7 @@
             :placeholder="keyRequired ? '输入 API 密钥' : '留空使用已保存的密钥'" />
         </label>
         <p v-if="current?.configured && addressChanged" class="hint">更改 API 地址时请提供对应的新密钥。</p>
+        <p v-if="active === 'image'" class="hint">连通测试查询模型信息，不消耗生图次数。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
         <div class="actions">
@@ -100,7 +101,7 @@ function apply(response: PersonalModelsResponse): void {
       throw new Error('Invalid personal models')
     }
   }
-  session.updatePersonalAI(owner, response.ai)
+  if (response.effective_ai) session.updatePersonalAI(owner, response.effective_ai)
   providers.value = response.providers
 }
 
@@ -157,8 +158,11 @@ async function save(): Promise<void> {
     apply(response)
     resetDraft(kind)
     notice.value = '配置已保存。'
-  } catch {
-    if (!controller.signal.aborted) error.value = '无法保存，请核对 API 地址和配置后重试。'
+  } catch (cause) {
+    if (!controller.signal.aborted) {
+      error.value = cause instanceof ApiError && [400, 422].includes(cause.status)
+        ? cause.message : '无法保存，请核对 API 地址和配置后重试。'
+    }
   } finally {
     busy.value = ''
   }

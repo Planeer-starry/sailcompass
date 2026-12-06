@@ -101,7 +101,11 @@ body {
   border-radius: 15px;
   background: linear-gradient(146deg, #e7f4ff, #bdddff);
   color: var(--c-primary);
-  font-size: 23px;
+  font-size: 20px;
+}
+
+@media (max-width: 550px) {
+  .workspace-emblem { width: 42px; border-radius: 13px; font-size: 18px; }
 }
 
 .workspace-split {

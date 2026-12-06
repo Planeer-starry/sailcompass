@@ -1,4 +1,5 @@
 import { get, patch, post, request } from '@/api/client'
+import type { TaskSection } from '@/api/endpoints/tasks'
 
 /** 可整段改写的三段（合规为结构化结果，不支持整段改写）。 */
 export type RevisionSection = 'product' | 'insight' | 'listing' | 'quality'
@@ -14,6 +15,20 @@ export interface RevisionItem {
 export interface SectionPatchBody {
   instruction?: string
   content?: string
+}
+
+export interface SectionFeedback {
+  submission_id: string
+  rating: 'helpful' | 'needs_improvement'
+  comment: string
+}
+
+export function submitSectionFeedback(id: string, section: TaskSection, body: SectionFeedback, signal: AbortSignal) {
+  return post<{ id: string }>(
+    `/api/v1/tasks/${encodeURIComponent(id)}/sections/${encodeURIComponent(section)}/feedback`,
+    body,
+    { signal },
+  )
 }
 
 export interface SectionPatchResult {

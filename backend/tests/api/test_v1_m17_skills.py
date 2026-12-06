@@ -1,6 +1,6 @@
 """M17 验收：项目 Skill 静态清单与公开展示接口。
 
-覆盖 C-MANIFEST-SCHEMA@1（六 Skill 字段与固定映射、相对路径、generated_at 格式）、
+覆盖 C-MANIFEST-SCHEMA@1（Skill 字段与固定映射、相对路径、generated_at 格式）、
 C-SKILLS-API@1（200/total、访客可访问、字段白名单投影、Cache-Control、清单缺失/损坏降级）、
 C-GEN-CLI@1（--check 通过、重复生成稳定、目录缺失输出空清单）。
 """
@@ -53,6 +53,14 @@ EXPECTED_USAGE = {
     "market-localized-copy": {
         "上架文案分市场差异化": ("backend/app/agents/prompts/listing.md", "POST /api/v1/tasks"),
         "商品文案翻译按市场本地化": ("backend/app/agents/prompts/translate.md", "POST /api/v1/translate"),
+    },
+    "market-localized-imagery": {
+        "分市场商品图风格接入规范": (".codeartsdoer/skills/market-localized-imagery/SKILL.md", IMAGE_ENDPOINT),
+    },
+    "product-link-intake": {
+        "从公开商品链接提取填表资料": (
+            ".codeartsdoer/skills/product-link-intake/SKILL.md", "POST /api/v1/competitors/import",
+        ),
     },
     "translate-materials": {
         "5 种材料类型的翻译规范": ("backend/app/agents/prompts/translate.md", "POST /api/v1/translate"),
@@ -187,8 +195,8 @@ def test_generator_missing_skills_dir_returns_empty(tmp_path) -> None:
     assert manifest == {"generated_at": "2026-12-02T10:00:00+08:00", "skills": []}
 
 
-def test_skills_endpoint_returns_six_skills(client) -> None:
-    """公开接口返回 200、六条 Skill 与字段白名单投影。"""
+def test_skills_endpoint_returns_project_skills(client) -> None:
+    """公开接口返回 200、项目 Skill 与字段白名单投影。"""
     response = client.get(SKILLS_PATH)
     assert response.status_code == 200, response.text
 

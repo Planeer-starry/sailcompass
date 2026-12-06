@@ -1,9 +1,8 @@
 <template>
   <div class="operations">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1>{{ kind === 'activity' ? '近期运营动态' : '选品策略' }}</h1>
-      </div>
+      <WorkspaceHeading :feature="kind === 'activity' ? 'activity' : 'strategies'"
+        :title="kind === 'activity' ? '近期运营动态' : '选品策略'" />
       <RouterLink v-if="kind === 'activity'" class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
       <RouterLink v-else class="action-button action-button--primary" to="/sales-forecast">进行销量预测 <AppIcon name="arrow" /></RouterLink>
     </header>
@@ -34,6 +33,7 @@ import { watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { getStrategies } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import ActivityFeed from '@/components/dashboard/ActivityFeed.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 
@@ -47,7 +47,6 @@ watch(() => props.kind, (kind) => {
 <style scoped>
 .panel { display: grid; gap: var(--sp-3); padding: var(--sp-4);  }
 h1, h2, p, ul, ol { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: var(--fs-title); }
 h2 { font-size: var(--fs-section); }
 .tag { justify-self: start; padding-inline: var(--sp-2); border-radius: var(--r-control); color: var(--c-primary); background: var(--c-selected); }
 .action-button { justify-self: start; }

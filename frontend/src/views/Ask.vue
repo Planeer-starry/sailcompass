@@ -1,10 +1,9 @@
 <template>
   <section class="ask workspace-readable">
     <header class="workspace-header">
-      <div class="workspace-heading">
-        <h1 class="title">自由问答</h1>
-        <p class="desc">认证、平台规则、跨境术语、物流、选品——想到什么就问什么，不需要先填产品资料。</p>
-      </div>
+      <WorkspaceHeading feature="ask" title="自由问答">
+        <p>认证、平台规则、跨境术语、物流、选品——想到什么就问什么，不需要先填产品资料。</p>
+      </WorkspaceHeading>
     </header>
 
     <section class="examples" aria-label="示例问题">
@@ -34,6 +33,7 @@
         <template v-for="message in messages" :key="message.id">
           <p v-if="message.role === 'user'" class="bubble bubble--user">{{ message.content }}</p>
           <div v-else-if="message.role === 'assistant'" class="bubble bubble--assistant">
+            <ModeIndicator v-if="message.demo" demo compact>演示回复</ModeIndicator>
             <MarkdownView :content="message.content" />
           </div>
           <ErrorState
@@ -44,7 +44,11 @@
           />
           <p v-else class="bubble bubble--error">{{ message.content }}</p>
         </template>
-        <LoadingState v-if="pending" text="罗盘正在思考…" />
+        <div v-if="preview" class="bubble bubble--assistant" aria-live="off">
+          <ModeIndicator v-if="preview.demo" demo compact>演示回复</ModeIndicator>
+          <p class="bubble-preview">{{ preview.text }}</p>
+        </div>
+        <LoadingState v-else-if="pending" text="罗盘正在思考…" />
       </div>
 
       <FileDrop :accept="documentFileTypes" title="拖入附件提问" hint="支持表格、文档和纯文本，发送时随问题一起分析。"
@@ -72,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseIntent } from '@/api/endpoints/intent'
@@ -81,6 +86,7 @@ import type { TaskInfo } from '@/api/endpoints/tasks'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
+import ModeIndicator from '@/components/common/ModeIndicator.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composables/useAskConversation'
 import { usePrefillStore } from '@/stores/prefill'
@@ -89,7 +95,7 @@ const router = useRouter()
 const props = defineProps<{ initialQuestion?: unknown }>()
 const prefillStore = usePrefillStore()
 const inputRef = ref<HTMLInputElement | null>(null)
-const { question, messages, history, pending, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation(prepareReport)
+const { question, messages, history, pending, preview, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation(prepareReport)
 
 function fillExample(text: string): void {
   question.value = text
@@ -128,20 +134,6 @@ defineExpose({ messages, history })
 </script>
 
 <style scoped>
-.title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-}
-
-.desc {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
 .examples {
   display: flex;
   flex-direction: column;
@@ -236,6 +228,8 @@ defineExpose({ messages, history })
 .bubble--assistant {
   align-self: stretch;
 }
+
+.bubble-preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .bubble--error {
   align-self: stretch;

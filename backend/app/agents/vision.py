@@ -7,6 +7,7 @@ from typing import Optional
 from openai import OpenAI
 
 from .client import _strip_code_fence, load_prompt
+from .personal_transport import personal_http_options
 
 # vision 客户端惰性单例：与文本客户端分开（BASE_URL / KEY / MODEL 三项独立配置）
 _vision_client = None
@@ -26,6 +27,7 @@ def _get_vision_client(cfg=None) -> OpenAI:
             api_key=cfg["vision_api_key"],
             timeout=180,
             max_retries=1,
+            **personal_http_options(cfg, "vision"),
         )
     if _vision_client is None:
         if not vision_configured():

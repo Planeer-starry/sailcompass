@@ -9,8 +9,10 @@ from fastapi import APIRouter, Request
 
 from ... import auth
 from ...domain import dashboard as dash
+from ...domain import entitlements
 
 from ...storage.repository import get_repository
+from ._access import viewer
 from .errors import ApiError
 from .schemas import UpgradeRequestModel
 
@@ -86,22 +88,30 @@ def dashboard_strategies():
 @router.get("/api/v1/plans")
 def list_plans(request: Request):
     """内置套餐与当前账号升级申请状态。"""
-    _, user_id = _identity(request)
+    viewer(request)
+    identity, user_id = _identity(request)
+    if identity == "admin":
+        return {"current_plan_id": entitlements.PRO_PLAN_ID, "plans": []}
     return dash.build_plans(user_id or None, get_repository())
 
 
 @router.post("/api/v1/plans/upgrade-requests")
 def create_upgrade_request(req: UpgradeRequestModel, request: Request):
     """套餐升级申请：同账号同套餐在途申请幂等返回同一 request_id。"""
-    _, user_id = _identity(request)
+    viewer(request)
+    identity, user_id = _identity(request)
     if not user_id:
         raise ApiError("UNAUTHORIZED", "请先登录普通账号", 401)
+    if identity == "admin":
+        raise ApiError("FORBIDDEN", "管理员已具备专业版权益", 403)
     plan_id = (req.plan_id or "").strip()
     if not dash.plan_exists(plan_id):
         raise ApiError("VALIDATION_ERROR", "未知套餐", 400, {"field": "plan_id"})
     if plan_id == dash.CURRENT_PLAN_ID:
         raise ApiError("VALIDATION_ERROR", "当前已是该套餐", 400, {"field": "plan_id"})
     repo = get_repository()
+    if entitlements.has_pro_entitlement(user_id, repo=repo):
+        raise ApiError("PLAN_ALREADY_ACTIVE", "专业版已经开通，请刷新套餐状态", 409)
     existing = repo.get_upgrade_request(user_id, plan_id)
     if existing is not None:
         return {"request_id": existing["request_id"], "status": existing["status"]}

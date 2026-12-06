@@ -2,7 +2,10 @@
   <section class="chat-panel bento-card">
     <header class="cp-head">
       <h2 class="cp-title">追问本段</h2>
+      <slot name="header-actions" />
     </header>
+
+    <slot name="before-chat" />
 
     <p v-if="blockedReason || !messages.length" class="cp-hint">{{ blockedReason || '对该段内容有疑问，可在下方继续追问。' }}</p>
 
@@ -28,6 +31,12 @@
     </ol>
 
     <form class="cp-form" @submit.prevent="onSubmit">
+      <FileDrop v-if="!blockedReason" :key="section" :accept="documentFileTypes" title="拖入本段的参考资料"
+        :disabled="sending" :read="attachFile" />
+      <div v-if="attachment" class="cp-attachment">
+        <span>{{ attachment.name }}</span>
+        <button type="button" class="action-button" :disabled="sending" @click="delete attachments[section]">移除</button>
+      </div>
       <label class="cp-label" for="chat-input">追问本段</label>
       <textarea
         id="chat-input"
@@ -46,14 +55,24 @@
         </button>
       </div>
     </form>
+
+    <SectionFeedback :key="section" :task-id="taskId" :section="section" :unavailable="!!blockedReason">
+      <template #product-suggestion>
+        <ProductSuggestion />
+      </template>
+    </SectionFeedback>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { documentFileTypes, readAnalysisAttachment, type AnalysisAttachment } from '@/api/endpoints/fileIntake'
 import type { TaskSection } from '@/api/endpoints/tasks'
+import FileDrop from '@/components/common/FileDrop.vue'
 import ModeIndicator from '@/components/common/ModeIndicator.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
+import SectionFeedback from '@/components/report/SectionFeedback.vue'
 import { useTaskStore } from '@/stores/task'
 
 const props = defineProps<{ taskId: string; section: TaskSection; blockedReason?: string }>()
@@ -70,6 +89,16 @@ const draft = computed<string>({
 
 const sending = ref(false)
 const focused = ref(false)
+const attachments = ref<Partial<Record<TaskSection, AnalysisAttachment>>>({})
+const attachment = computed(() => attachments.value[props.section])
+
+async function attachFile(file: File, signal: AbortSignal): Promise<void> {
+  const section = props.section
+  const source = await readAnalysisAttachment(file, signal)
+  if (signal.aborted || props.section !== section) return
+  attachments.value[section] = source
+  if (!draft.value.trim()) draft.value = '请结合附件分析本段，说明有哪些差异或需要补充的内容。'
+}
 
 const BODY_CLASS = 'chat-input-active'
 /** 视口高度比窗口矮超过该像素即判定软键盘弹出。 */
@@ -104,11 +133,11 @@ function onViewportResize(): void {
   syncBodyClass()
 }
 
-async function send(question: string): Promise<void> {
+async function send(question: string, attachmentText?: string): Promise<void> {
   if (sending.value || props.blockedReason || !question || store.current?.id !== props.taskId) return
   sending.value = true
   try {
-    await store.sendChat(props.section, question)
+    await store.sendChat(props.section, question, attachmentText)
   } finally {
     sending.value = false
   }
@@ -117,7 +146,7 @@ async function send(question: string): Promise<void> {
 function onSubmit(): void {
   const question = draft.value.trim()
   if (!question) return
-  void send(question)
+  void send(question, attachment.value?.text)
 }
 
 function onEnter(event: KeyboardEvent): void {
@@ -131,7 +160,7 @@ function onRetry(index: number): void {
   for (let i = index - 1; i >= 0; i -= 1) {
     const item = messages.value[i]
     if (item && item.role === 'user') {
-      void send(item.content)
+      void send(item.content, item.attachmentText)
       return
     }
   }
@@ -159,6 +188,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--sp-2);
 }
 
@@ -266,6 +296,15 @@ onUnmounted(() => {
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
+}
+
+.cp-attachment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+  font-size: var(--fs-body);
 }
 
 .cp-input {

@@ -36,6 +36,7 @@ from . import (
     skill_lifecycle,
     skills,
     stream,
+    suggestions,
     tasks,
     tasks_v1,
     translate,
@@ -66,6 +67,7 @@ router.include_router(intent_v1.router)
 router.include_router(images_v1.router)
 # M4a：改写 / 版本 / 质检重算 / 追问 / 合规重算
 router.include_router(sections_v1.router)
+router.include_router(suggestions.router)
 router.include_router(chat_v1.router)
 router.include_router(compliance_v1.router)
 # M5a：翻译 / 设置（images generate+list 已并入 images_v1）

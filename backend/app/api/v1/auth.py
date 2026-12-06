@@ -18,7 +18,7 @@ MAX_USERNAME_LEN = 64
 MAX_PASSWORD_LEN = 256
 
 
-def _capabilities(role: str) -> dict:
+def _capabilities(role: str, user_id: str = "") -> dict:
     """当前会话可调用的能力：admin / user 对应服务端模型配置的有效状态；
     visitor 一律全 false。
 
@@ -26,7 +26,7 @@ def _capabilities(role: str) -> dict:
     """
     if role not in ("admin", "user"):
         return dict(VISITOR_AI)
-    cfg = llm_config.env_config()
+    cfg = llm_config.effective_user_config(user_id) if role == "user" else llm_config.env_config()
     return {
         "text": llm_config.text_ready(cfg),
         "vision": llm_config.vision_ready(cfg),
@@ -35,7 +35,7 @@ def _capabilities(role: str) -> dict:
 
 
 def _payload(user, role: str) -> dict:
-    return {"user": user, "ai": _capabilities(role)}
+    return {"user": user, "ai": _capabilities(role, user["id"])}
 
 
 def _no_store(response: Response) -> Response:
