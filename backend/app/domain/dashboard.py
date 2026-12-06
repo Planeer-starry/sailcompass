@@ -9,6 +9,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 
 from . import catalog as domain_catalog
+from .entitlements import PRO_PLAN_ID, has_pro_entitlement
 from .opportunity import demo_opportunity_score
 from ..storage.repository import MAX_TASKS, PENDING_STATUS, RISKY_LEVELS
 
@@ -183,6 +184,16 @@ def build_overview(days: int, user_id: str, repo) -> dict:
             ) == PENDING_STATUS:
                 risks += 1
 
+    # M40：平均评分改用已完成任务的市场机会评分（1-5）均值；
+    # 无有效评分时为 None（前端显示 "—"），不编造。
+    scores = [
+        item["opportunity_score"]
+        for item in trend_tasks
+        if isinstance(item.get("opportunity_score"), int)
+        and 1 <= item["opportunity_score"] <= 5
+    ]
+    rating = round(sum(scores) / len(scores), 1) if scores else None
+
     points = _build_trend(trend_tasks, days)
     return {
         "demo": False,
@@ -190,7 +201,7 @@ def build_overview(days: int, user_id: str, repo) -> dict:
             "products": {"value": len(product_names), "change": None},
             "opportunities": {"value": opportunities, "change": None},
             "risks": {"value": risks, "change": None},
-            "rating": {"value": None, "change": None},
+            "rating": {"value": rating, "change": None},
         },
         "trend": {"label": TREND_LABEL, "unit": TREND_UNIT, "points": points},
     }
@@ -340,6 +351,7 @@ def _request_status(user_id: str | None, plan_id: str, repo) -> str | None:
 
 def build_plans(user_id: str | None, repo) -> dict:
     """内置套餐列表；request_status 用服务端记录恢复刷新后的待审 / 已通过状态。"""
+    current_plan = PRO_PLAN_ID if user_id and has_pro_entitlement(user_id, repo=repo) else CURRENT_PLAN_ID
     plans = []
     for plan in PLANS:
         plans.append({
@@ -348,10 +360,10 @@ def build_plans(user_id: str | None, repo) -> dict:
             "description": plan["description"],
             "price_label": plan["price_label"],
             "features": list(plan["features"]),
-            "can_request": plan["id"] != CURRENT_PLAN_ID,
+            "can_request": plan["id"] == PRO_PLAN_ID and current_plan != PRO_PLAN_ID,
             "request_status": _request_status(user_id, plan["id"], repo),
         })
-    return {"current_plan_id": CURRENT_PLAN_ID, "plans": plans}
+    return {"current_plan_id": current_plan, "plans": plans}
 
 
 def plan_exists(plan_id: str) -> bool:
