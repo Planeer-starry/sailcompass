@@ -113,7 +113,11 @@
           title="生成结果会显示在这里"
           desc="填写产品名后点「开始生成」。"
         />
-        <LoadingState v-else-if="genPhase === 'loading'" :text="generationProgress" />
+        <div v-else-if="genPhase === 'loading'" class="result-skeleton" role="status" :aria-label="generationProgress">
+          <div class="result-skeleton-grid">
+            <Skeleton v-for="index in 2" :key="index" width="100%" height="220px" rounded="12px" />
+          </div>
+        </div>
         <SuccessState v-else-if="!failedKinds.length && generatedCount" :text="`已生成 ${generatedCount} 张图片`" />
         <p v-if="batchStyle && generatedCount && genPhase === 'done'" class="market-result">
           {{ marketStyleLabel(batchStyle) }} · 已确认应用于 {{ localizedCount }} / {{ generatedCount }} 张
@@ -156,7 +160,7 @@
             desc="生成一次后，图片会写入图集并在这里显示。"
           />
           <LoadingState v-else-if="galleryPhase === 'loading'" text="读取图集…" />
-          <ErrorState v-else-if="galleryPhase === 'error'" :message="galleryError" @retry="loadGallery" />
+          <ErrorBanner v-else-if="galleryPhase === 'error'" :message="galleryError" :retry="() => loadGallery()" />
 
           <template v-else>
             <SuccessState :text="`图集共 ${images.length} 张`" />
@@ -265,6 +269,8 @@ import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { reportImagePrompt } from '@/data/reportImagePrompt'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
+import ErrorBanner from '@/components/common/ErrorBanner.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import { documentFileTypes, extractFile, imageFileTypes, isImageFile } from '@/api/endpoints/fileIntake'
 import { fileProduct } from '@/data/fileFields'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -277,6 +283,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { registerFormSubmit } from '@/composables/globalHotkeys'
 
 type GenPhase = 'idle' | 'loading' | 'done'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
@@ -530,6 +537,11 @@ async function onGenerate(): Promise<void> {
   failures.value = {}
   await runGeneration(params, jobs)
 }
+
+// Cmd/Ctrl + Enter 提交当前表单（生成图片）。
+onBeforeUnmount(registerFormSubmit(() => {
+  if (!reportLoading.value && !refLoading.value) void onGenerate()
+}))
 
 async function retryGeneration(): Promise<void> {
   if (!batch.value || genPhase.value === 'loading') return
@@ -895,6 +907,8 @@ onBeforeUnmount(() => {
 }
 
 .result-group { display: grid; gap: var(--sp-2); min-width: 0; }
+/* 生成中的图片占位骨架：列宽与真实结果网格一致，数据到达后直接切换 */
+.result-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); }
 .result-group h3 { display: flex; gap: var(--sp-2); align-items: baseline; margin: 0; color: var(--c-ink); font-size: var(--fs-body); }
 .result-group h3 small { color: var(--c-ink-2); font-weight: 400; }
 .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); }

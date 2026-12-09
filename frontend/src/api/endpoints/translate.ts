@@ -5,6 +5,8 @@ import type { MarketStyle, MarketStyleApplied } from '@/data/marketStyles'
 export interface TranslateResult {
   translation: string
   demo?: boolean
+  degraded?: boolean
+  note?: string
   localization?: MarketStyleApplied
 }
 

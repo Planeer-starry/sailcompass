@@ -55,19 +55,37 @@
             <a v-if="!session.isAdmin" href="#/settings/personal-api" class="control" @click="onNavigate">配置个人 API <AppIcon name="settings" /></a>
             <a v-if="session.hasLiveAI" href="#/" class="control primary" @click="onNavigate">返回首页使用 AI <AppIcon name="arrow" /></a>
           </section>
+          <section class="account-card bento-card" aria-labelledby="account-data-title">
+            <h2 id="account-data-title">报告数据</h2>
+            <p>下载本账号的商品资料、报告正文和风险状态。</p>
+            <div class="data-actions">
+              <button type="button" class="control" :disabled="exporting || session.busy" @click="exportReports">
+                <AppIcon name="download" /> {{ exporting ? '正在打包…' : '下载报告数据（JSON）' }}
+              </button>
+              <a href="#/products" class="control" @click="onNavigate">管理报告 <AppIcon name="arrow" /></a>
+            </div>
+            <p v-if="exportNotice" class="notice" role="status">{{ exportNotice }}</p>
+            <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
+          </section>
         </template>
+        <details class="account-card bento-card data-guide">
+          <summary>数据使用说明</summary>
+          <p>账号下的报告会保存商品资料、生成内容和合规处理状态，便于继续编辑和复核。</p>
+          <p>使用真实 AI 时，执行该功能所需的资料会提交给相应的模型服务。上传前请移除与任务无关的个人信息。</p>
+        </details>
       </div>
     </Transition>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
-import { AI_CAPABILITIES } from '@/api/endpoints/account'
+import { AI_CAPABILITIES, downloadMyReports } from '@/api/endpoints/account'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
+import { downloadBlob } from '@/utils/downloadBlob'
 
 const session = useSessionStore()
 const props = defineProps<{ drawer?: boolean }>()
@@ -88,9 +106,35 @@ const username = ref('')
 const password = ref('')
 const passwordVisible = ref(false)
 const error = ref('')
+const exporting = ref(false)
+const exportNotice = ref('')
+const exportError = ref('')
+let exportRequest: AbortController | undefined
 
 function onNavigate(event: MouseEvent): void {
   if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) emit('navigate')
+}
+
+async function exportReports(): Promise<void> {
+  if (!session.user || exporting.value || session.busy) return
+  const request = new AbortController()
+  exportRequest = request
+  exporting.value = true
+  exportNotice.value = ''
+  exportError.value = ''
+  try {
+    const { blob, filename } = await downloadMyReports(request.signal)
+    if (request.signal.aborted) return
+    downloadBlob(blob, filename)
+    exportNotice.value = '已开始下载报告数据。'
+  } catch {
+    if (!request.signal.aborted) exportError.value = '报告数据下载失败，请稍后重试。'
+  } finally {
+    if (exportRequest === request) {
+      exportRequest = undefined
+      exporting.value = false
+    }
+  }
 }
 
 async function signIn(): Promise<void> {
@@ -123,7 +167,19 @@ async function signOut(): Promise<void> {
   }
 }
 
-onBeforeUnmount(() => { password.value = '' })
+function clearExport(): void {
+  exportRequest?.abort()
+  exportRequest = undefined
+  exporting.value = false
+  exportNotice.value = ''
+  exportError.value = ''
+}
+
+watch(() => session.user?.id, clearExport, { flush: 'sync' })
+onBeforeUnmount(() => {
+  password.value = ''
+  clearExport()
+})
 </script>
 
 <style scoped>
@@ -147,6 +203,10 @@ label > input:not([type='checkbox']) { width: 100%; min-width: 0; padding: 0 var
 .capabilities { display: grid; padding: 0; list-style: none; }
 .capabilities li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
 .capabilities span.available { color: var(--c-green); background: var(--c-green-bg); }
+.data-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.data-guide > summary { color: var(--c-ink); font-weight: 650; cursor: pointer; }
+.data-guide > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-control); }
+.data-guide > p { color: var(--c-ink-2); }
 @media (prefers-reduced-motion: no-preference) {
   .account-layout-enter-active { transition: opacity 200ms var(--ease-arrive), transform 260ms var(--ease-arrive); }
   .account-layout-leave-active { transition: opacity 130ms var(--ease-leave), transform 130ms var(--ease-leave); }

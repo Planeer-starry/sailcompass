@@ -34,6 +34,7 @@ import { RouterLink } from 'vue-router'
 import { searchWorkspace, type SearchMatch } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { reportEntries } from '@/data/dashboard'
+import { registerOverlayClose, registerSearchToggle } from '@/composables/globalHotkeys'
 import { skillsLink } from '@/components/layout/navLinks'
 
 const shortcuts = [
@@ -149,9 +150,20 @@ function dismissOnOutsidePress(event: PointerEvent): void {
   if (event.target instanceof Node && !disclosure.value?.contains(event.target)) close()
 }
 
+// 快捷键桥接：Cmd/Ctrl + K 切换搜索、Esc 关闭栈顶浮层（全局层在 globalHotkeys.ts）。
+const unregisterHotkeyBridge = [
+  registerSearchToggle(toggleSearch),
+  registerOverlayClose(() => {
+    if (!open.value) return false
+    close(true)
+    return true
+  }),
+]
+
 onMounted(() => document.addEventListener('pointerdown', dismissOnOutsidePress, true))
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', dismissOnOutsidePress, true)
+  for (const unregister of unregisterHotkeyBridge) unregister()
   morph?.cancel()
 })
 

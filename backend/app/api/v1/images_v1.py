@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Request, Response, UploadFile
 
 from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
-from ...domain import market_styles
+from ...domain import degrade, market_styles, request_queue
 from ...observability import mask_secret
 from ...security import sniff_image_kind
 from ...storage import objects
@@ -261,6 +261,7 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
     # 三级参考命中则每张都带同一参考；空串且 count>1 时首图作第 2..N 张参考
     reference_image = _resolve_reference(repo, req, request)
     degraded = False
+    model_busy = False
     note = ""
     images = []
     created_keys = []
@@ -268,10 +269,19 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         first_ref = ""
         for index in range(count):
             item_ref = reference_image or (first_ref if index > 0 else "")
-            item = image_gen.generate_scene_image(
-                product, scene, description, kind, item_ref,
-                cfg=agent_cfg(cfg), market_style=style,
-            )
+            try:
+                item = image_gen.generate_scene_image(
+                    product, scene, description, kind, item_ref,
+                    cfg=agent_cfg(cfg), market_style=style,
+                )
+            except (request_queue.LLMQueueFull, request_queue.LLMQueueTimeout) as e:
+                if not images:
+                    raise ApiError(e.code, e.message, e.status) from e
+                model_busy = True
+                break
+            if isinstance(item, dict) and degrade.is_degradable_status(item.get("status_code")):
+                model_busy = True
+                break
             # 首图参考：第 1 张提取字节作后续参考；error dict / 提取失败降级纯文生图
             if not reference_image and index == 0 and count > 1:
                 data = image_gen.extract_reference_bytes(item) if isinstance(item, dict) else None
@@ -286,6 +296,8 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
     except RuntimeError as e:
         objects.cleanup_assets(created_keys)
         raise ApiError("VALIDATION_ERROR", str(e), 400) from e
+    except ApiError:
+        raise
     except Exception as e:
         objects.cleanup_assets(created_keys)
         raise ApiError(
@@ -294,12 +306,16 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         ) from e
 
     if not images:
+        if model_busy:
+            raise ApiError("MODEL_BUSY", "生图模型繁忙，请稍后重试", 503)
         # 全部失败：不新增任何图集记录，沿用现有错误码
         raise ApiError("IMAGE_GENERATE_FAILED", "生图失败：未能生成任何可用图片，请稍后重试", 400)
 
     response = {"images": images, "consistency_degraded": degraded}
     if degraded:
         response["note"] = note
+    if model_busy:
+        response["note"] = "模型繁忙，已保留本次成功生成的图片。"
     if style:
         # 真实模式每张都带同一风格指令（含部分成功），实际使用即返回
         response["localization"] = {"market": market, "market_style": style}

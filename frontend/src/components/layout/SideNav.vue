@@ -11,7 +11,7 @@
         }"
       ></span>
     </Transition>
-    <a class="rail-brand" href="#/" aria-label="出海罗盘首页">
+    <a class="rail-brand" href="#/" aria-label="SailCompass 出海罗盘首页">
       <BrandMark /><RevealText text="SailCompass" variant="wordmark" />
     </a>
     <ul class="nav-list">
@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
     overflow-y: auto;
     padding: 0 var(--sp-3) var(--sp-4);
     scrollbar-width: thin;
-    scrollbar-color: #a9cbe795 transparent;
+    scrollbar-color: var(--c-nav-scrollbar) transparent;
     color: var(--c-night-muted);
   }
 }
@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
   flex: none;
   margin-bottom: var(--sp-3);
   padding-inline: var(--sp-1);
-  color: #fff;
+  color: var(--c-white);
   font-size: clamp(13px, 1.25vw, 16px);
   font-weight: 750;
   text-decoration: none;
@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
   gap: var(--sp-2);
   padding: 6px var(--sp-3);
   border-radius: 13px;
-  color: #f2f7ff;
+  color: var(--c-nav-text);
   font-size: 13px;
   line-height: 18px;
   text-decoration: none;
@@ -200,8 +200,8 @@ onBeforeUnmount(() => {
 }
 
 .nav-link:hover {
-  background: #14396850;
-  color: #fff;
+  background: var(--c-nav-hover-wash);
+  color: var(--c-white);
 }
 
 .nav-link[data-rail-active] {
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
   margin-inline-end: calc(-1 * var(--sp-3));
   border-radius: 13px 0 0 13px;
   background: transparent;
-  color: #143f79;
+  color: var(--c-nav-ink);
   font-weight: 700;
 }
 
@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
   z-index: 0;
   inset: 0 auto auto 0;
   border-radius: 13px;
-  background: linear-gradient(90deg, #bde3ff, var(--workspace-edge));
+  background: linear-gradient(90deg, var(--c-nav-highlight), var(--workspace-edge));
   transform: translate3d(var(--rail-highlight-x), var(--rail-highlight-y), 0);
   pointer-events: none;
 }
@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
   background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--workspace-edge) 8px);
 }
 
-.more-tools { flex: none; border-top: 1px solid #91b9e55c; padding-top: var(--sp-1); }
+.more-tools { flex: none; border-top: 1px solid var(--c-nav-divider); padding-top: var(--sp-1); }
 .more-tools summary { list-style: none; }
 .more-tools summary::-webkit-details-marker { display: none; }
 .summary-arrow { margin-left: auto; }
@@ -263,12 +263,12 @@ onBeforeUnmount(() => {
 .more-tools .nav-list { padding-inline-start: var(--sp-2); }
 
 .rail-footer { flex: none; display: grid; gap: var(--sp-2); margin-top: auto; }
-.plan-link { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid #9ec6f182; border-radius: 13px; background: #173d6d55; color: #fff; text-decoration: none; }
+.plan-link { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid var(--c-nav-plan-line); border-radius: 13px; background: var(--c-nav-plan-wash); color: var(--c-white); text-decoration: none; }
 .plan-link span { font-weight: 700; }
 .plan-arrow { margin-inline-start: auto; }
-.plan-link:hover { background: #173d6dc4; }
-.plan-link[data-rail-active] { border-color: transparent; background: transparent; color: #143f79; }
-.sidenav:not([data-highlight-ready]) [data-rail-active] { background: linear-gradient(90deg, #bde3ff, var(--workspace-edge)); }
+.plan-link:hover { background: var(--c-nav-plan-hover); }
+.plan-link[data-rail-active] { border-color: transparent; background: transparent; color: var(--c-nav-ink); }
+.sidenav:not([data-highlight-ready]) [data-rail-active] { background: linear-gradient(90deg, var(--c-nav-highlight), var(--workspace-edge)); }
 
 .rail-brand:focus-visible,
 .nav-link:focus-visible,

@@ -8,7 +8,8 @@
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
-      <AccountDrawerTrigger class="account-link action-icon nav-underlined" :aria-label="user ? `账号设置，${user.username}` : '登录账号'">
+      <AccountDrawerTrigger class="account-link action-icon nav-underlined"
+        :aria-label="user ? `${user.role === 'admin' ? '管理员' : ''}账号设置，${user.username}` : '登录账号'">
         <span class="account-icon"><AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" /></span>
         <span class="nav-underline">{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
       </AccountDrawerTrigger>
@@ -39,10 +40,10 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   gap: var(--sp-3);
   height: var(--topbar-h);
   padding: 0 var(--workspace-gutter);
-  background: #edf6ffed;
+  background: var(--c-sky-veil);
   backdrop-filter: blur(16px);
   border-radius: inherit;
-  border-bottom: 1px solid #f9fcff;
+  border-bottom: 1px solid var(--c-foam);
 }
 
 .brand {
@@ -64,8 +65,8 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
 @media (min-width: 1024px) {
   .topbar {
     border-radius: var(--join-radius) calc(var(--frame-radius) - 1px) 0 0;
-    background: linear-gradient(90deg, var(--workspace-edge), transparent 48px), #edf6ffed;
-    border-bottom-color: #f8fbff9e;
+    background: linear-gradient(90deg, var(--workspace-edge), transparent 48px), var(--c-sky-veil);
+    border-bottom-color: var(--c-card-line);
   }
   .brand { display: none; }
 }
@@ -105,7 +106,7 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   text-decoration: none;
   white-space: nowrap;
 }
-.account-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #edf7ff; border-radius: 50%; background: linear-gradient(145deg, #d4eaff, #abcffa); color: var(--c-primary); }
+.account-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--c-avatar-line); border-radius: 50%; background: linear-gradient(145deg, var(--c-press), var(--c-avatar-deep)); color: var(--c-primary); }
 .account-link:hover { background: var(--c-selected); }
 .account-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
@@ -116,6 +117,9 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   }
 
   .account-link { padding-inline: 7px; }
+
+  /* M41 B3：brand 文字隐藏后仅剩 28px 图标，补内边距使点击区达到 44×44（WCAG 触控目标） */
+  .brand { padding-inline: var(--sp-2); }
 }
 
 @media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {

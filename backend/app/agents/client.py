@@ -9,13 +9,15 @@ import anyio
 from openai import AsyncOpenAI, BadRequestError, OpenAI
 
 from ..config import APP_DIR
-from ..domain import catalog
+from ..domain import catalog, request_queue
 from ..domain.usage import call_usage
 from ..observability.logging import mask_secret
 from ..observability.metrics import observe_llm
 from ..storage.llm_trace import get_llm_context, get_llm_preview
 from ..storage.repository import record_llm_call
+from . import cache
 from .personal_transport import personal_http_options
+from .pii_redact import mask_messages
 
 # 提示词目录：backend/app/agents/prompts/
 PROMPT_DIR = APP_DIR / "agents" / "prompts"
@@ -112,6 +114,27 @@ def call_llm_messages(messages: list, temperature: float = 0.3, cfg=None) -> str
     model = (cfg or {}).get("text_model") or os.getenv("MODEL")
     if not model:
         raise RuntimeError("缺少 MODEL，请检查 .env 文件")
+    messages = mask_messages(messages)
+    task_id, _ = get_llm_context()
+    key = cache.request_key(
+        task_id,
+        (cfg or {}).get("base_url") or os.getenv("API_BASE_URL"),
+        model,
+        (cfg or {}).get("api_key") or os.getenv("API_KEY"),
+        messages,
+        temperature,
+    )
+    cached = cache.lookup(key)
+    if cached is not None:
+        return cached
+
+    with request_queue.llm_slot():
+        text = _call_text(messages, temperature, cfg, model)
+    cache.store(key, text)
+    return text
+
+
+def _call_text(messages: list, temperature: float, cfg, model: str) -> str:
     provider = _provider_host(cfg)
     started = time.monotonic()
     resp = None
@@ -159,6 +182,13 @@ async def _open_text_stream(client, options, **request):
 
 async def stream_llm_messages(messages: list, temperature: float = 0.3, cfg=None):
     """Yield upstream text deltas and record one call, including cancelled streams."""
+    async with request_queue.async_llm_slot():
+        async with aclosing(_stream_text(mask_messages(messages), temperature, cfg)) as output:
+            async for text in output:
+                yield text
+
+
+async def _stream_text(messages: list, temperature: float, cfg):
     model = (cfg or {}).get("text_model") or os.getenv("MODEL")
     if not model:
         raise RuntimeError("缺少 MODEL，请检查 .env 文件")

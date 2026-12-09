@@ -92,10 +92,12 @@
             <button v-for="item in statusFilters" :key="item.value" type="button" :aria-pressed="filter === item.value" @click="filter = item.value">{{ item.label }}</button>
           </div>
         </header>
-        <p v-if="tasksLoading" role="status">正在读取报告…</p>
-        <div v-else-if="tasksError" class="empty-state" role="status">
-          <p>暂时无法读取报告。</p><button class="button" type="button" @click="loadTasks">重试</button>
-        </div>
+        <template v-if="tasksLoading">
+          <div class="task-skeleton" role="status" aria-label="正在读取报告">
+            <Skeleton v-for="index in 4" :key="index" width="100%" height="52px" rounded="11px" />
+          </div>
+        </template>
+        <ErrorBanner v-else-if="tasksError" message="暂时无法读取报告。" :retry="loadTasks" />
         <GenerationPrompt v-else-if="taskData && !tasks.length" message="还没有报告，生成后可在这里查看。"
           :action="page.action" :to="workbenchTarget" />
         <div v-else-if="!visibleTasks.length" class="empty-state">
@@ -119,8 +121,14 @@
 
       <section v-if="section === 'listing'" class="panel listing-preview bento-card" aria-labelledby="hub-preview">
         <header class="panel-head"><h2 id="hub-preview"><AppIcon name="edit" /> 上架文案预览</h2><span v-if="detail?.demo" class="tag">演示报告</span></header>
-        <p v-if="detailLoading" role="status">正在读取文案…</p>
-        <p v-else-if="detailError" role="status">暂时无法预览。可打开报告重试。</p>
+        <template v-if="detailLoading">
+          <div class="preview-skeleton" role="status" aria-label="正在读取文案">
+            <Skeleton width="38%" height="17px" />
+            <Skeleton :count="3" width="100%" height="14px" />
+            <Skeleton width="70%" height="14px" />
+          </div>
+        </template>
+        <ErrorBanner v-else-if="detailError" message="暂时无法预览文案，可打开报告重试。" />
         <div v-else-if="detail?.sections.listing?.trim()" class="copy-content"><MarkdownView :content="detail.sections.listing" /></div>
         <p v-else class="empty bento-inset">{{ activeTask ? '这份报告尚无可预览的上架文案。' : '选择一份报告预览上架文案。' }}</p>
       </section>
@@ -163,7 +171,9 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import FileDrop from '@/components/common/FileDrop.vue'
+import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
 import TrendDateSlider from '@/components/dashboard/TrendDateSlider.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'

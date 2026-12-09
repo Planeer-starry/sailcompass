@@ -210,3 +210,20 @@ def admin_usage_v1(
         )
     except admin_usage.RangeValidationError as exc:
         raise ApiError("VALIDATION_ERROR", exc.message, 400, {"field": exc.field}) from exc
+
+@router.get("/api/v1/admin/cache/stats")
+def admin_cache_stats_v1(request: Request, response: Response):
+    """M44：模型缓存与降级统计（仅管理员）。
+
+    条目和计数均为当前进程口径。
+    """
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    return admin_cache_stats_payload()
+
+
+def admin_cache_stats_payload() -> dict:
+    """统计负载与 agents.cache 解耦导入点（便于测试桩替换）。"""
+    from ...agents import cache as llm_cache
+
+    return llm_cache.cache_stats()

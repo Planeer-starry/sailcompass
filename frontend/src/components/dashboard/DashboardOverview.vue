@@ -1,8 +1,8 @@
 <template>
   <section class="overview" aria-label="运营概览">
-    <header v-if="canShowExample || view?.demo || refreshing" class="overview-heading">
+    <header class="overview-heading">
       <button class="action-button action-button--primary overview-refresh" type="button"
-        :aria-disabled="refreshing || undefined" @click="refresh">
+        :aria-disabled="loading || refreshing || undefined" @click="refresh">
         <AppIcon name="refresh" />
         <span>{{ refreshing ? '正在刷新…' : '刷新实际数据' }}</span>
       </button>
@@ -12,16 +12,29 @@
       </button>
       <span v-if="view?.demo" class="tag">示例数据</span>
     </header>
-    <ul class="metrics">
-      <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
-        <RouterLink class="metric-card bento-card action-card" :to="item.to">
-          <span class="metric-icon"><AppIcon :name="item.icon" /></span>
-          <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
-            <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
+    <ul class="metrics" :aria-busy="dataLoading || undefined">
+      <template v-if="dataLoading">
+        <li v-for="index in 4" :key="'metric-skeleton-' + index">
+          <div class="metric-card bento-card metric-skeleton">
+            <Skeleton class="metric-icon-skeleton" width="44px" height="44px" rounded="50%" />
+            <div class="metric-skeleton-lines">
+              <Skeleton width="52%" height="13px" />
+              <Skeleton width="34%" height="26px" rounded="6px" />
+            </div>
           </div>
-          <AppIcon class="metric-arrow" name="chevron" />
-        </RouterLink>
-      </li>
+        </li>
+      </template>
+      <template v-else>
+        <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
+          <RouterLink class="metric-card bento-card action-card" :to="item.to">
+            <span class="metric-icon"><AppIcon :name="item.icon" /></span>
+            <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
+              <small v-if="view?.metrics?.[item.key]?.change != null" :data-tone="changeTone(view.metrics[item.key].change!, item.key)">{{ metricChange(view.metrics[item.key].change!, item.key) }}</small>
+            </div>
+            <AppIcon class="metric-arrow" name="chevron" />
+          </RouterLink>
+        </li>
+      </template>
     </ul>
     <div class="overview-grid">
       <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
@@ -34,7 +47,8 @@
             </button>
           </div>
         </header>
-        <TrendChart v-bind="view?.trend" :status="example ? '' : status"
+        <Skeleton v-if="dataLoading" class="trend-skeleton" height="176px" rounded="12px" />
+        <TrendChart v-else v-bind="view?.trend" :status="example ? '' : status"
           :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'">
           <template v-if="view && !view.demo && !loading && !error" #empty>
             <GenerationPrompt message="市场机会指数来自已完成并评分的报告。" action="去分析市场"
@@ -68,6 +82,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import type { DashboardOverview, MetricKey, TrendDays } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import { ASK_QUESTION_LIMIT } from '@/composables/useAskConversation'
 import { useMarketTrend } from '@/composables/useMarketTrend'
 import ActivityFeed from './ActivityFeed.vue'
@@ -92,6 +107,8 @@ const questions = [
 ]
 const { overview, status, loading, error, load } = useMarketTrend(days)
 const canShowExample = computed(() => !loading.value && !overview.value && !example.value)
+// 首次无数据加载时显示骨架；已有数据时刷新不替换为骨架（避免闪烁）。
+const dataLoading = computed(() => loading.value && !overview.value && !example.value)
 watch(days, () => { if (!example.value) void load() }, { immediate: true })
 const number = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 })
 const exampleDates = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai' })
@@ -138,7 +155,7 @@ function selectRange(range: TrendDays): void {
 }
 
 async function refresh(): Promise<void> {
-  if (refreshing.value) return
+  if (loading.value || refreshing.value) return
   refreshing.value = true
   example.value = false
   await load()

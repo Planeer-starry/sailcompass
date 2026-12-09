@@ -69,7 +69,9 @@
 
         <fieldset class="field lang-field">
           <legend class="label">目标语言（最多 {{ MAX_LANGS }} 种，已选 {{ selected.length }}/{{ MAX_LANGS }}）</legend>
-          <LoadingState v-if="catalog.loading && !catalog.languages.length" text="语言加载中…" />
+          <div v-if="catalog.loading && !catalog.languages.length" class="catalog-skeleton" role="status" aria-label="语言列表加载中">
+            <Skeleton :count="6" width="96px" height="40px" rounded="999px" />
+          </div>
           <ErrorState
             v-else-if="catalog.error && !catalog.languages.length"
             message="语言列表加载失败"
@@ -89,7 +91,11 @@
         <h2 class="panel-title">译文</h2>
 
         <EmptyState v-if="phase === 'idle'" title="译文会显示在这里" />
-        <LoadingState v-else-if="phase === 'loading'" text="翻译中…" />
+        <div v-else-if="phase === 'loading'" class="result-skeleton" role="status" aria-label="翻译中">
+          <Skeleton width="34%" height="30px" rounded="999px" />
+          <Skeleton :count="4" width="100%" height="14px" />
+          <Skeleton width="72%" height="14px" />
+        </div>
         <ErrorState v-else-if="phase === 'error'" :message="error" @retry="onSubmit" />
 
         <template v-else>
@@ -97,7 +103,7 @@
           <p v-if="requestedStyle" class="hint">{{ marketStyleLabel(requestedStyle) }} ·
             {{ result && !result.demo && matchesMarketStyle(requestedStyle, result.localization) ? '已应用' : '服务未确认应用所选风格' }}</p>
           <p v-if="result?.demo" class="demo-note">
-            演示模式：仅生成术语与占位结构，配置文本模型后输出完整译文。
+            {{ result.degraded ? '模型繁忙，以下是演示内容。请稍后重试以获取完整译文。' : '演示模式：仅生成术语与占位结构，配置文本模型后输出完整译文。' }}
           </p>
 
           <template v-if="sections.length">
@@ -124,7 +130,6 @@
                   <button type="button" class="ghost-btn" @click="copyText(result?.translation ?? '')">复制全文</button>
                 </div>
               </div>
-              <p v-if="copyHint" class="copy-hint" role="status">{{ copyHint }}</p>
 
               <div class="md" v-html="renderMarkdown(currentSection.body)"></div>
 
@@ -144,7 +149,7 @@
 
 <script setup lang="ts">
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { MAX_TRANSLATION_SOURCE } from '@/api/endpoints/photoIntake'
@@ -158,11 +163,14 @@ import FieldSelect from '@/components/common/FieldSelect.vue'
 import MarketStyleField from '@/components/common/MarketStyleField.vue'
 import { marketStyles, marketStyleLabel, matchesMarketStyle, type MarketStyle, type MarketStyleApplied } from '@/data/marketStyles'
 import ErrorState from '@/components/common/ErrorState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import { fillReportBlanks, reportCatalogValue, reportLanguages } from '@/data/reportAutofill'
+import { messageFor } from '@/data/errorMessages'
 import { parseTranslationSections, type TranslationSection } from '@/data/translationSections'
 import LanguageChips from '@/components/common/LanguageChips.vue'
+import { registerFormSubmit } from '@/composables/globalHotkeys'
+import { useToast } from '@/composables/useToast'
 import SuccessState from '@/components/common/SuccessState.vue'
 import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
@@ -206,7 +214,7 @@ const result = ref<TranslateResult | null>(null)
 const requestedStyle = ref<MarketStyleApplied>()
 const requested = ref<string[]>([])
 const selectedLang = ref('')
-const copyHint = ref('')
+const toast = useToast()
 
 const sections = computed<TranslationSection[]>(() => {
   const markdown = result.value?.translation ?? ''
@@ -250,7 +258,7 @@ function toggleLang(lang: string): void {
 
 function selectLang(lang: string): void {
   selectedLang.value = lang
-  copyHint.value = ''
+
 }
 
 function reloadCatalog(): void {
@@ -302,10 +310,11 @@ function applyReport(task: Task): boolean {
 
 async function copyText(value: string): Promise<void> {
   if (!value.trim()) {
-    copyHint.value = '没有可复制的内容'
+    toast.info('没有可复制的内容')
     return
   }
-  copyHint.value = (await writeClipboard(value)) ? '已复制到剪贴板' : '复制失败，请手动选择文本复制'
+  if (await writeClipboard(value)) toast.success('已复制到剪贴板')
+  else toast.error('复制失败，请手动选择文本复制')
 }
 
 async function writeClipboard(value: string): Promise<boolean> {
@@ -335,7 +344,7 @@ async function writeClipboard(value: string): Promise<boolean> {
 
 async function onSubmit(): Promise<void> {
   if (phase.value === 'loading') return
-  copyHint.value = ''
+
   error.value = ''
   if (!text.value.trim()) {
     phase.value = 'error'
@@ -380,8 +389,14 @@ async function onSubmit(): Promise<void> {
   } catch (err) {
     phase.value = 'error'
     error.value = err instanceof Error ? err.message : String(err)
+    toast.error(messageFor(err))
   }
 }
+
+// Cmd/Ctrl + Enter 提交当前表单。
+onBeforeUnmount(registerFormSubmit(() => {
+  if (phase.value !== 'loading') void onSubmit()
+}))
 
 onMounted(() => {
   void catalog.load()
@@ -396,6 +411,10 @@ onMounted(() => {
   line-height: var(--lh-body);
   overflow-wrap: anywhere;
 }
+
+/* 加载骨架：与真实结果区布局接近，数据到达后直接切换避免闪烁 */
+.catalog-skeleton { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.result-skeleton { display: grid; gap: var(--sp-3); min-width: 0; }
 
 .panel {
   display: flex;
@@ -571,12 +590,6 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.copy-hint {
-  margin: 0;
-  color: var(--c-green);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
 
 .md,
 .zh-block .md {

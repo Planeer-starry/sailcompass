@@ -185,16 +185,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import { documentFileTypes } from '@/api/endpoints/fileIntake'
 import ModeIndicator from '@/components/common/ModeIndicator.vue'
-import MarkdownView from '@/components/report/MarkdownView.vue'
 import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composables/useAskConversation'
 import { navGroups } from './navLinks'
 
+const MarkdownView = defineAsyncComponent(() => import('@/components/report/MarkdownView.vue'))
 const shortcuts = navGroups[2].links.filter((link) => link.to === '/help' || link.to === '/about')
 type ShortcutRoute = (typeof shortcuts)[number]['to']
 type DockPosition = { x: number; y: number }

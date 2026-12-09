@@ -6,10 +6,11 @@ M38：可选 market / market_style（benefit/evidence/usage/lifestyle）分市�
 """
 from fastapi import APIRouter, Request
 
+from ...agents import cache as llm_cache
 from ...agents import llm_config, translate_text
 from ...agents.market_copy import is_listing_doc
 from ...demo import translate as demo_translate
-from ...domain import market_styles
+from ...domain import degrade, market_styles
 from ...observability import mask_secret
 from ._deps import agent_cfg, force_demo
 from .errors import ApiError
@@ -27,6 +28,9 @@ _TRANSLATE_RESPONSE_SCHEMA = {
         "properties": {
             "translation": {"type": "string"},
             "demo": {"type": "boolean"},
+            "degraded": {"type": "boolean",
+                         "description": "M44：模型繁忙（429/503/超时）本次请求降级为演示结果"},
+            "note": {"type": "string", "description": "降级说明（degraded=true 时返回）"},
             "localization": {
                 "type": "object",
                 "description": "仅在实际使用对应风格指令时返回",
@@ -87,6 +91,16 @@ def translate_v1(req: TranslateRequest, request: Request):
             market_style=style, cfg=agent_cfg(cfg),
         )
     except Exception as error:
+        if degrade.is_degradable_error(error):
+            llm_cache.record_degraded()
+            return {
+                "translation": demo_translate.generate_demo_translation(
+                    text, req.doc_type, languages, terms, market, platform
+                ),
+                "demo": True,
+                "degraded": True,
+                "note": degrade.DEGRADE_NOTE,
+            }
         raise ApiError("TRANSLATE_FAILED", f"翻译失败：{_safe_message(error, cfg.get('api_key') or '')}", 500)
     response = {"translation": result}
     if style_applied:

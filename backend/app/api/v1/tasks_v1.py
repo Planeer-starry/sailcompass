@@ -9,8 +9,9 @@ import time
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
+from ... import auth
 from ...agents import llm_config
 
 from ...domain.compliance import compliance_markdown
@@ -27,7 +28,7 @@ from ...domain.usage import summarize_usage
 from ...exporters import docx as docx_exporter
 from ...exporters import markdown as markdown_exporter
 from ...exporters import pdf as pdf_exporter
-from ...storage.repository import PENDING_STATUS, RISKY_LEVELS, get_repository
+from ...storage.repository import MAX_TASKS, PENDING_STATUS, RISKY_LEVELS, get_repository
 from ._deps import agent_cfg, force_demo
 from ._access import owner_key, owner_scope, require_task, viewer
 from .errors import ApiError
@@ -160,11 +161,34 @@ def list_tasks_v1(request: Request, limit: int = 10):
     return {"tasks": get_repository().list_tasks(limit, owner_id=owner_scope(request))}
 
 
-@router.get("/api/v1/tasks/{task_id}", response_model=TaskDetailOut)
-def get_task_v1(task_id: str, request: Request):
-    """任务详情超集：product 空段占位 + 四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
+@router.get("/api/v1/tasks/export-mine", response_class=JSONResponse)
+def export_my_reports(request: Request):
+    """下载当前登录账号的报告资料、正文与风险状态（JSON）。"""
+    viewer(request)
+    owner_id = auth.current_user_id(request)
+    if not owner_id:
+        raise ApiError("UNAUTHORIZED", "请先登录后再导出报告数据", 401)
+
     repo = get_repository()
-    task = require_task(request, task_id)
+    reports = []
+    for entry in repo.list_tasks(MAX_TASKS, owner_id=owner_id):
+        task_id = entry["id"]
+        task = repo.get_task(task_id)
+        if task is None or task.get("owner_id") != owner_id:
+            continue
+        detail = _task_detail(repo, task_id, task)
+        detail.pop("error", None)
+        reports.append(detail)
+    return JSONResponse(
+        {"version": 1, "exported_at": time.time(), "task_count": len(reports), "tasks": reports},
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": "attachment; filename=sailcompass-reports.json",
+        },
+    )
+
+
+def _task_detail(repo, task_id: str, task: dict) -> dict:
     result = task.get("result") or {}
     if int(task.get("workflow_version", 1)) == 2:
         # M28：v2 详情只出四段不含 quality；review 为 current 且 checks 非空时
@@ -190,26 +214,32 @@ def get_task_v1(task_id: str, request: Request):
             "quality": result.get("quality", ""),
         }
     return {
-        "task": {
-            "id": task_id,
-            "status": task["status"],
-            "stage": task["stage"],
-            "progress": task["progress"],
-            "error": task["error"],
-            "created": task["created"],
-            "info": task["info"],
-            "opportunity_score": task.get("opportunity_score"),
-            "opportunity_recommendation": task.get("opportunity_recommendation", ""),
-            "sections": sections,
-            "needs_review": list(task.get("needs_review") or []),
-            "compliance_rows": repo.get_compliance_rows(task_id),
-            "demo": bool(result.get("demo", False)),
-            "demo_notice": result.get("demo_notice", ""),
-            "workflow_version": int(task.get("workflow_version", 1)),
-            # M27：合规核验状态（v2 任务为结构 dict 或 pending 默认，v1 任务为 None）
-            "compliance_review": task.get("compliance_review"),
-        }
+        "id": task_id,
+        "status": task["status"],
+        "stage": task["stage"],
+        "progress": task["progress"],
+        "error": task["error"],
+        "created": task["created"],
+        "info": task["info"],
+        "opportunity_score": task.get("opportunity_score"),
+        "opportunity_recommendation": task.get("opportunity_recommendation", ""),
+        "sections": sections,
+        "needs_review": list(task.get("needs_review") or []),
+        "compliance_rows": repo.get_compliance_rows(task_id),
+        "demo": bool(result.get("demo", False)),
+        "demo_notice": result.get("demo_notice", ""),
+        "workflow_version": int(task.get("workflow_version", 1)),
+        # M27：合规核验状态（v2 任务为结构 dict 或 pending 默认，v1 任务为 None）
+        "compliance_review": task.get("compliance_review"),
     }
+
+
+@router.get("/api/v1/tasks/{task_id}", response_model=TaskDetailOut)
+def get_task_v1(task_id: str, request: Request):
+    """任务详情超集：product 空段占位 + 四段文本 + 合规 Markdown + 含 row_key 的合规行。"""
+    repo = get_repository()
+    task = require_task(request, task_id)
+    return {"task": _task_detail(repo, task_id, task)}
 
 
 def _trace_call(row: dict) -> dict:

@@ -40,8 +40,13 @@
         </button>
         <button type="button" class="action-button" :disabled="!!pending" @click="refresh">重新载入</button>
       </section>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <p v-if="notice" class="muted" role="status">{{ notice }}</p>
+      <template v-if="pending === 'load' && !records.length">
+        <div class="inventory-skeleton" role="status" aria-label="正在载入仓库数据">
+          <Skeleton :count="4" width="100%" height="58px" rounded="11px" />
+        </div>
+      </template>
+      <ErrorBanner v-if="error" :message="error" :retry="refresh" />
+
 
       <details v-if="records.length" class="bento-card inventory-overview">
         <summary>
@@ -161,7 +166,7 @@
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ApiError } from '@/api/client'
+
 import type { ForecastDays } from '@/api/endpoints/forecast'
 import { extractFile, tableFileTypes } from '@/api/endpoints/fileIntake'
 import {
@@ -169,14 +174,18 @@ import {
   type DailySale, type WarehouseAssessment, type WarehouseRecord, type WarehouseStock,
 } from '@/api/endpoints/warehouse'
 import AppIcon from '@/components/common/AppIcon.vue'
+import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import FieldDate from '@/components/common/FieldDate.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import WarehouseDemo from '@/components/warehouse/WarehouseDemo.vue'
+import { messageFor } from '@/data/errorMessages'
 import { importedSalesText, warehouseFile } from '@/data/warehouseFile'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import { useSessionStore } from '@/stores/session'
+import { useToast } from '@/composables/useToast'
 
 const session = useSessionStore()
 const route = useRoute()
@@ -192,7 +201,7 @@ const horizon = ref<ForecastDays>(30)
 const useAi = ref(false)
 const pending = ref('')
 const error = ref('')
-const notice = ref('')
+const toast = useToast()
 const stagedImport = ref<ReturnType<typeof warehouseFile>>()
 const importRow = ref(0)
 const importedSales = ref(false)
@@ -247,7 +256,7 @@ function selectDraft(id: string) {
   resetSales()
   assessment.value = undefined
   error.value = ''
-  notice.value = ''
+
 }
 
 function resetSales() {
@@ -307,11 +316,10 @@ async function readWarehouseFile(file: File, signal: AbortSignal) {
 function applyStagedRow() {
   if (!stagedImport.value) return
   try {
-    notice.value = applyWarehouseFile(stagedImport.value, importRow.value)
+    toast.success(applyWarehouseFile(stagedImport.value, importRow.value))
     stagedImport.value = undefined
-    error.value = ''
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '无法填入库存表。'
+    toast.error(messageFor(cause, '无法填入库存表。'))
   }
 }
 
@@ -327,12 +335,15 @@ async function run(name: string, action: (signal: AbortSignal) => Promise<() => 
   request = active
   pending.value = name
   error.value = ''
-  notice.value = ''
   try {
     const apply = await action(active.signal)
     if (request === active) apply()
   } catch (cause) {
-    if (request === active) error.value = cause instanceof ApiError || cause instanceof Error ? cause.message : '操作失败，请重试。'
+    if (request === active) {
+      // 列表加载失败属于区域级错误（横条 + 重试）；其余操作失败走操作级 Toast。
+      if (name === 'load') error.value = messageFor(cause, '操作失败，请重试。')
+      else toast.error(messageFor(cause, '操作失败，请重试。'))
+    }
   } finally {
     if (request === active) {
       request = undefined
@@ -368,8 +379,8 @@ function persist() {
         horizon.value = period
         importedSales.value = true
       }
-      notice.value = row?.forecast && !saved.forecast && !stagedSales
-        ? '已保存。商品范围已变化，请重新录入对应销量。' : '库存与税费已保存。'
+      toast.success(row?.forecast && !saved.forecast && !stagedSales
+        ? '已保存。商品范围已变化，请重新录入对应销量。' : '库存与税费已保存。')
     }
   })
 }
@@ -390,7 +401,7 @@ function generate() {
   if (!row || dirty.value) return
   return run('forecast', async (signal) => {
     const saved = await forecastWarehouse(row, horizon.value, readSales(), signal)
-    return () => { setRecord(saved); notice.value = '已保存销量预测，仓库风险 Agent 可以读取。' }
+    return () => { setRecord(saved); toast.success('已保存销量预测，仓库风险 Agent 可以读取。') }
   })
 }
 

@@ -69,7 +69,11 @@
               {{ label }} · AI 推测，请确认
             </span>
           </div>
-          <ProductForm v-model="info" :submitting="submitting" @submit="onSubmit" @clear="detachDraft">
+          <div v-if="checkingDraftScope" class="form-skeleton" role="status" aria-label="正在读取草稿">
+            <Skeleton :count="4" width="100%" height="44px" rounded="11px" />
+            <Skeleton width="38%" height="44px" rounded="999px" />
+          </div>
+          <ProductForm v-show="!checkingDraftScope" v-model="info" :submitting="submitting" @submit="onSubmit" @clear="detachDraft">
             <template #actions-extra>
               <button class="example-button" type="button" :disabled="!canSaveDraft || submitting" @click="saveManually">
                 <AppIcon name="draft" /> 保存草稿
@@ -80,7 +84,7 @@
           <p v-else-if="draftNotice" class="desc" role="status">{{ draftNotice }}</p>
           <p v-else-if="checkingDraftScope" class="desc" role="status">正在确认草稿归属…</p>
           <p v-else class="desc">编辑内容会自动保存到当前浏览器的草稿箱。</p>
-          <p v-if="error" class="submit-error" role="alert">{{ error }}</p>
+
         </section>
       </div>
 
@@ -110,20 +114,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError } from '@/api/client'
+
 import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 import ProductForm from '@/components/workbench/ProductForm.vue'
 import CompetitorLinkImport from '@/components/workbench/CompetitorLinkImport.vue'
 import { FILL_ENTRIES, type FillMode } from '@/components/workbench/fillEntries'
+import { registerFormSubmit } from '@/composables/globalHotkeys'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
+import { useToast } from '@/composables/useToast'
 import { fillReportBlanks, reportCatalogValue, reportLanguages, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
+import { messageFor } from '@/data/errorMessages'
 import { readProductAttachment } from '@/data/productAttachment'
 import type { ImportPatch } from '@/data/competitorProducts'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
@@ -178,7 +186,7 @@ watch([() => props.initialCategory, () => catalog.categories], ([category, avail
   }
 }, { immediate: true })
 const submitting = ref(false)
-const error = ref('')
+const toast = useToast()
 const exampleNotice = ref('')
 const productReady = computed(() => Boolean(info.value.product.trim()))
 const canSaveDraft = computed(() => Boolean(draftScope.value && hasDraftContent(info.value)))
@@ -393,7 +401,7 @@ function onPhotoApply(fields: Partial<TaskInfo>, aiFields: FillField[]): void {
 
 async function onSubmit(values: TaskInfo): Promise<void> {
   if (submitting.value) return
-  error.value = ''
+
   submitting.value = true
   persistDraft()
   const submittedContent = JSON.stringify(snapshotDraft())
@@ -423,11 +431,21 @@ async function onSubmit(values: TaskInfo): Promise<void> {
     const section = reportSection(props.initialSection)
     await router.push(section ? { name: 'ReportSection', params: { taskId: task.id, section } } : `/report/${task.id}`)
   } catch (err) {
-    error.value = err instanceof ApiError ? err.message : '生成失败，请稍后重试'
+    toast.error(messageFor(err, '生成失败，请稍后重试'))
   } finally {
     submitting.value = false
   }
 }
+
+// Cmd/Ctrl + Enter 提交当前表单：草稿归属确认完成后才允许提交。
+onBeforeUnmount(registerFormSubmit(() => {
+  if (checkingDraftScope.value) return
+  if (!productReady.value) {
+    toast.info('请先填写产品名称，再生成报告。')
+    return
+  }
+  if (!submitting.value) void onSubmit(info.value)
+}))
 
 /**
  * 合并一次性预填并标记推测字段。调用方可要求先审阅资料再生成。

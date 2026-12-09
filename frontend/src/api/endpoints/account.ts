@@ -1,4 +1,4 @@
-import { del, get, post } from '@/api/client'
+import { del, get, post, requestBlob, type BlobResult } from '@/api/client'
 
 export const AI_CAPABILITIES = [
   { key: 'text', label: '文本 AI', description: '报告、问答与翻译' },
@@ -32,4 +32,8 @@ export function loginAccount(username: string, password: string): Promise<Accoun
 
 export function logoutAccount(): Promise<void> {
   return del(sessionPath)
+}
+
+export function downloadMyReports(signal: AbortSignal): Promise<BlobResult> {
+  return requestBlob('/api/v1/tasks/export-mine', { signal })
 }

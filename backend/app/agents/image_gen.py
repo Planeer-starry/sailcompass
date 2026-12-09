@@ -12,7 +12,7 @@ import uuid
 from openai import OpenAI
 
 from ..config import FRONTEND_DIR
-from ..domain import market_styles
+from ..domain import degrade, market_styles, request_queue
 from ..security_net import safe_download_image
 from .personal_transport import personal_http_options
 from .prompts.image_templates import IMAGE_TEMPLATES
@@ -241,17 +241,28 @@ def generate_scene_image(product: str, scene: str, description: str = "", image_
         "size": size,
     }
     reference_bytes = _decode_reference(reference_image)
-    try:
-        data = _call_images_api(body, cfg=cfg, reference_bytes=reference_bytes)
-    except Exception as raw_err:
-        if size != "1024x1024":
-            logger.warning("长图尺寸失败（%s），降级 1024x1024 重试", raw_err)
-            body["size"] = "1024x1024"
-            try:
-                data = _call_images_api(body, cfg=cfg, reference_bytes=reference_bytes)
-            except Exception as second_err:
-                return {"error": f"生图失败：{second_err}"}
-        else:
-            return {"error": f"生图失败：{raw_err}"}
+    # M44：生图也是模型调用，纳入并发保护（超过 LLM_MAX_CONCURRENT 时 FIFO 排队）
+    with request_queue.llm_slot(source="image"):
+        try:
+            data = _call_images_api(body, cfg=cfg, reference_bytes=reference_bytes)
+        except Exception as raw_err:
+            if size != "1024x1024":
+                logger.warning("长图尺寸失败（%s），降级 1024x1024 重试", raw_err)
+                body["size"] = "1024x1024"
+                try:
+                    data = _call_images_api(body, cfg=cfg, reference_bytes=reference_bytes)
+                except Exception as second_err:
+                    return _error_result(second_err)
+            else:
+                return _error_result(raw_err)
     logger.info("生图接口原始响应（截断）：%s", str(data)[:800])
     return _normalize_image_response(data)
+
+
+def _error_result(err: Exception) -> dict:
+    """生图失败返回 error dict（不抛 500）；M44 附带 status_code 供路由层降级判定。"""
+    result = {"error": f"生图失败：{err}"}
+    status = degrade.error_status(err)
+    if status is not None:
+        result["status_code"] = status
+    return result

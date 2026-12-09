@@ -29,6 +29,7 @@
   --c-red: #9e353e; --c-red-bg: #f9eaeb;
   --c-yellow: #825213; --c-yellow-bg: #f8eddb;
   --c-green: #286449; --c-green-bg: #e8f2e9;
+
   /* 字号/行高：桌面 */
   --fs-title: 28px; --lh-title: 38px;
   --fs-section: 20px; --lh-section: 28px;
@@ -63,6 +64,126 @@
   --motion-fast: 160ms var(--ease-arrive);
   --motion-enter: 300ms var(--ease-arrive);
   --motion-exit: 170ms var(--ease-leave);
+
+  /* ── M41 UI polish：自组件抽取的界面颜色（值与抽取处逐字符一致，仅令牌化不改视觉） ── */
+
+  /* 中性白与浅色页面表面 */
+  --c-white: #ffffff;
+  --c-haze: #f2f8ff;         /* 页面底渐变最浅端 */
+  --c-mist: #e9f3ff;         /* 雾蓝页面底（渐变尾/抽屉/边栏衬底） */
+  --c-edge: #e7f2ff;         /* 工作区边缘线 */
+  --c-glow: #f3faff;         /* 卡片亮描边 */
+  --c-sky: #edf6ff;          /* 浅天蓝面（悬浮层/Toast/Plans hero） */
+  --c-dawn: #f6faff;         /* 晨雾面（hero 渐变浅端） */
+  --c-soft: #f5faff;         /* 浅面板（任务行/搜索结果底） */
+  --c-airy: #f7fbff;         /* 极浅面（对比表底） */
+  --c-frost: #fafdff;        /* 提问输入底 */
+  --c-cloud: #fcfdff;        /* Toast 渐变浅端 */
+  --c-foam: #f9fcff;         /* 泡沫白（亮描边） */
+  --c-lift: #f8fcff;         /* 重播按钮描边 */
+  --c-teal-wash: #f1fbfa;    /* 品牌标记浅青底 */
+  --c-teal-line: #cfe3e8;    /* 品牌标记浅青描边 */
+  --c-hero-tide: #e5f2ff;    /* hero 渐变主蓝 */
+  --c-tide-soft: #eaf4ffb0;  /* hero 渐变海潮色·淡 */
+  --c-tide-veil: #eaf4ff93;  /* hero 渐变海潮色·遮 */
+  --c-tide-half: #eaf4ff48;  /* hero 渐变海潮色·半 */
+  --c-tide-faint: #eaf4ff24; /* hero 渐变海潮色·微 */
+  --c-sky-veil: #edf6ffed;   /* 悬浮层底·93% */
+  --c-sky-wash: #edf6ffeb;   /* hero 渐变天蓝·遮 */
+  --c-sky-fade: #edf6ff70;   /* hero 渐变天蓝·淡 */
+  --c-card-line: #f8fbff9e;  /* 悬浮层底边·62% */
+  --c-glass-line: #ffffffbd; /* 玻璃质感图标描边 */
+  --c-overlay: #142f5e66;    /* 对话框遮罩 */
+
+  /* 浅蓝渐变端（徽章/图表衬底/按压态） */
+  --c-tint-shallow: #e7f4ff; /* 状态图标渐变浅端 */
+  --c-tint-deep: #bdddff;    /* 状态图标渐变深端 */
+  --c-emblem-shallow: #e2f3ff; /* 指标徽章渐变浅端 */
+  --c-emblem-deep: #c4dfff;    /* 指标徽章渐变深端 */
+  --c-feed-shallow: #e0f1ff; /* 动态徽章渐变浅端 */
+  --c-feed-deep: #c6e3ff;    /* 动态徽章渐变深端 */
+  --c-toast-shallow: #ecf7ff;/* Toast 图标渐变浅端 */
+  --c-toast-deep: #c5e2ff;   /* Toast 图标渐变深端 */
+  --c-press: #d4eaff;        /* 按压/选中底与头像渐变浅端 */
+  --c-avatar-deep: #abcffa;  /* 头像渐变深端 */
+  --c-metric-shallow-0: #e5f4ff; /* 指标卡渐变浅端·默认 */
+  --c-metric-deep-0: #bcdfff;    /* 指标卡渐变深端·默认 */
+  --c-metric-shallow-1: #def3ff; /* 指标卡渐变浅端·机会 */
+  --c-metric-deep-1: #b8e2ff;    /* 指标卡渐变深端·机会 */
+  --c-metric-shallow-2: #f0eaff; /* 指标卡渐变浅端·风险 */
+  --c-metric-deep-2: #d7cbff;    /* 指标卡渐变深端·风险 */
+  --c-metric-shallow-3: #fff7e7; /* 指标卡渐变浅端·评分 */
+  --c-metric-deep-3: #ffe2bd;    /* 指标卡渐变深端·评分 */
+  --c-signal-shallow: #d8f0ff; /* 报告页信号渐变浅端 */
+  --c-signal-deep: #b9d8fb;    /* 报告页信号渐变深端 */
+  --c-search-shallow: #dcecff; /* 搜索胶囊渐变浅端 */
+  --c-plan-shallow: #d8eaff;   /* 会员卡渐变深端 */
+  --c-wb-shallow: #e8f2ff;     /* 工作台渐变深端 */
+  --c-filter-on: #d5eaff;      /* 筛选按钮选中底 */
+  --c-row-hover: #e5f1ff;      /* 任务行悬停底 */
+  --c-report-shallow: #e0edff; /* 报告页标题渐变浅端 */
+  --c-report-deep: #eaeaff;    /* 报告页标题渐变深端 */
+  --c-hub-aside-deep: #e5eaff; /* 报告中心边栏渐变深端 */
+  --c-skeleton: #dbe9f8;       /* 骨架条 */
+  --c-skeleton-sheen: #eef5fd;
+  --c-bar-soft: #dbeafb;       /* 进度条槽底 */
+  --c-row-line: #dbebfb;       /* 任务行描边 */
+  --c-col-line: #c5ddf5;       /* 图表列底线 */
+  --c-slider-track: #c6d9f0;   /* 日期滑轨底 */
+
+  /* 图表蓝 */
+  --c-chart-peak: #408fee;      /* 柱状图峰值渐变深端 */
+  --c-chart-peak-glow: #b4ddfc; /* 柱状图峰值渐变浅端 */
+  --c-chart-ring: #4b92e8;      /* 完成度圆环 */
+  --c-chart-track: #d8e9fb;     /* 完成度圆环槽 */
+  --c-chart-bar: #387fd8;       /* 进度条渐变深端 */
+  --c-chart-bar-glow: #76b7fa;  /* 进度条渐变浅端 */
+
+  /* 蓝强调与交互态 */
+  --c-line-hover: #608abb;   /* 输入/芯片悬停边线 */
+  --c-line-chip: #94aecf;    /* 芯片静态边线 */
+  --c-toast-accent: #4590e0; /* Toast 左缘强调 */
+  --c-placeholder: #566f92;  /* 输入占位符 */
+  --c-action-shadow: #226bcc26; /* 主按钮投影色 */
+  --c-metric-accent-0: #1d65c4; /* 指标卡强调·默认 */
+  --c-metric-accent-1: #1c69b7; /* 指标卡强调·机会 */
+  --c-metric-accent-2: #6547bf; /* 指标卡强调·风险（紫） */
+  --c-metric-accent-3: #94510c; /* 指标卡强调·评分（棕） */
+  --c-pro-shallow: #2367bc;  /* Pro 图标渐变浅端 */
+  --c-pro-deep: #195295;     /* Pro 图标渐变深端 */
+
+  /* 深色导航与侧栏 */
+  --c-nav-ink: #143f79;          /* 深色导航激活文本/计划卡激活文本 */
+  --c-nav-text: #f2f7ff;         /* 深色导航正文文本 */
+  --c-nav-plan-wash: #173d6d55;  /* 计划卡底色·半 */
+  --c-nav-plan-hover: #173d6dc4; /* 计划卡悬停底色 */
+  --c-nav-plan-line: #9ec6f182;  /* 计划卡描边 */
+  --c-nav-divider: #91b9e55c;    /* 深色导航分隔线 */
+  --c-nav-hover-wash: #14396850; /* 深色导航悬停衬底 */
+  --c-nav-highlight: #bde3ff;    /* 深色导航高亮渐变浅端 */
+  --c-nav-scrollbar: #a9cbe795;  /* 深色导航滚动条 */
+  --c-rail-glow: #5188be;        /* 侧栏背景光晕 */
+  --c-rail-lift: #3077bc;        /* 侧栏背景渐变浅端 */
+  --c-rail-deep: #275784;        /* 侧栏背景渐变深端 */
+  --c-rail-tide: #2e6191;        /* 侧栏背景渐变尾 */
+
+  /* 阴影 */
+  --c-shadow-deep: #173e7440;      /* 弹层主投影色 */
+  --c-shadow-toast: #173e7430;     /* Toast 投影色·强 */
+  --c-shadow-toast-soft: #173e7412;/* Toast 投影色·弱 */
+
+  --c-popover-veil: #f1f7ff;  /* 下拉浮层渐变深端 */
+  --c-ask-disabled: #d2eaff;  /* 提问按钮禁用底 */
+  --c-plot-shallow: #e8f3ffb0;/* 趋势绘图区渐变浅端 */
+  --c-plot-deep: #f3f9ffd0;   /* 趋势绘图区渐变深端 */
+  --c-avatar-line: #edf7ff;   /* 头像描边 */
+  --c-row-line-hover: #94bceb;/* 任务行悬停描边 */
+
+  /* 红系（危险操作） */
+  --c-red-line: #f2d7da;       /* 红色描边 */
+  --c-red-wash: #fff3f4;       /* 红色浅衬底 */
+  --c-red-strong: #822b33;     /* 红色强底（确认悬停） */
+  --c-red-line-hover: #e8c6cb; /* 红色描边悬停 */
 }
 
 @supports (transition-timing-function: linear(0, 1)) {

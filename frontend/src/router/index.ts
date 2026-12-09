@@ -1,14 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+// 首页同步加载，工作台和其他视图在进入相应路由时按需加载。
 import Home from '@/views/Home.vue'
-import Workbench from '@/views/Workbench.vue'
-import Report from '@/views/Report.vue'
-import Ask from '@/views/Ask.vue'
-import Translate from '@/views/Translate.vue'
-import ImageStudio from '@/views/ImageStudio.vue'
-import Help from '@/views/Help.vue'
-import About from '@/views/About.vue'
-import Settings from '@/views/Settings.vue'
 import { installRouteTransitions, scrollWithRouteTransition } from './routeTransitions'
 
 const routes: RouteRecordRaw[] = [
@@ -16,22 +9,22 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/report',
     name: 'Workbench',
-    component: Workbench,
+    component: () => import('@/views/Workbench.vue'),
     props: (route) => ({ initialMode: route.query.mode, initialCategory: route.query.category, initialSection: route.query.section, initialDraft: route.query.draft }),
   },
   { path: '/drafts', name: 'ReportDrafts', component: () => import('@/views/ReportDrafts.vue') },
-  { path: '/report/:taskId', name: 'Report', component: Report },
-  { path: '/report/:taskId/:section', name: 'ReportSection', component: Report },
+  { path: '/report/:taskId', name: 'Report', component: () => import('@/views/Report.vue') },
+  { path: '/report/:taskId/:section', name: 'ReportSection', component: () => import('@/views/Report.vue') },
   { path: '/products', name: 'ProductOverview', component: () => import('@/views/ReportHub.vue'), props: { section: 'product' } },
   { path: '/insights', name: 'MarketInsights', component: () => import('@/views/ReportHub.vue'), props: { section: 'insight' } },
   { path: '/listing', name: 'ListingOverview', component: () => import('@/views/ReportHub.vue'), props: { section: 'listing' } },
   { path: '/compliance', name: 'ComplianceOverview', component: () => import('@/views/ReportHub.vue'), props: { section: 'compliance' } },
-  { path: '/ask', name: 'Ask', component: Ask, props: (route) => ({ initialQuestion: route.query.q }) },
+  { path: '/ask', name: 'Ask', component: () => import('@/views/Ask.vue'), props: (route) => ({ initialQuestion: route.query.q }) },
   { path: '/compare', name: 'CompetitorCompare', component: () => import('@/views/CompetitorCompare.vue') },
-  { path: '/translate', name: 'Translate', component: Translate },
-  { path: '/image', name: 'ImageStudio', component: ImageStudio, props: (route) => ({ report: route.query.report }) },
-  { path: '/help', name: 'Help', component: Help },
-  { path: '/about', name: 'About', component: About },
+  { path: '/translate', name: 'Translate', component: () => import('@/views/Translate.vue') },
+  { path: '/image', name: 'ImageStudio', component: () => import('@/views/ImageStudio.vue'), props: (route) => ({ report: route.query.report }) },
+  { path: '/help', name: 'Help', component: () => import('@/views/Help.vue') },
+  { path: '/about', name: 'About', component: () => import('@/views/About.vue') },
   { path: '/skills', redirect: { name: 'Skills' } },
   { path: '/account', name: 'Account', component: () => import('@/views/Account.vue') },
   { path: '/admin', name: 'AdminConsole', component: () => import('@/views/AdminConsole.vue') },
@@ -44,7 +37,7 @@ const routes: RouteRecordRaw[] = [
     props: (route) => ({ report: route.query.report }),
   },
   { path: '/plans', name: 'Plans', component: () => import('@/views/Plans.vue') },
-  { path: '/settings', name: 'Settings', component: Settings },
+  { path: '/settings', name: 'Settings', component: () => import('@/views/Settings.vue') },
   { path: '/settings/personal-api', name: 'PersonalApi', component: () => import('@/views/PersonalApi.vue') },
   { path: '/settings/skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },

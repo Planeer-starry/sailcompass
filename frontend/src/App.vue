@@ -19,11 +19,13 @@
   <FloatingAssistant :key="sessionScope" ref="assistant" />
   <AccountDrawer v-model="accountDrawerOpen" />
   <StatusToastStack />
+  <Toast />
+  <HotkeyHelp />
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { SESSION_EXPIRED_EVENT } from '@/api/client'
 import FloatingAssistant from '@/components/layout/FloatingAssistant.vue'
 import TopBar from '@/components/layout/TopBar.vue'
@@ -31,7 +33,10 @@ import SideNav from '@/components/layout/SideNav.vue'
 import StatusToastStack from '@/components/layout/StatusToastStack.vue'
 import MobileMenu from '@/components/layout/MobileMenu.vue'
 import AccountDrawer from '@/components/layout/AccountDrawer.vue'
+import Toast from '@/components/common/Toast.vue'
+import HotkeyHelp from '@/components/common/HotkeyHelp.vue'
 import { accountDrawerKey } from '@/composables/accountDrawer'
+import { installGlobalHotkeys } from '@/composables/globalHotkeys'
 import { useClickRipples } from '@/composables/useClickRipples'
 import { provideHomeIntro } from '@/composables/useHomeIntro'
 import { useSmoothPageScroll } from '@/composables/useSmoothPageScroll'
@@ -39,6 +44,8 @@ import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 import { useTaskStore } from '@/stores/task'
 import { reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
+
+installGlobalHotkeys(useRouter())
 
 const assistant = ref<InstanceType<typeof FloatingAssistant> | null>(null)
 const session = useSessionStore()
