@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
-from .storage.repository import get_repository
+from .storage.repository import UsernameTakenError, get_repository
 
 ADMIN_USERNAME_ENV = "SAILCOMPASS_ADMIN_USERNAME"
 ADMIN_PASSWORD_ENV = "SAILCOMPASS_ADMIN_PASSWORD"
@@ -39,6 +39,9 @@ SESSION_COOKIE_NAME = "sailcompass_session"
 DEFAULT_TTL_SECONDS = 7 * 24 * 3600
 DEFAULT_LOGIN_MAX_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 60.0
+REGISTRATION_WINDOW_SECONDS = 60.0
+REGISTRATION_LIMIT_PER_CLIENT = 10
+REGISTRATION_LIMIT_TOTAL = 60
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -51,6 +54,8 @@ _SCRYPT_MAXMEM = 64 * 1024 * 1024
 
 _login_failures: dict[str, deque[float]] = {}
 _login_lock = threading.Lock()
+_registration_attempts: deque[tuple[float, str]] = deque()
+_registration_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -161,11 +166,10 @@ def ensure_admin_seeded(repository=None) -> Optional[dict]:
     existing = repo.get_user_by_username(username)
     if existing is not None:
         return existing
-    return repo.create_user(
-        username=username,
-        password_hash=hash_password(admin_password()),
-        role="admin",
-    )
+    try:
+        return repo.create_user(username=username, password_hash=hash_password(admin_password()), role="admin")
+    except UsernameTakenError:
+        return repo.get_user_by_username(username)
 
 
 def create_user(username: str, password: str, role: str = "user", repository=None) -> dict:
@@ -400,6 +404,22 @@ def reset_login_attempts() -> None:
         _login_failures.clear()
 
 
+def allow_registration_attempt(request) -> bool:
+    """Count attempts atomically before hashing, using the ASGI client address."""
+    client = request.client.host if request.client else "unknown"
+    with _registration_lock:
+        now = time.monotonic()
+        cutoff = now - REGISTRATION_WINDOW_SECONDS
+        while _registration_attempts and _registration_attempts[0][0] <= cutoff:
+            _registration_attempts.popleft()
+        if len(_registration_attempts) >= REGISTRATION_LIMIT_TOTAL:
+            return False
+        if sum(address == client for _, address in _registration_attempts) >= REGISTRATION_LIMIT_PER_CLIENT:
+            return False
+        _registration_attempts.append((now, client))
+        return True
+
+
 # ---------------------------------------------------------------------------
 # 同源校验（仅账号系统启用时对浏览器 Cookie 写请求生效）
 # ---------------------------------------------------------------------------
@@ -428,7 +448,7 @@ def _is_trusted_origin(request) -> bool:
 def check_origin(request) -> bool:
     """返回 True 表示应拒绝（403），False 表示放行。
 
-    仅账号系统启用时校验；登录/注销始终校验；其它写请求仅当携带会话 Cookie
+    仅账号系统启用时校验；注册、登录和注销始终校验；其它写请求仅当携带会话 Cookie
     时校验（无 Cookie 的 X-App-Key 机器调用不校验，保证迁移兼容）。
     """
     if not auth_enabled():
@@ -439,7 +459,7 @@ def check_origin(request) -> bool:
     if not path.startswith("/api/"):
         return False
     has_cookie = bool(_cookie_token(request))
-    is_auth_path = path == "/api/v1/auth/session"
+    is_auth_path = path in {"/api/v1/auth/session", "/api/v1/auth/register"}
     if not is_auth_path and not has_cookie:
         return False
     return not _is_trusted_origin(request)

@@ -18,6 +18,7 @@ export interface AccountUser {
 export interface AccountSession {
   user: AccountUser | null
   ai: AccountAI
+  registration_enabled?: boolean
 }
 
 const sessionPath = '/api/v1/auth/session'
@@ -28,6 +29,10 @@ export function getAccountSession(): Promise<AccountSession> {
 
 export function loginAccount(username: string, password: string): Promise<AccountSession> {
   return post(sessionPath, { username, password })
+}
+
+export function registerAccount(username: string, password: string): Promise<AccountSession> {
+  return post('/api/v1/auth/register', { username, password })
 }
 
 export function logoutAccount(): Promise<void> {

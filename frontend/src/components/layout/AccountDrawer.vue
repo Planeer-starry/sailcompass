@@ -6,7 +6,7 @@
         <div class="drawer-sheet">
           <header class="drawer-head">
             <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
-            <h2 id="account-drawer-title">{{ session.user ? '我的账号' : '登录出海罗盘' }}</h2>
+            <h2 id="account-drawer-title">{{ session.user ? '我的账号' : '出海罗盘账号' }}</h2>
             <button type="button" class="action-button close-drawer" aria-label="关闭账号抽屉" autofocus @click="close">
               <AppIcon name="close" />
             </button>

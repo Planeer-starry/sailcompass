@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ApiError } from '@/api/client'
-import { getAccountSession, loginAccount, logoutAccount, type AccountAI, type AccountSession } from '@/api/endpoints/account'
+import { getAccountSession, loginAccount, logoutAccount, registerAccount, type AccountAI, type AccountSession } from '@/api/endpoints/account'
 
 type SessionState = 'idle' | 'checking' | 'ready' | 'unavailable' | 'error'
 
@@ -24,6 +24,7 @@ export const useSessionStore = defineStore('session', {
   }),
   getters: {
     user: (state) => state.session?.user ?? null,
+    canRegister: (state) => state.session?.registration_enabled === true,
     isAdmin: (state) => state.session?.user?.role === 'admin',
     hasLiveAI: (state) => Boolean(state.session?.user && Object.values(state.session.ai).some(Boolean)),
   },
@@ -44,10 +45,18 @@ export const useSessionStore = defineStore('session', {
       }
     },
     async login(username: string, password: string): Promise<void> {
+      await this.establish(loginAccount, username, password)
+    },
+    async register(username: string, password: string): Promise<void> {
+      if (!this.canRegister) return
+      await this.establish(registerAccount, username, password)
+      if (this.user) this.notice = '注册成功，已登录。'
+    },
+    async establish(api: typeof loginAccount, username: string, password: string): Promise<void> {
       if (this.busy || this.status !== 'ready' || this.user) return
       this.busy = true
       try {
-        const session = checkedSession(await loginAccount(username, password))
+        const session = checkedSession(await api(username, password))
         if (!session.user) throw new Error('Missing signed-in account')
         this.notice = ''
         this.session = session
@@ -68,7 +77,10 @@ export const useSessionStore = defineStore('session', {
     clearSession(expired = false): void {
       if (!this.user) return
       this.notice = expired ? '会话已过期，请重新登录。' : '已退出登录。'
-      this.session = { user: null, ai: { text: false, vision: false, image: false } }
+      this.session = {
+        user: null, ai: { text: false, vision: false, image: false },
+        ...(this.canRegister ? { registration_enabled: true } : {}),
+      }
     },
   },
 })

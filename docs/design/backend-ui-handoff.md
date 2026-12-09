@@ -350,12 +350,13 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 
 ## P1 登录账号与管理员使用平台 AI
 
-顶部「登录」进入 `#/account`。前端通过同源 Cookie 恢复登录、发起登录和注销。登录后显示身份与可用的模型能力。账号服务上线后，模型设置页使用账号权限和服务端配置。前端契约在 [account.ts](../../frontend/src/api/endpoints/account.ts)。
+账号页 `#/account` 和顶部账号抽屉支持登录、注册和注销。前端通过同源 Cookie 恢复登录，已登录时显示身份与模型能力。前端契约在 [account.ts](../../frontend/src/api/endpoints/account.ts)。
 
 | 接口 | 契约 |
 | --- | --- |
-| `GET /api/v1/auth/session` | HTTP 200，返回 `{ "user": null, "ai": {"text":false,"vision":false,"image":false} }` 或当前账号会话。访客和过期 Cookie 恢复为访客状态。 |
+| `GET /api/v1/auth/session` | HTTP 200，返回 `user` 与 `ai`。访客和过期 Cookie 的 `user` 为 `null`。账号系统启用时还返回 `registration_enabled: true`。 |
 | `POST /api/v1/auth/session` | JSON `{ "username": "admin", "password": "…" }`。用户名去首尾空白，最多 64 字符。密码原样校验，最多 256 字符。认证成功设置会话 Cookie，返回同 GET 的会话结构。无效凭据统一返回 401 和 `INVALID_CREDENTIALS`，限制尝试频率并以 429 响应。 |
+| `POST /api/v1/auth/register` | 接收 `{ "username": "卖家01", "password": "…" }`。用户名最多 64 字符，密码 8–256 字符。成功返回 201、普通账号会话和 Cookie。重名返回 409 `USERNAME_TAKEN`，`error.details.suggestions` 提供至多三个候选。限流返回 429。 |
 | `DELETE /api/v1/auth/session` | 撤销当前服务端会话，删除 Cookie，幂等返回 HTTP 204。 |
 
 已登录响应示例：
@@ -363,13 +364,15 @@ data: {"section":"insight","offset":4,"text":"需求出现增长。"}
 ```json
 {
   "user": {"id":"user-01","username":"admin","role":"admin"},
-  "ai": {"text":true,"vision":true,"image":false}
+  "ai": {"text":true,"vision":true,"image":false},
+  "registration_enabled": true
 }
 ```
 
 - `role` 只取 `admin` 或 `user`。每项 AI 能力表示当前会话可调用的能力。管理员对应平台配置，普通账号对应其个人配置，访客各项均为 `false`。报告、问答、翻译、竞品分析走文本能力，照片、文档和商品表识别走识图能力，生图走图片能力。
 - 后端按会话和具体能力选取模型。管理员复用平台已配置的模型，普通账号使用自己的配置。无权限或能力未配置时沿用可用的演示逻辑，暂无演示内容时返回清晰的业务提示。权限一致覆盖现行和旧版路由、流式入口、后台任务以及模型连通测试。模型请求头和客户端提供的角色字段不能授予平台模型权限。
-- 初始化预留一个管理员，部署变量建议为 `SAILCOMPASS_ADMIN_USERNAME`（缺省用户名 `admin`）和 `SAILCOMPASS_ADMIN_PASSWORD`（部署时提供）。首次初始化后数据库保存加盐的 Argon2id 或同等级密码哈希。重复启动保留已初始化账号与其角色。普通账号由部署侧受控创建，角色从服务端账户记录读取。
+- 管理员通过 `SAILCOMPASS_ADMIN_USERNAME`（缺省为 `admin`）和部署时提供的 `SAILCOMPASS_ADMIN_PASSWORD` 初始化。账号口令使用加盐 scrypt 保存。重复启动保留已初始化账号与其角色。自助注册固定创建普通账号，管理员用户名保留。
+- 注册与登录共用现行写接口鉴权和可信来源检查。注册限流按 ASGI 客户端地址与进程总量分别计数，每分钟最多 10 次和 60 次。
 - 使用服务端可撤销的随机会话标识。生产 Cookie 设置 `HttpOnly`、`Secure`、`SameSite=Strict`、`Path=/`，登录成功轮换标识并配置有效期。登录、注销及使用 Cookie 认证的写请求校验可信同源 Origin。迁移期间保留旧 `X-App-Key` 的机器调用兼容性，浏览器登录、恢复及授权访问使用账号会话。会话接口的 JSON 响应和日志只提供公开身份字段与能力状态，响应使用 `Cache-Control: no-store`。
 - 报告、导出、流式订阅、报告引用、图片和成本数据按账号或访客会话隔离，列表与详情均校验归属。管理员的共享模型资格不自动赋予读取其他用户报告的权限。已登录的业务请求遇到失效会话时返回 401 和 `SESSION_EXPIRED`，前端清理页面草稿及任务和助手缓存。
 - 验收覆盖初次部署、重启、错误密码、限流、管理员部分能力已配置的情况、普通用户和访客的演示路径、账号刷新、注销及过期、账号切换和越权读取。检查同源 Cookie、旧路由和流式请求上的权限一致性，并同步 OpenAPI。

@@ -3,8 +3,8 @@
     <header v-if="!drawer" class="workspace-header">
       <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
       <div class="workspace-heading">
-        <h1>{{ session.user ? '我的账号' : '登录出海罗盘' }}</h1>
-        <p v-if="!session.user">{{ loginDescription }}</p>
+        <h1>{{ session.user ? '我的账号' : registering ? '注册出海罗盘' : '登录出海罗盘' }}</h1>
+        <p v-if="!session.user">{{ registering ? '注册后即可管理报告和配置个人 API。' : loginDescription }}</p>
       </div>
     </header>
 
@@ -16,20 +16,39 @@
           <p role="alert">{{ session.status === 'unavailable' ? '当前服务尚未接通账号登录。' : '账号服务暂时无法连接。' }}</p>
           <button type="button" class="control" @click="session.restore()">重新连接</button>
         </section>
-        <form v-else-if="!session.user" class="account-card bento-card" @submit.prevent="signIn">
+        <form v-else-if="!session.user" class="account-card bento-card" @submit.prevent="submitAccount">
+          <div v-if="showRegistration" class="auth-switch" role="group" aria-label="账号操作">
+            <button type="button" class="control" :aria-pressed="!registering" :disabled="session.busy" @click="switchMode('login')">登录账号</button>
+            <button type="button" class="control" :aria-pressed="registering" :disabled="session.busy" @click="switchMode('register')">注册账号</button>
+          </div>
           <label>
             用户名
-            <input v-model.trim="username" name="username" autocomplete="username" spellcheck="false" required maxlength="64" />
+            <input v-model.trim="username" name="username" autocomplete="username" spellcheck="false" required maxlength="64"
+              @input="suggestions = []" />
           </label>
           <label>
             密码
-            <input v-model="password" name="password" :type="passwordVisible ? 'text' : 'password'" autocomplete="current-password" required maxlength="256" />
+            <input v-model="password" name="password" :type="passwordVisible ? 'text' : 'password'"
+              :autocomplete="registering ? 'new-password' : 'current-password'" :minlength="registering ? 8 : undefined"
+              required maxlength="256" />
+            <small v-if="registering" class="auth-hint">至少 8 个字符。</small>
+          </label>
+          <label v-if="registering">
+            确认密码
+            <input v-model="confirmation" name="confirmation" :type="passwordVisible ? 'text' : 'password'"
+              autocomplete="new-password" required maxlength="256" />
           </label>
           <label class="show-password">
             <input v-model="passwordVisible" type="checkbox" /> 显示密码
           </label>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <button type="submit" class="control primary" :disabled="session.busy">{{ session.busy ? '正在登录…' : '登录' }}</button>
+          <div v-if="suggestions.length" class="auth-suggestions" role="group" aria-label="可尝试的用户名">
+            <span>可尝试</span>
+            <button v-for="name in suggestions" :key="name" type="button" class="control" @click="chooseName(name)">{{ name }}</button>
+          </div>
+          <button type="submit" class="control primary" :disabled="session.busy">
+            {{ registering ? (session.busy ? '正在注册…' : '注册并登录') : (session.busy ? '正在登录…' : '登录') }}
+          </button>
         </form>
         <template v-else>
           <section class="account-card bento-card">
@@ -93,6 +112,9 @@ const emit = defineEmits<{ navigate: [] }>()
 const viewState = computed(() => session.status + ':' + (session.user?.id ?? 'guest'))
 const route = useRoute()
 const router = useRouter()
+const mode = ref<'login' | 'register'>('login')
+const showRegistration = computed(() => session.canRegister && (props.drawer || route.query.from !== 'admin'))
+const registering = computed(() => mode.value === 'register' && showRegistration.value)
 const loginDescription = computed(() => {
   switch (route.query.from) {
     case 'plans': return '登录后将返回专业版页面。'
@@ -104,6 +126,9 @@ const loginDescription = computed(() => {
 })
 const username = ref('')
 const password = ref('')
+const confirmation = ref('')
+const suggestions = ref<string[]>([])
+const passwordMismatch = '两次输入的密码不一致。'
 const passwordVisible = ref(false)
 const error = ref('')
 const exporting = ref(false)
@@ -137,11 +162,34 @@ async function exportReports(): Promise<void> {
   }
 }
 
-async function signIn(): Promise<void> {
-  if (!username.value || !password.value || session.busy) return
+function switchMode(next: typeof mode.value): void {
+  if (session.busy || next === mode.value) return
+  mode.value = next
+  password.value = ''
+  confirmation.value = ''
+  passwordVisible.value = false
   error.value = ''
+  suggestions.value = []
+}
+
+function chooseName(name: string): void {
+  username.value = name
+  suggestions.value = []
+  error.value = ''
+}
+
+async function submitAccount(): Promise<void> {
+  if (!username.value || !password.value || session.busy) return
+  const signup = registering.value
+  error.value = ''
+  suggestions.value = []
+  if (signup && password.value !== confirmation.value) {
+    error.value = passwordMismatch
+    return
+  }
   try {
-    await session.login(username.value, password.value)
+    if (signup) await session.register(username.value, password.value)
+    else await session.login(username.value, password.value)
     if (!props.drawer && session.user && route.name === 'Account') {
       if (route.query.from === 'plans') await router.replace({ name: 'Plans' })
       if (route.query.from === 'personal-api') await router.replace({ name: 'PersonalApi' })
@@ -150,11 +198,23 @@ async function signIn(): Promise<void> {
     }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0
-    error.value = status === 401 || status === 403 ? '用户名或密码无效。'
-      : status === 429 ? '登录尝试过多，请稍后重试。' : '登录失败，请稍后重试。'
+    if (signup && cause instanceof ApiError) {
+      const details = cause.details as { suggestions?: unknown } | undefined
+      if (cause.code === 'USERNAME_TAKEN' && Array.isArray(details?.suggestions)) {
+        suggestions.value = details.suggestions.filter((name): name is string => typeof name === 'string')
+      }
+      error.value = [400, 409, 429].includes(status) ? cause.message : '注册暂未完成，请稍后重试。'
+    } else {
+      error.value = status === 401 || status === 403 ? '用户名或密码无效。'
+        : status === 429 ? '登录尝试过多，请稍后重试。' : '登录失败，请稍后重试。'
+    }
   } finally {
-    password.value = ''
-    passwordVisible.value = false
+    if (!signup || session.user) {
+      password.value = ''
+      confirmation.value = ''
+      passwordVisible.value = false
+    }
+    if (session.user) mode.value = 'login'
   }
 }
 
@@ -175,9 +235,13 @@ function clearExport(): void {
   exportError.value = ''
 }
 
+watch([password, confirmation], () => {
+  if (error.value === passwordMismatch) error.value = ''
+})
 watch(() => session.user?.id, clearExport, { flush: 'sync' })
 onBeforeUnmount(() => {
   password.value = ''
+  confirmation.value = ''
   clearExport()
 })
 </script>
@@ -204,6 +268,10 @@ label > input:not([type='checkbox']) { width: 100%; min-width: 0; padding: 0 var
 .capabilities li { padding: var(--sp-2) 0; border-bottom: 1px solid var(--c-line); }
 .capabilities span.available { color: var(--c-green); background: var(--c-green-bg); }
 .data-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.auth-switch, .auth-suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.auth-switch [aria-pressed="true"] { background: var(--c-selected); border-color: var(--c-primary); font-weight: 650; }
+.auth-hint, .auth-suggestions span { color: var(--c-ink-2); font-weight: 500; }
+.auth-suggestions button { max-width: 100%; overflow-wrap: anywhere; }
 .data-guide > summary { color: var(--c-ink); font-weight: 650; cursor: pointer; }
 .data-guide > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-control); }
 .data-guide > p { color: var(--c-ink-2); }

@@ -106,6 +106,58 @@
         }
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "summary": "Register",
+        "description": "注册普通账号并建立登录会话。",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "用户名或密码不符合要求"
+          },
+          "401": {
+            "description": "账号系统未启用"
+          },
+          "403": {
+            "description": "请求来源不可信"
+          },
+          "409": {
+            "description": "用户名已被使用或已有有效会话"
+          },
+          "429": {
+            "description": "注册尝试过多"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health Compat",
@@ -6237,6 +6289,26 @@
           "task_id"
         ],
         "title": "RecheckRequest"
+      },
+      "RegisterRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "description": "注册请求只接收用户名与密码。"
       },
       "ReportContext": {
         "properties": {

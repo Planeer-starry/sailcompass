@@ -80,6 +80,10 @@ SKILL_UPDATE_CANDIDATE_UPDATE_FIELDS = (
 )
 
 
+class UsernameTakenError(Exception):
+    """Username uniqueness conflict in either repository."""
+
+
 class DuplicateSkillImportError(Exception):
     """同账号同内容重复导入（数据库唯一约束兜底）。"""
 
@@ -980,13 +984,17 @@ class MemoryRepository:
             "version": 1,
             "created_at": time.time(),
         }
-        self._users[user_id] = record
+        with self._lock:
+            if self.get_user_by_username(username) is not None:
+                raise UsernameTakenError(username)
+            self._users[user_id] = record
         return dict(record)
 
     def get_user_by_username(self, username: str) -> Optional[dict]:
-        for record in self._users.values():
-            if record["username"] == username:
-                return dict(record)
+        with self._lock:
+            for record in self._users.values():
+                if record["username"] == username:
+                    return dict(record)
         return None
 
     def get_user_by_id(self, user_id: str) -> Optional[dict]:
@@ -2233,8 +2241,13 @@ class SqlRepository:
             role=role,
             created_at=created_at,
         )
-        with self._session() as session:
-            session.add(user)
+        try:
+            with self._session() as session:
+                session.add(user)
+        except IntegrityError as exc:
+            if self.get_user_by_username(username) is not None:
+                raise UsernameTakenError(username) from exc
+            raise
         return {
             "id": user_id,
             "username": username,
