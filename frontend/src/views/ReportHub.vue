@@ -335,8 +335,8 @@ p, small { color: var(--c-ink-2); }
 .completion strong { color: var(--c-primary); font-size: 28px; line-height: 1.15; }
 .button, .filters button { display: inline-flex; align-items: center; justify-content: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-card); color: var(--c-primary); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
 .button:hover, .filters button:hover { background: var(--c-selected); }
-.button.primary { border-color: transparent; background: var(--surface-action); color: #fff; }
-.button.primary:hover { background: var(--c-primary-hover); }
+.button.primary { border-color: transparent; background: var(--surface-action); color: var(--c-on-action); }
+.button.primary:hover { background: var(--c-action-hover); }
 .filters { gap: var(--sp-1); }
 .filters button { min-height: 38px; padding-inline: var(--sp-2); border-color: transparent; background: transparent; }
 .filters button[aria-pressed="true"] { background: #d5eaff; }

@@ -100,7 +100,7 @@ void session.restore()
   min-width: 0;
   position: relative;
   border-radius: 24px;
-  background: linear-gradient(145deg, #f2f8ff, #e9f3ff 68%);
+  background: var(--surface-workspace);
 }
 
 .main {
@@ -115,7 +115,7 @@ void session.restore()
 .page-enter-active:not(.home, .report) { animation: page-arrival var(--motion-enter); }
 
 .shell--report :deep(.topbar) {
-  background-color: #edf6ff;
+  background-color: var(--c-sky);
   backdrop-filter: none;
 }
 
@@ -165,27 +165,27 @@ void session.restore()
     --frame-offset: 24px;
     --frame-radius: 27px;
     --join-radius: 22px;
-    --workspace-edge: #e7f2ff;
+    --workspace-edge: var(--c-edge);
     --rail-backdrop-width: calc(var(--sidebar-w) + var(--join-radius));
     max-width: 1700px;
     min-height: calc(100dvh - 2 * var(--frame-offset));
     margin: var(--frame-offset) auto;
     width: calc(100% - clamp(44px, 7vw, 120px));
-    border: 1px solid #f3faff;
+    border: 1px solid var(--c-glow);
     border-radius: var(--frame-radius);
     background:
-      radial-gradient(ellipse at 45% 96%, #5188be, transparent 54%) left top / var(--rail-backdrop-width) 100% no-repeat,
-      linear-gradient(158deg, #3077bc, #275784 560px, #2e6191) left top / var(--rail-backdrop-width) 100% no-repeat,
-      #e9f3ff;
-    box-shadow: 0 22px 60px rgb(38 92 159 / 12%);
+      var(--surface-rail-glow) left top / var(--rail-backdrop-width) 100% no-repeat,
+      var(--surface-rail) left top / var(--rail-backdrop-width) 100% no-repeat,
+      var(--c-mist);
+    box-shadow: 0 22px 60px rgb(90 167 214 / 16%);
   }
 
   .workspace {
     border-radius: var(--join-radius) calc(var(--frame-radius) - 1px) calc(var(--frame-radius) - 1px) var(--join-radius);
     background:
       linear-gradient(90deg, var(--workspace-edge), transparent 48px),
-      linear-gradient(145deg, #f2f8ff, #e9f3ff 68%);
-    box-shadow: -8px 0 20px rgb(22 54 99 / 13%), inset 1px 0 #fff9;
+      var(--surface-workspace);
+    box-shadow: -8px 0 20px rgb(90 167 214 / 12%), inset 1px 0 var(--c-white);
   }
 }
 

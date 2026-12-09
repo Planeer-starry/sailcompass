@@ -44,7 +44,7 @@ body {
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--c-ink);
-  background: radial-gradient(ellipse at 90% 0%, #cee5ff, transparent 58%), var(--c-bg);
+  background: var(--surface-page);
   accent-color: var(--c-primary);
 }
 
@@ -83,7 +83,7 @@ body {
   flex-wrap: wrap;
   gap: var(--sp-3);
   padding: var(--workspace-header-padding);
-  --bento-surface: linear-gradient(110deg, #fafcff, #dceeff);
+  --bento-surface: var(--surface-day);
   color: var(--c-ink);
 }
 
@@ -99,7 +99,7 @@ body {
   width: 48px;
   aspect-ratio: 1;
   border-radius: 15px;
-  background: linear-gradient(146deg, #e7f4ff, #bdddff);
+  background: linear-gradient(146deg, var(--c-tint-shallow), var(--c-tint-deep));
   color: var(--c-primary);
   font-size: 20px;
 }
@@ -150,10 +150,9 @@ body {
 .action-button--primary {
   padding-inline: var(--sp-4);
   border-color: transparent;
-  background-color: var(--c-primary);
-  background-image: linear-gradient(110deg, #ffffff14, transparent);
-  color: #fff;
-  box-shadow: 0 4px 12px rgb(34 107 204 / 17%);
+  background: var(--surface-action);
+  color: var(--c-on-action);
+  box-shadow: 0 4px 12px var(--c-action-shadow);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -163,7 +162,7 @@ body {
   }
 
   .action-button--primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background-color: var(--c-primary-hover);
+    background: var(--c-action-hover);
   }
 }
 
@@ -172,7 +171,7 @@ body {
 }
 
 .action-button--primary:active:not(:disabled, [aria-disabled="true"]) {
-  background-color: var(--c-primary-hover);
+  background: var(--c-action-hover);
 }
 
 .action-button:is(:disabled, [aria-disabled="true"]) {

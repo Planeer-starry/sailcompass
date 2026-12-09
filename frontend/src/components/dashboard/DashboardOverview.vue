@@ -217,7 +217,8 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
 .question:hover { background: var(--c-selected); }
 .ask-form { display: flex; min-width: 0; gap: var(--sp-2); }
 .ask-form input { flex: 1; width: 100%; min-width: 0; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: 999px; background: #fafdff; font: inherit; color: var(--c-ink); }
-.ask-form button { display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border: none; border-radius: 50%; background: var(--surface-action); color: #fff; cursor: pointer; }
+.ask-form button { display: grid; flex: none; place-items: center; width: var(--h-control); height: var(--h-control); border: none; border-radius: 50%; background: var(--surface-action); color: var(--c-on-action); cursor: pointer; }
+.ask-form button:hover:not(:disabled) { background: var(--c-action-hover); }
 .ask-form button:disabled { background: #d2eaff; color: var(--c-primary); cursor: default; }
 :is(button, a, input):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .metrics li { --home-reveal-delay: 100ms; }

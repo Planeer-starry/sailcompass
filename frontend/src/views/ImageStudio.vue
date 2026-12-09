@@ -882,7 +882,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--c-primary);
   border-radius: var(--r-control);
   background: var(--surface-action);
-  color: var(--c-card);
+  color: var(--c-on-action);
   font-family: var(--font-stack);
   font-size: var(--fs-body);
   font-weight: 600;
@@ -890,7 +890,7 @@ onBeforeUnmount(() => {
 }
 
 .primary-btn:hover:not(:disabled) {
-  background: var(--c-primary-hover);
+  background: var(--c-action-hover);
   border-color: var(--c-primary-hover);
 }
 
