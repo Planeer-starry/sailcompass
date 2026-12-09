@@ -47,18 +47,33 @@ describe('首页入场', () => {
     vi.useRealTimers()
   })
 
-  it('等页面加载，遇到掉帧后重新等待连续绘制', () => {
+  it('页面资源还在加载时也能入场，遇到掉帧后等待连续绘制', () => {
     readyState = 'loading'
     intro.play()
-    expect(frames.size).toBe(0)
-    readyState = 'complete'
-    window.dispatchEvent(new Event('load'))
+    expect(frames.size).toBe(1)
     for (const at of [20, 40, 1000, 1020, 1040, 1060, 1080]) paint(at)
     expect(intro.phase.value).toBe('waiting')
     paint(1100)
     expect(intro.phase.value).toBe('playing')
     vi.runAllTimers()
     expect(intro.phase.value).toBe('idle')
+  })
+
+  it('标签页隐藏或帧始终不稳定时结束入场等待', () => {
+    hidden = true
+    intro.play()
+    vi.advanceTimersByTime(500)
+    expect(intro.phase.value).toBe('idle')
+    hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(frames.size).toBe(0)
+
+    intro.play()
+    paint(20)
+    paint(160)
+    vi.advanceTimersByTime(500)
+    expect(intro.phase.value).toBe('idle')
+    expect(frames.size).toBe(0)
   })
 
   it('后台标签页不开始入场，切回后可以播放和重播', () => {

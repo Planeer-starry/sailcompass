@@ -39,6 +39,7 @@ import { getActivity, type Activity } from '@/api/endpoints/dashboard'
 import { listTasks } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
+import { readWithDashboardDeadline } from '@/composables/useDashboardResource'
 import { displayTime } from '@/data/dashboard'
 
 const props = defineProps<{ full?: boolean; limit?: number }>()
@@ -56,20 +57,29 @@ async function load(more: boolean): Promise<void> {
   error.value = false
   const limit = props.full ? 20 : (props.limit ?? 4)
   try {
-    const response = await getActivity(limit, more ? cursor.value : null, controller.signal)
-    if (!Array.isArray(response?.items)) throw new Error('Invalid activity')
+    const response = await readActivity(limit, more)
     if (controller.signal.aborted) return
     const snapshot = more ? [...items.value, ...response.items] : response.items
     items.value = [...new Map(snapshot.map((item) => [item.id, item])).values()]
     cursor.value = response.next_cursor
-    fallback.value = false
+    fallback.value = response.fallback
   } catch {
-    if (controller.signal.aborted) return
-    if (more) { error.value = true; return }
+    if (!controller.signal.aborted) error.value = true
+  } finally {
+    if (!controller.signal.aborted) loading.value = false
+  }
+}
+
+function readActivity(limit: number, more: boolean) {
+  return readWithDashboardDeadline(async (signal) => {
     try {
-      const { tasks } = await listTasks(limit)
-      if (controller.signal.aborted) return
-      items.value = tasks.map((task) => {
+      const response = await getActivity(limit, more ? cursor.value : null, signal)
+      if (!Array.isArray(response?.items)) throw new Error('Invalid activity')
+      return { ...response, fallback: false }
+    } catch (cause) {
+      if (more || signal.aborted) throw cause
+      const { tasks } = await listTasks(limit, signal)
+      const recent: Activity[] = tasks.map((task) => {
         const date = new Date(task.created < 1e12 ? task.created * 1000 : task.created)
         return {
           id: task.id, task_id: task.id, title: task.info.product || '未命名报告',
@@ -77,14 +87,9 @@ async function load(more: boolean): Promise<void> {
           created_at: Number.isFinite(date.getTime()) ? date.toISOString() : '',
         }
       })
-      fallback.value = true
-      cursor.value = null
-    } catch {
-      if (!controller.signal.aborted) error.value = true
+      return { items: recent, next_cursor: null, fallback: true }
     }
-  } finally {
-    if (!controller.signal.aborted) loading.value = false
-  }
+  }, controller.signal)
 }
 
 onMounted(() => { void load(false) })

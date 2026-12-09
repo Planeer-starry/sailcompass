@@ -25,8 +25,6 @@ defineProps<{ text: string; variant: 'wordmark' | 'typewriter' }>()
 .reveal-text--wordmark .reveal-character { display: inline-block; }
 
 @media (prefers-reduced-motion: no-preference) {
-  :global(.shell[data-home-intro="waiting"] .reveal-text .reveal-character) { opacity: 0; }
-
   :global(.shell[data-home-intro="playing"] .reveal-text--wordmark .reveal-character) {
     animation: character-reveal 350ms var(--ease-arrive) calc(var(--wordmark-start, 65ms) + var(--character-index) * 32ms) backwards;
     transform-origin: 50% 80%;

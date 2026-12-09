@@ -81,21 +81,9 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 @media (prefers-reduced-motion: no-preference) {
   .hero-action { --home-reveal-delay: 85ms; }
 
-  .home[data-intro="waiting"]:not(.page-leave-active) {
-    opacity: .81;
-    transform: scale(.993);
-    transform-origin: center top;
-  }
-
   .home[data-intro="playing"]:not(.page-leave-active) {
     animation: home-arrival 510ms cubic-bezier(.22, .72, .25, 1);
     transform-origin: center top;
-  }
-
-  .home[data-intro="waiting"] :deep([data-home-reveal]) {
-    opacity: .49;
-    transform: translateY(12px) scale(.982);
-    filter: blur(3px);
   }
 
   .home[data-intro="playing"] :deep([data-home-reveal]) {
@@ -106,7 +94,6 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
     opacity: 1; transform: none; filter: none; animation: none;
   }
 
-  [data-intro="waiting"] .welcome-name { opacity: 0; }
   [data-intro="playing"] .welcome-name { animation: decode-reveal 240ms var(--ease-arrive) 330ms backwards; }
   [data-intro="playing"] .welcome-scramble {
     position: absolute;

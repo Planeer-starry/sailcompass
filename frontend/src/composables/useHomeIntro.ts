@@ -3,7 +3,7 @@ import { onBeforeUnmount, provide, ref, type InjectionKey } from 'vue'
 const settleTime = 1050
 const visibleFrameWindow = 96
 const frameGapLimit = 70
-const revealFallbackTime = 2800
+const revealDeadline = 500
 
 export const homeIntroKey: InjectionKey<ReturnType<typeof provideHomeIntro>> = Symbol('homeIntro')
 
@@ -51,14 +51,12 @@ export function provideHomeIntro() {
     function schedule(): void {
       window.cancelAnimationFrame(frame)
       if (document.hidden || phase.value !== 'waiting') return
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => { if (!document.hidden) stop() }, revealFallbackTime)
-      if (document.readyState !== 'complete') return
       previousFrame = 0
       frame = window.requestAnimationFrame(waitForStableFrames)
     }
 
-    window.addEventListener('load', schedule, options)
+    // Skip the animation if there is no stable frame soon. Content is visible while waiting.
+    timer = window.setTimeout(stop, revealDeadline)
     document.addEventListener('visibilitychange', schedule, options)
     schedule()
   }

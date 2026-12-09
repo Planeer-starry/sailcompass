@@ -211,7 +211,7 @@ const period = ref<TrendDays>(30)
 const statusFilters = [{ value: 'all', label: '全部' }, { value: 'running', label: '进行中' }, { value: 'done', label: '已完成' }] as const
 const filter = ref<(typeof statusFilters)[number]['value']>('all')
 const selectedId = ref('')
-const { data: taskData, loading: tasksLoading, error: tasksError, load: loadTasks } = useDashboardResource(() => listTasks(12))
+const { data: taskData, loading: tasksLoading, error: tasksError, load: loadTasks } = useDashboardResource((signal) => listTasks(12, signal))
 const { overview, status: trendStatus, loading: trendLoading, error: trendError, load: loadOverview } = useMarketTrend(period)
 const { data: taskDetail, loading: detailLoading, error: detailError, load: loadDetail } = useDashboardResource((signal) => getTask(activeId.value, signal))
 
