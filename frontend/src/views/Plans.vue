@@ -85,7 +85,7 @@
     <section class="plan-tools" aria-labelledby="plan-tools-title">
       <h2 id="plan-tools-title">工作台工具</h2>
       <div class="tool-grid">
-        <ExpandableToolCard v-for="tool in tools" :key="tool.to" :card-id="'plan-' + tool.icon" :to="tool.to"
+        <ToolLinkCard v-for="tool in tools" :key="tool.to" :to="tool.to"
           :title="tool.label" :description="tool.description" :icon="tool.icon" action-label="" compact />
       </div>
     </section>
@@ -114,7 +114,7 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { getPlans, requestUpgrade } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
-import ExpandableToolCard from '@/components/common/ExpandableToolCard.vue'
+import ToolLinkCard from '@/components/common/ToolLinkCard.vue'
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import PlanModelPicker from '@/components/settings/PlanModelPicker.vue'

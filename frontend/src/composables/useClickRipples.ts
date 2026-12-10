@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
-const buttonSelector = 'button, a.action-button, a.button, a.btn, a.generation-prompt'
+const buttonSelector = 'button, a.action-button, a.button, a.btn, a.generation-prompt, .shell--landing a.tool-link-card'
 
 export function useClickRipples(): void {
   const active = new Set<Animation>()

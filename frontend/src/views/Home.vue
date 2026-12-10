@@ -26,7 +26,7 @@
     <section id="home-solutions" class="landing-band" aria-labelledby="home-solutions-title">
       <header><h2 id="home-solutions-title">从你要解决的问题开始</h2></header>
       <div class="solutions-grid">
-        <ExpandableToolCard v-for="solution in solutions" :key="solution.title" :card-id="'solution-' + solution.icon"
+        <ToolLinkCard v-for="solution in solutions" :key="solution.title"
           :title="solution.title" :description="solution.description" :icon="solution.icon"
           :action-label="solution.action" :to="solution.to" />
       </div>
@@ -102,7 +102,7 @@ import { getCatalog } from '@/api/endpoints/catalog'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
-import ExpandableToolCard from '@/components/common/ExpandableToolCard.vue'
+import ToolLinkCard from '@/components/common/ToolLinkCard.vue'
 import DecodeTitle from '@/components/common/DecodeTitle.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
 import HomeAskCard from '@/components/dashboard/HomeAskCard.vue'
@@ -163,8 +163,7 @@ const intro = inject(homeIntroKey)
 const phase = intro?.phase
 const enabled = intro?.enabled
 onMounted(() => {
-  const { routeTransition, glacierFallback } = document.documentElement.dataset
-  if (routeTransition !== 'tool-collapse' && glacierFallback !== 'collapse') intro?.play()
+  if (document.documentElement.dataset.glacierFlow !== 'home') intro?.play()
   void loadCatalog()
 })
 onBeforeUnmount(() => intro?.stop())

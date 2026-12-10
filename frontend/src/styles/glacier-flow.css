@@ -1,0 +1,88 @@
+.glacier-flow {
+  --flow-glacier: #a5dff2;
+  --flow-blue: #69bde0;
+  --flow-deep: #358fbf;
+  --flow-ice: #eaf7fc;
+  --flow-paper: #f5fafc;
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+}
+
+.glacier-flow[data-phase='covered'] { background: var(--flow-ice); }
+
+.glacier-flow__bank {
+  position: absolute;
+  inset-block-start: -38%;
+  width: 121%;
+  height: 176%;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.glacier-flow__bank--start {
+  inset-inline-start: 0;
+  transform: translate3d(-104%, 0, 0);
+  border-radius: 0 68% 48% 0 / 0 52% 48% 0;
+  background:
+    radial-gradient(ellipse at 85% 43%, var(--flow-paper), transparent 51%),
+    linear-gradient(133deg, var(--flow-ice) 25%, var(--flow-glacier) 77%, var(--flow-blue));
+  box-shadow: 12px 1px 38px color-mix(in srgb, var(--flow-blue) 27%, transparent);
+}
+
+.glacier-flow__bank--end {
+  inset-inline-end: 0;
+  transform: translate3d(104%, 0, 0);
+  border-radius: 52% 0 0 71% / 48% 0 0 52%;
+  background:
+    radial-gradient(ellipse at 15% 63%, var(--flow-ice), transparent 47%),
+    linear-gradient(149deg, var(--flow-blue), var(--flow-glacier) 39%, var(--flow-paper) 83%);
+  box-shadow: -12px -1px 38px color-mix(in srgb, var(--flow-deep) 17%, transparent);
+}
+
+/* A thin refracted rim and a broad ribbon move with each bank. */
+.glacier-flow__bank::before,
+.glacier-flow__bank::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.glacier-flow__bank::before {
+  inset: 0 2.4% 0 0;
+  border-radius: inherit;
+  box-shadow: 2px 0 0 rgb(255 255 255 / 54%), 7px 0 25px rgb(255 255 255 / 31%);
+}
+
+.glacier-flow__bank--end::before {
+  inset: 0 0 0 2.4%;
+  box-shadow: -2px 0 0 rgb(255 255 255 / 52%), -7px 0 25px rgb(255 255 255 / 29%);
+}
+
+.glacier-flow__bank::after {
+  inset: 32% -17% 15% -9%;
+  border-radius: 50%;
+  background: linear-gradient(162deg, transparent 22%, rgb(255 255 255 / 36%) 48%, transparent 74%);
+  transform: skewY(-12deg);
+}
+
+.glacier-flow__bank--end::after {
+  inset: 19% -14% 38% -21%;
+  transform: skewY(12deg);
+}
+
+html[data-glacier-flow] #app { transition: opacity 210ms cubic-bezier(.22, 1, .36, 1); }
+html[data-glacier-flow] body:has(.glacier-flow[data-phase='covering']) #app { opacity: .91; }
+
+@media (max-width: 767px) {
+  .glacier-flow__bank { box-shadow: none; }
+  .glacier-flow__bank::before { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glacier-flow { display: none; }
+  html[data-glacier-flow] #app { opacity: 1 !important; transition: none; }
+}

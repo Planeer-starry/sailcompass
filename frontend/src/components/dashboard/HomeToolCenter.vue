@@ -9,7 +9,7 @@
     </header>
     <ul id="home-tool-grid" :key="active" class="tool-grid" :aria-label="current.label">
       <li v-for="tool in current.tools" :key="tool.id">
-        <ExpandableToolCard :card-id="'catalog-' + tool.id" :to="tool.to"
+        <ToolLinkCard :to="tool.to"
           :icon="tool.icon" :title="tool.label" :description="tool.description" />
       </li>
     </ul>
@@ -19,13 +19,13 @@
 <script lang="ts">
 import { ref } from 'vue'
 
-// Keep the selected catalog section when returning to the original card.
+// Preserve the selected category when the router restores the homepage.
 const active = ref(0)
 </script>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import ExpandableToolCard from '@/components/common/ExpandableToolCard.vue'
+import ToolLinkCard from '@/components/common/ToolLinkCard.vue'
 import { workspaceIcons as icons } from '@/data/workspaceIcons'
 
 const categories = [
