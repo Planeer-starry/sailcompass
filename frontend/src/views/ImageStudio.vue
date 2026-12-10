@@ -1,7 +1,7 @@
 <template>
   <section class="image-studio">
     <header class="workspace-header">
-      <WorkspaceHeading feature="image" title="生图">
+      <WorkspaceHeading feature="image" title="智能生图">
         <p>带入出海报告的卖点，按需生成商品主图、详情图或场景图，再预览和保存。</p>
       </WorkspaceHeading>
     </header>

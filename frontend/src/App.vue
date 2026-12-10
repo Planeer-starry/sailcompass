@@ -7,6 +7,7 @@
         :registration-enabled="session.canRegister" :landing="landing" />
       <main id="workspace-main" class="main" v-on="reportDetail ? {} : scrollListeners">
         <div class="page-surface">
+          <div class="glacier-surface" aria-hidden="true"></div>
           <router-view :key="sessionScope" v-slot="{ Component }">
             <Transition name="page" appear :css="!routeTransitionActive" @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
               <component :is="Component" class="workspace-page" />

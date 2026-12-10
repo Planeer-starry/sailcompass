@@ -1,5 +1,9 @@
 import { nextTick, shallowRef } from 'vue'
 import type { RouteLocationNormalized, Router, RouterScrollBehavior } from 'vue-router'
+import {
+  clearToolCardPress, clearToolMarks, createToolFallback, findToolCard, getToolCardPress, markToolCard,
+  markToolWorkspace, remainingToolFeedback, type ToolFallback, type ToolTransition, type ToolVisit,
+} from './toolCardTransition'
 
 interface PendingTransition {
   to: RouteLocationNormalized
@@ -7,12 +11,24 @@ interface PendingTransition {
   motion: ViewTransition
   allowNavigation: () => void
   finishUpdate: () => void
+  tool?: ToolTransition
 }
 
 export const routeTransitionActive = shallowRef(false)
 export const reportHeadingPreview = shallowRef<{ id: string; title: string }>()
 
 let pending: PendingTransition | undefined
+let fallback: { to: RouteLocationNormalized; motion: ToolFallback; tool: ToolTransition } | undefined
+
+function stopFallback(reveal = false): void {
+  if (!fallback) return
+  const { motion, tool } = fallback
+  fallback = undefined
+  motion.remove()
+  clearToolMarks(reveal && tool.direction === 'expand')
+  document.documentElement.removeAttribute('data-glacier-fallback')
+  routeTransitionActive.value = false
+}
 
 function reportSource(id: unknown): HTMLElement | undefined {
   if (typeof id !== 'string') return
@@ -23,9 +39,10 @@ function reportSource(id: unknown): HTMLElement | undefined {
   })
 }
 
-function cleanup(transition: PendingTransition): void {
+function cleanup(transition: PendingTransition, finished = false): void {
   if (pending !== transition) return
   transition.source?.removeAttribute('data-route-report-active')
+  if (transition.tool) clearToolMarks(finished && transition.tool.direction === 'expand')
   document.documentElement.removeAttribute('data-route-transition')
   routeTransitionActive.value = false
   pending = undefined
@@ -58,10 +75,69 @@ function animateTitle(): Animation | undefined {
 
 export function installRouteTransitions(router: Router): void {
   let titleMotion: Animation | undefined
-  router.beforeResolve((to, from) => {
+  let attempt = 0
+  let position = Number(router.options.history.state.position)
+  const visits = new Map<number, ToolVisit>()
+  const entries = new WeakMap<RouteLocationNormalized, ToolVisit>()
+  router.beforeResolve(async (to, from) => {
+    const currentAttempt = ++attempt
     skipPending()
+    stopFallback()
     titleMotion?.cancel()
-    if (!canAnimatePage(to, from) || typeof document.startViewTransition !== 'function') return
+    const press = getToolCardPress(to.fullPath)
+    let tool: ToolTransition | undefined
+    if (press?.card.dataset.glacierCard) {
+      const visit = {
+        cardId: press.card.dataset.glacierCard, origin: from.fullPath, destination: to.fullPath,
+        originPosition: position, scroll: { top: window.scrollY, left: window.scrollX },
+      }
+      entries.set(to, visit)
+      tool = { visit, direction: 'expand' }
+    } else {
+      const returning = visits.get(position)
+      const goingForward = visits.get(Number(router.options.history.state.position))
+      if (returning?.destination === from.fullPath
+        && (returning.origin === to.fullPath || (to.name === 'Home' && returning.origin.startsWith('/#')))) {
+        tool = { visit: returning, direction: 'collapse' }
+      } else if (goingForward?.origin === from.fullPath && goingForward.destination === to.fullPath
+        && goingForward.originPosition === position) {
+        tool = { visit: goingForward, direction: 'expand' }
+      }
+    }
+    if (!canAnimatePage(to, from)) {
+      if (press) clearToolCardPress()
+      return
+    }
+
+    if (press) {
+      const remaining = remainingToolFeedback(press)
+      if (remaining > 0) await new Promise(resolve => window.setTimeout(resolve, remaining))
+      if (attempt !== currentAttempt || getToolCardPress(to.fullPath) !== press) return
+    }
+    const card = tool?.direction === 'expand' ? findToolCard(tool.visit.cardId) : undefined
+    const toolSurface = tool?.direction === 'collapse' ? markToolWorkspace() : undefined
+    const toolSource = card ? markToolCard(card) : toolSurface
+    if (!toolSource) {
+      tool = undefined
+      if (press) clearToolCardPress()
+    }
+
+    function runFallback() {
+      if (toolSource && tool) {
+        const motion = createToolFallback(toolSource)
+        if (motion) {
+          fallback = { to, motion, tool }
+          document.documentElement.dataset.glacierFallback = tool.direction
+          routeTransitionActive.value = true
+        } else clearToolMarks()
+      }
+      if (press) clearToolCardPress()
+    }
+
+    if (typeof document.startViewTransition !== 'function') {
+      runFallback()
+      return
+    }
 
     const source = reportSource(to.params.taskId)
     return new Promise<void>((allowNavigation) => {
@@ -73,6 +149,8 @@ export function installRouteTransitions(router: Router): void {
         motion = document.startViewTransition(() => {
           if (pending !== transition) return
           routeTransitionActive.value = true
+          if (press) clearToolCardPress()
+          if (tool?.direction === 'collapse') clearToolMarks()
           if (source && typeof to.params.taskId === 'string') {
             reportHeadingPreview.value = { id: to.params.taskId, title: source.dataset.routeReportTitle ?? '' }
           }
@@ -80,25 +158,30 @@ export function installRouteTransitions(router: Router): void {
           return updated
         })
       } catch {
+        runFallback()
         allowNavigation()
         return
       }
-      transition = { to, source, motion, allowNavigation, finishUpdate }
+      transition = { to, source, motion, allowNavigation, finishUpdate, tool }
       pending = transition
       source?.setAttribute('data-route-report-active', '')
-      document.documentElement.dataset.routeTransition = source ? 'report' : 'page'
+      document.documentElement.dataset.routeTransition = tool ? `tool-${tool.direction}` : source ? 'report' : 'page'
       void motion.ready.catch(() => { /* Rapid navigation can skip a snapshot. */ })
-      void motion.finished.then(() => cleanup(transition), () => cleanup(transition))
+      void motion.finished.then(() => cleanup(transition, true), () => cleanup(transition))
     })
   })
 
   router.afterEach((to, from, failure) => {
     if (failure) {
       if (pending?.to === to) skipPending()
+      if (fallback?.to === to) stopFallback()
       return
     }
+    position = Number(router.options.history.state.position)
+    const visit = entries.get(to)
+    if (visit && Number.isFinite(position)) visits.set(position, visit)
     if (to.params.taskId !== reportHeadingPreview.value?.id) reportHeadingPreview.value = undefined
-    if (!pending && canAnimatePage(to, from)) {
+    if (!pending && !fallback && canAnimatePage(to, from)) {
       void nextTick(() => {
         if (router.currentRoute.value === to) titleMotion = animateTitle()
       })
@@ -110,19 +193,33 @@ export const scrollWithRouteTransition: RouterScrollBehavior = (to, from, savedP
   const anchor = to.name === 'Home' && to.hash.startsWith('#home-')
     ? document.getElementById(to.hash.slice(1))
     : null
-  if (anchor && !savedPosition && pending?.to !== to) {
+  if (anchor && !savedPosition && pending?.to !== to && fallback?.to !== to) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     return { el: anchor, top: 88, behavior: reduced ? 'instant' : 'smooth' }
   }
+  const transition = pending?.to === to ? pending : undefined
+  const backup = fallback?.to === to ? fallback : undefined
+  const tool = transition?.tool ?? backup?.tool
+  const returnScroll = tool?.direction === 'collapse' ? tool.visit.scroll : undefined
   const position: ScrollToOptions | undefined = savedPosition
     ? { ...savedPosition, behavior: 'instant' }
-    : anchor ? { top: anchor.getBoundingClientRect().top + window.scrollY - 88, left: 0, behavior: 'instant' }
-      : to.path !== from.path || (from.hash && !to.hash) ? { top: 0, left: 0, behavior: 'instant' } : undefined
+    : returnScroll ? { ...returnScroll, behavior: 'instant' }
+      : anchor ? { top: anchor.getBoundingClientRect().top + window.scrollY - 88, left: 0, behavior: 'instant' }
+        : to.path !== from.path || (from.hash && !to.hash) ? { top: 0, left: 0, behavior: 'instant' } : undefined
 
-  const transition = pending
-  if (transition?.to !== to) return position
+  if (!transition && !backup) return position
   // Capture the new page at its final scroll position, including browser back/forward.
   if (position) window.scrollTo(position)
-  transition.finishUpdate()
+  const target = tool?.direction === 'expand' ? markToolWorkspace(true)
+    : tool ? findToolCard(tool.visit.cardId) : undefined
+  if (target && tool?.direction === 'collapse') markToolCard(target)
+  if (backup) {
+    const animation = target && backup.motion.play(target)
+    if (animation) void animation.finished.then(() => {
+      if (fallback === backup) stopFallback(true)
+    }, () => { if (fallback === backup) stopFallback() })
+    else stopFallback()
+  }
+  transition?.finishUpdate()
   return false
 }

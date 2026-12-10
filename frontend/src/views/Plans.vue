@@ -85,11 +85,8 @@
     <section class="plan-tools" aria-labelledby="plan-tools-title">
       <h2 id="plan-tools-title">工作台工具</h2>
       <div class="tool-grid">
-        <RouterLink v-for="tool in tools" :key="tool.to" :to="tool.to" class="plan-tool action-card bento-card">
-          <span class="tool-icon"><AppIcon :name="tool.icon" /></span>
-          <span><strong>{{ tool.label }}</strong><small>{{ tool.description }}</small></span>
-          <AppIcon name="arrow" />
-        </RouterLink>
+        <ExpandableToolCard v-for="tool in tools" :key="tool.to" :card-id="'plan-' + tool.icon" :to="tool.to"
+          :title="tool.label" :description="tool.description" :icon="tool.icon" action-label="" compact />
       </div>
     </section>
 
@@ -117,6 +114,7 @@ import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { getPlans, requestUpgrade } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import ExpandableToolCard from '@/components/common/ExpandableToolCard.vue'
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import PlanModelPicker from '@/components/settings/PlanModelPicker.vue'
@@ -243,7 +241,7 @@ h3 { color: var(--c-ink); line-height: 1.25; }
 .plan-card-head h3 { flex: 1 1 auto; min-inline-size: 0; font-size: var(--fs-section); }
 .plan-price { margin-inline-start: auto; color: var(--c-primary); font-size: clamp(26px, 2.65vw, 38px); line-height: 1.2; font-variant-numeric: tabular-nums; }
 
-.plan-icon, .tool-icon {
+.plan-icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -299,22 +297,7 @@ h3 { color: var(--c-ink); line-height: 1.25; }
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: var(--bento-gap);
 }
-.plan-tool {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  min-width: 0;
-  color: var(--c-ink);
-  background-color: #f7fbff;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.plan-tool small { display: block; color: var(--c-ink-2); }
-.plan-tool > .app-icon { color: var(--c-primary); }
-.plan-tool:focus-visible, .back-home:focus-visible, .plan-questions :is(summary, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.plan-tool:is(:hover, :active) { border-color: var(--c-selected-line); background-color: var(--c-selected); }
+.back-home:focus-visible, .plan-questions :is(summary, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .plan-questions { display: grid; gap: var(--sp-2); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
 .plan-questions details { border-bottom: 1px solid var(--c-line); }
 .plan-questions details:last-child { border-bottom: none; }

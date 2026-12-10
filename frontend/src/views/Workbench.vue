@@ -1,7 +1,7 @@
 <template>
   <section class="workbench">
     <header class="workspace-header">
-      <WorkspaceHeading feature="report" title="出海四项报告">
+      <WorkspaceHeading feature="report" :title="initialSection === 'listing' ? '生成 Listing' : '出海四项报告'">
         <p>填入商品资料，按目标市场依次生成产品分析、市场洞察和上架文案，再核验合规。</p>
       </WorkspaceHeading>
       <a class="action-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>

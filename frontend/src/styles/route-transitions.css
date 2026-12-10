@@ -81,3 +81,167 @@ html[data-route-transition]::view-transition-new(route-title) {
   68% { opacity: 1; transform: scale(1.015, .985); }
   100% { opacity: 1; transform: none; }
 }
+
+:root {
+  --glacier-card-light: #a5dff2;
+  --glacier-card-primary: #69bde0;
+  --glacier-card-deep: #358fbf;
+  --glacier-card-line: #d8eaf1;
+  --glacier-card-ice: #eaf7fc;
+  --glacier-card-paper: #f5fafc;
+  --glacier-card-ink: #172d3d;
+  --glacier-card-secondary: #647c8c;
+  --glacier-card-halo: color-mix(in srgb, var(--glacier-card-primary) 20%, transparent);
+  --glacier-card-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+.glacier-surface {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  border: 1px solid var(--glacier-card-line);
+  border-radius: var(--r-card);
+  background: linear-gradient(145deg, var(--glacier-card-paper), var(--glacier-card-ice));
+  box-shadow: 0 12px 32px var(--glacier-card-halo);
+  pointer-events: none;
+}
+
+.glacier-surface[data-glacier-active] { display: block; }
+[data-glacier-page] { position: relative; z-index: 1; }
+[data-glacier-stage]:not(:focus-within) { opacity: 0; pointer-events: none; }
+
+html[data-route-transition^="tool-"] {
+  --glacier-time: 450ms;
+  --glacier-radius-start: 14px;
+  --glacier-radius-end: var(--r-card);
+}
+
+html[data-route-transition="tool-collapse"] {
+  --glacier-time: 390ms;
+  --glacier-radius-start: var(--r-card);
+  --glacier-radius-end: 14px;
+}
+
+html[data-route-transition^="tool-"] [data-glacier-active] { view-transition-name: glacier-sheet; }
+html[data-route-transition^="tool-"] :is([data-glacier-active] [data-glacier-part="icon"], [data-glacier-heading] .workspace-emblem) {
+  view-transition-name: glacier-icon;
+}
+html[data-route-transition^="tool-"] :is([data-glacier-active] [data-glacier-part="title"], [data-glacier-heading] h1) {
+  view-transition-name: glacier-title;
+}
+html[data-route-transition^="tool-"] :is([data-glacier-active] [data-glacier-part="description"], [data-glacier-heading] h1 + p) {
+  view-transition-name: glacier-description;
+}
+
+html[data-route-transition^="tool-"]::view-transition-group(glacier-sheet),
+html[data-route-transition^="tool-"]::view-transition-group(glacier-icon),
+html[data-route-transition^="tool-"]::view-transition-group(glacier-title),
+html[data-route-transition^="tool-"]::view-transition-group(glacier-description) {
+  animation-duration: var(--glacier-time);
+  animation-timing-function: var(--glacier-card-ease);
+  z-index: 3;
+}
+
+html[data-route-transition^="tool-"]::view-transition-group(glacier-sheet) {
+  z-index: 2;
+  filter: drop-shadow(0 8px 23px var(--glacier-card-halo));
+}
+
+html[data-route-transition^="tool-"]::view-transition-image-pair(glacier-sheet) {
+  overflow: clip;
+  animation: glacier-corners var(--glacier-time) var(--glacier-card-ease) both;
+}
+
+html[data-route-transition^="tool-"]::view-transition-old(glacier-sheet),
+html[data-route-transition^="tool-"]::view-transition-new(glacier-sheet) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: fill;
+  mix-blend-mode: normal;
+}
+
+html[data-route-transition="tool-expand"]::view-transition-old(glacier-sheet) {
+  animation: glacier-card-out var(--glacier-time) var(--glacier-card-ease) both;
+}
+html[data-route-transition="tool-expand"]::view-transition-new(glacier-sheet) {
+  animation: glacier-workspace-in var(--glacier-time) var(--glacier-card-ease) both;
+}
+
+html[data-route-transition="tool-collapse"]::view-transition-old(glacier-sheet) {
+  animation: glacier-card-out var(--glacier-time) var(--glacier-card-ease) both;
+}
+html[data-route-transition="tool-collapse"]::view-transition-new(glacier-sheet) {
+  animation: glacier-card-in var(--glacier-time) var(--glacier-card-ease) both;
+}
+
+html[data-route-transition^="tool-"]::view-transition-old(glacier-icon),
+html[data-route-transition^="tool-"]::view-transition-new(glacier-icon),
+html[data-route-transition^="tool-"]::view-transition-old(glacier-title),
+html[data-route-transition^="tool-"]::view-transition-new(glacier-title),
+html[data-route-transition^="tool-"]::view-transition-old(glacier-description),
+html[data-route-transition^="tool-"]::view-transition-new(glacier-description) {
+  block-size: 100%;
+  object-fit: contain;
+  object-position: left top;
+  mix-blend-mode: normal;
+  animation-duration: var(--glacier-time);
+  animation-timing-function: var(--glacier-card-ease);
+}
+
+@keyframes glacier-corners {
+  from { border-radius: var(--glacier-radius-start); }
+  to { border-radius: var(--glacier-radius-end); }
+}
+@keyframes glacier-card-out {
+  from { opacity: 1; }
+  70%, to { opacity: 0; }
+}
+@keyframes glacier-card-in {
+  from, 20% { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes glacier-workspace-in {
+  from { opacity: 0; }
+  40% { opacity: .92; }
+  to { opacity: 0; }
+}
+
+html[data-route-transition="tool-expand"]::view-transition-new(glacier-title),
+html[data-route-transition="tool-expand"]::view-transition-new(glacier-icon) {
+  animation: glacier-card-in var(--glacier-time) var(--glacier-card-ease) both;
+}
+html[data-route-transition="tool-expand"]::view-transition-new(glacier-description) {
+  animation: glacier-description-in var(--glacier-time) var(--glacier-card-ease) both;
+}
+@keyframes glacier-description-in {
+  from, 30% { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 1023px) {
+  html[data-route-transition^="tool-"] { --glacier-time: 330ms; }
+}
+
+@media (max-width: 767px) {
+  html[data-route-transition^="tool-"] { --glacier-time: 260ms; }
+  html[data-route-transition^="tool-"]::view-transition-group(glacier-sheet) { filter: none; }
+}
+
+.glacier-fallback {
+  position: fixed;
+  z-index: 81;
+  overflow: clip;
+  border: 1px solid var(--glacier-card-line);
+  background: var(--glacier-card-ice);
+  box-shadow: 0 9px 26px var(--glacier-card-halo);
+  transform-origin: left top;
+  pointer-events: none;
+}
+.glacier-fallback > :is(.expandable-card, .glacier-surface) {
+  position: static;
+  inline-size: 100%;
+  block-size: 100% !important;
+  filter: none;
+}
+.glacier-fallback > .glacier-surface { display: block; }

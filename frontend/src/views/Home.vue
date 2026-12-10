@@ -26,12 +26,9 @@
     <section id="home-solutions" class="landing-band" aria-labelledby="home-solutions-title">
       <header><h2 id="home-solutions-title">从你要解决的问题开始</h2></header>
       <div class="solutions-grid">
-        <article v-for="solution in solutions" :key="solution.title" class="solution bento-card">
-          <span class="workspace-emblem"><AppIcon :name="solution.icon" /></span>
-          <h3>{{ solution.title }}</h3>
-          <p>{{ solution.description }}</p>
-          <RouterLink class="solution-link nav-underlined" :to="solution.to"><span class="nav-underline">{{ solution.action }}</span><AppIcon name="arrow" /></RouterLink>
-        </article>
+        <ExpandableToolCard v-for="solution in solutions" :key="solution.title" :card-id="'solution-' + solution.icon"
+          :title="solution.title" :description="solution.description" :icon="solution.icon"
+          :action-label="solution.action" :to="solution.to" />
       </div>
     </section>
 
@@ -105,6 +102,7 @@ import { getCatalog } from '@/api/endpoints/catalog'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
+import ExpandableToolCard from '@/components/common/ExpandableToolCard.vue'
 import DecodeTitle from '@/components/common/DecodeTitle.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
 import HomeAskCard from '@/components/dashboard/HomeAskCard.vue'
@@ -164,7 +162,11 @@ async function importProduct(file: File, signal: AbortSignal) {
 const intro = inject(homeIntroKey)
 const phase = intro?.phase
 const enabled = intro?.enabled
-onMounted(() => { intro?.play(); void loadCatalog() })
+onMounted(() => {
+  const { routeTransition, glacierFallback } = document.documentElement.dataset
+  if (routeTransition !== 'tool-collapse' && glacierFallback !== 'collapse') intro?.play()
+  void loadCatalog()
+})
 onBeforeUnmount(() => intro?.stop())
 </script>
 
@@ -199,8 +201,6 @@ p { color: var(--c-ink-2); }
 .platform-strip ul { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 0; list-style: none; }
 .platform-strip li { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-white); color: var(--c-ink); font-weight: 650; }
 .solutions-grid, .home-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bento-gap); }
-.solution { display: grid; align-content: start; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
-.solution-link { display: inline-flex; align-items: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); color: var(--c-primary); text-decoration: none; font-weight: 700; }
 .workflow { display: grid; gap: var(--sp-4); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
 .workflow-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
 .workflow-steps li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--bento-tint); }
