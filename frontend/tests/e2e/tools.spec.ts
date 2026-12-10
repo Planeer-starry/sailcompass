@@ -201,6 +201,7 @@ test('生图：演示生成→图集→刷新后仍在（落库）', async ({ pa
 
 test('设置：测试连通显示四态之一（失败原因）', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 950 })
+  await page.route('**/api/v1/auth/session', (route) => route.fulfill({ status: 404, json: {} }))
   await page.goto('/#/settings')
   await page.getByRole('button', { name: '测试连通' }).first().click()
   await expect(page.getByText(/请填写|延迟\s*\d+ms|连通成功|失败/).first()).toBeVisible({ timeout: 15000 })

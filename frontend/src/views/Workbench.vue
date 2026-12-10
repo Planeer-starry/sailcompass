@@ -135,6 +135,7 @@ import { messageFor } from '@/data/errorMessages'
 import { readProductAttachment } from '@/data/productAttachment'
 import type { ImportPatch } from '@/data/competitorProducts'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
+import { reportExample } from '@/data/reportExample'
 import {
   emptyReportInfo, hasDraftContent, readReportDraft, removeReportDraft, writeReportDraft, type DraftContent, type ReportDraft,
 } from '@/data/reportDrafts'
@@ -259,13 +260,13 @@ function applyExample(): void {
     return
   }
   info.value = {
-    product: current.product.trim() ? current.product : '316 不锈钢保温杯',
-    selling_points: current.selling_points.trim() ? current.selling_points : '双层隔热、防漏杯盖、适合日常通勤',
-    params: current.params.trim() ? current.params : '容量 500 mL，重量 280 g，杯身 316 不锈钢',
-    category: current.category || '家居生活',
-    platform: current.platform || 'Amazon',
-    market: current.market || '美国',
-    languages: current.languages.length ? current.languages : ['English'],
+    product: current.product.trim() ? current.product : reportExample.product,
+    selling_points: current.selling_points.trim() ? current.selling_points : reportExample.selling_points,
+    params: current.params.trim() ? current.params : reportExample.params,
+    category: current.category || reportExample.category,
+    platform: current.platform || reportExample.platform,
+    market: current.market || reportExample.market,
+    languages: current.languages.length ? current.languages : [...reportExample.languages],
   }
   exampleNotice.value = '已用保温杯示例补齐空项，请核对后再生成。'
 }

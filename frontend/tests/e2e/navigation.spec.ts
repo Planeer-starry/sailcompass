@@ -14,10 +14,10 @@ test('页尾滚轮不会触发切页，竞品分析可以重复进入', async ({
   expect(handled).toBe(false)
   await expect(page).toHaveURL(/#\/$/)
 
+  await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).click()
+  await expect(page.getByRole('heading', { name: '竞品对比', exact: true })).toBeVisible()
   const rail = page.getByRole('navigation', { name: '主导航' })
   const compare = rail.getByRole('link', { name: '竞品分析' })
-  await compare.click()
-  await expect(page.getByRole('heading', { name: '竞品对比', exact: true })).toBeVisible()
   await rail.getByRole('link', { name: '产品分析' }).click()
   await expect(page.getByRole('heading', { name: '产品分析', exact: true })).toBeVisible()
   await compare.click()
@@ -30,6 +30,31 @@ test('页尾滚轮不会触发切页，竞品分析可以重复进入', async ({
       ? Math.round(highlight.getBoundingClientRect().top - active.getBoundingClientRect().top)
       : null
   })).toBe(0)
+})
+
+test('首页标题逐字解码，导航定位到工具，演示可切换', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const title = page.getByRole('heading', { name: '做你的第一份出海报告', exact: true })
+  await expect(title).toBeVisible()
+  await expect(page.locator('.home')).toHaveAttribute('data-intro', 'idle')
+  await page.getByRole('button', { name: '重播首页动画' }).click()
+  await expect(title.locator('[data-decoded="false"]').first()).toBeVisible()
+  await expect(title.locator('[data-decoded="false"]')).toHaveCount(0)
+
+  const demo = page.getByRole('region', { name: '产品演示' })
+  await demo.getByRole('button', { name: '商品图片' }).click()
+  await expect(demo.getByRole('img', { name: /保温杯/ })).toBeVisible()
+  await expect(demo.getByRole('link', { name: '打开智能生图' })).toHaveAttribute('href', '#/image')
+
+  await page.getByRole('navigation', { name: '首页导航', exact: true }).getByRole('link', { name: 'AI 工具' }).click()
+  await expect(page).toHaveURL(/#\/#home-tools$/)
+  await expect.poll(() => page.locator('#home-tools').evaluate(el => Math.round(el.getBoundingClientRect().top)))
+    .toBe(88)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.getByRole('button', { name: '重播首页动画' })).toHaveCount(0)
+  await expect(title.locator('[data-decoded="false"]')).toHaveCount(0)
 })
 
 test('页面滚轮缓动，触控板与独立滚动区保留原生滚动', async ({ page }) => {
@@ -173,7 +198,7 @@ test('头像和查看账号在当前页打开同一个抽屉', async ({ page }) 
   await page.getByRole('link', { name: '账号设置，测试用户' }).click()
   await drawer.getByRole('link', { name: '配置个人 API' }).click()
   await expect(drawer).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/settings$/)
+  await expect(page).toHaveURL(/#\/settings\/personal-api$/)
 })
 
 test('小罗盘在中间自由停放，靠近边缘才吸附，面板跟随悬浮球', async ({ page }) => {

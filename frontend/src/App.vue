@@ -1,10 +1,10 @@
 <template>
-  <div class="shell" :class="{ 'shell--report': reportDetail }"
+  <div class="shell" :class="{ 'shell--report': reportDetail, 'shell--landing': landing }"
     :data-home-intro="introPhase" :data-account-open="accountDrawerOpen || undefined">
-    <SideNav />
+    <SideNav v-if="!landing" />
     <div class="workspace">
       <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI"
-        :registration-enabled="session.canRegister" />
+        :registration-enabled="session.canRegister" :landing="landing" />
       <main id="workspace-main" class="main" v-on="reportDetail ? {} : scrollListeners">
         <div class="page-surface">
           <router-view :key="sessionScope" v-slot="{ Component }">
@@ -53,6 +53,7 @@ const session = useSessionStore()
 const sessionScope = ref(0)
 const accountDrawerOpen = ref(false)
 const route = useRoute()
+const landing = computed(() => route.name === 'Home')
 const reportDetail = computed(() => route.name === 'Report' || route.name === 'ReportSection')
 const { onWheel, stop: stopScroll } = useSmoothPageScroll()
 const scrollListeners = { wheel: onWheel }
@@ -196,4 +197,23 @@ void session.restore()
     --main-top-padding: var(--sp-4);
   }
 }
+
+.shell--landing {
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--c-haze);
+  box-shadow: none;
+}
+.shell--landing .workspace {
+  --workspace-gutter: clamp(16px, 4vw, 54px);
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--c-sky), var(--c-haze) 720px);
+  box-shadow: none;
+}
+.shell--landing .main { --main-top-padding: clamp(24px, 4.2vw, 64px); }
+.shell--landing .page-surface { max-width: 1200px; margin-inline: auto; }
 </style>

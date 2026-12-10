@@ -1,7 +1,7 @@
 <template>
-  <section class="tools" aria-labelledby="home-tools-title" data-home-reveal>
+  <section id="home-tools" class="tools" aria-labelledby="home-tools-title" data-home-reveal>
     <header class="tools-head">
-      <h2 id="home-tools-title">出海工具</h2>
+      <h2 id="home-tools-title">AI 出海工具</h2>
       <div class="categories" role="group" aria-label="筛选出海工具">
         <button v-for="(category, index) in categories" :key="category.label" type="button"
           :aria-pressed="active === index" aria-controls="home-tool-grid" @click="active = index">{{ category.label }}</button>
@@ -12,7 +12,7 @@
         <RouterLink class="tool-card bento-card action-card" :to="tool.to">
           <div class="tool-icons">
             <span class="workspace-emblem"><AppIcon :name="tool.icon" /></span>
-            <AppIcon name="arrow" class="tool-arrow" />
+            <span class="tool-arrow">打开 <AppIcon name="arrow" /></span>
           </div>
           <div><h3>{{ tool.label }}</h3><p>{{ tool.description }}</p></div>
         </RouterLink>
@@ -63,7 +63,7 @@ const current = computed(() => categories[active.value])
 .tools { display: grid; gap: var(--sp-3); min-width: 0; --home-reveal-delay: 190ms; }
 .tools-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); }
 h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
-h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
+h2 { font-size: clamp(24px, 2.1vw, 32px); line-height: 1.25; }
 .categories { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--bento-tint); }
 .categories button { min-height: 40px; padding: var(--sp-1) var(--sp-3); border: 1px solid transparent; border-radius: calc(var(--r-control) - 2px); background: transparent; color: var(--c-ink-2); font: inherit; font-weight: 650; cursor: pointer; }
 .categories button:hover { color: var(--c-primary); }
@@ -73,8 +73,9 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 .tool-card { display: grid; height: 100%; align-content: start; gap: var(--sp-3); padding: var(--bento-padding); color: var(--c-ink); text-decoration: none; --bento-surface: var(--surface-feature-card); }
 .tool-card:hover { border-color: var(--c-selected-line); }
 .tool-icons { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.tool-arrow { color: var(--c-primary); transition: translate var(--motion-fast); }
-.tool-card:hover .tool-arrow { translate: 3px 0; }
+.tool-arrow { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--c-primary); font-weight: 650; }
+.tool-arrow .app-icon { transition: translate var(--motion-fast); }
+.tool-card:hover .tool-arrow .app-icon { translate: 3px 0; }
 h3 { font-size: 1.05rem; line-height: 1.4; }
 p { margin-top: var(--sp-1); color: var(--c-ink-2); }
 :is(button, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }

@@ -1,8 +1,8 @@
 <template>
-  <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="syncDisclosure" @keydown.esc.stop="close(true)">
-    <summary ref="trigger" class="action-icon" aria-label="搜索产品、类目或功能"
+  <details ref="disclosure" name="workspace-tools" class="workspace-search" :class="{ 'workspace-search--hero': hero }" @toggle="syncDisclosure" @keydown.esc.stop="close(true)">
+    <summary ref="trigger" class="action-icon" :aria-label="`${searchLabel} ${searchShortcut}`"
       :aria-expanded="open" :aria-controls="shown ? 'workspace-search-panel' : undefined" @click.prevent="toggleSearch">
-      <AppIcon name="search" /><span>搜索产品、类目或功能</span><kbd aria-hidden="true">{{ searchShortcut }}</kbd>
+      <AppIcon name="search" /><span>{{ searchLabel }}</span><kbd aria-hidden="true">{{ searchShortcut }}</kbd>
     </summary>
     <div v-if="shown" id="workspace-search-panel" ref="panel" class="search-panel" :inert="!open" :data-open="open">
       <div class="search-content">
@@ -36,6 +36,9 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import { reportEntries } from '@/data/dashboard'
 import { registerOverlayClose, registerSearchToggle } from '@/composables/globalHotkeys'
 import { skillsLink } from '@/components/layout/navLinks'
+
+const props = defineProps<{ hero?: boolean }>()
+const searchLabel = computed(() => props.hero ? '你今天想完成什么？' : '搜索产品、类目或功能')
 
 const shortcuts = [
   ...reportEntries,
@@ -240,4 +243,8 @@ input:focus-visible, a:focus-visible, summary:focus-visible, .close-search:focus
 }
 @media (max-width: 920px) { summary span { display: none; } summary { justify-content: center; width: var(--h-control); padding: 0; } }
 @media (max-width: 767px) { .search-panel { --search-edge: var(--sp-4); } }
+.workspace-search--hero { position: relative; width: min(100%, 430px); }
+.workspace-search--hero summary { justify-content: start; width: 100%; padding-inline: var(--sp-3); border-color: var(--c-selected-line); }
+.workspace-search--hero summary span { display: inline; }
+.workspace-search--hero .search-panel { --search-edge: 0px; top: 0; width: 100%; z-index: 4; }
 </style>

@@ -1,10 +1,24 @@
 <template>
-  <header class="topbar">
+  <header class="topbar" :class="{ 'topbar--landing': landing }">
     <a class="brand" href="#/" aria-label="出海罗盘 SailCompass 首页">
       <BrandMark />
       <span class="brand-name"><RevealText text="出海罗盘" variant="wordmark" /> <RevealText class="brand-en" text="SailCompass" variant="wordmark" /></span>
     </a>
-    <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
+    <template v-if="landing">
+      <nav class="landing-navigation" aria-label="首页导航">
+        <RouterLink v-for="link in landingLinks" :key="link.hash" class="nav-underlined"
+          :to="{ name: 'Home', hash: link.hash }"><span class="nav-underline">{{ link.label }}</span></RouterLink>
+      </nav>
+      <details ref="menu" class="landing-menu" @keydown.esc="closeMenu">
+        <summary aria-label="打开首页导航"><AppIcon name="menu" /></summary>
+        <nav aria-label="手机首页导航">
+          <RouterLink v-for="link in landingLinks" :key="link.hash"
+            :to="{ name: 'Home', hash: link.hash }" @click="closeMenu">{{ link.label }}</RouterLink>
+          <RouterLink v-if="registrationEnabled && !user" :to="{ name: 'Account', query: { mode: 'register' } }" @click="closeMenu">注册</RouterLink>
+        </nav>
+      </details>
+    </template>
+    <WorkspaceSearch v-else :key="'search-' + (user?.id ?? 'guest')" />
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
@@ -16,11 +30,13 @@
       </AccountDrawerTrigger>
       <RouterLink v-if="registrationEnabled && !user" class="registration-link action-button action-button--primary"
         :to="{ name: 'Account', query: { mode: 'register' } }">注册</RouterLink>
+      <RouterLink v-else-if="landing" class="registration-link action-button action-button--primary" :to="{ name: 'Workbench' }">开始使用</RouterLink>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
@@ -31,7 +47,19 @@ import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import ModeBadge from './ModeBadge.vue'
 import AccountDrawerTrigger from './AccountDrawerTrigger.vue'
 
-defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean; registrationEnabled?: boolean }>()
+defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean; registrationEnabled?: boolean; landing?: boolean }>()
+
+const landingLinks = [
+  { hash: '#home-tools', label: 'AI 工具' },
+  { hash: '#home-solutions', label: '解决方案' },
+  { hash: '#home-workflow', label: '工作流程' },
+  { hash: '#home-plans', label: '专业版' },
+  { hash: '#home-faq', label: '使用帮助' },
+]
+const menu = ref<HTMLDetailsElement>()
+function closeMenu() {
+  if (menu.value) menu.value.open = false
+}
 </script>
 
 <style scoped>
@@ -142,5 +170,32 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   .brand { --brand-mark-size: 28px; }
   .account-tools { gap: var(--sp-1); }
   .topbar { gap: var(--sp-1); }
+}
+.topbar--landing {
+  height: 72px;
+  justify-content: space-between;
+  padding-inline: max(var(--workspace-gutter), calc((100% - 1200px) / 2));
+  border-radius: 0;
+  background: color-mix(in srgb, var(--c-white) 92%, var(--c-bg));
+  border-bottom-color: var(--c-line);
+}
+.topbar--landing .brand { display: inline-flex; flex: none; }
+.topbar--landing .account-tools { margin-inline-start: 0; }
+.landing-navigation { display: flex; align-items: center; gap: clamp(8px, 1.5vw, 24px); }
+.landing-navigation a, .landing-menu a { display: inline-flex; align-items: center; min-height: 44px; color: var(--c-ink); text-decoration: none; white-space: nowrap; }
+.landing-navigation a:hover, .landing-menu a:hover { color: var(--c-primary); }
+.landing-menu { display: none; position: relative; }
+.landing-menu summary { display: grid; width: 44px; min-height: 44px; place-items: center; border: 1px solid var(--c-line); background: var(--c-card); border-radius: var(--r-control); color: var(--c-primary); cursor: pointer; list-style: none; }
+.landing-menu summary::-webkit-details-marker { display: none; }
+.landing-menu nav { position: absolute; z-index: 1; inset: calc(100% + var(--sp-2)) auto auto 0; display: grid; min-width: 140px; padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-white); box-shadow: var(--shadow-panel); }
+.landing-menu a { padding-inline: var(--sp-2); }
+.topbar--landing :is(nav a, summary):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 1023px) {
+  .landing-navigation { display: none; }
+  .landing-menu { display: block; }
+  .topbar--landing .account-tools { margin-inline-start: auto; }
+}
+@media (max-width: 360px) {
+  .topbar--landing { padding-inline: var(--sp-2); }
 }
 </style>

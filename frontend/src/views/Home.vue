@@ -1,91 +1,154 @@
 <template>
   <section class="home" :data-intro="phase">
-    <div class="getting-started">
-      <section class="start-card bento-card" aria-labelledby="home-title">
-        <header class="hero">
-          <div class="workspace-heading" data-home-reveal>
-            <h1 id="home-title">做你的第一份<span>出海报告</span></h1>
-            <p><RevealText text="一次录入，完成从商品分析到合规核验。" variant="typewriter" /></p>
-          </div>
-          <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
-            <AppIcon name="refresh" />
-          </button>
-        </header>
-        <div class="start-actions" data-home-reveal>
-          <FileDrop :accept="intakeTypes" title="拖入商品资料" prominent
-            hint="支持表格、文档和图片，导入后可核对。" :read="importProduct" />
-          <nav class="fill-links" aria-label="选择填表方式">
-            <RouterLink v-for="entry in primaryEntries" :key="entry.key" class="action-button"
-              :to="{ name: 'Workbench', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
-              <AppIcon :name="entry.icon" /> {{ entry.title }}
-            </RouterLink>
-          </nav>
+    <header class="landing-hero">
+      <div class="hero-copy">
+        <h1 id="home-title"><DecodeTitle :lines="titleLines" :active="phase === 'playing'" /></h1>
+        <p>为出海工厂和跨境卖家，把商品分析、分市场上架文案和合规核验放进同一份报告。</p>
+        <div class="hero-actions">
+          <RouterLink class="action-button action-button--primary" :to="{ name: 'Workbench' }">开始制作报告 <AppIcon name="arrow" /></RouterLink>
+          <RouterLink class="action-button" :to="{ name: 'Home', hash: '#home-tools' }">浏览 AI 工具</RouterLink>
         </div>
-      </section>
+        <WorkspaceSearch :key="session.user?.id ?? 'guest'" hero />
+      </div>
+      <HomeProductDemo data-home-reveal />
+      <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
+        <AppIcon name="refresh" />
+      </button>
+    </header>
 
-      <section class="guide-card bento-card" aria-labelledby="home-guide-title" data-home-reveal>
-        <header class="guide-head"><span class="guide-emblem"><AppIcon name="compass" /></span><h2 id="home-guide-title">三步生成并交付报告</h2></header>
-        <ol class="steps">
-          <li v-for="(step, index) in steps" :key="step.title">
-            <span class="step-number" aria-hidden="true">{{ index + 1 }}</span>
-            <div class="step-copy"><strong>{{ step.title }}</strong><p>{{ step.description }}</p></div>
+    <section v-if="platforms.length" class="platform-strip" aria-labelledby="home-platform-title">
+      <div><h2 id="home-platform-title">可选平台与渠道</h2><p>按所选平台和目标市场生成本地化内容。</p></div>
+      <ul><li v-for="platform in platforms" :key="platform">{{ platform }}</li></ul>
+    </section>
+
+    <HomeToolCenter />
+
+    <section id="home-solutions" class="landing-band" aria-labelledby="home-solutions-title">
+      <header><h2 id="home-solutions-title">从你要解决的问题开始</h2></header>
+      <div class="solutions-grid">
+        <article v-for="solution in solutions" :key="solution.title" class="solution bento-card">
+          <span class="workspace-emblem"><AppIcon :name="solution.icon" /></span>
+          <h3>{{ solution.title }}</h3>
+          <p>{{ solution.description }}</p>
+          <RouterLink class="solution-link nav-underlined" :to="solution.to"><span class="nav-underline">{{ solution.action }}</span><AppIcon name="arrow" /></RouterLink>
+        </article>
+      </div>
+    </section>
+
+    <section id="home-workflow" class="landing-band" aria-labelledby="home-workflow-title">
+      <header><h2 id="home-workflow-title">从商品资料到可交付报告</h2><p>一次录入，四段串行，最后一段核验前三段。</p></header>
+      <div class="workflow bento-card">
+        <ol class="workflow-steps">
+          <li v-for="(stage, index) in REPORT_STAGES" :key="stage">
+            <span class="step-number">{{ index + 1 }}</span>
+            <strong>{{ STAGE_LABELS[stage] }}</strong>
+            <AppIcon v-if="index < REPORT_STAGES.length - 1" class="workflow-arrow" name="arrow" />
           </li>
         </ol>
-        <div class="example">
-          <p>手头没有商品资料？</p>
-          <RouterLink class="action-button" :to="{ name: 'Workbench', query: { example: '1' } }">
-            用保温杯示例试一遍 <AppIcon name="arrow" />
+        <p class="export-note"><AppIcon name="shield" /> 处理红黄风险后导出 Word 或 PDF</p>
+        <FileDrop :accept="intakeTypes" title="拖入商品资料" hint="支持表格、文档和图片，导入后可在工作台核对。" :read="importProduct" />
+        <nav class="fill-links" aria-label="选择填表方式">
+          <RouterLink v-for="entry in FILL_ENTRIES" :key="entry.key" class="action-button"
+            :to="{ name: 'Workbench', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
+            <AppIcon :name="entry.icon" /> {{ entry.title }}
           </RouterLink>
-        </div>
-      </section>
-    </div>
+        </nav>
+      </div>
+    </section>
 
-    <div class="home-summary">
-      <HomeReportCards />
-      <HomeAskCard />
-    </div>
-    <HomeToolCenter />
-    <DashboardOverview />
+    <section id="home-workspace" class="landing-band" aria-labelledby="home-workspace-title">
+      <header class="resume-head">
+        <h2 id="home-workspace-title">继续上次工作</h2>
+        <RouterLink class="action-button" :to="{ name: 'ReportDrafts' }"><AppIcon name="draft" /> 草稿箱</RouterLink>
+      </header>
+      <div class="home-summary"><HomeReportCards /><HomeAskCard /></div>
+      <details class="metrics-disclosure bento-card" @toggle="showOverview">
+        <summary>查看运营概览 <AppIcon name="chevron" /></summary>
+        <DashboardOverview v-if="overviewLoaded" />
+      </details>
+    </section>
+
+    <HomePricing />
+
+    <section id="home-faq" class="landing-band" aria-labelledby="home-faq-title">
+      <header><h2 id="home-faq-title">常见问题</h2></header>
+      <div class="faq-list bento-card">
+        <details v-for="item in faqs" :key="item.question">
+          <summary>{{ item.question }}<AppIcon name="chevron" /></summary>
+          <p>{{ item.answer }}</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="final-cta bento-card" aria-labelledby="home-final-title">
+      <div><h2 id="home-final-title">准备好审阅你的下一件商品？</h2><p>从商品资料开始，也可以先用保温杯样例熟悉流程。</p></div>
+      <RouterLink class="action-button action-button--primary" :to="{ name: 'Workbench' }">开始制作报告 <AppIcon name="arrow" /></RouterLink>
+    </section>
 
     <footer class="home-footer">
       <strong>出海罗盘 <span>SailCompass</span></strong>
       <nav aria-label="首页底部导航">
-        <RouterLink :to="{ name: 'ReportDrafts' }">草稿箱</RouterLink>
+        <RouterLink :to="{ name: 'Home', hash: '#home-tools' }">AI 工具</RouterLink>
+        <RouterLink :to="{ name: 'Home', hash: '#home-solutions' }">解决方案</RouterLink>
+        <RouterLink :to="{ name: 'Plans' }">专业版</RouterLink>
         <RouterLink :to="{ name: 'Help' }">使用帮助</RouterLink>
         <RouterLink :to="{ name: 'About' }">关于罗盘</RouterLink>
-        <RouterLink :to="{ name: 'Plans' }">专业版</RouterLink>
       </nav>
     </footer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { inject, onBeforeUnmount, onMounted } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { getCatalog } from '@/api/endpoints/catalog'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
-import RevealText from '@/components/common/RevealText.vue'
+import DecodeTitle from '@/components/common/DecodeTitle.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
 import HomeAskCard from '@/components/dashboard/HomeAskCard.vue'
+import HomePricing from '@/components/dashboard/HomePricing.vue'
+import HomeProductDemo from '@/components/dashboard/HomeProductDemo.vue'
 import HomeReportCards from '@/components/dashboard/HomeReportCards.vue'
 import HomeToolCenter from '@/components/dashboard/HomeToolCenter.vue'
-import { homeIntroKey } from '@/composables/useHomeIntro'
+import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
+import { useDashboardResource } from '@/composables/useDashboardResource'
+import { homeIntroKey } from '@/composables/useHomeIntro'
 import { readProductAttachment } from '@/data/productAttachment'
 import { emptyReportInfo } from '@/data/reportDrafts'
+import { REPORT_STAGES, STAGE_LABELS } from '@/data/reportWorkflow'
 import { usePrefillStore } from '@/stores/prefill'
+import { useSessionStore } from '@/stores/session'
 
 const router = useRouter()
+const session = useSessionStore()
 const prefill = usePrefillStore()
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
-const [manualEntry, intentEntry, photoEntry, linkEntry] = FILL_ENTRIES
-const primaryEntries = [manualEntry, linkEntry, photoEntry, intentEntry]
-const steps = [
-  { title: '填商品资料', description: '补充商品卖点、目标市场和平台' },
-  { title: '审阅分析与文案', description: '按市场生成文案，合规检测核验前三段' },
-  { title: '处理风险后导出', description: '处理红黄风险后导出 Word 或 PDF' },
+const titleLines = ['做你的第一份', '出海报告']
+const overviewLoaded = ref(false)
+const { data: catalog, load: loadCatalog } = useDashboardResource(getCatalog)
+const platforms = computed(() => {
+  const groups = catalog.value?.platforms ?? []
+  return groups.filter(group => group.group !== '其他').flatMap(group => group.items)
+})
+const solutions = [
+  { title: '准备新品上架', icon: 'report', description: '梳理卖点、对照市场、生成 Listing，处理红黄风险后再交付。', action: '打开报告工作台', to: { name: 'Workbench' } },
+  { title: '补齐商品素材', icon: 'image', description: '把报告卖点带入生图，生成主图、详情图或场景图。', action: '打开智能生图', to: { name: 'ImageStudio' } },
+  { title: '判断下一批怎么备货', icon: 'warehouse', description: '结合 SKU 库存、销量和税费台账，识别缺货与积压。', action: '打开仓库风险', to: { name: 'WarehouseRisk' } },
+] as const
+const faqs = [
+  { question: '可以从哪里开始体验？', answer: '打开报告工作台录入商品资料，或从首页加载保温杯样例。演示模式会在结果上标明来源。' },
+  { question: '这些渠道支持自动发布吗？', answer: '渠道选项用于生成相应市场和平台的内容。发布商品仍需在对应平台完成。' },
+  { question: '为什么还不能导出报告？', answer: '改写前三段后需要重新核验。存在待处理的红黄风险时，请完成复核再导出 Word 或 PDF。' },
+  { question: '如何开通专业版或配置自己的模型？', answer: '登录后在专业版页面提交申请并查看进度。普通账号也可在设置中为文本、识图和生图配置个人 API。' },
+  { question: '上传资料会怎样使用？', answer: '使用真实 AI 时，执行任务所需的资料会提交给相应模型服务。上传前请移除与任务无关的个人信息。' },
 ]
+
+function showOverview(event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open) overviewLoaded.value = true
+}
 
 async function importProduct(file: File, signal: AbortSignal) {
   const fields = await readProductAttachment(file, signal)
@@ -101,92 +164,79 @@ async function importProduct(file: File, signal: AbortSignal) {
 const intro = inject(homeIntroKey)
 const phase = intro?.phase
 const enabled = intro?.enabled
-onMounted(() => intro?.play())
+onMounted(() => { intro?.play(); void loadCatalog() })
 onBeforeUnmount(() => intro?.stop())
 </script>
 
 <style scoped>
-.home { position: relative; isolation: isolate; }
-.getting-started { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: var(--bento-gap); }
-.start-card { --bento-surface: var(--surface-feature-card); }
-.hero {
+.home { min-width: 0; gap: clamp(32px, 4.2vw, 68px); }
+.hero-copy, .landing-band, .landing-band header { display: grid; gap: var(--sp-3); min-width: 0; }
+.landing-hero {
   position: relative;
   display: grid;
-  align-content: center;
-  min-height: clamp(164px, 16vw, 232px);
-  padding: clamp(20px, 3vw, 42px);
-  border-radius: var(--r-card) var(--r-card) 0 0;
-  background:
-    linear-gradient(90deg, var(--c-dawn) 5%, var(--c-sky-wash) 35%, var(--c-tide-half) 67%, transparent 93%),
-    url('../assets/sail-harbor.webp') right 79% / cover no-repeat,
-    var(--c-hero-tide);
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 60px);
+  padding: clamp(20px, 3.6vw, 52px);
+  border: var(--bento-border);
+  border-radius: var(--r-card);
+  background: linear-gradient(100deg, var(--c-frost) 12%, var(--c-sky-wash) 44%, var(--c-tide-half) 80%),
+    url('../assets/sail-harbor.webp') right center / cover no-repeat var(--c-sky);
+  box-shadow: var(--shadow-card);
 }
-h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-.hero h1 { font-size: clamp(33px, 3.5vw, 53px); line-height: 1.14; letter-spacing: -.035em; font-weight: 790; color: var(--c-on-action); }
-.hero h1 span { display: block; color: var(--c-primary); }
-.hero p { margin-top: var(--sp-2); max-inline-size: min(40ch, 80%); text-wrap: balance; }
-.replay-intro { position: absolute; top: var(--sp-2); right: var(--sp-2); display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 1px solid var(--c-lift); border-radius: 50%; background: var(--surface-glass); color: var(--c-primary); box-shadow: var(--shadow-card); font: inherit; cursor: pointer; }
+.hero-copy { align-content: center; gap: var(--sp-4); }
+h1, h2, h3, p, ul, ol { margin: 0; overflow-wrap: anywhere; }
+h1 { color: var(--c-on-action); font-size: clamp(35px, 4.5vw, 67px); line-height: 1.12; font-weight: 790; }
+h2 { color: var(--c-ink); font-size: clamp(24px, 2.1vw, 32px); line-height: 1.24; }
+h3 { color: var(--c-ink); font-size: var(--fs-section); line-height: 1.32; }
+p { color: var(--c-ink-2); }
+.hero-copy > p { max-width: 30em; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.55; text-wrap: pretty; }
+.hero-actions, .fill-links, .home-footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.replay-intro { position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--c-selected-line); border-radius: 50%; background: var(--c-card); color: var(--c-primary); cursor: pointer; }
 .replay-intro:hover { background: var(--c-selected); }
-.start-actions, .guide-card { display: grid; gap: var(--sp-4); padding: var(--bento-padding); }
-.start-actions { --home-reveal-delay: 85ms; container-type: inline-size; }
-.guide-card { --home-reveal-delay: 115ms; --bento-surface: var(--surface-night); grid-template-rows: auto 1fr auto; gap: var(--sp-6); color: var(--c-white); }
-.guide-head { display: flex; align-items: center; gap: var(--sp-2); }
-.guide-emblem { display: grid; flex: none; place-items: center; width: 36px; aspect-ratio: 1; border-radius: 11px; border: 1px solid var(--c-night-line); color: var(--c-white); font-size: 18px; }
-.fill-links { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-2); }
-.fill-links .action-button { padding-inline: var(--sp-1); border-radius: var(--r-control); box-shadow: none; text-wrap: pretty; }
-h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
-.steps { position: relative; display: grid; align-content: space-around; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
-.steps li { position: relative; display: grid; grid-template-columns: 30px minmax(0,1fr); align-items: start; gap: var(--sp-3); padding-bottom: var(--sp-2); border-bottom: 1px solid color-mix(in srgb, var(--c-night-line) 35%, transparent); }
-.steps li:last-child { border-bottom: none; }
-.step-number { display: grid; place-items: center; width: 30px; aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--c-night-line); background: var(--c-rail); color: var(--c-white); font-weight: 750; }
-.step-copy strong { font-size: 1rem; }
-.step-copy p, .example p { color: var(--c-night-muted); }
-.example { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--c-night-line); }
-.example .action-button { justify-self: start; background-color: var(--c-white); }
-.example .action-button:hover { background-color: var(--c-brass); }
-.guide-card :focus-visible { outline: 2px solid var(--c-white); outline-offset: 2px; }
-.home-summary { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1.04fr) minmax(0, .86fr); gap: var(--bento-gap); }
-.home-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); border-top: 1px solid var(--c-selected-line); padding-top: var(--sp-3); }
-.home-footer strong span { margin-inline-start: var(--sp-1); color: var(--c-ink-2); font-weight: 500; }
-.home-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
-.home-footer a { display: inline-flex; align-items: center; min-height: var(--h-control); color: var(--c-primary); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.home-footer a:hover { color: var(--c-primary-hover); }
-:is(a, .replay-intro):focus-visible { outline: none; box-shadow: var(--focus-ring); }
-
+.platform-strip { display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--sp-4) var(--sp-8); align-items: center; padding-block: var(--sp-3); border-block: 1px solid var(--c-line); }
+.platform-strip h2 { font-size: var(--fs-section); }
+.platform-strip ul { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 0; list-style: none; }
+.platform-strip li { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-white); color: var(--c-ink); font-weight: 650; }
+.solutions-grid, .home-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bento-gap); }
+.solution { display: grid; align-content: start; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
+.solution-link { display: inline-flex; align-items: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); color: var(--c-primary); text-decoration: none; font-weight: 700; }
+.workflow { display: grid; gap: var(--sp-4); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
+.workflow-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
+.workflow-steps li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--bento-tint); }
+.workflow-steps li:last-child { background: var(--surface-night); color: var(--c-white); }
+.step-number { display: grid; place-items: center; width: 27px; aspect-ratio: 1; border-radius: 50%; background: var(--c-white); color: var(--c-primary); font-weight: 750; }
+.workflow-arrow { color: var(--c-primary); }
+.export-note { display: flex; align-items: center; gap: var(--sp-2); }
+.export-note .app-icon { color: var(--c-primary); }
+.fill-links .action-button { border-radius: var(--r-control); box-shadow: none; }
+.landing-band .resume-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.metrics-disclosure { padding: var(--sp-2) var(--bento-padding); }
+.metrics-disclosure > summary, .faq-list summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-control); gap: var(--sp-2); color: var(--c-ink); cursor: pointer; font-weight: 700; list-style: none; }
+.metrics-disclosure summary::-webkit-details-marker, .faq-list summary::-webkit-details-marker { display: none; }
+details[open] > summary > .app-icon { rotate: 90deg; }
+.metrics-disclosure[open] > summary { margin-bottom: var(--sp-4); }
+.faq-list { display: grid; padding: var(--sp-2) var(--bento-padding); --bento-surface: var(--c-white); }
+.faq-list details + details { border-top: 1px solid var(--c-line); }
+.faq-list p { padding-bottom: var(--sp-3); }
+.final-cta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-4); padding: clamp(20px, 3.6vw, 44px); --bento-surface: var(--surface-night); }
+.final-cta h2 { color: var(--c-white); }
+.final-cta p { padding-top: var(--sp-2); color: var(--c-night-muted); }
+.home-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); border-top: 1px solid var(--c-selected-line); padding-top: var(--sp-3); }
+.home-footer strong span { color: var(--c-ink-2); font-weight: 500; }
+.home-footer nav { column-gap: var(--sp-4); }
+.home-footer a { display: inline-flex; align-items: center; min-height: var(--h-control); color: var(--c-primary); text-underline-offset: 4px; }
+:is(a, button, summary):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (prefers-reduced-motion: no-preference) {
-  .home[data-intro="playing"]:not(.page-leave-active) {
-    animation: home-arrival 510ms cubic-bezier(.22, .72, .25, 1);
-    transform-origin: center top;
-  }
-
-  .home[data-intro="playing"] :deep([data-home-reveal]) {
-    animation: home-item-reveal 550ms cubic-bezier(.22, .72, .25, 1) var(--home-reveal-delay, 0ms) backwards;
-  }
-
-  .home :deep([data-home-reveal]:is(:focus-visible, :focus-within)) {
-    opacity: 1; transform: none; filter: none; animation: none;
-  }
+  .home[data-intro="playing"] :deep([data-home-reveal]) { animation: panel-arrival 460ms var(--ease-arrive) var(--home-reveal-delay, 0ms) backwards; }
+  .home :deep([data-home-reveal]:is(:focus-visible, :focus-within)) { animation: none; }
 }
-
-@keyframes home-arrival {
-  from { opacity: .81; transform: scale(.993); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes home-item-reveal {
-  from { opacity: .49; transform: translateY(12px) scale(.982); filter: blur(3px); }
-  to { opacity: 1; transform: none; filter: none; }
-}
-
-@media (max-width: 1023px) and (min-width: 761px) {
-  .getting-started { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-}
-
-@container (max-width: 480px) {
-  .fill-links { grid-template-columns: repeat(2, minmax(0,1fr)); }
-}
-@media (max-width: 760px) {
-  .getting-started, .home-summary { grid-template-columns: minmax(0,1fr); }
-  .hero { min-height: 182px; }
+@media (max-width: 767px) {
+  .landing-hero, .platform-strip, .solutions-grid, .home-summary { grid-template-columns: minmax(0,1fr); }
+  .landing-hero { background-size: auto, auto 62%; background-position: center, right top; }
+  .hero-copy { padding-top: var(--sp-3); }
+  .workflow-steps { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .workflow-arrow { display: none; }
+  .fill-links .action-button { flex: 1 1 42%; }
 }
 </style>

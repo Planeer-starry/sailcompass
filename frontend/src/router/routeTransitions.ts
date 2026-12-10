@@ -107,9 +107,17 @@ export function installRouteTransitions(router: Router): void {
 }
 
 export const scrollWithRouteTransition: RouterScrollBehavior = (to, from, savedPosition) => {
+  const anchor = to.name === 'Home' && to.hash.startsWith('#home-')
+    ? document.getElementById(to.hash.slice(1))
+    : null
+  if (anchor && !savedPosition && pending?.to !== to) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    return { el: anchor, top: 88, behavior: reduced ? 'instant' : 'smooth' }
+  }
   const position: ScrollToOptions | undefined = savedPosition
     ? { ...savedPosition, behavior: 'instant' }
-    : to.path !== from.path ? { top: 0, left: 0, behavior: 'instant' } : undefined
+    : anchor ? { top: anchor.getBoundingClientRect().top + window.scrollY - 88, left: 0, behavior: 'instant' }
+      : to.path !== from.path || (from.hash && !to.hash) ? { top: 0, left: 0, behavior: 'instant' } : undefined
 
   const transition = pending
   if (transition?.to !== to) return position

@@ -20,7 +20,7 @@ test('窄屏品牌入口只显示 Logo，平板和桌面仍显示产品名', asy
   await expect(headerBrand.locator('.brand-name')).toBeVisible()
 
   await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(page.getByRole('link', { name: 'SailCompass 出海罗盘首页', exact: true }).getByText('SailCompass')).toBeVisible()
+  await expect(headerBrand.getByText('SailCompass')).toBeVisible()
 })
 
 test.describe('触屏横屏', () => {
