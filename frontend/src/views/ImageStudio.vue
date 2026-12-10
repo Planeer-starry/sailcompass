@@ -72,31 +72,25 @@
         </div>
 
         <div class="field" role="group" aria-labelledby="im-ref-label">
-          <span id="im-ref-label" class="label">参考图 <small>选填</small></span>
-          <div class="reference-picker bento-inset">
-            <div class="reference-meta">
-              <span class="reference-icon"><AppIcon :name="reference ? 'check' : 'image'" /></span>
-              <div class="reference-copy">
-                <strong :title="referenceName || undefined" aria-live="polite">{{ refLoading ? '正在读取图片…' : referenceName || '未选择参考图' }}</strong>
-                <small id="im-ref-hint">JPG 或 PNG，最大 8 MB</small>
-              </div>
-            </div>
-            <div class="reference-actions">
-              <button v-if="reference" type="button" class="action-button reference-remove" aria-label="移除参考图" @click="clearReference">
-                <AppIcon name="close" /> 移除
-              </button>
-            </div>
-          </div>
+          <span id="im-ref-label" class="label">生图素材 <small>选填</small></span>
           <FileDrop ref="referencePicker" :accept="documentFileTypes + ',' + imageFileTypes"
-            title="拖入参考图或生图资料" hint="JPG / PNG 作为参考图，表格或文档可带入商品及画面描述。"
-            :disabled="genPhase === 'loading' || refLoading" :read="importImageInput" />
-          <p v-if="refError" class="form-error reference-error" role="alert"><AppIcon name="alert" /> {{ refError }}</p>
-          <figure v-if="reference" class="ref-preview">
-            <button type="button" class="image-preview-trigger" aria-label="查看参考图大图"
-              @click="openPreview([{ url: reference, label: referenceName || '参考图' }], 0)">
-              <img :src="reference" alt="参考图预览" />
-            </button>
-          </figure>
+            title="拖入参考图或文档" hint="JPG 或 PNG 用作参考图，文档或表格可带入商品资料。单个文件最大 8 MB。"
+            :disabled="genPhase === 'loading' || refLoading" :read="importImageInput">
+            <template #details>
+              <p v-if="refLoading" class="hint" role="status">正在读取参考图…</p>
+              <p v-if="refError" class="form-error reference-error" role="alert"><AppIcon name="alert" /> {{ refError }}</p>
+              <div v-if="reference" class="reference-file bento-inset">
+                <button type="button" class="image-preview-trigger reference-preview" aria-label="查看参考图大图"
+                  @click="openPreview([{ url: reference, label: referenceName || '参考图' }], 0)">
+                  <img :src="reference" alt="参考图预览" />
+                </button>
+                <strong :title="referenceName">{{ referenceName }}</strong>
+                <button type="button" class="action-button" aria-label="移除参考图" @click="clearReference">
+                  <AppIcon name="close" /> 移除
+                </button>
+              </div>
+            </template>
+          </FileDrop>
         </div>
 
         <button type="submit" class="primary-btn" :disabled="genPhase === 'loading' || reportLoading || refLoading || !kinds.length">
@@ -832,24 +826,10 @@ onBeforeUnmount(() => {
   box-shadow: var(--focus-ring);
 }
 
-.reference-picker {
-  --bento-surface: var(--bento-tint);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-}
-.reference-meta, .reference-actions { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.reference-meta { flex: 1 1 145px; }
-.reference-icon { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--c-selected); color: var(--c-primary); }
-.reference-copy { display: grid; gap: 2px; min-width: 0; }
-.reference-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reference-copy small, #im-ref-label small { color: var(--c-ink-2); font-weight: 400; }
-.reference-actions { flex-wrap: wrap; }
-.reference-button { background-color: #fff; }
-.reference-remove { border-color: transparent; background-color: transparent; box-shadow: none; }
+.reference-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding: var(--sp-2); }
+.reference-file strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reference-preview img { display: block; width: 60px; height: 48px; object-fit: contain; border-radius: 8px; }
+#im-ref-label small { color: var(--c-ink-2); font-weight: 400; }
 .reference-error { display: flex; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--r-control); background: var(--c-red-bg); }
 
 .form-error {
@@ -857,23 +837,6 @@ onBeforeUnmount(() => {
   color: var(--c-red);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-}
-
-.ref-preview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: 0;
-}
-
-.ref-preview img {
-  display: block;
-  max-width: 100%;
-  max-height: 260px;
-  object-fit: contain;
-  height: auto;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-card);
 }
 
 .primary-btn {

@@ -1,52 +1,63 @@
 <template>
-  <div class="photo-picker">
-    <div v-if="modelValue && !cameraOnly" class="selected-photo">
-      <img v-if="preview" :src="preview" :alt="photoLabel + '预览'" />
-      <AppIcon v-else name="image" />
-      <div class="photo-meta">
-        <strong :title="modelValue.name">{{ modelValue.name }}</strong>
-        <span>{{ fileSize }}</span>
+  <FileDrop ref="picker" :accept="fileTypes" :title="title || '拖入' + photoLabel + '照片'"
+    :hint="hint || 'JPG 或 PNG，最大 20 MB。'" :max-bytes="fileLimit" :disabled="disabled" :read="acceptFile"
+    :button-label="documentTypes ? (modelValue ? '更换文件' : '选择文件') : (modelValue ? '更换照片' : '选择照片')">
+    <template #actions="{ locked }">
+      <input ref="captureInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" :disabled="locked" hidden @change="onChoose" />
+      <button ref="takeButton" type="button" class="action-button" :disabled="locked || opening || Boolean(stream)" @click="openCamera">
+        <AppIcon name="camera" /> {{ opening ? '正在打开相机…' : '拍摄' + photoLabel }}
+      </button>
+    </template>
+    <template #details>
+      <div v-if="opening || stream" class="camera-panel">
+        <video v-if="stream" ref="video" autoplay playsinline muted :aria-label="photoLabel + '拍摄预览'" />
+        <p v-if="opening" class="photo-hint" role="status">请允许浏览器访问相机。</p>
+        <div class="photo-actions">
+          <button v-if="stream" type="button" class="action-button action-button--primary" :disabled="!cameraReady || snapping" @click="takePhoto">
+            <AppIcon name="camera" /> 拍下照片
+          </button>
+          <button type="button" class="action-button" @click="closeCamera(true)">关闭相机</button>
+        </div>
       </div>
-      <button type="button" class="photo-button remove-photo" aria-label="移除照片" @click="removePhoto">
-        <AppIcon name="close" />
-      </button>
-    </div>
-
-    <div class="photo-actions">
-      <button ref="takeButton" type="button" class="photo-button photo-button--camera" :disabled="disabled || opening || Boolean(stream)" @click="openCamera">
-        <AppIcon name="camera" /> {{ opening ? '正在打开相机…' : modelValue ? '重新拍摄' : '拍摄' + photoLabel }}
-      </button>
-    </div>
-    <input ref="captureInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" capture="environment" :disabled="disabled" hidden @change="onChoose" />
-    <FileDrop v-if="!cameraOnly" :accept="imageFileTypes" :title="'拖入' + photoLabel + '照片'" :max-bytes="MAX_BYTES"
-      :button-label="modelValue ? '更换照片' : '选择照片'" :disabled="disabled" :read="acceptPhoto" />
-
-    <div v-if="opening || stream" class="camera-panel">
-      <video v-if="stream" ref="video" autoplay playsinline muted :aria-label="photoLabel + '拍摄预览'" />
-      <p v-if="opening" class="photo-hint" role="status">请允许浏览器访问相机。</p>
-      <div class="photo-actions">
-        <button v-if="stream" type="button" class="photo-button photo-button--camera" :disabled="!cameraReady || snapping" @click="takePhoto">
-          <AppIcon name="camera" /> 拍下照片
+      <p v-if="error" class="photo-error" role="alert">{{ error }}</p>
+      <div v-if="modelValue && !hideSelection" class="selected-photo">
+        <img v-if="preview" :src="preview" :alt="photoLabel + '预览'" />
+        <AppIcon v-else name="image" />
+        <div class="photo-meta">
+          <strong :title="modelValue.name">{{ modelValue.name }}</strong>
+          <span>{{ fileSize }}</span>
+        </div>
+        <button type="button" class="action-button remove-photo" aria-label="移除照片" :disabled="disabled" @click="removePhoto">
+          <AppIcon name="close" />
         </button>
-        <button type="button" class="photo-button" @click="closeCamera(true)">关闭相机</button>
       </div>
-    </div>
-
-    <p v-if="!modelValue && !cameraOnly" class="photo-hint">JPG 或 PNG，最大 20 MB</p>
-    <p v-if="error" class="photo-error" role="alert">{{ error }}</p>
-  </div>
+      <slot />
+    </template>
+  </FileDrop>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import FileDrop from './FileDrop.vue'
-import { imageFileTypes } from '@/api/endpoints/fileIntake'
+import { imageFileTypes, isImageFile } from '@/api/endpoints/fileIntake'
 
-const props = defineProps<{ modelValue: File | null; photoLabel: string; cameraOnly?: boolean; disabled?: boolean }>()
+const props = defineProps<{
+  modelValue: File | null
+  photoLabel: string
+  title?: string
+  hint?: string
+  documentTypes?: string
+  documentMaxBytes?: number
+  readDocument?: (file: File, signal: AbortSignal) => string | void | Promise<string | void>
+  hideSelection?: boolean
+  disabled?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [file: File | null] }>()
 
 const MAX_BYTES = 20 * 1024 * 1024
+const fileTypes = computed(() => props.documentTypes ? imageFileTypes + ',' + props.documentTypes : imageFileTypes)
+const picker = ref<InstanceType<typeof FileDrop>>()
 const captureInput = ref<HTMLInputElement>()
 const takeButton = ref<HTMLButtonElement>()
 const video = ref<HTMLVideoElement>()
@@ -70,7 +81,7 @@ function clearPreview(): void {
 
 watch(() => props.modelValue, (file) => {
   clearPreview()
-  if (file && !props.cameraOnly && typeof URL.createObjectURL === 'function') preview.value = URL.createObjectURL(file)
+  if (file && !props.hideSelection && typeof URL.createObjectURL === 'function') preview.value = URL.createObjectURL(file)
 }, { immediate: true })
 
 function closeCamera(refocus = false): void {
@@ -89,7 +100,9 @@ watch(() => props.disabled, (disabled) => {
 
 function acceptPhoto(file: File): void {
   error.value = ''
-  const type = file.type || (/\.jpe?g$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : '')
+  const type = file.type === 'application/octet-stream' || !file.type
+    ? (/\.jpe?g$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : '')
+    : file.type
   if (!['image/jpeg', 'image/png'].includes(type)) {
     error.value = '请选择 JPG 或 PNG 格式的照片。'
     return
@@ -99,13 +112,27 @@ function acceptPhoto(file: File): void {
     return
   }
   closeCamera()
-  emit('update:modelValue', file.type ? file : new File([file], file.name, { type }))
+  emit('update:modelValue', file.type === type ? file : new File([file], file.name, { type }))
+}
+
+function fileLimit(file: File): number {
+  return isImageFile(file) ? MAX_BYTES : props.documentMaxBytes ?? 8 * 1024 * 1024
+}
+
+function acceptFile(file: File, signal: AbortSignal) {
+  error.value = ''
+  if (isImageFile(file)) return acceptPhoto(file)
+  closeCamera()
+  return props.readDocument?.(file, signal)
 }
 
 function onChoose(event: Event): void {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (file) acceptPhoto(file)
+  if (file && !props.disabled) {
+    picker.value?.clearFeedback()
+    acceptPhoto(file)
+  }
   input.value = ''
 }
 
@@ -118,6 +145,7 @@ function removePhoto(): void {
 
 async function openCamera(): Promise<void> {
   error.value = ''
+  picker.value?.clearFeedback()
   if (!navigator.mediaDevices?.getUserMedia || window.matchMedia?.('(pointer: coarse)').matches) {
     captureInput.value?.click()
     return
@@ -174,10 +202,11 @@ function takePhoto(): void {
 }
 
 onBeforeUnmount(() => { closeCamera(); clearPreview() })
+defineExpose({ focus: () => picker.value?.focus() })
 </script>
 
 <style scoped>
-.photo-picker, .camera-panel { display: grid; gap: var(--sp-2); min-width: 0; }
+.camera-panel { display: grid; gap: var(--sp-2); min-width: 0; }
 .selected-photo { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); }
 .selected-photo img, .selected-photo > .app-icon { flex: none; width: 64px; height: 56px; object-fit: contain; border-radius: var(--r-control); background: var(--c-bg); color: var(--c-primary); }
 .photo-meta { display: grid; min-width: 0; flex: 1; color: var(--c-ink); }
@@ -186,12 +215,7 @@ onBeforeUnmount(() => { closeCamera(); clearPreview() })
 .photo-hint, .photo-error { margin: 0; overflow-wrap: anywhere; }
 .photo-error { color: var(--c-red); }
 .photo-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.photo-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); font: inherit; cursor: pointer; border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); }
-.photo-button--camera { border-color: var(--c-primary); background: var(--c-selected); color: var(--c-primary); font-weight: 650; }
-.photo-button:hover:not(:disabled) { border-color: var(--c-primary); }
-.photo-button:disabled { background: var(--c-disabled); border-color: var(--c-line); color: var(--c-ink-2); cursor: default; }
 .remove-photo { width: var(--h-control); padding: 0; flex: none; }
-.photo-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .camera-panel { padding: var(--sp-2); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); }
 video { display: block; width: 100%; max-height: 300px; object-fit: contain; border-radius: var(--r-control); background: var(--c-rail); }
 </style>

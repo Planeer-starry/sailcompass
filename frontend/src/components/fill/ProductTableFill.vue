@@ -1,9 +1,10 @@
 <template>
   <div class="table-fill">
-    <p class="intro">拍清表头和对应商品行，系统会将名称、规格等资料整理成可填写的字段。</p>
-    <PhotoPicker v-model="photo" photo-label="商品表格" />
+    <PhotoPicker v-model="photo" photo-label="商品表格" :title="readDocument ? '拖入商品表格或照片' : undefined"
+      :hint="readDocument ? '文档或表格最大 8 MB。拍照时请拍清表头和商品行，照片最大 20 MB。' : '拍清表头和商品行，JPG 或 PNG，最大 20 MB。'"
+      :document-types="readDocument ? documentFileTypes : undefined" :read-document="importDocument" :disabled="disabled" />
     <div v-if="photo" class="actions">
-      <button type="button" class="action primary" :disabled="busy" @click="run">
+      <button type="button" class="action primary" :disabled="busy || disabled" @click="run">
         {{ busy ? '正在识别表格…' : result ? '重新识别表格' : '识别表格' }}
       </button>
       <button v-if="busy" type="button" class="action" @click="cancel">取消识别</button>
@@ -46,7 +47,7 @@
         </template>
       </template>
       <div class="actions">
-        <button v-if="rows.length" type="button" class="action primary" :disabled="!selected.length" @click="apply">
+        <button v-if="rows.length" type="button" class="action primary" :disabled="!selected.length || disabled" @click="apply">
           一键填入{{ selected.length ? `（${selected.length} 项）` : '' }}
         </button>
         <button type="button" class="action" @click="result = null">丢弃识别结果</button>
@@ -58,6 +59,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { documentFileTypes } from '@/api/endpoints/fileIntake'
 import { recognizeProductTable, type ProductTableRow } from '@/api/endpoints/photoIntake'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import FieldSelect from '@/components/common/FieldSelect.vue'
@@ -71,12 +73,22 @@ const FIELD_LABELS: Record<Field, string> = {
   platform: '目标平台', market: '目标站点', languages: '目标语言',
 }
 
-const props = defineProps<{ modelValue: TaskInfo }>()
+const props = defineProps<{
+  modelValue: TaskInfo
+  disabled?: boolean
+  readDocument?: (file: File, signal: AbortSignal) => string | void | Promise<string | void>
+}>()
 const emit = defineEmits<{ apply: [patch: Partial<TaskInfo>, uncertain: Field[]] }>()
 const catalog = useCatalogStore()
 const { photo, result, busy, error, run, cancel } = usePhotoRecognition(
   recognizeProductTable, '当前服务尚未开通表格识别。可在下方手动填写产品资料。', '商品资料表',
 )
+
+async function importDocument(file: File, signal: AbortSignal) {
+  const message = await props.readDocument?.(file, signal)
+  if (message && !signal.aborted) photo.value = null
+  return message
+}
 const notice = ref('')
 const activeIndex = ref('')
 const selected = ref<Field[]>([])

@@ -11,23 +11,23 @@
       <div class="stack">
         <section class="panel bento-card" aria-labelledby="certificate-intake-title">
           <h2 id="certificate-intake-title">识别证书</h2>
-          <FileDrop ref="certificatePicker" :accept="'.pdf,' + imageFileTypes" title="拖入证书"
-            hint="PDF、JPG 或 PNG，最大 20 MB。" :button-label="photo ? '更换文件' : '选择文件'"
-            :max-bytes="20 * 1024 * 1024" :disabled="recognizing" :read="importCertificate" />
-          <PhotoPicker :model-value="null" photo-label="证书" camera-only :disabled="recognizing" @update:model-value="captureCertificate" />
-          <div v-if="photo" class="intake-file bento-inset">
-            <img v-if="thumbnail" class="intake-thumbnail" :src="thumbnail" alt="证书预览" />
-            <AppIcon v-else name="report" />
-            <span class="intake-file-name">{{ photo.name }}</span>
-            <span v-if="recognizing" role="status">正在识别…</span>
-            <div class="actions">
-              <button v-if="recognizing" class="btn" type="button" @click="cancelRecognition">取消识别</button>
-              <template v-else>
-                <button v-if="!recognizedFields.length" class="btn" type="button" @click="recognize">重新识别</button>
-                <button class="btn" type="button" aria-label="移除证书文件" @click="clearCertificate"><AppIcon name="close" /></button>
-              </template>
+          <PhotoPicker ref="certificatePicker" :model-value="photo" photo-label="证书" title="拖入证书"
+            hint="PDF、JPG 或 PNG，最大 20 MB。" document-types=".pdf" :document-max-bytes="20 * 1024 * 1024"
+            :read-document="importCertificate" hide-selection :disabled="recognizing" @update:model-value="captureCertificate">
+            <div v-if="photo" class="intake-file bento-inset">
+              <img v-if="thumbnail" class="intake-thumbnail" :src="thumbnail" alt="证书预览" />
+              <AppIcon v-else name="report" />
+              <span class="intake-file-name">{{ photo.name }}</span>
+              <span v-if="recognizing" role="status">正在识别…</span>
+              <div class="actions">
+                <button v-if="recognizing" class="btn" type="button" @click="cancelRecognition">取消识别</button>
+                <template v-else>
+                  <button v-if="!recognizedFields.length" class="btn" type="button" @click="recognize">重新识别</button>
+                  <button class="btn" type="button" aria-label="移除证书文件" @click="clearCertificate"><AppIcon name="close" /></button>
+                </template>
+              </div>
             </div>
-          </div>
+          </PhotoPicker>
           <p v-if="recognitionError" class="error" role="alert">{{ recognitionError }}</p>
           <div v-if="recognition" class="subpanel">
             <p v-if="recognition.demo" class="tag">演示识别结果</p>
@@ -136,8 +136,6 @@ import {
   lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
 } from '@/api/endpoints/certificates'
 import AppIcon from '@/components/common/AppIcon.vue'
-import FileDrop from '@/components/common/FileDrop.vue'
-import { imageFileTypes } from '@/api/endpoints/fileIntake'
 import FieldDate from '@/components/common/FieldDate.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import PhotoPicker from '@/components/common/PhotoPicker.vue'
@@ -171,7 +169,7 @@ watch(photo, (file, _, onCleanup) => {
   thumbnail.value = url
   if (url) onCleanup(() => URL.revokeObjectURL(url))
 })
-const certificatePicker = ref<InstanceType<typeof FileDrop>>()
+const certificatePicker = ref<InstanceType<typeof PhotoPicker>>()
 const certificateForm = ref<HTMLFormElement>()
 const recognitionNotice = ref('')
 const lookup = shallowRef<CertificateLookup>()

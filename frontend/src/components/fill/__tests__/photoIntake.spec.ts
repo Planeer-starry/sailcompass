@@ -5,7 +5,8 @@ import { recognizeDocument, recognizeProductTable } from '@/api/endpoints/photoI
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import ProductTableFill from '@/components/fill/ProductTableFill.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
-import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
+import TranslationSourceImport from '@/components/translate/TranslationSourceImport.vue'
+import { extractFile } from '@/api/endpoints/fileIntake'
 import { useCatalogStore } from '@/stores/catalog'
 
 vi.mock('@/api/endpoints/photoIntake', async (importOriginal) => ({
@@ -13,16 +14,20 @@ vi.mock('@/api/endpoints/photoIntake', async (importOriginal) => ({
   recognizeDocument: vi.fn(),
   recognizeProductTable: vi.fn(),
 }))
+vi.mock('@/api/endpoints/fileIntake', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/endpoints/fileIntake')>(),
+  extractFile: vi.fn(),
+}))
 
 const blank: TaskInfo = {
   product: '', selling_points: '', params: '', category: '', platform: '', market: '', languages: [],
 }
 let wrapper: VueWrapper | undefined
 
-async function upload(name = 'scan.jpg'): Promise<void> {
-  const input = wrapper!.find('input[type="file"]:not([capture])')
+async function upload(name = 'scan.jpg', type = 'image/jpeg', camera = false): Promise<void> {
+  const input = wrapper!.get(camera ? 'input[capture]' : 'input[type="file"]:not([capture])')
   Object.defineProperty(input.element, 'files', {
-    value: [new File(['data'], name, { type: 'image/jpeg' })], configurable: true,
+    value: [new File(['data'], name, { type })], configurable: true,
   })
   await input.trigger('change')
 }
@@ -41,11 +46,8 @@ describe('照片资料导入', () => {
     vi.mocked(recognizeDocument).mockResolvedValue({
       text: '型号 SC-100\n功率 220 W', warnings: ['功率栏请复核'], demo: false,
     })
-    wrapper = mount(DocumentPhotoImport, { props: { original: '第一页', disabled: false } })
-    const details = wrapper.find('details')
-    details.element.open = true
-    await details.trigger('toggle')
-    await upload()
+    wrapper = mount(TranslationSourceImport, { props: { original: '第一页', disabled: false } })
+    await upload('scan.jpg', 'image/jpeg', true)
     expect(recognizeDocument).not.toHaveBeenCalled()
     await click('识别原文')
     await flushPromises()
@@ -54,6 +56,22 @@ describe('照片资料导入', () => {
     await wrapper.find('textarea').setValue('型号 SC-120\n功率 220 W')
     await click('追加到原文')
     expect(wrapper.emitted('apply')).toEqual([['第一页\n\n型号 SC-120\n功率 220 W']])
+  })
+
+  it('翻译共用一个导入区，上传文档提取原文并清除上一张照片', async () => {
+    vi.mocked(extractFile).mockResolvedValue({ text: '来自说明书的原文', tables: [], truncated: false })
+    wrapper = mount(TranslationSourceImport, { props: { original: '已有原文', disabled: false } })
+    expect(wrapper.findAll('.file-intake')).toHaveLength(1)
+    expect(wrapper.get('.file-intake').text()).toContain('拍摄文档')
+    await upload()
+    expect(wrapper.text()).toContain('scan.jpg')
+
+    await upload('说明书.pdf', 'application/pdf')
+    await flushPromises()
+    expect(vi.mocked(extractFile).mock.calls[0][0].name).toBe('说明书.pdf')
+    expect(recognizeDocument).not.toHaveBeenCalled()
+    expect(wrapper.emitted('apply')).toEqual([['来自说明书的原文']])
+    expect(wrapper.text()).not.toContain('scan.jpg')
   })
 
   it('多商品先选行，只预选可用的空白字段', async () => {

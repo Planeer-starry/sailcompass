@@ -47,7 +47,8 @@
         </section>
 
         <IntentFill v-if="mode === 'intent'" :model-value="info" :catalog="catalog.data" @apply="onIntentApply" />
-        <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table" @apply="onPhotoApply" />
+        <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table"
+          :disabled="submitting || checkingDraftScope" :read-document="importProduct" @apply="onPhotoApply" />
         <CompetitorLinkImport v-if="mode === 'link'" :key="draftScope ?? undefined" workbench :product="linkedProduct"
           @update-source="productUrl = $event" @apply="applyProductLink" />
 
@@ -62,7 +63,7 @@
           <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
             :available="!productReady || optionalFilled < 6"
             :disabled="submitting || checkingDraftScope" :apply="applyReport" />
-          <FileDrop :accept="intakeTypes" title="拖入资料自动填表" hint="支持表格、文档和 JPG / PNG 商品资料图。"
+          <FileDrop v-if="mode !== 'photo'" :accept="intakeTypes" title="拖入资料自动填表" hint="支持表格、文档和 JPG / PNG 商品资料图。"
             :disabled="submitting || checkingDraftScope" :read="importProduct" />
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
             <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">

@@ -9,14 +9,14 @@
         <AppIcon name="image" /> 商品照片
       </button>
     </div>
-    <ProductTableFill v-if="source === 'table'" :model-value="modelValue" @apply="(fields, uncertain) => emit('apply', fields, uncertain)" />
+    <ProductTableFill v-if="source === 'table'" :model-value="modelValue" :read-document="readDocument" :disabled="disabled"
+      @apply="(fields, uncertain) => emit('apply', fields, uncertain)" />
     <template v-else>
-      <p class="fill-hint">
-        上传产品图（JPG/PNG，≤20MB），识别结果会先和当前表单逐项对比，勾选后才写入。
-      </p>
-
-      <FileDrop :accept="imageFileTypes" title="拖入产品图" button-label="选择产品图"
-        :max-bytes="MAX_SIZE" :disabled="busy" :read="readProductPhoto" />
+      <FileDrop :accept="readDocument ? imageFileTypes + ',' + documentFileTypes : imageFileTypes"
+        :title="readDocument ? '拖入商品照片或资料' : '拖入商品照片'"
+        :hint="readDocument ? '照片最大 20 MB，识别后核对。文档或表格最大 8 MB，填写空白字段。' : 'JPG 或 PNG，最大 20 MB，核对识别结果后写入。'"
+        :button-label="readDocument ? '选择文件' : '选择产品图'" :max-bytes="fileLimit"
+        :disabled="busy || disabled" :read="importFile" />
 
       <p v-if="busy" class="progress" role="status" aria-live="polite">正在识别产品图，请稍候…</p>
       <p v-if="error" class="fill-error" role="alert">{{ error }}</p>
@@ -39,7 +39,7 @@
         </ul>
         <p v-if="demo" class="fill-note">当前为示例识别数据，请核对后再写入。</p>
         <div class="diff-actions">
-          <button type="button" class="btn-primary" :disabled="!selected.length" @click="confirm">
+          <button type="button" class="btn-primary" :disabled="!selected.length || disabled" @click="confirm">
             写入勾选字段
           </button>
           <button type="button" class="btn-ghost" @click="clear">丢弃结果</button>
@@ -58,7 +58,7 @@ import { analyzeImage, type AnalyzeResult } from '@/api/endpoints/images'
 import type { TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
-import { imageFileTypes } from '@/api/endpoints/fileIntake'
+import { documentFileTypes, imageFileTypes, isImageFile } from '@/api/endpoints/fileIntake'
 import ProductTableFill from './ProductTableFill.vue'
 import { useRecognitionNotice } from '@/composables/useRecognitionNotice'
 import { usePhotoSourceStore } from '@/stores/photoSource'
@@ -85,7 +85,12 @@ interface DiffItem {
   uncertain: boolean
 }
 
-const props = withDefaults(defineProps<{ modelValue: TaskInfo; initialSource?: 'product' | 'table' }>(), {
+const props = withDefaults(defineProps<{
+  modelValue: TaskInfo
+  initialSource?: 'product' | 'table'
+  disabled?: boolean
+  readDocument?: (file: File, signal: AbortSignal) => string | void | Promise<string | void>
+}>(), {
   initialSource: 'product',
 })
 const emit = defineEmits<{
@@ -154,6 +159,17 @@ function readPreview(file: File): Promise<string> {
     reader.onerror = () => resolve('')
     reader.readAsDataURL(file)
   })
+}
+
+function fileLimit(file: File): number {
+  return isImageFile(file) ? MAX_SIZE : 8 * 1024 * 1024
+}
+
+async function importFile(file: File, signal: AbortSignal) {
+  if (isImageFile(file)) return readProductPhoto(file)
+  const message = await props.readDocument?.(file, signal)
+  if (message && !signal.aborted) clear()
+  return message
 }
 
 async function readProductPhoto(file: File): Promise<void> {
@@ -237,7 +253,6 @@ function clear(): void {
   line-height: var(--lh-body);
 }
 
-.fill-hint,
 .progress,
 .fill-note {
   margin: 0;

@@ -8,11 +8,9 @@
 
     <div class="workspace-split">
       <form class="panel bento-card" @submit.prevent="onSubmit">
-        <h2 class="panel-title">原文</h2>
+        <h2 class="panel-title">翻译资料</h2>
         <ReportAutofill :available="canFillFromReport" :disabled="phase === 'loading'" :apply="applyReport" />
-        <FileDrop :accept="documentFileTypes" title="拖入附件作为翻译原文"
-          hint="支持 DOCX、文字版 PDF、表格和纯文本。" :disabled="phase === 'loading'" :read="importTranslationFile" />
-        <DocumentPhotoImport :original="text" :disabled="phase === 'loading'" @apply="applyPhotoText" />
+        <TranslationSourceImport :original="text" :disabled="phase === 'loading'" @apply="applyImportedText" />
 
         <div class="field">
           <label class="label" for="tr-doctype">材料类型</label>
@@ -157,8 +155,6 @@ import type { CatalogGroup } from '@/api/endpoints/catalog'
 import type { Task } from '@/api/endpoints/tasks'
 import { translate, type TranslateResult } from '@/api/endpoints/translate'
 import EmptyState from '@/components/common/EmptyState.vue'
-import FileDrop from '@/components/common/FileDrop.vue'
-import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import MarketStyleField from '@/components/common/MarketStyleField.vue'
 import { marketStyles, marketStyleLabel, matchesMarketStyle, type MarketStyle, type MarketStyleApplied } from '@/data/marketStyles'
@@ -172,7 +168,7 @@ import LanguageChips from '@/components/common/LanguageChips.vue'
 import { registerFormSubmit } from '@/composables/globalHotkeys'
 import { useToast } from '@/composables/useToast'
 import SuccessState from '@/components/common/SuccessState.vue'
-import DocumentPhotoImport from '@/components/translate/DocumentPhotoImport.vue'
+import TranslationSourceImport from '@/components/translate/TranslationSourceImport.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
 type Phase = 'idle' | 'loading' | 'done' | 'error'
@@ -265,7 +261,7 @@ function reloadCatalog(): void {
   void catalog.load(true)
 }
 
-function applyPhotoText(source: string): void {
+function applyImportedText(source: string): void {
   text.value = source
   error.value = ''
   result.value = null
@@ -273,15 +269,6 @@ function applyPhotoText(source: string): void {
   void nextTick(() => sourceInput.value?.focus())
 }
 
-async function importTranslationFile(file: File, signal: AbortSignal) {
-  const content = await extractFile(file, signal)
-  if (signal.aborted || phase.value === 'loading') return
-  if (content.truncated || Array.from(content.text).length > MAX_TRANSLATION_SOURCE) {
-    throw new Error('原文超过翻译上限，请拆分成 12,000 字以内的文件。')
-  }
-  applyPhotoText(content.text)
-  return '原文已填入，可选择目标语言后翻译。'
-}
 
 function applyReport(task: Task): boolean {
   const next = { text: text.value, market: market.value, platform: platform.value }

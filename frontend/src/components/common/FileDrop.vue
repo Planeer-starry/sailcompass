@@ -8,11 +8,15 @@
         <strong>{{ loading ? '正在读取附件…' : title }}</strong>
         <small v-if="hint">{{ hint }}</small>
       </div>
-      <button ref="button" type="button" class="action-button" :class="{ 'action-button--primary': prominent }"
-        :disabled="locked" @click="picker?.click()">{{ buttonLabel || '选择文件' }}</button>
+      <div class="file-intake-actions">
+        <button ref="button" type="button" class="action-button" :class="{ 'action-button--primary': prominent }"
+          :disabled="locked" @click="picker?.click()">{{ buttonLabel || '选择文件' }}</button>
+        <slot name="actions" :locked="locked" />
+      </div>
     </div>
     <p v-if="feedback" class="file-intake-status" :class="{ 'file-intake-error': failed }"
       :role="failed ? 'alert' : 'status'">{{ feedback }}</p>
+    <slot name="details" />
   </div>
 </template>
 
@@ -27,7 +31,7 @@ const props = defineProps<{
   buttonLabel?: string
   prominent?: boolean
   disabled?: boolean
-  maxBytes?: number
+  maxBytes?: number | ((file: File) => number)
   read: (file: File, signal: AbortSignal) => string | void | Promise<string | void>
 }>()
 
@@ -77,10 +81,9 @@ function onPick(event: Event) {
 
 async function openFile(files: FileList) {
   if (locked.value || !files.length) return
-  feedback.value = ''
-  failed.value = false
+  clearFeedback()
   const file = files[0]
-  const limit = props.maxBytes ?? 8 * 1024 * 1024
+  const limit = typeof props.maxBytes === 'function' ? props.maxBytes(file) : props.maxBytes ?? 8 * 1024 * 1024
   const name = file.name.toLowerCase()
   const accepted = props.accept.split(',').some((extension) => name.endsWith(extension.trim()))
   if (files.length !== 1 || !accepted || file.size < 1 || file.size > limit) {
@@ -108,7 +111,11 @@ async function openFile(files: FileList) {
 }
 
 onBeforeUnmount(() => request?.abort())
-defineExpose({ focus: () => button.value?.focus() })
+function clearFeedback(): void {
+  feedback.value = ''
+  failed.value = false
+}
+defineExpose({ focus: () => button.value?.focus(), clearFeedback })
 </script>
 
 <style scoped>
@@ -123,6 +130,7 @@ defineExpose({ focus: () => button.value?.focus() })
 }
 .file-intake--active { border-color: var(--c-primary); background: var(--c-selected); }
 .file-intake-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.file-intake-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .file-intake-row > .app-icon { color: var(--c-primary); }
 .file-intake-copy { display: grid; flex: 1 1 10rem; min-width: 0; color: var(--c-primary); }
 .file-intake-copy small, .file-intake-status { color: var(--c-ink-2); overflow-wrap: anywhere; }
