@@ -2,12 +2,12 @@
   <section class="ask workspace-readable">
     <header class="workspace-header">
       <WorkspaceHeading feature="ask" title="自由问答">
-        <p>认证、平台规则、跨境术语、物流、选品——想到什么就问什么，不需要先填产品资料。</p>
+        <p>问小罗盘关于平台规则、认证、物流和选品的问题，也可以附上资料一起分析。</p>
       </WorkspaceHeading>
     </header>
 
     <section class="examples" aria-label="示例问题">
-      <p class="examples-title">不会问？点一个例子填入输入框：</p>
+      <p class="examples-title">选择一个示例，或输入你自己的问题。</p>
       <div class="example-grid">
         <button
           v-for="example in ASK_EXAMPLES"

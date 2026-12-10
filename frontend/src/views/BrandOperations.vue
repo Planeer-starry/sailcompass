@@ -2,7 +2,7 @@
   <section class="brand-page">
     <header class="workspace-header">
       <WorkspaceHeading feature="brand" title="品牌运营">
-        <p>从一个商品出发，制定目标市场的品牌定位、内容栏目和执行计划。</p>
+        <p>从商品卖点和目标市场出发，生成品牌定位、内容栏目和执行计划。</p>
       </WorkspaceHeading>
       <button class="control hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
     </header>

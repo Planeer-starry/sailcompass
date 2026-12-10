@@ -2,7 +2,7 @@
   <section class="image-studio">
     <header class="workspace-header">
       <WorkspaceHeading feature="image" title="生图">
-        <p>填写产品与场景后生成，可在图集中勾选并批量保存主图、详情图和场景图。</p>
+        <p>带入出海报告的卖点，按需生成商品主图、详情图或场景图，再预览和保存。</p>
       </WorkspaceHeading>
     </header>
 

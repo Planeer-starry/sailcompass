@@ -2,7 +2,7 @@
   <section class="certificate-page">
     <header class="workspace-header">
       <WorkspaceHeading feature="certificates" title="证书核验">
-        <p>从证书中提取编号，查询官方登记，并记录对持有人、型号和认证范围的复核。</p>
+        <p>识别证书编号，查询可用的官方记录，再人工核对持有人、型号、认证范围和有效期。</p>
       </WorkspaceHeading>
       <a v-if="taskId" class="action-button" :href="'#/report/' + encodeURIComponent(taskId)"><AppIcon name="report" /> 返回来源报告</a>
     </header>

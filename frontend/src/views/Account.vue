@@ -4,7 +4,7 @@
       <span class="workspace-emblem"><AppIcon :name="session.isAdmin ? 'shield' : 'user'" /></span>
       <div class="workspace-heading">
         <h1>{{ session.user ? '我的账号' : registering ? '注册出海罗盘' : '登录出海罗盘' }}</h1>
-        <p v-if="!session.user">{{ registering ? '注册后即可管理报告和配置个人 API。' : loginDescription }}</p>
+        <p v-if="!session.user">{{ registering ? '创建账号，管理自己的报告，并按需配置个人 API。' : loginDescription }}</p>
       </div>
     </header>
 
@@ -121,7 +121,7 @@ const loginDescription = computed(() => {
     case 'personal-api': return '登录后将返回个人 API 配置。'
     case 'skills': return '登录后将返回项目 Skill 导入。'
     case 'admin': return '请使用管理员账号登录后台。'
-    default: return '登录后可查看和使用账号可用的 AI 能力。'
+    default: return '登录后可管理报告，并查看当前账号可用的 AI 模型。'
   }
 })
 const username = ref('')

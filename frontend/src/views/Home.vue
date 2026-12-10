@@ -5,15 +5,15 @@
         <header class="hero">
           <div class="workspace-heading" data-home-reveal>
             <h1 id="home-title">做你的第一份出海报告</h1>
-            <p><RevealText text="填一次资料，查看市场、上架文案和合规风险。" variant="typewriter" /></p>
+            <p><RevealText text="一次录入，完成从商品分析到合规核验。" variant="typewriter" /></p>
           </div>
           <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
             <AppIcon name="refresh" />
           </button>
         </header>
         <div class="start-actions" data-home-reveal>
-          <FileDrop :accept="intakeTypes" title="拖入商品表格或文档" prominent
-            hint="支持表格、文档和 JPG / PNG 商品资料图。" :read="importProduct" />
+          <FileDrop :accept="intakeTypes" title="拖入商品资料" prominent
+            hint="支持表格、文档和商品资料图，带入工作台后可核对。" :read="importProduct" />
           <nav class="fill-links" aria-label="选择填表方式">
             <RouterLink v-for="entry in primaryEntries" :key="entry.key" class="action-button"
               :to="{ name: 'Workbench', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
@@ -32,7 +32,7 @@
           </li>
         </ol>
         <div class="example">
-          <p>还没准备商品资料？</p>
+          <p>手头没有商品资料？</p>
           <RouterLink class="action-button" :to="{ name: 'Workbench', query: { example: '1' } }">
             用保温杯示例试一遍 <AppIcon name="arrow" />
           </RouterLink>
@@ -48,8 +48,8 @@
       <RouterLink class="bento-card" :to="{ name: 'Workbench', query: { mode: 'intent' } }">
         <AppIcon name="spark" /><span><strong>{{ intentEntry.title }}</strong><small>{{ intentEntry.description }}</small></span><AppIcon name="arrow" />
       </RouterLink>
-      <RouterLink class="bento-card" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
-      <RouterLink class="bento-card" to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink class="bento-card" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /><span><strong>销量预测与选品</strong><small>按市场和渠道查看预测依据与试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
+      <RouterLink class="bento-card" to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看账号权益与申请进度</small></span><AppIcon name="arrow" /></RouterLink>
     </aside>
   </section>
 </template>
@@ -76,9 +76,9 @@ const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const [manualEntry, intentEntry, photoEntry, linkEntry] = FILL_ENTRIES
 const primaryEntries = [manualEntry, linkEntry, photoEntry]
 const steps = [
-  { title: '填商品资料', description: '名称、卖点、目标市场' },
-  { title: '生成并审阅', description: '查看洞察、文案与核验结果' },
-  { title: '处理风险后导出', description: '逐项确认红黄风险' },
+  { title: '填商品资料', description: '补充商品卖点、目标市场和平台' },
+  { title: '审阅分析与文案', description: '按目标市场生成文案，由合规检测核验前三段' },
+  { title: '处理风险后导出', description: '处理红黄风险后导出 Word 或 PDF' },
 ]
 
 async function importProduct(file: File, signal: AbortSignal) {

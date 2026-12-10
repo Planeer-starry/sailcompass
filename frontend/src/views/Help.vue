@@ -8,16 +8,16 @@
 
     <ol class="steps">
       <li class="step bento-card">
-        <h2 class="step-title">1. 填资料</h2>
-        <p class="step-text">在「开始」页填写产品、卖点、目标站点和语言，填得越具体报告越准。</p>
+        <h2 class="step-title">1. 填商品资料</h2>
+        <p class="step-text">在报告工作台填写商品。可导入表格、商品链接或拍照填表，识别结果可核对后再提交。</p>
       </li>
       <li class="step bento-card">
-        <h2 class="step-title">2. 生成报告</h2>
-        <p class="step-text">提交后依次产出市场洞察、上架文案、合规体检和交叉质检，可实时查看进度。</p>
+        <h2 class="step-title">2. 生成并审阅</h2>
+        <p class="step-text">依次完成产品分析、市场洞察和 Listing 优化，再由合规检测核验前三段。可以在报告里改写或追问。</p>
       </li>
       <li class="step bento-card">
         <h2 class="step-title">3. 复核与导出</h2>
-        <p class="step-text">逐条处理红黄风险，按需改写段落或追问，确认后再导出交付。</p>
+        <p class="step-text">改写前三段后需重新核验。处理完待办的红黄风险，即可导出 Word 或 PDF。</p>
       </li>
     </ol>
 

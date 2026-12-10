@@ -2,7 +2,7 @@
   <div class="personal-api workspace-readable">
     <header class="workspace-header">
       <WorkspaceHeading feature="settings" title="个人 API 配置">
-        <p>连接自己的模型服务，按能力分别管理配置。</p>
+        <p>为报告与问答、图片识别和商品生图分别连接自己的模型服务。</p>
       </WorkspaceHeading>
       <RouterLink class="action-button" :to="{ name: 'Settings' }">返回设置</RouterLink>
     </header>

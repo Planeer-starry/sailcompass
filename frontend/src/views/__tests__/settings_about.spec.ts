@@ -244,10 +244,10 @@ describe('About 定位、四段流程与风险卡', () => {
     mounted.push(wrapper)
 
     expect(wrapper.find('.lead').text()).toContain('上架前')
-    expect(wrapper.find('.lead').text()).toContain('选市场')
+    expect(wrapper.find('.lead').text()).toContain('跨境卖家')
 
     const titles = wrapper.findAll('.flow-title').map((node) => node.text())
-    expect(titles).toEqual(['市场洞察', '上架文案', '合规体检', '交叉质检'])
+    expect(titles).toEqual(['产品分析', '市场洞察', 'Listing 优化', '合规检测'])
     expect(wrapper.findAll('.flow-arrow')).toHaveLength(3)
 
     expect(wrapper.find('.risk-card').text()).toContain('人工确认')

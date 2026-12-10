@@ -2,7 +2,7 @@
   <section class="translate">
     <header class="workspace-header">
       <WorkspaceHeading feature="translate" title="翻译">
-        <p>粘贴原文或拍摄文档，查看保留型号与认证编号的译文与中文对照。</p>
+        <p>粘贴、上传或拍摄材料，查看多语译文与中文对照，便于核对型号和认证编号。</p>
       </WorkspaceHeading>
     </header>
 

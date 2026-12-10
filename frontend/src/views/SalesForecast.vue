@@ -2,11 +2,11 @@
   <section class="forecast">
     <header class="workspace-header">
       <WorkspaceHeading feature="forecast" title="销量预测与选品">
-        <p>按市场和渠道筛选下一阶段值得试卖的商品，再查看销量区间、依据和风险。</p>
+        <p>按市场和渠道筛选试卖候选。查看预测依据和风险，有足够数据时再看销量区间。</p>
       </WorkspaceHeading>
       <div class="actions">
         <RouterLink class="action-button" to="/strategies"><AppIcon :name="workspaceIcons.strategies" /> 选品策略</RouterLink>
-        <RouterLink class="action-button" to="/warehouse-risk"><AppIcon :name="workspaceIcons.warehouse" /> 按真实销量分析仓库</RouterLink>
+        <RouterLink class="action-button" to="/warehouse-risk"><AppIcon :name="workspaceIcons.warehouse" /> 分析仓库补货风险</RouterLink>
       </div>
     </header>
 

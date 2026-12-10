@@ -3,36 +3,21 @@
     <header class="workspace-header">
       <WorkspaceHeading feature="about" title="出海罗盘">
         <template #kicker><p>关于</p></template>
-        <p class="lead">把上架前该想清楚的事一次做完：选市场、写文案、查合规、做质检。</p>
+        <p class="lead">面向出海工厂和跨境卖家的 AI 工作台。上架前审阅商品、市场与文案，上架后结合库存、销量和税费判断补货风险。</p>
       </WorkspaceHeading>
     </header>
 
     <section class="flow-section" aria-labelledby="flow-title">
       <h2 id="flow-title" class="section-title">四段工作流</h2>
       <ol class="flow">
-        <li class="flow-step bento-card">
-          <span class="flow-no">1</span>
-          <h3 class="flow-title">市场洞察</h3>
-          <p class="flow-text">先判断这个市场值不值得做、卖给谁、靠什么卖。</p>
-        </li>
-        <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step bento-card">
-          <span class="flow-no">2</span>
-          <h3 class="flow-title">上架文案</h3>
-          <p class="flow-text">生成标题、五点描述、详情和关键词，可直接改写到交付。</p>
-        </li>
-        <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step bento-card">
-          <span class="flow-no">3</span>
-          <h3 class="flow-title">合规体检</h3>
-          <p class="flow-text">认证、标签、宣传用语逐项排雷，红黄风险分级提示。</p>
-        </li>
-        <li class="flow-arrow" aria-hidden="true"></li>
-        <li class="flow-step bento-card">
-          <span class="flow-no">4</span>
-          <h3 class="flow-title">交叉质检</h3>
-          <p class="flow-text">换一个视角检查前三份报告，找出自相矛盾的地方。</p>
-        </li>
+        <template v-for="(stage, index) in REPORT_STAGES" :key="stage">
+          <li class="flow-step bento-card">
+            <span class="flow-no">{{ index + 1 }}</span>
+            <h3 class="flow-title">{{ STAGE_LABELS[stage] }}</h3>
+            <p class="flow-text">{{ descriptions[stage] }}</p>
+          </li>
+          <li v-if="index < REPORT_STAGES.length - 1" class="flow-arrow" aria-hidden="true"></li>
+        </template>
       </ol>
     </section>
 
@@ -41,8 +26,8 @@
         <h2 id="risk-title" class="risk-title">风险卡</h2>
         <span class="risk-badge">红 · 必须处理</span>
       </header>
-      <p class="risk-sample">示例：欧盟站 · 便携咖啡机</p>
-      <p class="risk-text">缺少 CE 认证，未补齐前不能上架。</p>
+      <p class="risk-sample">示例 · 产品宣传用语</p>
+      <p class="risk-text">上架文案写着「保温 48 小时」，商品资料里没有测试依据。请补充证据或调整文案。</p>
       <dl class="risk-meta">
         <div class="risk-row">
           <dt>风险等级</dt>
@@ -54,10 +39,10 @@
         </div>
         <div class="risk-row">
           <dt>处理状态</dt>
-          <dd class="risk-status">待人工确认</dd>
+          <dd class="risk-status">待处理</dd>
         </div>
       </dl>
-      <p class="risk-hint">AI 只负责列出风险，最终必须由你人工确认并逐条表态。</p>
+      <p class="risk-hint">逐条人工确认红黄风险，完成处理后才能导出报告。</p>
     </section>
 
     <nav class="actions">
@@ -68,6 +53,14 @@
 
 <script setup lang="ts">
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import { REPORT_STAGES, STAGE_LABELS } from '@/data/reportWorkflow'
+
+const descriptions = {
+  product: '梳理商品规格、卖点和适用场景，标出待补充的资料。',
+  insight: '分析目标市场的需求与竞争，查看机会评分及其依据。',
+  listing: '按市场和平台生成标题、五点描述、详情和关键词。',
+  compliance: '对照前三段内容核验认证、标签与宣传用语，逐项标注风险。',
+}
 </script>
 
 <style scoped>

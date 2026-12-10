@@ -2,7 +2,7 @@
   <div class="compare-page">
     <header class="workspace-header">
       <WorkspaceHeading feature="compare" title="竞品对比">
-        <p>从商品链接导入资料或手动录入，比较报价与卖点，再用 AI 归纳差异。</p>
+        <p>从出海报告带入自家商品，从链接或表格补充竞品，比较报价、规格和卖点。</p>
       </WorkspaceHeading>
     </header>
 

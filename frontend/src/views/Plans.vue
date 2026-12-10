@@ -3,7 +3,7 @@
     <header class="workspace-header plans-hero">
       <RouterLink class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
       <WorkspaceHeading class="hero-copy" feature="plans" title="专业版">
-        <p>{{ session.isAdmin ? '使用专业版工具，或前往后台管理普通账号的权益。' : '比较套餐能力，按团队需求申请升级。' }}</p>
+        <p>{{ session.isAdmin ? '使用平台模型，并在后台管理账号的专业版权益。' : '查看基础版与专业版权益。登录后可提交开通申请，并在此查看进度。' }}</p>
         <RouterLink v-if="session.isAdmin" class="action-button action-button--primary" to="/admin?section=memberships">
           <AppIcon name="shield" /> 管理专业版权益
         </RouterLink>
@@ -98,10 +98,10 @@ import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useSessionStore } from '@/stores/session'
 
 const tools = [
-  { to: '/report', icon: workspaceIcons.report, label: '报告工作台', description: '整理商品资料，生成出海分析' },
-  { to: '/brand-operations', icon: workspaceIcons.brand, label: '品牌运营', description: '规划品牌定位与运营内容' },
-  { to: '/certificates', icon: workspaceIcons.certificates, label: '证书核验', description: '识别证书并核对认证信息' },
-  { to: '/settings/skills?import=1', icon: 'upload', label: '导入 Skill', description: '预览文件并查看专业版导入权益' },
+  { to: '/report', icon: workspaceIcons.report, label: '报告工作台', description: '录入商品资料，生成并审阅出海报告' },
+  { to: '/brand-operations', icon: workspaceIcons.brand, label: '品牌运营', description: '按目标市场规划品牌定位与内容' },
+  { to: '/certificates', icon: workspaceIcons.certificates, label: '证书核验', description: '识别证书编号，查询来源和时效' },
+  { to: '/settings/skills?import=1', icon: 'upload', label: '导入 Skill', description: '预览 Skill 文件，开通专业版后可导入' },
 ] as const
 
 const session = useSessionStore()

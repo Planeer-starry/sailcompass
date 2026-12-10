@@ -2,7 +2,7 @@
   <section class="warehouse-page">
     <header class="workspace-header">
       <WorkspaceHeading feature="warehouse" title="仓库风险">
-        <p>查看 SKU 可售库存、销量预测和税费台账，判断补货、积压与到期风险。</p>
+        <p>导入或录入 SKU 库存、销量和税费台账，查看可售天数、补货建议与积压风险。</p>
       </WorkspaceHeading>
       <div class="actions">
         <RouterLink v-if="demoMode" class="action-button" :to="{ name: 'WarehouseRisk' }">返回仓库工作台</RouterLink>
