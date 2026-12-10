@@ -4,10 +4,21 @@
       <div><h2 id="home-plans-title">套餐与权益</h2><p>{{ session.isAdmin ? '平台模型与账号权益可在后台查看。' : '对照基础版与专业版，按需申请开通。' }}</p></div>
       <RouterLink class="action-button" :to="{ name: 'Plans' }">查看专业版 <AppIcon name="arrow" /></RouterLink>
     </header>
-    <p v-if="loading" role="status">正在读取套餐…</p>
+    <template v-if="loading && !session.isAdmin">
+      <span class="visually-hidden" role="status">正在读取套餐…</span>
+      <div class="pricing-grid" aria-hidden="true">
+        <div v-for="index in 2" :key="index" class="bento-card price-card" :class="{ 'price-card--pro': index === 2 }">
+          <Skeleton width="38%" height="34px" />
+          <Skeleton width="80%" />
+          <Skeleton width="58%" :count="3" />
+          <Skeleton width="104px" height="40px" rounded="10px" />
+        </div>
+      </div>
+    </template>
     <p v-else-if="error" role="status">暂时无法读取套餐，详细权益可在专业版页面查看。</p>
     <div v-else-if="catalog?.plans.length && !session.isAdmin" class="pricing-grid">
-      <article v-for="plan in catalog.plans" :key="plan.id" class="bento-card price-card" :class="{ 'price-card--pro': plan.id === 'pro' }">
+      <article v-for="plan in catalog.plans" :key="plan.id" class="bento-card price-card" data-home-ready
+        :class="{ 'price-card--pro': plan.id === 'pro' }">
         <header>
           <h3><span class="section-emblem"><AppIcon :name="plan.id === 'pro' ? 'spark' : 'sail'" /></span>{{ plan.name }}</h3>
           <strong v-if="plan.price_label" class="price">{{ plan.price_label }}</strong>
@@ -29,6 +40,7 @@
 import { watch } from 'vue'
 import { getPlans } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useSessionStore } from '@/stores/session'
 

@@ -1,6 +1,6 @@
 <template>
-  <section id="home-tools" class="tools" aria-labelledby="home-tools-title" data-home-reveal>
-    <header class="tools-head">
+  <section id="home-tools" class="tools" aria-labelledby="home-tools-title" data-home-reveal="scroll" data-home-reveal-group>
+    <header class="tools-head" data-home-reveal-item>
       <h2 id="home-tools-title">AI 出海工具</h2>
       <div class="categories" role="group" aria-label="筛选出海工具">
         <button v-for="(category, index) in categories" :key="category.label" type="button"
@@ -8,7 +8,8 @@
       </div>
     </header>
     <ul id="home-tool-grid" :key="active" class="tool-grid" :aria-label="current.label">
-      <li v-for="tool in current.tools" :key="tool.id">
+      <li v-for="(tool, index) in current.tools" :key="tool.id" data-home-reveal-item
+        :style="{ '--home-reveal-delay': `${(index + 1) * 42}ms` }">
         <ToolLinkCard :to="tool.to"
           :icon="tool.icon" :title="tool.label" :description="tool.description" />
       </li>
@@ -61,7 +62,7 @@ const current = computed(() => categories[active.value])
 </script>
 
 <style scoped>
-.tools { display: grid; gap: var(--sp-3); min-width: 0; --home-reveal-delay: 190ms; }
+.tools { display: grid; gap: var(--sp-3); min-width: 0; }
 .tools-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); }
 h2, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: clamp(24px, 2.1vw, 32px); line-height: 1.25; }

@@ -1,5 +1,5 @@
 <template>
-  <section class="ask-card bento-card" aria-labelledby="overview-ask-title" data-home-reveal>
+  <section class="ask-card bento-card" aria-labelledby="overview-ask-title" data-home-reveal="scroll">
     <h2 id="overview-ask-title"><span class="section-emblem"><AppIcon name="compass" /></span> 小罗盘</h2>
     <RouterLink class="suggestion action-card" :to="questionRoute('第一份出海报告需要从哪一步开始？')">
       <AppIcon name="chat" /> <span>需要从哪一步开始？</span> <AppIcon name="arrow" />
@@ -42,7 +42,7 @@ function submit() {
 </script>
 
 <style scoped>
-.ask-card { display: grid; align-content: start; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); --home-reveal-delay: 250ms; }
+.ask-card { display: grid; align-content: start; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); --home-reveal-delay: 110ms; }
 h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-section); line-height: var(--lh-section); }
 .suggestion { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: var(--sp-2); min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); text-decoration: none; }
 .suggestion .app-icon, summary { color: var(--c-primary); }

@@ -11,7 +11,7 @@
         }"
       ></span>
     </Transition>
-    <RouterLink class="rail-brand nav-underlined" :to="homeLink.to" aria-label="返回首页">
+    <RouterLink class="rail-brand nav-underlined" :to="homeLink.to" aria-label="SailCompass 返回首页">
       <BrandMark />
       <span class="rail-brand-copy">
         <RevealText text="SailCompass" variant="wordmark" />

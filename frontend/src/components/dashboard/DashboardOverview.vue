@@ -26,7 +26,7 @@
         </li>
       </template>
       <template v-else>
-        <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-reveal>
+        <li v-for="item in cards" :key="item.key" :data-metric="item.key" data-home-ready>
           <RouterLink class="metric-card bento-card action-card" :to="item.to">
             <span class="metric-icon"><AppIcon :name="item.icon" /></span>
             <div><span>{{ item.label }}</span><strong>{{ metricLabel(view?.metrics?.[item.key]?.value, item.key) }}</strong>
@@ -37,7 +37,7 @@
         </li>
       </template>
     </ul>
-    <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
+    <section class="panel trend-panel bento-card" aria-labelledby="trend-title">
       <header class="panel-head">
         <h2 id="trend-title"><AppIcon name="bars" /> 市场机会指数</h2>
         <div class="periods" role="group" aria-label="趋势时间范围">
@@ -181,11 +181,9 @@ h2 .app-icon { color: var(--c-primary); }
 @keyframes refresh-spin { to { rotate: 360deg; } }
 .tag { padding: 0 var(--sp-2); border-radius: var(--r-control); background: var(--c-yellow-bg); color: var(--c-yellow); }
 :is(button, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.metrics li { --home-reveal-delay: 100ms; }
-.metrics li:nth-child(2) { --home-reveal-delay: 142ms; }
-.metrics li:nth-child(3) { --home-reveal-delay: 184ms; }
-.metrics li:nth-child(4) { --home-reveal-delay: 226ms; }
-.trend-panel { --home-reveal-delay: 235ms; }
+.metrics li:nth-child(2) { --home-data-delay: 30ms; }
+.metrics li:nth-child(3) { --home-data-delay: 60ms; }
+.metrics li:nth-child(4) { --home-data-delay: 90ms; }
 @media (max-width: 767px) {
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .metric-card { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
