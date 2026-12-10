@@ -143,7 +143,7 @@ import { usePrefillStore } from '@/stores/prefill'
 import { useTaskStore } from '@/stores/task'
 
 type FillField = keyof TaskInfo
-const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown; initialDraft?: unknown }>()
+const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown; initialDraft?: unknown; initialExample?: boolean }>()
 
 const FIELD_LABELS: Record<FillField, string> = {
   product: '产品名称',
@@ -471,6 +471,10 @@ watch(
   },
   { immediate: true },
 )
+
+watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
+  if (showExample && scope && !props.initialDraft) applyExample()
+}, { immediate: true })
 </script>
 
 <style scoped>

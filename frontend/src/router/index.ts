@@ -10,7 +10,10 @@ const routes: RouteRecordRaw[] = [
     path: '/report',
     name: 'Workbench',
     component: () => import('@/views/Workbench.vue'),
-    props: (route) => ({ initialMode: route.query.mode, initialCategory: route.query.category, initialSection: route.query.section, initialDraft: route.query.draft }),
+    props: (route) => ({
+      initialMode: route.query.mode, initialCategory: route.query.category, initialSection: route.query.section,
+      initialDraft: route.query.draft, initialExample: route.query.example === '1',
+    }),
   },
   { path: '/drafts', name: 'ReportDrafts', component: () => import('@/views/ReportDrafts.vue') },
   { path: '/report/:taskId', name: 'Report', component: () => import('@/views/Report.vue') },

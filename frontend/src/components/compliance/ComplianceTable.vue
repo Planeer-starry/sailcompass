@@ -57,11 +57,9 @@ import { computed, ref } from 'vue'
 import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { isPendingComplianceRisk } from '@/data/complianceRisk'
 import ComplianceCard from './ComplianceCard.vue'
 import ComplianceStatusSelect from './ComplianceStatusSelect.vue'
-
-const RISKY_LEVELS = ['红', '黄']
-const PENDING_STATUS = '待处理'
 
 const props = defineProps<{
   rows: ComplianceRow[]
@@ -76,9 +74,7 @@ const rootEl = ref<HTMLElement | null>(null)
 const pendingCount = computed(
   () =>
     props.pending ??
-    props.rows.filter(
-      (row) => RISKY_LEVELS.includes(row.risk_level) && row.action_status === PENDING_STATUS,
-    ).length,
+    props.rows.filter(isPendingComplianceRisk).length,
 )
 
 function basisText(row: ComplianceRow): string {
@@ -97,9 +93,7 @@ function changeStatus(rowKey: string, status: ComplianceStatus): void {
 
 /** 滚动并聚焦当前布局下首条待处理风险的状态控件。 */
 function locateFirst(): void {
-  const first = props.rows.find(
-    (row) => RISKY_LEVELS.includes(row.risk_level) && row.action_status === PENDING_STATUS,
-  )
+  const first = props.rows.find(isPendingComplianceRisk)
   if (!first) return
   const candidates = Array.from(
     rootEl.value?.querySelectorAll<HTMLButtonElement>('button[data-row-key]') ?? [],

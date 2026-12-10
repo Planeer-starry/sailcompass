@@ -1,5 +1,29 @@
 <template>
   <section class="overview" aria-label="运营概览">
+    <div class="overview-grid">
+      <slot name="report-cards" />
+      <section class="panel ask-panel bento-card" aria-labelledby="overview-ask-title" data-home-reveal>
+        <h2 id="overview-ask-title"><AppIcon name="compass" /> 小罗盘</h2>
+        <RouterLink class="question action-card bento-inset"
+          :to="{ name: 'Ask', query: { q: '第一份出海报告需要从哪一步开始？' } }">
+          <AppIcon name="chat" /> <span>需要从哪一步开始？</span> <AppIcon name="arrow" />
+        </RouterLink>
+        <RouterLink to="/ask" class="action-button ask-link">打开问答 <AppIcon name="arrow" /></RouterLink>
+        <details class="ask-more">
+          <summary>更多问题</summary>
+          <div class="ask-more-content">
+            <RouterLink v-for="question in questions" :key="question" class="question action-card bento-inset"
+              :to="{ name: 'Ask', query: { q: question } }">
+              <AppIcon name="chat" /> <span>{{ question }}</span> <AppIcon name="arrow" />
+            </RouterLink>
+            <form class="ask-form" @submit.prevent="goToAsk">
+              <input v-model.trim="questionInput" aria-label="你的出海问题" :maxlength="ASK_QUESTION_LIMIT" placeholder="输入你的问题…" />
+              <button type="submit" aria-label="前往小罗盘问答" :disabled="!questionInput"><AppIcon name="arrow" /></button>
+            </form>
+          </div>
+        </details>
+      </section>
+    </div>
     <header class="overview-heading">
       <button class="action-button action-button--primary overview-refresh" type="button"
         :aria-disabled="loading || refreshing || undefined" @click="refresh">
@@ -36,43 +60,25 @@
         </li>
       </template>
     </ul>
-    <div class="overview-grid">
-      <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
-        <header class="panel-head">
-          <h2 id="trend-title"><AppIcon name="bars" /> 市场机会指数</h2>
-          <div class="periods" role="group" aria-label="趋势时间范围">
-            <button v-for="range in ranges" :key="range" class="nav-underlined trend-period" type="button"
-              :aria-pressed="days === range" @click="selectRange(range)">
-              <span class="nav-underline">近{{ range }}天</span>
-            </button>
-          </div>
-        </header>
-        <Skeleton v-if="dataLoading" class="trend-skeleton" height="176px" rounded="12px" />
-        <TrendChart v-else v-bind="view?.trend" :status="example ? '' : status"
-          :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'">
-          <template v-if="view && !view.demo && !loading && !error" #empty>
-            <GenerationPrompt message="市场机会指数来自已完成并评分的报告。" action="去分析市场"
-              :to="{ name: 'Workbench', query: { section: 'insight' } }" />
-          </template>
-        </TrendChart>
-      </section>
-      <section class="panel ask-panel bento-card" aria-labelledby="overview-ask-title" data-home-reveal>
-        <header class="panel-head">
-          <h2 id="overview-ask-title"><AppIcon name="spark" /> 小罗盘追问</h2>
-          <RouterLink to="/ask" class="action-button">打开问答 <AppIcon name="arrow" /></RouterLink>
-        </header>
-        <p class="muted">有市场、产品或运营策略的问题？</p>
-        <RouterLink v-for="question in questions" :key="question" class="question action-card bento-inset"
-          :to="{ name: 'Ask', query: { q: question } }">
-          <AppIcon name="chat" /> <span>{{ question }}</span> <AppIcon name="arrow" />
-        </RouterLink>
-        <form class="ask-form" @submit.prevent="goToAsk">
-          <input v-model.trim="questionInput" aria-label="你的出海问题" :maxlength="ASK_QUESTION_LIMIT" placeholder="输入你的问题…" />
-          <button type="submit" aria-label="前往小罗盘问答" :disabled="!questionInput"><AppIcon name="arrow" /></button>
-        </form>
-      </section>
-      <ActivityFeed class="recent-panel" :limit="2" data-home-reveal />
-    </div>
+    <section class="panel trend-panel bento-card" aria-labelledby="trend-title" data-home-reveal>
+      <header class="panel-head">
+        <h2 id="trend-title"><AppIcon name="bars" /> 市场机会指数</h2>
+        <div class="periods" role="group" aria-label="趋势时间范围">
+          <button v-for="range in ranges" :key="range" class="nav-underlined trend-period" type="button"
+            :aria-pressed="days === range" @click="selectRange(range)">
+            <span class="nav-underline">近{{ range }}天</span>
+          </button>
+        </div>
+      </header>
+      <Skeleton v-if="dataLoading" class="trend-skeleton" height="176px" rounded="12px" />
+      <TrendChart v-else v-bind="view?.trend" :status="example ? '' : status"
+        :empty-message="loading ? '正在读取趋势…' : error ? '暂时无法读取市场趋势。再次选择周期可重试。' : '该时段暂无趋势数据。'">
+        <template v-if="view && !view.demo && !loading && !error" #empty>
+          <GenerationPrompt message="市场机会指数来自已完成并评分的报告。" action="去分析市场"
+            :to="{ name: 'Workbench', query: { section: 'insight' } }" />
+        </template>
+      </TrendChart>
+    </section>
   </section>
 </template>
 
@@ -85,7 +91,6 @@ import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import { ASK_QUESTION_LIMIT } from '@/composables/useAskConversation'
 import { useMarketTrend } from '@/composables/useMarketTrend'
-import ActivityFeed from './ActivityFeed.vue'
 import TrendChart from './TrendChart.vue'
 
 const ranges: TrendDays[] = [7, 30, 90]
@@ -194,15 +199,16 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
 .metrics [data-metric="risks"] { --metric-accent: #6547bf; --metric-start: #f0eaff; --metric-end: #d7cbff; }
 .metrics [data-metric="rating"] { --metric-accent: #94510c; --metric-start: #fff7e7; --metric-end: #ffe2bd; }
 .metrics li div { display: grid; min-width: 0; }
-.metrics span, .metrics small, .muted { color: var(--c-ink-2); }
+.metrics span, .metrics small { color: var(--c-ink-2); }
 .metrics small[data-tone="positive"] { color: var(--c-green); }
 .metrics small[data-tone="negative"] { color: var(--c-red); }
 .metrics strong { color: var(--c-ink); font-size: clamp(23px, 2.15vw, 34px); line-height: 1.14; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metrics .metric-icon { display: grid; flex: none; place-items: center; width: clamp(39px, 4.1vw, 56px); aspect-ratio: 1; border: 1px solid #ffffffbd; border-radius: 50%; background: linear-gradient(140deg, var(--metric-start), var(--metric-end)); color: var(--metric-accent); font-size: clamp(15px, 1.85vw, 24px); }
-.overview-grid { display: grid; grid-template-columns: minmax(0,1.77fr) minmax(0,1fr); grid-template-areas: "trend ask" "recent ask"; align-items: start; gap: var(--bento-gap); }
-.trend-panel { grid-area: trend; }
-.ask-panel { grid-area: ask; }
-.recent-panel { grid-area: recent; }
+.overview-grid { display: grid; grid-template-columns: minmax(0,1.16fr) minmax(0,1.08fr) minmax(0,.88fr); gap: var(--bento-gap); }
+.ask-panel { align-content: start; }
+.ask-link { justify-self: center; }
+.ask-more summary { width: fit-content; color: var(--c-primary); cursor: pointer; }
+.ask-more-content { display: grid; gap: var(--sp-2); padding-top: var(--sp-2); }
 .panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); --bento-surface: var(--surface-glass); }
 .periods button { min-height: 36px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background-color: transparent; color: var(--c-primary); font: inherit; font-weight: 650; cursor: pointer; }
 .periods button[aria-pressed="true"] { background-color: #d4eaff; }
@@ -227,11 +233,10 @@ h2 { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ink); 
 .metrics li:nth-child(4) { --home-reveal-delay: 226ms; }
 .trend-panel { --home-reveal-delay: 235ms; }
 .ask-panel { --home-reveal-delay: 272ms; }
-.recent-panel { --home-reveal-delay: 310ms; }
 @media (max-width: 767px) {
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .metric-card { min-height: 90px; gap: var(--sp-2); padding: var(--sp-3); }
-  .overview-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "trend" "ask" "recent"; }
+  .overview-grid { grid-template-columns: minmax(0,1fr); }
   .periods button { min-height: var(--h-control); }
 }
 </style>

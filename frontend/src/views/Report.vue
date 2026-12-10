@@ -366,6 +366,17 @@ async function onLocatePending(): Promise<void> {
   complianceTable.value?.locateFirst()
 }
 
+let locatedRiskReport: string | null = null
+watch([() => route.query?.pending, taskId, complianceTable, routeTransitionActive], ([pending, id, table, transitioning]) => {
+  if (pending !== '1') {
+    locatedRiskReport = null
+    return
+  }
+  if (!id || !table || task.value?.id !== id || transitioning || locatedRiskReport === id) return
+  locatedRiskReport = id
+  void onLocatePending()
+}, { flush: 'post' })
+
 /** 重跑合规体检：按前后待处理数对比提示新增项，<=0 提示无新增。 */
 async function onRecheckCompliance(): Promise<void> {
   if (recheckingCompliance.value) return

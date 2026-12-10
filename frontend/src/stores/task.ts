@@ -25,6 +25,7 @@ import {
   type SectionPatchBody,
 } from '@/api/endpoints/sections'
 import { isSerialWorkflow } from '@/data/reportWorkflow'
+import { isPendingComplianceRisk } from '@/data/complianceRisk'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -72,14 +73,8 @@ interface TaskState {
 }
 
 const EMPTY_SECTIONS: TaskSections = { product: '', insight: '', listing: '', compliance: '', quality: '' }
-const RISKY_LEVELS = ['红', '黄']
-const PENDING_STATUS = '待处理'
-
-
 function countPending(rows: ComplianceRow[]): number {
-  return rows.filter(
-    (row) => RISKY_LEVELS.includes(row.risk_level) && row.action_status === PENDING_STATUS,
-  ).length
+  return rows.filter(isPendingComplianceRisk).length
 }
 
 function emptyChatMessages(): Record<TaskSection, ChatMessage[]> {

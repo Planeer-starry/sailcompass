@@ -1,47 +1,96 @@
 <template>
   <section class="home" :data-intro="phase">
-    <header class="workspace-header hero">
-      <div class="hero-copy workspace-heading" data-home-reveal>
-        <h1>您好，欢迎使用 <span class="welcome-word"><span class="welcome-name">SailCompass</span><span class="welcome-scramble" aria-hidden="true"></span></span></h1>
-        <p><RevealText text="查看市场趋势，分析商品并生成出海报告。" variant="typewriter" /></p>
-      </div>
-      <div class="hero-actions">
-        <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
-          <AppIcon name="refresh" />
-        </button>
-        <RouterLink class="hero-action" data-home-reveal to="/report"><AppIcon name="plus" /> 新建出海报告</RouterLink>
-      </div>
-    </header>
+    <div class="getting-started">
+      <section class="start-card bento-card" aria-labelledby="home-title">
+        <header class="hero">
+          <div class="workspace-heading" data-home-reveal>
+            <h1 id="home-title">做你的第一份出海报告</h1>
+            <p><RevealText text="填一次资料，查看市场、上架文案和合规风险。" variant="typewriter" /></p>
+          </div>
+          <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
+            <AppIcon name="refresh" />
+          </button>
+        </header>
+        <div class="start-actions" data-home-reveal>
+          <FileDrop :accept="intakeTypes" title="拖入商品表格或文档" prominent
+            hint="支持表格、文档和 JPG / PNG 商品资料图。" :read="importProduct" />
+          <nav class="fill-links" aria-label="选择填表方式">
+            <RouterLink v-for="entry in primaryEntries" :key="entry.key" class="action-button"
+              :to="{ name: 'Workbench', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
+              <AppIcon :name="entry.icon" /> {{ entry.title }}
+            </RouterLink>
+          </nav>
+        </div>
+      </section>
 
-    <DashboardOverview />
+      <section class="guide-card bento-card home-card" aria-labelledby="home-guide-title" data-home-reveal>
+        <h2 id="home-guide-title">三步生成并交付报告</h2>
+        <ol class="steps">
+          <li v-for="(step, index) in steps" :key="step.title">
+            <span class="step-number" aria-hidden="true">{{ index + 1 }}</span>
+            <div class="step-copy bento-inset"><strong>{{ step.title }}</strong><p>{{ step.description }}</p></div>
+          </li>
+        </ol>
+        <div class="example">
+          <p>还没准备商品资料？</p>
+          <RouterLink class="action-button" :to="{ name: 'Workbench', query: { example: '1' } }">
+            用保温杯示例试一遍 <AppIcon name="arrow" />
+          </RouterLink>
+        </div>
+      </section>
+    </div>
 
-    <aside class="quick-links" aria-label="选品和专业版">
+    <DashboardOverview>
+      <template #report-cards><HomeReportCards /></template>
+    </DashboardOverview>
+
+    <aside class="quick-links" aria-label="更多入口">
+      <RouterLink class="bento-card" :to="{ name: 'Workbench', query: { mode: 'intent' } }">
+        <AppIcon name="spark" /><span><strong>{{ intentEntry.title }}</strong><small>{{ intentEntry.description }}</small></span><AppIcon name="arrow" />
+      </RouterLink>
       <RouterLink class="bento-card" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /><span><strong>下一阶段选品</strong><small>查看销量预测和试卖建议</small></span><AppIcon name="arrow" /></RouterLink>
       <RouterLink class="bento-card" to="/plans"><AppIcon name="spark" /><span><strong>专业版</strong><small>查看套餐能力与申请状态</small></span><AppIcon name="arrow" /></RouterLink>
     </aside>
-
-    <section class="fill-section" aria-labelledby="home-fill-title">
-      <h2 id="home-fill-title">选择填表方式</h2>
-      <div class="fill-links">
-        <RouterLink v-for="entry in FILL_ENTRIES" :key="entry.key" class="bento-card"
-          :to="{ path: '/report', query: entry.key === 'manual' ? {} : { mode: entry.key } }">
-          <AppIcon :name="entry.icon" /><div><strong>{{ entry.title }}</strong><p>{{ entry.description }}</p></div>
-          <AppIcon name="arrow" />
-        </RouterLink>
-      </div>
-    </section>
   </section>
 </template>
 
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
+import FileDrop from '@/components/common/FileDrop.vue'
 import RevealText from '@/components/common/RevealText.vue'
 import DashboardOverview from '@/components/dashboard/DashboardOverview.vue'
+import HomeReportCards from '@/components/dashboard/HomeReportCards.vue'
 import { homeIntroKey } from '@/composables/useHomeIntro'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
 import { workspaceIcons } from '@/data/workspaceIcons'
+import { readProductAttachment } from '@/data/productAttachment'
+import { emptyReportInfo } from '@/data/reportDrafts'
+import { usePrefillStore } from '@/stores/prefill'
+
+const router = useRouter()
+const prefill = usePrefillStore()
+const intakeTypes = documentFileTypes + ',' + imageFileTypes
+const [manualEntry, intentEntry, photoEntry, linkEntry] = FILL_ENTRIES
+const primaryEntries = [manualEntry, linkEntry, photoEntry]
+const steps = [
+  { title: '填商品资料', description: '名称、卖点、目标市场' },
+  { title: '生成并审阅', description: '查看洞察、文案与核验结果' },
+  { title: '处理风险后导出', description: '逐项确认红黄风险' },
+]
+
+async function importProduct(file: File, signal: AbortSignal) {
+  const fields = await readProductAttachment(file, signal)
+  if (signal.aborted) return
+  if (!fields.product?.trim()) throw new Error('请在资料中注明商品名称。')
+  prefill.set({ ...emptyReportInfo(), ...fields }, false)
+  if (await router.push({ name: 'Workbench' })) {
+    prefill.clear()
+    throw new Error('未能打开报告工作台，请重试。')
+  }
+}
 
 const intro = inject(homeIntroKey)
 const phase = intro?.phase
@@ -52,35 +101,44 @@ onBeforeUnmount(() => intro?.stop())
 
 <style scoped>
 .home { position: relative; isolation: isolate; }
+.getting-started { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: var(--bento-gap); }
+.start-card, .home-card { --bento-surface: var(--surface-glass); }
 .hero {
-  min-height: 142px;
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: clamp(130px, 12vw, 178px);
+  padding: var(--workspace-header-padding);
+  border-radius: var(--r-card) var(--r-card) 0 0;
   background:
-    linear-gradient(90deg, #f6faff 5%, #edf6ff 32%, #edf6ff70 58%, transparent 77%, #e5f2ff 86%),
-    url('../assets/sail-harbor.webp') right clamp(84px, 11vw, 132px) top 70% / min(78%, 860px) auto no-repeat,
-    #e5f2ff;
+    linear-gradient(90deg, var(--c-dawn) 5%, var(--c-sky) 32%, var(--c-sky-fade) 57%, transparent 86%),
+    url('../assets/sail-harbor.webp') right 76% / min(90%, 860px) auto no-repeat,
+    var(--c-hero-tide);
 }
 h1, h2, p { margin: 0; overflow-wrap: anywhere; }
-.hero h1 { font-weight: 760; }
-.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.replay-intro { display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 1px solid #f8fcff; border-radius: 50%; background: var(--surface-glass); color: var(--c-primary); box-shadow: var(--shadow-card); font: inherit; cursor: pointer; }
+.hero h1 { font-size: clamp(var(--fs-title), 2.65vw, 42px); line-height: 1.22; font-weight: 760; }
+.hero:has(.replay-intro) { padding-inline-end: calc(var(--h-control) + var(--workspace-header-padding)); }
+.replay-intro { position: absolute; top: var(--sp-2); right: var(--sp-2); display: grid; place-items: center; width: var(--h-control); height: var(--h-control); border: 1px solid var(--c-lift); border-radius: 50%; background: var(--surface-glass); color: var(--c-primary); box-shadow: var(--shadow-card); font: inherit; cursor: pointer; }
 .replay-intro:hover { background: var(--c-selected); }
-.hero-action { display: inline-flex; min-height: var(--h-control); align-items: center; gap: var(--sp-2); padding-inline: var(--sp-4); border-radius: 999px; background: var(--surface-action); color: var(--c-on-action); box-shadow: 0 6px 16px var(--c-action-shadow); font-weight: 700; text-decoration: none; }
-.hero-action:hover { background: var(--c-action-hover); }
-.welcome-word { position: relative; display: inline-block; white-space: nowrap; }
-.fill-section { display: grid; min-width: 0; gap: var(--sp-3); }
-.quick-links, .fill-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--bento-gap); }
-.quick-links a, .fill-links a { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--bento-padding); color: var(--c-ink); --bento-surface: var(--surface-glass); text-decoration: none; }
-.quick-links a:hover, .fill-links a:hover { background: var(--c-selected); }
-.quick-links .app-icon, .fill-links .app-icon { color: var(--c-primary); }
+.start-actions, .guide-card { display: grid; gap: var(--sp-4); padding: var(--bento-padding); }
+.start-actions { --home-reveal-delay: 85ms; }
+.guide-card { --home-reveal-delay: 115ms; grid-template-rows: auto 1fr auto; }
+.quick-links, .fill-links { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--sp-2); }
+.quick-links a { display: grid; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; gap: var(--sp-3); padding: var(--sp-3) var(--bento-padding); color: var(--c-ink); --bento-surface: var(--surface-glass); text-decoration: none; }
+.quick-links a:hover { background: var(--c-selected); }
+.quick-links .app-icon { color: var(--c-primary); }
 .quick-links small { display: block; color: var(--c-ink-2); }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
-.fill-links p { color: var(--c-ink-2); }
-.fill-links { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.steps { position: relative; display: grid; align-self: start; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.steps::before { content: ''; position: absolute; inset: 18px auto 30px 17px; border-inline-start: 1px solid var(--c-input-line); }
+.steps li { position: relative; display: grid; grid-template-columns: 36px minmax(0,1fr); align-items: center; gap: var(--sp-3); }
+.step-number { display: grid; place-items: center; width: 36px; aspect-ratio: 1; border-radius: 50%; background: var(--surface-action); color: var(--c-on-action); font-weight: 750; }
+.step-copy { padding: var(--sp-2) var(--sp-3); --bento-surface: var(--bento-tint); }
+.step-copy p, .example p { color: var(--c-ink-2); }
+.example { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--c-line); }
 :is(a, .replay-intro):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hero-action { --home-reveal-delay: 85ms; }
-
   .home[data-intro="playing"]:not(.page-leave-active) {
     animation: home-arrival 510ms cubic-bezier(.22, .72, .25, 1);
     transform-origin: center top;
@@ -93,17 +151,6 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
   .home :deep([data-home-reveal]:is(:focus-visible, :focus-within)) {
     opacity: 1; transform: none; filter: none; animation: none;
   }
-
-  [data-intro="playing"] .welcome-name { animation: decode-reveal 240ms var(--ease-arrive) 330ms backwards; }
-  [data-intro="playing"] .welcome-scramble {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-    color: var(--c-primary);
-    animation: decode-overlay 410ms var(--ease-leave) both;
-  }
-  [data-intro="playing"] .welcome-scramble::after { animation: decode-characters 390ms step-end both; content: ''; }
 }
 
 @keyframes home-arrival {
@@ -116,31 +163,17 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
   to { opacity: 1; transform: none; filter: none; }
 }
 
-@keyframes decode-reveal {
-  from { opacity: 0; filter: blur(2px); }
-  to { opacity: 1; filter: none; }
-}
-
-@keyframes decode-overlay {
-  0% { opacity: 0; }
-  25%, 73% { opacity: .65; }
-  100% { opacity: 0; }
-}
-
-@keyframes decode-characters {
-  0% { content: 'S∆1L C0◈'; }
-  38% { content: 'Sai∕ C#mp+'; }
-  68% { content: 'SailComp∷'; }
-  100% { content: ''; }
+@media (max-width: 1023px) {
+  .getting-started { grid-template-columns: minmax(0,1fr); }
 }
 
 @media (max-width: 767px) {
-  .quick-links, .fill-links { grid-template-columns: minmax(0,1fr); }
+  .quick-links { grid-template-columns: minmax(0,1fr); }
+  .fill-links .action-button { gap: var(--sp-1); padding-inline: var(--sp-1); }
   .hero {
-    min-height: 0;
-    background-image: linear-gradient(90deg, #f6faff 10%, #edf6ffeb 46%, #eaf4ff48), url('../assets/sail-harbor.webp');
-    background-position: center, right 70%;
-    background-size: auto, auto 180%;
+    background-image: linear-gradient(90deg, var(--c-dawn) 10%, var(--c-sky-wash) 46%, var(--c-tide-half)), url('../assets/sail-harbor.webp');
+    background-position: center, right center;
+    background-size: auto, cover;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="file-intake" :class="{ 'file-intake--active': dragDepth > 0 && !locked }"
+  <div class="file-intake" :class="{ 'file-intake--active': dragDepth > 0 && !locked, 'file-intake--prominent': prominent }"
     @dragenter="onEnter" @dragover="onOver" @dragleave="onLeave" @drop="onDrop">
     <input ref="picker" type="file" :accept="accept" :disabled="locked" hidden @change="onPick" />
     <div class="file-intake-row">
@@ -8,7 +8,8 @@
         <strong>{{ loading ? '正在读取附件…' : title }}</strong>
         <small v-if="hint">{{ hint }}</small>
       </div>
-      <button ref="button" type="button" class="action-button" :disabled="locked" @click="picker?.click()">{{ buttonLabel || '选择文件' }}</button>
+      <button ref="button" type="button" class="action-button" :class="{ 'action-button--primary': prominent }"
+        :disabled="locked" @click="picker?.click()">{{ buttonLabel || '选择文件' }}</button>
     </div>
     <p v-if="feedback" class="file-intake-status" :class="{ 'file-intake-error': failed }"
       :role="failed ? 'alert' : 'status'">{{ feedback }}</p>
@@ -24,6 +25,7 @@ const props = defineProps<{
   title: string
   hint?: string
   buttonLabel?: string
+  prominent?: boolean
   disabled?: boolean
   maxBytes?: number
   read: (file: File, signal: AbortSignal) => string | void | Promise<string | void>
@@ -126,4 +128,11 @@ defineExpose({ focus: () => button.value?.focus() })
 .file-intake-copy small, .file-intake-status { color: var(--c-ink-2); overflow-wrap: anywhere; }
 .file-intake-status { margin: 0; }
 .file-intake-error { color: var(--c-red); }
+.file-intake--prominent { align-content: center; min-height: clamp(156px, 14vw, 200px); padding: var(--bento-padding); }
+.file-intake--prominent .file-intake-row { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; }
+.file-intake--prominent .file-intake-row > .app-icon { font-size: 32px; }
+.file-intake--prominent .file-intake-copy { color: var(--c-ink); }
+.file-intake--prominent .file-intake-copy strong { font-size: var(--fs-section); line-height: var(--lh-section); }
+.file-intake--prominent .action-button { min-width: 9rem; }
+.file-intake--prominent .file-intake-status { text-align: center; }
 </style>
