@@ -83,26 +83,29 @@ body {
   flex-wrap: wrap;
   gap: var(--sp-3);
   padding: var(--workspace-header-padding);
-  --bento-surface: var(--surface-day);
+  --bento-surface: var(--surface-feature-card);
   color: var(--c-ink);
 }
 
 .workspace-heading { display: grid; gap: var(--sp-1); min-width: 0; }
-.workspace-heading h1 { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); overflow-wrap: anywhere; }
+.workspace-heading h1 { margin: 0; font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 750; overflow-wrap: anywhere; }
 .workspace-heading p { margin: 0; color: var(--c-ink-2); overflow-wrap: anywhere; }
 .workspace-heading h1 .app-icon { color: var(--c-primary); }
 .workspace-intro { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.workspace-emblem {
+.workspace-emblem,
+.section-emblem {
   display: grid;
   flex: none;
   place-items: center;
   width: 48px;
   aspect-ratio: 1;
+  border: 1px solid var(--c-white);
   border-radius: 15px;
-  background: linear-gradient(146deg, var(--c-tint-shallow), var(--c-tint-deep));
+  background: var(--surface-emblem);
   color: var(--c-primary);
   font-size: 20px;
 }
+.section-emblem { width: 34px; border-radius: 11px; font-size: 17px; }
 
 @media (max-width: 550px) {
   .workspace-emblem { width: 42px; border-radius: 13px; font-size: 18px; }

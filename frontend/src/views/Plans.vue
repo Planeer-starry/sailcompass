@@ -1,13 +1,23 @@
 <template>
   <div class="plans-page">
     <header class="workspace-header plans-hero">
-      <RouterLink class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
-      <WorkspaceHeading class="hero-copy" feature="plans" title="专业版">
-        <p>{{ session.isAdmin ? '使用平台模型，并在后台管理账号的专业版权益。' : '查看基础版与专业版权益。登录后可提交开通申请，并在此查看进度。' }}</p>
-        <RouterLink v-if="session.isAdmin" class="action-button action-button--primary" to="/admin?section=memberships">
-          <AppIcon name="shield" /> 管理专业版权益
-        </RouterLink>
-      </WorkspaceHeading>
+      <div class="plans-intro">
+        <RouterLink class="back-home nav-underlined" to="/"><AppIcon name="chevron" /> <span class="nav-underline">返回首页</span></RouterLink>
+        <WorkspaceHeading class="hero-copy" feature="plans" title="专业版">
+          <p>{{ session.isAdmin ? '使用平台模型，并在后台管理账号的专业版权益。' : '查看基础版与专业版权益。登录后可提交开通申请，并在此查看进度。' }}</p>
+          <RouterLink v-if="session.isAdmin" class="action-button action-button--primary" to="/admin?section=memberships">
+            <AppIcon name="shield" /> 管理专业版权益
+          </RouterLink>
+        </WorkspaceHeading>
+      </div>
+      <aside v-if="showCatalog" class="plan-path" aria-labelledby="plan-path-title">
+        <h2 id="plan-path-title">专业版开通流程</h2>
+        <ol>
+          <li>登录出海罗盘</li>
+          <li>提交专业版申请</li>
+          <li>管理员开通权益</li>
+        </ol>
+      </aside>
     </header>
 
     <section v-if="showCatalog" class="plan-catalog" aria-labelledby="plan-catalog-title">
@@ -81,6 +91,22 @@
           <AppIcon name="arrow" />
         </RouterLink>
       </div>
+    </section>
+
+    <section v-if="showCatalog" class="plan-questions bento-card" aria-labelledby="plan-questions-title">
+      <h2 id="plan-questions-title">开通与使用</h2>
+      <details>
+        <summary>如何查看申请结果？ <AppIcon name="chevron" /></summary>
+        <p>登录后返回此页，在套餐卡片查看申请进度和当前权益。</p>
+      </details>
+      <details>
+        <summary>开通后在哪里选择平台模型？ <AppIcon name="chevron" /></summary>
+        <p>使用本页「选择 AI 模型」，分别选择文本、识图和生图模型。</p>
+      </details>
+      <details>
+        <summary>可以接入自己的模型服务吗？ <AppIcon name="chevron" /></summary>
+        <p>普通账号可在 <RouterLink :to="{ name: 'PersonalApi' }">个人 API 配置</RouterLink> 中连接自己的模型。</p>
+      </details>
     </section>
   </div>
 </template>
@@ -174,19 +200,15 @@ h1, h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { color: var(--c-ink); font-size: var(--fs-section); line-height: var(--lh-section); }
 h3 { color: var(--c-ink); line-height: 1.25; }
 
-.plans-hero {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  min-height: 224px;
-  gap: var(--sp-6);
-  background:
-    linear-gradient(90deg, #f6faff 4%, #edf6ff 33%, #eaf4ffb0 58%, transparent 84%),
-    url('../assets/sail-harbor.webp') right 72% / min(86%, 880px) auto no-repeat,
-    #e5f2ff;
-  color: var(--c-ink);
-  box-shadow: var(--shadow-card);
-}
+.plans-hero { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); align-items: stretch; min-height: 206px; gap: var(--bento-gap); --bento-surface: var(--surface-day); }
+.plans-intro { display: grid; align-content: space-between; gap: var(--sp-4); }
+.back-home { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-control); justify-self: start; color: var(--c-primary); text-decoration: none; }
+.back-home .app-icon { rotate: 180deg; }
+.plan-path { display: grid; align-content: center; gap: var(--sp-2); padding: var(--bento-padding); border-radius: calc(var(--r-card) - 4px); background: var(--surface-night); color: var(--c-white); }
+.plan-path h2 { color: inherit; }
+.plan-path ol { margin: 0; padding-inline-start: 1.35em; color: var(--c-night-muted); }
+.plan-path li + li { margin-top: var(--sp-1); }
+.plans-hero:not(:has(.plan-path)) { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 
 .hero-copy :deep(.workspace-heading) { gap: var(--sp-2); }
 .hero-copy a { justify-self: start; }
@@ -197,13 +219,13 @@ h3 { color: var(--c-ink); line-height: 1.25; }
 .plan-catalog > p, .state-copy p, .plan-description { color: var(--c-ink-2); }
 .plan-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--bento-gap);
 }
 
 .plan-card, .plan-skeleton, .plan-unavailable {
   min-width: 0;
-  --bento-surface: var(--surface-glass);
+  --bento-surface: var(--surface-feature-card);
 }
 
 .plan-card {
@@ -214,11 +236,12 @@ h3 { color: var(--c-ink); line-height: 1.25; }
   padding: clamp(16px, 2.15vw, 24px);
 }
 .plan-card--pro {
-  --bento-surface: linear-gradient(145deg, #e5f2ff, #f8fbff 66%);
+  border-color: var(--c-selected-line);
+  --bento-surface: var(--surface-day);
 }
 .plan-card-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .plan-card-head h3 { flex: 1 1 auto; min-inline-size: 0; font-size: var(--fs-section); }
-.plan-price { color: var(--c-primary); font-size: clamp(19px, 2.15vw, 29px); font-variant-numeric: tabular-nums; }
+.plan-price { margin-inline-start: auto; color: var(--c-primary); font-size: clamp(26px, 2.65vw, 38px); line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 .plan-icon, .tool-icon {
   display: grid;
@@ -228,11 +251,11 @@ h3 { color: var(--c-ink); line-height: 1.25; }
   aspect-ratio: 1;
   border: 1px solid #fff;
   border-radius: 13px;
-  background: linear-gradient(145deg, #edf6ff, #d8eaff);
+  background: var(--surface-emblem);
   color: var(--c-primary);
   font-size: 19px;
 }
-.plan-card--pro .plan-icon { background: linear-gradient(145deg, #2367bc, #195295); color: #fff; }
+.plan-card--pro .plan-icon { background: var(--surface-night); color: var(--c-white); }
 
 .plan-features { display: grid; list-style: none; gap: var(--sp-1); padding: 0; }
 .plan-features li { display: flex; align-items: baseline; gap: var(--sp-2); }
@@ -290,8 +313,17 @@ h3 { color: var(--c-ink); line-height: 1.25; }
 }
 .plan-tool small { display: block; color: var(--c-ink-2); }
 .plan-tool > .app-icon { color: var(--c-primary); }
-.plan-tool:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.plan-tool:focus-visible, .back-home:focus-visible, .plan-questions :is(summary, a):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .plan-tool:is(:hover, :active) { border-color: var(--c-selected-line); background-color: var(--c-selected); }
+.plan-questions { display: grid; gap: var(--sp-2); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
+.plan-questions details { border-bottom: 1px solid var(--c-line); }
+.plan-questions details:last-child { border-bottom: none; }
+.plan-questions summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-control); gap: var(--sp-2); cursor: pointer; font-weight: 650; list-style: none; }
+.plan-questions summary::-webkit-details-marker { display: none; }
+.plan-questions summary .app-icon { color: var(--c-primary); transition: rotate var(--motion-fast); }
+.plan-questions details[open] summary .app-icon { rotate: 90deg; }
+.plan-questions p { padding-bottom: var(--sp-3); color: var(--c-ink-2); }
+.plan-questions a { color: var(--c-primary); }
 
 @media (prefers-reduced-motion: no-preference) {
   .plan-card, .plan-unavailable { animation: panel-arrival 420ms var(--ease-arrive) var(--card-delay, 0ms) backwards; }
@@ -302,14 +334,7 @@ h3 { color: var(--c-ink); line-height: 1.25; }
 @keyframes retry-spin { to { rotate: 360deg; } }
 
 @media (max-width: 767px) {
-  .plans-hero {
-    min-height: 194px;
-    background-size: auto, auto 164%;
-    background-position: center, right 70%;
-    background-image: linear-gradient(90deg, #f6faff 4%, #edf6ffeb 33%, #eaf4ff93 75%, #eaf4ff24),
-      url('../assets/sail-harbor.webp');
-  }
-  .hero-copy p { max-inline-size: 14em; }
+  .plans-hero { grid-template-columns: minmax(0,1fr); min-height: 0; }
   .plan-card { gap: var(--sp-2); }
   .plan-card-head h3 { flex: 0 1 auto; }
   .plan-unavailable { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); }

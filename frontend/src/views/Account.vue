@@ -195,6 +195,9 @@ async function submitAccount(): Promise<void> {
       if (route.query.from === 'personal-api') await router.replace({ name: 'PersonalApi' })
       if (route.query.from === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
       if (route.query.from === 'admin') await router.replace({ name: 'AdminConsole' })
+      if (!route.query.from && route.query.mode === 'register') {
+        await router.replace({ name: 'Account', query: { ...route.query, mode: undefined } })
+      }
     }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0
@@ -238,6 +241,9 @@ function clearExport(): void {
 watch([password, confirmation], () => {
   if (error.value === passwordMismatch) error.value = ''
 })
+watch(() => route.query.mode, (requested) => {
+  if (!props.drawer && route.name === 'Account') switchMode(requested === 'register' ? 'register' : 'login')
+}, { immediate: true })
 watch(() => session.user?.id, clearExport, { flush: 'sync' })
 onBeforeUnmount(() => {
   password.value = ''

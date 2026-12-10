@@ -128,11 +128,16 @@ defineExpose({ focus: () => button.value?.focus() })
 .file-intake-copy small, .file-intake-status { color: var(--c-ink-2); overflow-wrap: anywhere; }
 .file-intake-status { margin: 0; }
 .file-intake-error { color: var(--c-red); }
-.file-intake--prominent { align-content: center; min-height: clamp(156px, 14vw, 200px); padding: var(--bento-padding); }
-.file-intake--prominent .file-intake-row { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; }
-.file-intake--prominent .file-intake-row > .app-icon { font-size: 32px; }
+.file-intake--prominent { align-content: center; min-height: 132px; gap: var(--sp-2); padding: var(--sp-4); border-radius: calc(var(--r-card) - 4px); }
+.file-intake--prominent .file-intake-row { display: grid; justify-items: center; gap: var(--sp-2); text-align: center; }
+.file-intake--prominent .file-intake-row > .app-icon { box-sizing: content-box; padding: var(--sp-2); border: 1px solid var(--c-white); border-radius: var(--r-control); background: var(--surface-emblem); font-size: 23px; }
 .file-intake--prominent .file-intake-copy { color: var(--c-ink); }
 .file-intake--prominent .file-intake-copy strong { font-size: var(--fs-section); line-height: var(--lh-section); }
-.file-intake--prominent .action-button { min-width: 9rem; }
+.file-intake--prominent .action-button { min-width: 7rem; }
 .file-intake--prominent .file-intake-status { text-align: center; }
+@container (min-width: 481px) {
+  .file-intake--prominent { min-height: 108px; }
+  .file-intake--prominent .file-intake-row { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; gap: var(--sp-3); text-align: start; }
+  .file-intake--prominent .file-intake-status { text-align: start; }
+}
 </style>

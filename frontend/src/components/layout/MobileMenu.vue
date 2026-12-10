@@ -35,16 +35,18 @@
               <AppIcon name="close" />
             </button>
           </header>
-          <nav aria-label="移动工具导航">
-            <ul class="tool-list">
-              <li v-for="link in extraLinks" :key="link.to">
-                <RouterLink class="tool-link action-card nav-underlined" :to="link.to" @click="close">
-                  <span class="tool-icon"><AppIcon :name="link.icon" /></span>
-                  <span class="nav-underline">{{ link.label }}</span>
-                  <AppIcon class="tool-arrow" name="chevron" />
-                </RouterLink>
-              </li>
-            </ul>
+          <nav class="tool-groups" aria-label="移动工具导航">
+            <section v-for="group in toolGroups" :key="group.label" class="tool-group">
+              <h3>{{ group.label }}</h3>
+              <ul class="tool-list">
+                <li v-for="link in group.links" :key="link.to">
+                  <RouterLink class="tool-link action-card nav-underlined" :to="link.to" @click="close">
+                    <span class="tool-icon"><AppIcon :name="link.icon" /></span>
+                    <span class="nav-underline">{{ link.label }}</span>
+                  </RouterLink>
+                </li>
+              </ul>
+            </section>
           </nav>
         </section>
       </div>
@@ -67,7 +69,11 @@ const primaryLinks = [
   { ...navGroups[0].links[1], short: '工作台' },
   { ...navGroups[1].links[0], short: '小罗盘' },
 ]
-const extraLinks = [reportEntries[0], ...reportHubLinks, ...navGroups[1].links.slice(1), plansLink, ...navGroups[2].links]
+const toolGroups = [
+  { label: '报告审阅', links: [reportEntries[0], ...reportHubLinks] },
+  { label: '出海工具', links: navGroups[1].links.slice(1) },
+  { label: '账号与帮助', links: [plansLink, ...navGroups[2].links] },
+]
 const route = inject(routeLocationKey, null)
 const open = ref(false)
 const drawer = ref<HTMLElement | null>(null)
@@ -157,7 +163,7 @@ function close(): void {
   overscroll-behavior: contain;
   padding: 16px 20px calc(20px + env(safe-area-inset-bottom));
   border-radius: 24px 24px 0 0;
-  background: var(--c-card);
+  background: var(--surface-feature-card);
   box-shadow: var(--shadow-panel);
 }
 
@@ -173,6 +179,8 @@ function close(): void {
   margin: 0;
   font-size: var(--fs-section);
 }
+.tool-groups { display: grid; gap: var(--sp-4); }
+.tool-group h3 { margin: 0 0 var(--sp-2); color: var(--c-ink-2); font-size: var(--fs-body); }
 
 .close-button {
   display: grid;
@@ -188,21 +196,26 @@ function close(): void {
 
 .tool-list {
   display: grid;
-  gap: 5px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: var(--sp-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .tool-link {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-2);
   min-height: 54px;
-  padding: 5px 8px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--c-line);
   border-radius: var(--r-control);
+  background: var(--c-card);
   color: var(--c-ink);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .tool-link:hover,
@@ -213,19 +226,14 @@ function close(): void {
 .tool-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 10px;
-  background: var(--c-selected);
+  background: var(--surface-emblem);
   color: var(--c-primary);
 }
 
 .tool-icon .app-icon { width: 20px; height: 20px; }
-
-.tool-arrow {
-  margin-left: auto;
-  color: var(--c-ink-2);
-}
 
 .bottom-link:focus-visible,
 .tool-link:focus-visible,

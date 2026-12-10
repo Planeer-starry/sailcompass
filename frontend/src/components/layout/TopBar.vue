@@ -9,15 +9,19 @@
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
       <AccountDrawerTrigger class="account-link action-icon nav-underlined"
+        :class="{ 'account-link--guest': !user }"
         :aria-label="user ? `${user.role === 'admin' ? '管理员' : ''}账号设置，${user.username}` : '登录账号'">
         <span class="account-icon"><AppIcon :name="user?.role === 'admin' ? 'shield' : 'user'" /></span>
         <span class="nav-underline">{{ user ? (user.role === 'admin' ? '管理员' : '账号') : '登录' }}</span>
       </AccountDrawerTrigger>
+      <RouterLink v-if="registrationEnabled && !user" class="registration-link action-button action-button--primary"
+        :to="{ name: 'Account', query: { mode: 'register' } }">注册</RouterLink>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
 import RevealText from '@/components/common/RevealText.vue'
@@ -27,7 +31,7 @@ import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import ModeBadge from './ModeBadge.vue'
 import AccountDrawerTrigger from './AccountDrawerTrigger.vue'
 
-defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean }>()
+defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean; registrationEnabled?: boolean }>()
 </script>
 
 <style scoped>
@@ -106,9 +110,12 @@ defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boole
   text-decoration: none;
   white-space: nowrap;
 }
-.account-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--c-avatar-line); border-radius: 50%; background: linear-gradient(145deg, var(--c-press), var(--c-avatar-deep)); color: var(--c-primary); }
+.account-link--guest { border: 1px solid var(--c-selected-line); background: var(--c-card); }
+.account-icon { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--c-avatar-line); border-radius: 50%; background: var(--surface-emblem); color: var(--c-primary); }
 .account-link:hover { background: var(--c-selected); }
 .account-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.registration-link { display: none; }
+@media (min-width: 1024px) { .registration-link { display: inline-flex; } }
 
 @media (max-width: 767px) {
   .topbar {

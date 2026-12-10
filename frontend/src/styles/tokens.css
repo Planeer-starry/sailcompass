@@ -21,6 +21,8 @@
   --surface-workspace: linear-gradient(145deg, var(--c-haze), var(--c-mist) 68%);
   --surface-day: linear-gradient(124deg, #f6fbff, #e7f3fe);
   --surface-glass: linear-gradient(130deg, #f8fbfff2, #edf6ffe0);
+  --surface-feature-card: linear-gradient(145deg, var(--c-white), var(--c-sky) 82%);
+  --surface-emblem: linear-gradient(145deg, var(--c-haze), var(--c-tint-deep));
   --surface-action: linear-gradient(110deg, #4aa6e0, #5fb4e8);
 
   /* 深色浮层与品牌强调 */

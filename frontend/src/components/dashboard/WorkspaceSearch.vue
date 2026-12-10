@@ -2,7 +2,7 @@
   <details ref="disclosure" name="workspace-tools" class="workspace-search" @toggle="syncDisclosure" @keydown.esc.stop="close(true)">
     <summary ref="trigger" class="action-icon" aria-label="搜索产品、类目或功能"
       :aria-expanded="open" :aria-controls="shown ? 'workspace-search-panel' : undefined" @click.prevent="toggleSearch">
-      <AppIcon name="search" /><span>搜索产品、类目或功能</span>
+      <AppIcon name="search" /><span>搜索产品、类目或功能</span><kbd aria-hidden="true">{{ searchShortcut }}</kbd>
     </summary>
     <div v-if="shown" id="workspace-search-panel" ref="panel" class="search-panel" :inert="!open" :data-open="open">
       <div class="search-content">
@@ -53,6 +53,7 @@ const shortcuts = [
   { label: '设置', to: '/settings', keywords: '账号 模型 API' },
 ]
 const query = ref('')
+const searchShortcut = /Mac/i.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 const disclosure = ref<HTMLDetailsElement>()
 const trigger = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
@@ -191,7 +192,9 @@ watch([open, query], ([visible, value], _, onCleanup) => {
 </script>
 
 <style scoped>
-summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); width: clamp(240px, 24vw, 360px); padding-inline: var(--sp-4); border: 1px solid #f7fbff; border-radius: 999px; background: linear-gradient(110deg, #dcecff, #f8fbff); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
+summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-control); width: clamp(240px, 25vw, 380px); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--surface-feature-card); color: var(--c-ink-2); cursor: pointer; white-space: nowrap; list-style: none; }
+summary kbd { margin-inline-start: auto; padding-inline: var(--sp-1); border: 1px solid var(--c-selected-line); border-radius: 5px; background: var(--c-card); color: var(--c-ink-2); font: 11px/19px var(--font-stack); }
+@media (max-width: 1023px) { summary kbd { display: none; } }
 summary .app-icon { color: var(--c-primary); }
 summary::-webkit-details-marker { display: none; }
 .search-panel {

@@ -4,7 +4,7 @@
       <WorkspaceHeading feature="report" title="出海四项报告">
         <p>填入商品资料，按目标市场依次生成产品分析、市场洞察和上架文案，再核验合规。</p>
       </WorkspaceHeading>
-      <a class="example-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
+      <a class="action-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
     </header>
 
     <section class="workflow-plan bento-card" aria-labelledby="workflow-plan-title">
@@ -24,7 +24,7 @@
         <section aria-labelledby="fill-method-title">
           <div class="method-head">
             <h2 id="fill-method-title" class="card-title">选择填表方式</h2>
-            <button type="button" class="example-button" @click="applyExample">
+            <button type="button" class="action-button" @click="applyExample">
               <AppIcon name="spark" /> 填入示例
             </button>
           </div>
@@ -498,7 +498,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   gap: var(--bento-gap);
 }
 
-.workflow-plan { display: grid; gap: var(--sp-3); padding: var(--bento-padding); }
+.workflow-plan { display: grid; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
 
 .workbench-steps {
   display: grid;
@@ -517,11 +517,13 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   min-height: var(--h-control);
   padding: var(--sp-2) var(--sp-3);
   color: var(--c-ink);
+  --bento-surface: var(--surface-emblem);
 }
 
 .workbench-steps .app-icon { color: var(--c-primary); }
-.workbench-steps li:last-child { --bento-surface: var(--bento-tint); }
+.workbench-steps li:last-child { --bento-surface: var(--surface-night); color: var(--c-white); }
 .workbench-steps small { grid-column: 2 / -1; color: var(--c-ink-2); }
+.workbench-steps li:last-child :is(.app-icon, small) { color: var(--c-night-muted); }
 
 .entry-card {
   display: grid;
@@ -530,7 +532,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   gap: var(--sp-1) var(--sp-2);
   min-height: var(--h-control);
   padding: var(--sp-3);
-  --bento-surface: var(--surface-day);
+  --bento-surface: var(--surface-feature-card);
   color: var(--c-ink);
   font-family: var(--font-stack);
   font-size: var(--fs-body);
@@ -572,7 +574,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   flex-direction: column;
   gap: var(--sp-4);
   padding: var(--sp-6);
-  --bento-surface: var(--surface-glass);
+  --bento-surface: var(--surface-feature-card);
 }
 
 .form-head {
@@ -640,7 +642,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
 
 .guide-status {
   padding: 18px;
-  background: linear-gradient(135deg, #d5eaff, #e8f2ff);
+  background: var(--surface-emblem);
   color: var(--c-ink);
 }
 

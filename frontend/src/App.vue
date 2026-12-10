@@ -3,7 +3,8 @@
     :data-home-intro="introPhase" :data-account-open="accountDrawerOpen || undefined">
     <SideNav />
     <div class="workspace">
-      <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI" />
+      <TopBar :user="session.user" :account-policy="session.status !== 'unavailable'" :live-ai="session.hasLiveAI"
+        :registration-enabled="session.canRegister" />
       <main id="workspace-main" class="main" v-on="reportDetail ? {} : scrollListeners">
         <div class="page-surface">
           <router-view :key="sessionScope" v-slot="{ Component }">

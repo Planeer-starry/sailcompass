@@ -1,8 +1,8 @@
 <template>
   <section class="report-card bento-card" aria-labelledby="home-reports-title" data-home-reveal>
     <header class="card-head">
-      <h2 id="home-reports-title"><AppIcon name="report" /> 近期报告</h2>
-      <RouterLink class="action-button" :to="{ name: 'ProductOverview' }">查看全部 <AppIcon name="arrow" /></RouterLink>
+      <h2 id="home-reports-title"><span class="section-emblem"><AppIcon name="report" /></span> 近期报告</h2>
+      <RouterLink class="report-all" :to="{ name: 'ProductOverview' }">查看全部 <AppIcon name="arrow" /></RouterLink>
     </header>
     <p v-if="checking || (reportsLoading && !recent.length)" role="status">正在读取报告…</p>
     <ul v-if="recent.length" class="report-list">
@@ -20,7 +20,7 @@
   </section>
 
   <section class="report-card risk-card bento-card" aria-labelledby="home-risk-title" data-home-reveal>
-    <h2 id="home-risk-title"><AppIcon name="shield" /> 合规风险分布</h2>
+    <h2 id="home-risk-title"><span class="section-emblem"><AppIcon name="shield" /></span> 合规风险分布</h2>
     <p v-if="checking || reportsLoading || riskLoading" role="status">正在读取合规结果…</p>
     <p v-else-if="reportsError || riskError" role="status">暂时无法读取合规结果。
       <button v-if="riskError && !reportsError" type="button" class="action-button" @click="loadRisk">重试</button>
@@ -114,9 +114,11 @@ watch(completedId, (id) => { if (id) void loadRisk() })
 </script>
 
 <style scoped>
-.report-card { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); --bento-surface: var(--surface-glass); --home-reveal-delay: 160ms; }
+.report-card { display: grid; align-content: start; gap: var(--sp-3); min-width: 0; padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); --home-reveal-delay: 160ms; }
 .risk-card { --home-reveal-delay: 205ms; }
 .card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2); }
+.report-all { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-control); color: var(--c-primary); text-decoration: none; font-weight: 650; }
+.report-all:hover { text-decoration: underline; text-underline-offset: 4px; }
 h2, p, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-section); line-height: var(--lh-section); }
 h2 .app-icon, a .app-icon { color: var(--c-primary); }
@@ -141,5 +143,5 @@ p { color: var(--c-ink-2); }
 .risk-pending { grid-template-columns: 1fr auto; --bento-surface: var(--c-yellow-bg); color: var(--c-yellow); }
 .risk-pending:hover { background: var(--c-yellow-bg); border-color: var(--c-yellow); }
 .risk-pending .app-icon { color: currentColor; }
-:is(.report-row, .risk-pending):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+:is(.report-all, .report-row, .risk-pending):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 </style>
