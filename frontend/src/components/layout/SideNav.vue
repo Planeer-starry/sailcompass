@@ -11,9 +11,13 @@
         }"
       ></span>
     </Transition>
-    <a class="rail-brand" href="#/" aria-label="SailCompass 出海罗盘首页">
-      <BrandMark /><RevealText text="SailCompass" variant="wordmark" />
-    </a>
+    <RouterLink class="rail-brand nav-underlined" :to="homeLink.to" aria-label="返回首页">
+      <BrandMark />
+      <span class="rail-brand-copy">
+        <RevealText text="SailCompass" variant="wordmark" />
+        <span class="rail-home-label"><AppIcon :name="homeLink.icon" /><span class="nav-underline">返回首页</span></span>
+      </span>
+    </RouterLink>
     <ul class="nav-list">
       <li v-for="link in primaryLinks" :key="link.to">
         <RouterLink
@@ -63,7 +67,8 @@ import { reportEntries, reportHubLinks } from '@/data/dashboard'
 import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
-const primaryLinks = [navGroups[0].links[0], reportEntries[0], ...reportHubLinks, reportEntries[4]]
+const homeLink = navGroups[0].links[0]
+const primaryLinks = [reportEntries[0], ...reportHubLinks, reportEntries[4]]
 const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link.to !== '/compare')
 const rail = ref<HTMLElement | null>(null)
 const toolsMenu = ref<HTMLDetailsElement | null>(null)
@@ -153,15 +158,23 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: var(--topbar-h);
+  min-height: max(44px, calc(var(--topbar-h) - var(--sp-4)));
   flex: none;
-  margin-bottom: var(--sp-3);
-  padding-inline: var(--sp-1);
+  margin-block: var(--sp-2) var(--sp-3);
+  padding-inline: var(--sp-2);
+  border-radius: 13px;
   color: var(--c-nav-text);
   font-size: clamp(13px, 1.25vw, 16px);
+  line-height: 1.2;
   font-weight: 750;
   text-decoration: none;
+  transition: background var(--motion-fast);
 }
+
+.rail-brand:hover, .rail-brand:focus-visible { background: var(--c-nav-hover-wash); }
+.rail-brand-copy { display: grid; gap: var(--sp-1); }
+.rail-home-label { display: flex; align-items: center; gap: var(--sp-1); font-size: 12px; font-weight: 600; }
+.rail-home-label .app-icon { width: 14px; height: 14px; }
 
 .nav-list {
   display: grid;

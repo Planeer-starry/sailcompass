@@ -40,7 +40,7 @@ test('首页、生图和历史导航在遮罩覆盖后换页，再显示目标�
   await expect(flow).toHaveCount(0)
   await expect(root).toHaveAttribute('data-flow-proof', /home:revealing:home tool:covering:home tool:covered:home tool:revealing:tool$/)
 
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '首页', exact: true }).click()
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '返回首页', exact: true }).click()
   await expect(root).toHaveAttribute('data-flow-proof', /tool:revealing:tool home:covering:tool home:covered:tool home:revealing:home$/)
   await expect(flow).toHaveCount(0)
 })
@@ -63,6 +63,9 @@ test('手机无需原生共享转场即可打开 Listing，刷新及直达工具
   await page.goto('/#/listing')
   await expect(page.getByRole('heading', { name: 'Listing 优化' })).toBeVisible()
   await expect(page.locator('html')).not.toHaveAttribute('data-flow-proof', /.+/)
+  await page.getByRole('navigation', { name: '底部导航' }).getByRole('link', { name: '首页', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '做你的第一份出海报告', exact: true })).toBeVisible()
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
 })
 
 test('套餐、帮助、首页锚点和工具之间的跳转均不触发流体遮罩', async ({ page }) => {
@@ -73,7 +76,7 @@ test('套餐、帮助、首页锚点和工具之间的跳转均不触发流体�
   await expect(page).toHaveURL(/#home-tools$/)
   await page.locator('.home-footer').getByRole('link', { name: '专业版' }).click()
   await expect(page).toHaveURL(/#\/plans$/)
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '首页', exact: true }).click()
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '返回首页', exact: true }).click()
   await page.locator('.home-footer').getByRole('link', { name: '使用帮助' }).click()
   await expect(page).toHaveURL(/#\/help$/)
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: 'Listing 优化' }).click()

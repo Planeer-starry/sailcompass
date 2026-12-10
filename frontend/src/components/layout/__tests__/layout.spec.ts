@@ -88,7 +88,8 @@ describe('SideNav', () => {
   it('渲染主导航，桌面侧栏不重复显示小罗盘', () => {
     const wrapper = mount(SideNav, routerStub)
     const text = wrapper.text()
-    expect(text).toContain('首页')
+    expect(wrapper.get('.rail-brand').text()).toContain('返回首页')
+    expect(wrapper.get('.nav-list > li:first-child').text()).toBe('产品分析')
     expect(text).toContain('产品分析')
     expect(text).toContain('设置')
     expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
