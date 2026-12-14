@@ -59,10 +59,16 @@ export interface RecheckComplianceResult {
 /** 任务详情中的待复核段列表（GET /api/v1/tasks/{id} 的 needs_review）。 */
 type TaskWithReview = Task & { needs_review?: string[] }
 
+// 新路由、刷新和重试之间，只有最后一次详情请求可以写回。
+let requestSequence = 0
+
 interface TaskState {
+  detailRequest: number
+  revisionRequests: Partial<Record<TaskSection, number>>
   current: Task | null
   loading: boolean
   error: string | null
+  revisionConflict: boolean
   section: TaskSection
   chatDrafts: Record<string, string>
   chatMessages: Record<TaskSection, ChatMessage[]>
@@ -111,9 +117,12 @@ function updateSection(task: Task, section: RevisionSection, content: string): T
 
 export const useTaskStore = defineStore('task', {
   state: (): TaskState => ({
+    detailRequest: 0,
+    revisionRequests: {},
     current: null,
     loading: false,
     error: null,
+    revisionConflict: false,
     section: 'insight',
     chatDrafts: {},
     chatMessages: emptyChatMessages(),
@@ -137,23 +146,33 @@ export const useTaskStore = defineStore('task', {
       if (this.current?.id !== task.id) {
         this.chatDrafts = {}
         this.chatMessages = emptyChatMessages()
+        this.revisions = emptyRevisions()
+        this.revisionRequests = {}
+        this.revisionConflict = false
+        this.previewVersion = null
+        this.error = null
       }
+      this.detailRequest = 0
+      this.loading = false
       this.current = task
       this.pending = null
     },
     /** 拉取任务详情；失败记录 error 并返回 null。 */
     async loadTask(id: string): Promise<Task | null> {
+      const token = ++requestSequence
+      this.detailRequest = token
       this.loading = true
       this.error = null
       try {
         const { task } = await getTask(id)
+        if (this.detailRequest !== token || task.id !== id) return null
         this.setTask(task)
         return task
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.detailRequest === token) this.error = messageOf(err)
         return null
       } finally {
-        this.loading = false
+        if (this.detailRequest === token) this.loading = false
       }
     },
     /** 进入任务并载入快照；实时 SSE/轮询由 useTaskStream 在视图层订阅。 */
@@ -164,18 +183,21 @@ export const useTaskStore = defineStore('task', {
     /** 沿用原资料重跑，合并状态字段并保留已有四段内容（重试返回为轻量快照）。 */
     async retry(fromStage?: string): Promise<Task | null> {
       if (!this.current) return null
+      const token = ++requestSequence
+      this.detailRequest = token
       this.loading = true
       this.error = null
       try {
         const { task } = await retryTask(this.current.id, fromStage)
+        if (this.detailRequest !== token || this.current?.id !== task.id) return null
         this.current = { ...this.current, ...task }
         this.pending = null
         return this.current
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.detailRequest === token) this.error = messageOf(err)
         return null
       } finally {
-        this.loading = false
+        if (this.detailRequest === token) this.loading = false
       }
     },
     setPending(pending: number): void {
@@ -184,7 +206,9 @@ export const useTaskStore = defineStore('task', {
     /** 落库更新单条合规状态，改写 current.compliance_rows 并回填 pending。 */
     async setComplianceStatus(rowKey: string, status: ComplianceStatus): Promise<void> {
       if (!this.current) return
-      const { row, pending_count } = await updateComplianceStatus(this.current.id, rowKey, status)
+      const id = this.current.id
+      const { row, pending_count } = await updateComplianceStatus(id, rowKey, status)
+      if (this.current?.id !== id) return
       const rows = this.current.compliance_rows.map((item) =>
         item.row_key === rowKey ? { ...item, ...row } : item,
       )
@@ -198,12 +222,16 @@ export const useTaskStore = defineStore('task', {
     /** 拉取某段当前内容与历史版本，写入 revisions（限流判断供 UI 使用）。 */
     async loadRevisions(section: RevisionSection): Promise<RevisionState | null> {
       if (!this.current) return null
+      const id = this.current.id
+      const token = ++requestSequence
+      this.revisionRequests[section] = token
       try {
-        const data = await getRevisions(this.current.id, section)
+        const data = await getRevisions(id, section)
+        if (this.current?.id !== id || this.revisionRequests[section] !== token) return null
         this.revisions[section] = data
         return data
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id && this.revisionRequests[section] === token) this.error = messageOf(err)
         return null
       }
     },
@@ -219,16 +247,22 @@ export const useTaskStore = defineStore('task', {
       if (!this.current) return null
       const id = this.current.id
       this.error = null
+      this.revisionConflict = false
       try {
         const result = await patchSection(id, section, body)
         if (this.current?.id !== id) return null
         this.current = updateSection(this.current, section, result.content)
         if (result.quality !== undefined) this.current.sections.quality = result.quality
         await this.loadRevisions(section)
+        if (this.current?.id !== id) return null
         await this.loadTask(id)
+        if (this.current?.id !== id) return null
         return { section, content: result.content, quality: result.quality }
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id) {
+          this.error = messageOf(err)
+          this.revisionConflict = err instanceof ApiError && err.code === 'REVISION_VERSION_CONFLICT'
+        }
         return null
       }
     },
@@ -240,20 +274,23 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const { quality } = await qualityRecheck(id)
+        if (this.current?.id !== id) return null
         this.current = {
           ...this.current,
           sections: { ...this.current.sections, quality },
         }
         if (this.revisions.quality) await this.loadRevisions('quality')
+        if (this.current?.id !== id) return null
         await this.loadTask(id)
+        if (this.current?.id !== id) return null
         return quality
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id) this.error = messageOf(err)
         return null
       }
     },
 
-    /** 重跑合规体检：更新 rows 并返回前后待处理数差，供「新增 N 项需处理」提示。 */
+    /** 返回净变化；界面另按 row_key 判断实际新增的待处理风险。 */
     async recheckCompliance(): Promise<RecheckComplianceResult | null> {
       if (!this.current) return null
       const id = this.current.id
@@ -261,13 +298,21 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const { rows } = await recheckComplianceApi(id)
-        this.current = { ...this.current, compliance_rows: rows }
-        this.pending = null
-        await this.loadTask(id)
+        if (this.current?.id !== id) return null
+        const detail = await this.loadTask(id)
+        if (this.current?.id !== id) return null
+        if (!detail) {
+          // 复核已提交但详情回读失败，不能把之前的核验状态套用到新的风险行。
+          this.current = { ...this.current, compliance_rows: rows,
+            compliance_review: isSerialWorkflow(this.current.workflow_version)
+              ? { state: 'pending', checks: {} } : this.current.compliance_review }
+          this.pending = null
+          return null
+        }
         const after = this.pendingCount
         return { before, after, pendingDelta: after - before }
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id) this.error = messageOf(err)
         return null
       }
     },
@@ -299,10 +344,11 @@ export const useTaskStore = defineStore('task', {
         this.current = updateSection(this.current, section, content)
         if (this.previewVersion?.section === section) this.previewVersion = null
         await this.loadRevisions(section)
+        if (this.current?.id !== id) return false
         await this.loadTask(id)
-        return true
+        return this.current?.id === id
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id) this.error = messageOf(err)
         return false
       }
     },
@@ -314,11 +360,12 @@ export const useTaskStore = defineStore('task', {
       this.error = null
       try {
         const { history } = await deleteRevisionsApi(id, section, versions)
+        if (this.current?.id !== id) return false
         const state = this.revisions[section]
         if (state) this.revisions[section] = { ...state, history }
         return true
       } catch (err) {
-        this.error = messageOf(err)
+        if (this.current?.id === id) this.error = messageOf(err)
         return false
       }
     },

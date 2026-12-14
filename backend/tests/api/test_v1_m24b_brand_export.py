@@ -276,3 +276,28 @@ def test_export_records_no_llm_call(env):
 
 def test_openapi_contains_export_path():
     assert "/api/v1/agents/brand-operations/export" in app.openapi()["paths"]
+
+
+@pytest.mark.parametrize("subset_available", [True, False], ids=["subset", "fallback"])
+def test_multilingual_plan_round_trip_without_system_fonts(env, subset_available):
+    """中文字重、拉丁重音与日韩文本均可查找；子集化不可用时也不能嵌入整套系统 TTC。"""
+    if not subset_available:
+        def unavailable(*_args, **_kwargs):
+            raise RuntimeError("font subsetting unavailable")
+
+        env.setattr(fitz.Document, "subset_fonts", unavailable)
+
+    line = "SC-500｜**便携容量** · 日本語のボトル · 한국어 보온병 · café / não"
+    plan = (line + "\n") * 80 + "末页签名：信风队 Tradewind"
+    with _client() as client:
+        response = _export(client, format="pdf", plan_markdown=plan, demo=True)
+    assert response.status_code == 200
+    assert len(response.content) < 5 * 1024 * 1024
+    with fitz.open(stream=response.content, filetype="pdf") as doc:
+        assert doc.page_count > 1
+        pages = [page.get_text() for page in doc]
+        assert "示例方案" in pages[0]
+        assert "末页签名：信风队 Tradewind" in pages[-1]
+        text = "".join(pages)
+        for sample in ("SC-500", "便携容量", "日本語のボトル", "한국어 보온병", "café", "não"):
+            assert text.count(sample) == 80

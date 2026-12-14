@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // M5b 全栈 E2E（demo 后端服务 dist，baseURL http://127.0.0.1:8010；sqlite 落库）。
 
@@ -16,31 +18,29 @@ test('拖入仓库台账后填表，确认保存前保持只读', async ({ page 
       overview: { level: 'unknown', available: 28, first_finding: null },
     } })
   })
-  await page.route('**/api/v1/files/extract', (route) => route.fulfill({ json: {
-    text: '仓库库存与日销量',
-    truncated: false,
-    tables: [
-      { name: '库存', rows: [
-        ['仓库', 'SKU', '商品名称', '目标市场', '销售渠道', '盘点日期', '账面库存（件）', '已预留', '税费金额', '币种'],
-        ['洛杉矶仓', '0032', '保温杯', '美国', 'Amazon', '2026-11-15', '30', '2', '123.50', 'USD'],
-      ] },
-      { name: '销量', rows: [['日期', '销量'], ['2026-11-14', '2'], ['2026-11-15', '0']] },
-    ],
-  } }))
-
   await page.goto('/#/warehouse-risk')
   const zone = page.getByRole('region', { name: '导入仓库表格' }).locator('.file-intake')
   await expect(zone.getByRole('button', { name: '选择文件' })).toBeEnabled()
-  const dataTransfer = await page.evaluateHandle(() => {
+  const source = Array.from(readFileSync(resolve('tests/e2e/fixtures/warehouse-synthetic-ledger.xlsx')))
+  const dataTransfer = await page.evaluateHandle(bytes => {
     const transfer = new DataTransfer()
-    transfer.items.add(new File(['SKU,库存\n0032,30'], 'warehouse.csv', { type: 'text/csv' }))
+    transfer.items.add(new File([new Uint8Array(bytes)], '合成仓库台账.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }))
     return transfer
-  })
+  }, source)
   await zone.dispatchEvent('drop', { dataTransfer })
 
-  await expect(page.getByLabel('商品名称')).toHaveValue('保温杯')
+  const preview = page.getByRole('region', { name: '文件导入预览' })
+  const product = page.getByRole('textbox', { name: '商品名称', exact: true })
+  await expect(preview).toBeVisible()
+  await expect(product).toHaveValue('')
+  expect(writes).toEqual([])
+  await preview.getByRole('button', { name: '确认填入表单', exact: true }).click()
+
+  await expect(product).toHaveValue('保温杯')
   await expect(page.getByLabel('SKU', { exact: true })).toHaveValue('0032')
-  await expect(page.getByLabel('税费金额')).toHaveValue('123.50')
+  await expect(page.getByLabel('税费金额')).toHaveValue(/^123\.50?$/)
   await expect(page.getByLabel('日销量记录')).toHaveValue('2026-11-14,2\n2026-11-15,0')
   expect(writes).toEqual([])
 
@@ -61,16 +61,16 @@ test('窄屏生图可以多选类型并一次提交', async ({ page }) => {
   })
   await page.goto('/#/image')
   const outputType = page.locator('#im-kind')
-  const menu = page.getByRole('dialog', { name: '输出类型', exact: true })
+  const menu = page.getByRole('dialog', { name: '图片类型', exact: true })
 
   await outputType.click()
   await expect(menu.getByRole('checkbox')).toHaveCount(5)
   const bounds = await menu.boundingBox()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375)
-  await menu.getByRole('checkbox', { name: '详情图', exact: true }).check()
+  await menu.getByRole('checkbox', { name: '商品详情图', exact: true }).check()
   await menu.getByRole('button', { name: '完成' }).click()
-  await expect(outputType).toHaveText('主图、详情图')
+  await expect(outputType).toHaveText('商品主图、商品详情图')
   await page.locator('#im-product').fill('保温杯')
   await page.getByRole('button', { name: '生成 2 张图片' }).click()
   await expect(page.locator('.result-group')).toHaveCount(2)
@@ -101,8 +101,12 @@ test('小罗盘默认收起附件与示例，回复后仍可再次展开', async
     return route.fulfill({ json: { answer: '请先核对目标市场和商品类别。\n\n'.repeat(24), demo: true } })
   })
   await page.goto('/#/help')
-  await page.getByRole('button', { name: '打开小罗盘' }).click()
+  // 窄屏使用固定底栏而非桌面浮球，打开的是原页上的小罗盘对话框。
+  await expect(page.getByRole('button', { name: '打开小罗盘' })).toHaveCount(0)
+  await page.getByRole('link', { name: '小罗盘', exact: true }).click()
+  await expect(page).toHaveURL(/#\/help$/)
   const panel = page.getByRole('dialog', { name: '小罗盘', exact: true })
+  await expect(panel).toBeVisible()
   const tools = panel.getByRole('button', { name: '附件与示例问题' })
   const transcript = panel.getByRole('region', { name: '小罗盘对话' })
   const examples = panel.getByRole('region', { name: '示例问题' })

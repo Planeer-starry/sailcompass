@@ -2,8 +2,12 @@
   <section ref="landing" class="home" :data-intro="phase">
     <header class="landing-hero">
       <div class="hero-copy">
+        <div class="hero-head">
+          <div class="hero-kicker"><AppIcon name="sail" /> 跨境电商 · 上架前审阅</div>
+          <RouterLink v-if="session.user" class="my-progress" :to="{ hash: '#home-workspace' }">我的进度 <AppIcon name="chevron" /></RouterLink>
+        </div>
         <h1 id="home-title" data-home-reveal="intro"><DecodeTitle :lines="titleLines" :active="phase === 'playing'" /></h1>
-        <p data-home-reveal="intro" style="--home-reveal-delay: 45ms">为出海工厂和跨境卖家，把商品分析、分市场上架文案和合规核验放进同一份报告。</p>
+        <p data-home-reveal="intro" style="--home-reveal-delay: 45ms">用工厂资料起草多市场上架文案。运营人员复核存疑卖点，改稿后重新核验。</p>
         <div class="hero-actions" data-home-reveal="intro" style="--home-reveal-delay: 100ms">
           <RouterLink class="action-button action-button--primary" :to="{ name: 'Workbench' }">开始制作报告 <AppIcon name="arrow" /></RouterLink>
           <RouterLink class="action-button" :to="{ hash: '#home-tools' }">浏览 AI 工具</RouterLink>
@@ -42,17 +46,17 @@
     </section>
 
     <section id="home-workflow" class="landing-band" aria-labelledby="home-workflow-title">
-      <header data-home-reveal="scroll"><h2 id="home-workflow-title">从商品资料到可交付报告</h2><p>一次录入，四段串行，最后一段核验前三段。</p></header>
+      <header data-home-reveal="scroll"><h2 id="home-workflow-title">从商品资料到可交付报告</h2><p>四个智能体共用一份商品资料。打开报告的「智能体证据」，查看每一步的输入和执行记录。</p></header>
       <div class="workflow bento-card">
         <ol class="workflow-steps">
           <li v-for="(stage, index) in REPORT_STAGES" :key="stage" data-home-reveal="scroll"
             :style="{ '--home-reveal-delay': `${(index + 1) * 42}ms` }">
             <span class="step-number">{{ index + 1 }}</span>
-            <strong>{{ STAGE_LABELS[stage] }}</strong>
+            <div class="step-copy"><strong>{{ STAGE_LABELS[stage] }}</strong><small>{{ stageGoals[stage] }}</small></div>
             <AppIcon v-if="index < REPORT_STAGES.length - 1" class="workflow-arrow" name="arrow" />
           </li>
         </ol>
-        <p class="export-note"><AppIcon name="shield" /> 处理红黄风险后导出 Word 或 PDF</p>
+        <p class="export-note"><AppIcon name="shield" /> 当前版本完成核验、红黄风险处理完毕后，才能导出 Word 或 PDF。导出不代表平台已批准上架。</p>
         <FileDrop :accept="intakeTypes" title="拖入商品资料" hint="支持表格、文档和图片，导入后可在工作台核对。" :read="importProduct" />
         <nav class="fill-links" aria-label="选择填表方式">
           <RouterLink v-for="entry in FILL_ENTRIES" :key="entry.key" class="action-button"
@@ -140,6 +144,12 @@ const session = useSessionStore()
 const prefill = usePrefillStore()
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const titleLines = ['做你的第一份', '出海报告']
+const stageGoals: Record<(typeof REPORT_STAGES)[number], string> = {
+  product: '梳理规格与卖点',
+  insight: '分析市场与受众',
+  listing: '起草标题与五点描述',
+  compliance: '核对版本，标出风险',
+}
 const landing = ref<HTMLElement>()
 const overviewLoaded = ref(false)
 const { data: catalog, loading: catalogLoading, error: catalogError, load: loadCatalog } = useDashboardResource(getCatalog)
@@ -153,7 +163,7 @@ const solutions = [
   { title: '判断下一批怎么备货', icon: 'warehouse', description: '结合 SKU 库存、销量和税费台账，识别缺货与积压。', action: '打开仓库风险', to: { name: 'WarehouseRisk' } },
 ] as const
 const faqs = [
-  { question: '可以从哪里开始体验？', answer: '打开报告工作台录入商品资料，或从首页加载保温杯样例。演示模式会在结果上标明来源。' },
+  { question: '可以从哪里开始体验？', answer: '打开报告工作台录入商品资料，或先用首页的保温杯示例。示例会预填商品、市场和平台，确认后再生成报告。' },
   { question: '这些渠道支持自动发布吗？', answer: '渠道选项用于生成相应市场和平台的内容。发布商品仍需在对应平台完成。' },
   { question: '为什么还不能导出报告？', answer: '改写前三段后需要重新核验。存在待处理的红黄风险时，请完成复核再导出 Word 或 PDF。' },
   { question: '如何开通专业版或配置自己的模型？', answer: '登录后在专业版页面提交申请并查看进度。普通账号也可在设置中为文本、识图和生图配置个人 API。' },
@@ -207,37 +217,59 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.home { min-width: 0; gap: clamp(32px, 4.2vw, 68px); }
+.home {
+  --c-ink: var(--glacier-ink);
+  --c-primary: #125f8b;
+  --c-primary-hover: #09496c;
+  --c-on-action: #103549;
+  min-width: 0;
+  gap: clamp(28px, 3vw, 44px);
+}
 .hero-copy, .landing-band, .landing-band header { display: grid; gap: var(--sp-3); min-width: 0; }
 .landing-hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
   align-items: center;
-  gap: clamp(20px, 4vw, 60px);
-  padding: clamp(20px, 3.6vw, 52px);
-  border: var(--bento-border);
-  border-radius: var(--r-card);
-  background: linear-gradient(100deg, var(--c-frost) 12%, var(--c-sky-wash) 44%, var(--c-tide-half) 80%),
-    url('../assets/sail-harbor.webp') right center / cover no-repeat var(--c-sky);
-  box-shadow: var(--shadow-card);
+  gap: clamp(22px, 3.6vw, 54px);
+  padding: clamp(28px, 3.2vw, 46px);
+  border: 1px solid #cfe6f3;
+  border-radius: 24px;
+  background:
+    linear-gradient(110deg, #fff 3%, #f3fbfff2 34%, #e0f5ffbd 63%, #c8ebfd7a 100%),
+    url('../assets/sail-harbor.webp') right bottom / cover no-repeat var(--c-sky);
+  box-shadow: 0 16px 48px -28px rgb(18 85 128 / 25%);
 }
-.hero-copy { align-content: center; gap: var(--sp-4); }
+.hero-copy { position: relative; z-index: 1; align-content: center; gap: clamp(14px, 1.55vw, 21px); }
+.hero-head, .my-progress { display: flex; align-items: center; gap: 6px; }
+.hero-head { flex-wrap: wrap; gap: 6px 14px; }
+.my-progress { color: var(--c-primary); border-radius: 8px; min-height: 36px; padding-inline: 8px; font-size: 13px; font-weight: 650; text-decoration: none; background: #e3f3fb; }
+.my-progress:hover { background: #d4ebf7; }
+.my-progress .app-icon { transform: rotate(90deg); }
+.hero-kicker { display: flex; align-items: center; gap: 9px; color: #136c75; font-size: 14px; letter-spacing: .08em; font-weight: 680; }
+.hero-kicker .app-icon { width: 22px; height: 22px; }
 h1, h2, h3, p, ul, ol { margin: 0; overflow-wrap: anywhere; }
-h1 { color: var(--c-on-action); font-size: clamp(35px, 4.5vw, 67px); line-height: 1.12; font-weight: 790; }
+h1 { color: var(--c-on-action); font-size: clamp(36px, 4.6vw, 66px); line-height: 1.16; font-weight: 790; }
 h2 { color: var(--c-ink); font-size: clamp(24px, 2.1vw, 32px); line-height: 1.24; }
 h3 { color: var(--c-ink); font-size: var(--fs-section); line-height: 1.32; }
 p { color: var(--c-ink-2); }
-.hero-copy > p { max-width: 30em; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.55; text-wrap: pretty; }
+.hero-copy > p { max-width: 25em; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.75; text-wrap: balance; }
 .hero-actions, .fill-links, .home-footer nav { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.hero-actions .action-button, .final-cta .action-button { min-height: 48px; padding-inline: 20px; border-radius: 12px; font-size: 15px; }
+.hero-actions .action-button--primary { background: #115d86; color: white; box-shadow: 0 5px 13px rgb(18 88 126 / 16%); }
+.hero-actions .action-button--primary:hover { background: #09496c; color: white; }
+.final-cta .action-button { background: white; color: #115d86; }
+.final-cta .action-button:hover { background: #dbf3ff; }
+.hero-copy :deep(.workspace-search--hero summary) { background: rgb(255 255 255 / 90%); border-color: #c3ddeb; border-radius: 12px; }
 .replay-intro { position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--c-selected-line); border-radius: 50%; background: var(--c-card); color: var(--c-primary); cursor: pointer; }
 .replay-intro:hover { background: var(--c-selected); }
-.platform-strip { display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--sp-4) var(--sp-8); align-items: center; padding-block: var(--sp-3); border-block: 1px solid var(--c-line); }
+.platform-strip { display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--sp-4) var(--sp-8); align-items: center; padding: var(--sp-4) 0; border-block: 1px solid var(--glacier-line); }
 .platform-strip h2 { font-size: var(--fs-section); }
-.platform-strip ul { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 0; list-style: none; }
+.platform-strip ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: center; gap: 4px 0; padding: 0; list-style: none; }
 .platform-skeleton { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .platform-error { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.platform-strip li { padding: var(--sp-1) var(--sp-3); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-white); color: var(--c-ink); font-weight: 650; }
+.platform-strip li { padding: 4px 8px; border-inline-start: 1px solid #d1e4ed; color: #35556b; font-weight: 680; font-size: 15px; }
+.platform-strip p { margin-top: 4px; }
 .solutions-grid, .home-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bento-gap); }
 .workflow { display: grid; gap: var(--sp-4); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
 .workflow-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
@@ -245,7 +277,10 @@ p { color: var(--c-ink-2); }
 .workflow-steps li:last-child { background: var(--surface-night); color: var(--c-white); }
 .step-number { display: grid; place-items: center; width: 27px; aspect-ratio: 1; border-radius: 50%; background: var(--c-white); color: var(--c-primary); font-weight: 750; }
 .workflow-arrow { color: var(--c-primary); }
-.export-note { display: flex; align-items: center; gap: var(--sp-2); }
+.step-copy { display: grid; gap: 3px; }
+.step-copy small { font-size: 13px; line-height: 1.5; color: var(--c-ink-2); }
+.workflow-steps li:last-child small { color: #dcf0fb; }
+.export-note { display: flex; align-items: flex-start; gap: var(--sp-2); padding: 12px; border-radius: 10px; background: #edf8f9; color: #255b65; }
 .export-note .app-icon { color: var(--c-primary); }
 .fill-links .action-button { border-radius: var(--r-control); box-shadow: none; }
 .landing-band .resume-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -284,13 +319,44 @@ details[open] > summary > .app-icon { rotate: 90deg; }
   from { opacity: .9; translate: 0 4px; }
   to { opacity: 1; translate: none; }
 }
+@media (max-width: 1140px) {
+  .platform-strip ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1023px) {
+  /* The mobile menu already opens this dialog. Avoid a second trigger over the sample. */
+  :global(.shell--landing ~ .assistant-area) { display: none; }
+}
+@media (max-width: 900px) {
+  .platform-strip ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 768px) and (max-width: 1020px) {
+  .landing-hero { grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); padding: 34px 22px 26px; }
+  .hero-actions .action-button { padding-inline: 13px; font-size: 14px; }
+  .hero-copy { gap: 15px; }
+}
 @media (max-width: 767px) {
   .home { --home-reveal-blur: 1.5px; }
   .landing-hero, .platform-strip, .solutions-grid, .home-summary { grid-template-columns: minmax(0,1fr); }
-  .landing-hero { background-size: auto, auto 62%; background-position: center, right top; }
-  .hero-copy { padding-top: var(--sp-3); }
+  .landing-hero { padding: 20px 12px 12px; gap: 22px; border-radius: 19px; background-position: center, 70% bottom; }
+  .hero-copy { z-index: auto; padding: 3px 6px 0; }
+  .hero-head { padding-inline-end: 30px; gap: 5px; }
+  h1 { font-size: clamp(33px, 9.1vw, 48px); }
+  .hero-kicker { font-size: 12px; }
+  .my-progress { font-size: 12px; padding-inline: 6px; gap: 3px; }
+  .hero-actions .action-button { min-height: 44px; padding-inline: 13px; font-size: 14px; }
+  .hero-copy > p { font-size: 15px; line-height: 1.65; }
+  .platform-strip li { padding-inline: 8px; font-size: 14px; }
+  .replay-intro { z-index: 1; inset: 9px 9px auto auto; }
   .workflow-steps { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .workflow-arrow { display: none; }
   .fill-links .action-button { flex: 1 1 42%; }
+}
+@media (max-width: 435px) {
+  .platform-strip ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 359px) {
+  .hero-actions .action-button { padding-inline: 8px; font-size: 13px; }
+  .hero-kicker { font-size: 11px; }
+  .my-progress { display: none; }
 }
 </style>

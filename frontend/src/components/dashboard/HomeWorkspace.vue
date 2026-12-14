@@ -1,49 +1,86 @@
 <template>
-  <section class="home-workspace tool-workbench">
+  <section class="home-workspace tool-workbench" :class="{ 'is-portal': portal }">
     <header class="launch-block tool-panel" aria-labelledby="workspace-welcome">
       <div class="welcome-copy">
         <component :is="portal ? 'h2' : 'h1'" id="workspace-welcome" class="workspace-welcome-title">{{ welcomeTitle }}</component>
-        <p>{{ portal ? (personalized ? '查看你的商品项目和任务进展。' : '从一件商品开始，了解从市场调研到上架核验的流程。') : '选择工具、导入商品资料，或继续现有任务。' }}</p>
+        <p>{{ portal ? (personalized ? '查看你的商品项目和任务进展。' : '从一件商品开始，了解从市场调研到上架核验的流程。') : '导入商品资料，或从上次的任务继续。' }}</p>
       </div>
       <aside v-if="!portal && plan" class="member-strip" aria-label="当前会员">
         <span><AppIcon name="spark" /> {{ plan.name }}</span>
         <RouterLink :to="{ name: 'Plans' }">{{ upgradeAvailable ? '升级会员' : '查看会员权益' }}</RouterLink>
         <small v-if="plan.features?.length">{{ plan.features.slice(0, 2).join(' · ') }}</small>
       </aside>
-      <form class="launch-form" @submit.prevent="start">
-        <label for="workspace-input" class="visually-hidden">商品名称、商品链接或出海任务</label>
-        <textarea id="workspace-input" v-model.trim="entry" rows="2"
-          class="field-control" maxlength="2048" placeholder="输入商品名称、商品链接，或描述你想完成的出海任务……"
-          :disabled="starting" />
-        <div class="launch-actions">
-          <button type="button" class="action-button" :aria-expanded="showUpload" aria-controls="workspace-upload" @click="showUpload = !showUpload">
-            <AppIcon name="upload" /> 上传商品资料
-          </button>
-          <button type="button" class="action-button" :aria-expanded="chooseProject" aria-controls="workspace-choose-project"
-            @click="chooseProject = !chooseProject"><AppIcon name="box" /> 选择商品项目</button>
-          <button type="submit" class="tool-cta" :disabled="!entry || starting">{{ starting ? '正在准备资料…' : '开始 AI 分析' }}</button>
+      <div class="launch-desk">
+        <div class="launch-entry">
+          <form class="launch-form" :aria-busy="starting" @submit.prevent="start">
+            <label for="workspace-input" class="visually-hidden">商品名称、商品链接或出海任务</label>
+            <textarea id="workspace-input" v-model.trim="entry" rows="2"
+              class="field-control" maxlength="2048" placeholder="输入商品名、商品链接，或描述任务，例如：为保温杯准备美国站上架文案"
+              :aria-describedby="startError ? 'workspace-error' : 'workspace-hint'" :aria-invalid="Boolean(startError)"
+              @input="startError = ''" @keydown="onEntryKey"
+              :disabled="starting" />
+            <div class="launch-actions">
+              <button type="button" class="action-button" :aria-expanded="showUpload" aria-controls="workspace-upload" @click="showUpload = !showUpload; chooseProject = false">
+                <AppIcon name="upload" /> 上传商品资料
+              </button>
+              <button type="button" class="action-button" :aria-expanded="chooseProject" aria-controls="workspace-choose-project"
+                @click="chooseProject = !chooseProject; showUpload = false"><AppIcon name="box" /> 选择商品项目</button>
+              <button type="submit" class="tool-cta" :disabled="!entry || starting">{{ starting ? '正在准备资料…' : '开始 AI 分析' }}</button>
+            </div>
+            <p id="workspace-hint" class="tool-muted">先核对商品资料，确认后才生成报告。<span class="submit-key">{{ submitShortcut }} 继续</span></p>
+            <p v-if="startError" id="workspace-error" class="home-error" role="alert">{{ startError }}</p>
+          </form>
+          <div v-show="showUpload" id="workspace-upload">
+            <FileDrop :accept="documentFileTypes + ',' + imageFileTypes" title="拖入商品资料" hint="支持表格、文档和商品资料图片。"
+              :disabled="starting" :read="importProduct" />
+          </div>
+          <div v-show="chooseProject" id="workspace-choose-project" class="project-picker">
+            <p v-if="loading" role="status">正在读取项目…</p>
+            <p v-else-if="error">读取失败。<button type="button" class="action-button" @click="load">重试</button></p>
+            <p v-else-if="!projects.length">暂无已生成的项目，可先创建一份商品分析。</p>
+            <RouterLink v-for="task in projects" :key="task.id" class="action-button" :to="projectLink(task.id)">
+              {{ task.info.product || '未命名商品' }}
+            </RouterLink>
+          </div>
+          <nav class="quick-links" aria-label="快捷入口">
+            <RouterLink :to="{ name: 'Workbench' }"><AppIcon name="plus" /> {{ onboarding ? '创建第一个商品项目' : '创建商品项目' }}</RouterLink>
+            <RouterLink :to="selectionLink">AI 智能选品 <AppIcon name="arrow" /></RouterLink>
+            <RouterLink v-if="portal" :to="{ name: 'AiWorkspace' }">进入 AI 工作台 <AppIcon name="arrow" /></RouterLink>
+            <template v-else>
+              <RouterLink :to="{ name: 'AiWorkspace', hash: '#home-workspace' }">我的项目 <AppIcon name="arrow" /></RouterLink>
+              <RouterLink :to="{ name: 'AiWorkspace', hash: '#home-tasks' }">查看历史任务 <AppIcon name="arrow" /></RouterLink>
+            </template>
+          </nav>
         </div>
-        <p class="tool-muted">先核对资料，再启动四段报告分析。</p>
-        <p v-if="startError" class="home-error" role="alert">{{ startError }}</p>
-      </form>
-      <div v-show="showUpload" id="workspace-upload">
-        <FileDrop :accept="documentFileTypes + ',' + imageFileTypes" title="拖入商品资料" hint="支持表格、文档和商品资料图片。"
-          :disabled="starting" :read="importProduct" />
+        <aside v-if="!portal" class="next-step" aria-label="下一步">
+          <template v-if="resumeTask">
+            <div class="step-kicker"><AppIcon :name="resumeTask.icon" /> {{ resumeTask.pending ? '继续处理' : '最近完成' }} · {{ resumeTask.tool }}</div>
+            <strong class="next-name">{{ resumeTask.title }}</strong>
+            <p>{{ resumeTask.state[0] }} · {{ resumeTask.progress }}<span v-if="resumeTask.demo"> · 演示数据</span></p>
+            <RouterLink :to="resumeTask.to">{{ resumeTask.pending ? '打开待处理任务' : '查看任务结果' }} <AppIcon name="arrow" /></RouterLink>
+          </template>
+          <template v-else-if="drafts.length">
+            <div class="step-kicker"><AppIcon name="draft" /> 本机草稿</div>
+            <strong class="next-name">{{ drafts[0].info.product || '未命名草稿' }}</strong>
+            <p>上次编辑：{{ workspaceDate(drafts[0].updatedAt) }}</p>
+            <RouterLink :to="{ name: 'Workbench', query: { draft: drafts[0].id } }">继续填写 <AppIcon name="arrow" /></RouterLink>
+          </template>
+          <template v-else-if="loading || researchLoading">
+            <p role="status">正在读取最近任务…</p>
+          </template>
+          <template v-else-if="error || researchError">
+            <h2>任务读取失败</h2>
+            <p>仍可以手动填写商品资料。</p>
+            <button type="button" @click="refreshTasks"><AppIcon name="refresh" /> 重新读取</button>
+          </template>
+          <template v-else>
+            <div class="step-kicker"><AppIcon name="box" /> 上手示例</div>
+            <h2>{{ reportExample.product }}</h2>
+            <p>{{ reportExample.platform }} · {{ reportExample.market }}站</p>
+            <RouterLink :to="{ name: 'Workbench', query: { example: '1' } }">用示例填写 <AppIcon name="arrow" /></RouterLink>
+          </template>
+        </aside>
       </div>
-      <div v-show="chooseProject" id="workspace-choose-project" class="project-picker">
-        <p v-if="loading" role="status">正在读取项目…</p>
-        <p v-else-if="error">读取失败。<button type="button" class="action-button" @click="load">重试</button></p>
-        <p v-else-if="!projects.length">暂无已生成的项目，可先创建一份商品分析。</p>
-        <RouterLink v-for="task in projects" :key="task.id" class="action-button" :to="projectLink(task.id)">
-          {{ task.info.product }}
-        </RouterLink>
-      </div>
-      <nav class="quick-links" aria-label="快捷入口">
-        <RouterLink :to="{ name: 'Workbench' }"><AppIcon name="plus" /> {{ onboarding ? '创建第一个商品项目' : '创建商品项目' }}</RouterLink>
-        <RouterLink :to="selectionLink">AI 智能选品 <AppIcon name="arrow" /></RouterLink>
-        <RouterLink v-if="portal" :to="{ name: 'AiWorkspace' }">进入 AI 工作台 <AppIcon name="arrow" /></RouterLink>
-        <RouterLink v-else :to="{ name: 'AiWorkspace', hash: '#home-tasks' }">查看历史任务 <AppIcon name="arrow" /></RouterLink>
-      </nav>
     </header>
 
     <div v-if="portal && !personalized && !activityKnown && !error && !researchError" class="tool-panel" role="status">
@@ -51,9 +88,16 @@
     </div>
 
     <section v-if="!portal" id="home-tools" aria-labelledby="workspace-tools-title" class="workspace-section">
-      <header class="tool-head"><h2 id="workspace-tools-title">AI 工具工作台</h2></header>
-      <div class="center-grid">
-        <article v-for="center in centers" :key="center.title" class="center tool-panel" :data-center="center.id">
+      <header class="tool-head tools-head">
+        <h2 id="workspace-tools-title">按任务找工具</h2>
+        <div class="center-filters" role="group" aria-label="筛选工具中心">
+          <button type="button" :aria-pressed="!activeCenter" aria-controls="center-list" @click="activeCenter = ''">全部</button>
+          <button v-for="center in centers" :key="center.id" type="button" :aria-pressed="activeCenter === center.id"
+            aria-controls="center-list" @click="activeCenter = center.id">{{ center.title.replace(/中心$/, '') }}</button>
+        </div>
+      </header>
+      <div id="center-list" class="center-grid" :class="{ 'is-filtered': activeCenter }">
+        <article v-for="center in shownCenters" :key="center.title" class="center tool-panel" :data-center="center.id">
           <header class="center-heading">
             <span class="center-icon"><AppIcon :name="center.icon" /></span>
             <div><h3>{{ center.title }}</h3><p>{{ center.description }}</p></div>
@@ -67,6 +111,7 @@
               </RouterLink>
             </li>
           </ul>
+          <p v-if="center.id === 'compliance'" class="review-tip"><AppIcon name="shield" /> 修改报告后需重新核验。待处理的红黄风险会阻止导出。</p>
         </article>
       </div>
     </section>
@@ -163,6 +208,7 @@ import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { readProductAttachment } from '@/data/productAttachment'
 import { emptyReportInfo, listReportDrafts, type ReportDraft } from '@/data/reportDrafts'
 import { sourceUrl } from '@/data/competitorProducts'
+import { reportExample } from '@/data/reportExample'
 import { reportSection, STAGE_LABELS } from '@/data/reportWorkflow'
 import { readProjectImages, workspaceDate, workspaceTaskState } from '@/data/productWorkspace'
 import { usePrefillStore } from '@/stores/prefill'
@@ -170,30 +216,33 @@ import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ portal: boolean }>()
 const centers = [
-  { id: 'market', title: '市场决策中心', icon: 'insight', description: '从候选商品到需求和备货判断。', tools: [
-    { title: 'AI 智能选品', icon: 'compass', to: '/sales-forecast?view=opportunities', description: '结合需求、竞争与利润评估机会' },
-    { title: '市场调研', icon: 'insight', to: '/sales-forecast?view=opportunities#market-research', description: '联网查找候选商品和可追溯来源' },
-    { title: '竞品分析', icon: 'compare', to: '/compare', description: '对照报价、规格和核心卖点' },
-    { title: '销量预测', icon: 'forecast', to: '/sales-forecast', description: '查看市场趋势与预测依据' },
+  { id: 'market', title: '市场决策中心', icon: 'insight', description: '判断需求和备货量', tools: [
+    { title: 'AI 智能选品', icon: 'compass', to: '/sales-forecast?view=opportunities', description: '对比需求、竞争与利润' },
+    { title: '市场调研', icon: 'insight', to: '/sales-forecast?view=opportunities#market-research', description: '查找候选商品和来源' },
+    { title: '竞品分析', icon: 'compare', to: '/compare', description: '比较报价、规格和卖点' },
+    { title: '销量预测', icon: 'forecast', to: '/sales-forecast', description: '查看趋势与预测依据' },
     { title: '仓库风险', icon: 'warehouse', to: '/warehouse-risk', description: '评估缺货、积压与补货' },
   ] },
-  { id: 'operations', title: '商品运营中心', icon: 'box', description: '把商品资料转成不同市场的上架内容。', tools: [
+  { id: 'operations', title: '商品运营中心', icon: 'box', description: '准备多市场上架内容', tools: [
     { title: '产品分析', icon: 'report', to: '/products', description: '整理规格、卖点与报告' },
-    { title: 'Listing 优化', icon: 'edit', to: '/listing', description: '优化标题、五点描述与关键词' },
-    { title: '多语言翻译', icon: 'translate', to: '/translate', description: '导入商品材料并核对译文' },
+    { title: 'Listing 优化', icon: 'edit', to: '/listing', description: '优化标题、五点和关键词' },
+    { title: '多语言翻译', icon: 'translate', to: '/translate', description: '对照商品原文校对译文' },
     { title: '品牌运营', icon: 'megaphone', to: '/brand-operations', description: '规划品牌定位和内容排期' },
   ] },
-  { id: 'visual', title: '视觉创作中心', icon: 'image', description: '创建适合目标市场的商品图片。', tools: [
+  { id: 'visual', title: '视觉创作中心', icon: 'image', description: '制作主图和场景图', tools: [
     { title: '智能生图', icon: 'image', to: '/image', description: '配置生成参数并管理图集' },
     { title: '商品主图创作', icon: 'image', to: '/image?mode=main', description: '以商品主图模式启动' },
     { title: '商品场景图', icon: 'image', to: '/image?mode=scene', description: '选择真实使用场景' },
     { title: '广告视觉素材', icon: 'megaphone', to: '/image?mode=other', description: '使用其他图种，描述广告用途' },
   ] },
-  { id: 'compliance', title: '合规管理中心', icon: 'shield', description: '核验商品风险与证据。', tools: [
+  { id: 'compliance', title: '合规管理中心', icon: 'shield', description: '核查风险与证据', tools: [
     { title: '合规检测', icon: 'shield', to: '/compliance', description: '检查报告并处理红黄风险' },
-    { title: '证书核验', icon: 'certificate', to: '/certificates', description: '识别证书、查看官方来源并人工复核' },
+    { title: '证书核验', icon: 'certificate', to: '/certificates', description: '查找官方来源，人工核对证书' },
   ] },
 ] as const
+
+const activeCenter = ref<typeof centers[number]['id'] | ''>('')
+const shownCenters = computed(() => activeCenter.value ? centers.filter(center => center.id === activeCenter.value) : centers)
 
 const router = useRouter()
 const prefill = usePrefillStore()
@@ -255,13 +304,13 @@ const researchStages: Record<string, string> = {
 }
 const recentTasks = computed(() => [
   ...(tasks.value ?? []).map(task => ({
-    key: 'report-' + task.id, icon: 'report' as const, tool: '出海报告', title: task.info.product || '未命名报告',
+    key: 'report-' + task.id, demo: task.demo, icon: 'report' as const, tool: '出海报告', title: task.info.product || '未命名报告',
     created: task.created, state: workspaceTaskState(task), progress: progressText(task), to: reportLink(task.id),
     action: task.status === 'failed' ? '查看失败与重试' : '查看详情',
     pending: ['pending', 'queued', 'running', 'failed'].includes(task.status), finished: task.status === 'done',
   })),
   ...(researchJobs.value ?? []).map(job => ({
-    key: 'research-' + job.id, icon: 'insight' as const, tool: '市场调研',
+    key: 'research-' + job.id, demo: false, icon: 'insight' as const, tool: '市场调研',
     title: job.query.query || job.query.category || `${job.query.market}市场调研`,
     created: Date.parse(job.created_at), state: researchStates[job.status] ?? ['状态待更新', 'neutral'],
     progress: job.report ? '已生成调研结果' : researchStages[job.steps.at(-1)?.stage ?? ''] || '阶段待更新',
@@ -270,6 +319,8 @@ const recentTasks = computed(() => [
     pending: ['queued', 'running', 'failed', 'partial'].includes(job.status), finished: job.status === 'completed',
   })),
 ].sort((left, right) => (right.created < 1e12 ? right.created * 1000 : right.created) - (left.created < 1e12 ? left.created * 1000 : left.created)))
+const resumeTask = computed(() => recentTasks.value.find(task => task.pending)
+  ?? recentTasks.value.find(task => task.finished))
 const taskGroups = computed(() => props.portal ? [
   { title: '待处理任务', tasks: recentTasks.value.filter(task => task.pending).slice(0, 4), empty: '当前没有待处理的报告或调研任务。' },
   { title: '最近完成的 AI 任务', tasks: recentTasks.value.filter(task => task.finished).slice(0, 4), empty: '暂无已完成的报告或调研任务。' },
@@ -289,6 +340,7 @@ const recommendation = computed(() => {
   return null
 })
 
+const submitShortcut = /Mac/i.test(navigator.platform) ? '⌘ + Enter' : 'Ctrl + Enter'
 const entry = ref('')
 const starting = ref(false)
 const startError = ref('')
@@ -308,6 +360,12 @@ async function openWorkbench(fields: Partial<TaskInfo>) {
     prefill.clear()
     throw new Error('报告工作台暂未打开，请重试。')
   }
+}
+
+function onEntryKey(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  void start()
 }
 
 async function start() {
@@ -378,44 +436,114 @@ onBeforeUnmount(() => {
 
 <style scoped src="../../views/toolWorkbench.css"></style>
 <style scoped>
-.home-workspace { gap: 26px; }
-.launch-block { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) auto; gap: 14px 24px; padding: clamp(18px, 3vw, 36px); border-top: 3px solid var(--tool-primary); }
+.home-workspace {
+  --tool-blue: #165f87;
+  --tool-selected: #e8f5fb;
+  --c-ink-2: #466477;
+  gap: 26px;
+  color: var(--glacier-ink);
+}
+.home-workspace .launch-block {
+  padding: clamp(18px, 2.2vw, 30px);
+  background: linear-gradient(130deg, #fff, #f5fbfe);
+  box-shadow: 0 8px 24px -16px rgb(18 76 111 / 20%);
+}
+.launch-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 29%); align-items: start; gap: 18px; min-width: 0; }
+.is-portal .launch-desk { grid-template-columns: minmax(0, 1fr); }
+.launch-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.next-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  min-height: 100%;
+  padding: 22px;
+  border-radius: 15px;
+  color: white;
+  background:
+    linear-gradient(112deg,#0f4668 2%,#145c81e8 56%,#1d648462 100%),
+    url('../../assets/sail-harbor.webp') right center / cover no-repeat #1a577c;
+}
+.step-kicker { display: inline-flex; gap: 7px; align-items: center; color: #ddf4ff; font-weight: 620; font-size: 13px; }
+.next-step :is(h2,.next-name) { line-height: 1.44; font-size: clamp(18px, 1.48vw, 22px); color: #fff; overflow-wrap: anywhere; text-wrap: balance; }
+.next-step p { color: #f3fbff; font-size: 14px; }
+.next-step :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 43px;
+  margin-top: 8px;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #fff;
+  background: #fff;
+  color: #125576;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.next-step :is(a,button):hover { background: #dbf3ff; }
+.next-step :is(a,button):focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.launch-block { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) auto; gap: 18px 24px; }
 .launch-block > :not(.welcome-copy, .member-strip) { grid-column: 1 / -1; }
 h1, h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
-.workspace-welcome-title { font-size: clamp(1.65rem, 3vw, 2.5rem); line-height: 1.18; letter-spacing: -.035em; }
+.workspace-welcome-title { font-size: clamp(1.65rem, 2.55vw, 2.15rem); line-height: 1.18; letter-spacing: -.035em; }
 h2 { font-size: clamp(1.2rem, 2.5vw, 1.5rem); }
 h3 { font-size: 1.04rem; }
 .welcome-copy p { margin-top: 8px; color: var(--c-ink-2); }
-.member-strip { display: grid; min-width: min(100%, 164px); gap: 4px 12px; grid-template-columns: auto auto; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--tool-bg); border: 1px solid var(--tool-line); }
+.member-strip { display: grid; min-width: min(100%, 164px); gap: 4px 12px; grid-template-columns: auto auto; align-items: center; max-width: min(320px, 100%); padding: 8px 12px; border-radius: 10px; background: var(--tool-bg); border: 1px solid var(--tool-line); }
 .member-strip span { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
-.member-strip small { grid-column: 1 / -1; color: var(--c-ink-2); }
+.member-strip small { grid-column: 1 / -1; color: var(--c-ink-2); overflow-wrap: anywhere; }
 .member-strip a, .tool-actions a, .quick-links a, .task-list a { color: var(--tool-blue); font-weight: 650; }
-.launch-form { display: grid; gap: 10px; padding: 12px; border: 1px solid #cde2ef; border-radius: 12px; background: var(--tool-bg); }
+.launch-form { display: grid; gap: 10px; padding: 12px 15px; border: 1px solid #b9d8e9; border-radius: 14px; background: white; }
+.launch-form:focus-within { border-color: #4a94b9; box-shadow: 0 0 0 3px #e3f2fb; }
+.launch-form .launch-actions { border-top: 1px solid var(--tool-line); padding-top: 10px; }
+.launch-form .action-button { border-radius: 10px; box-shadow: none; background: white; padding-inline: 11px; }
+.launch-form .action-button:is([aria-expanded="true"], :hover) { background: var(--tool-selected); color: var(--tool-blue); }
+.launch-form .tool-muted { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: 13px; line-height: 1.6; }
+.submit-key { font-size: 12px; }
+.launch-form .field-control { min-width: 0; border: 0; box-shadow: none; padding: 5px 3px; border-radius: 4px; line-height: 1.55; font-size: 15px; }
+.launch-form .field-control::placeholder { color: #546e7e; opacity: 1; }
+.launch-form .field-control:focus-visible { outline: 2px solid var(--tool-blue); outline-offset: 2px; }
+.launch-form .field-control[aria-invalid="true"] { background: #fff4f4; }
 .launch-form textarea { display: block; width: 100%; resize: vertical; min-height: 68px; background: #fff; }
 .launch-actions, .project-picker, .quick-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .launch-actions .tool-cta { margin-inline-start: auto; }
 .quick-links { gap: 6px 18px; }
-.quick-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; }
+.quick-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; text-decoration: none; }
+.quick-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .home-error { color: var(--tool-danger); }
 .workspace-section { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 80px; }
 .recommendation p { color: var(--c-ink-2); }
 .recommendation { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center; border-inline-start: 3px solid var(--tool-primary); }
 .recommendation h2 { font-size: 1.1rem; }
 .task-group { display: grid; gap: 8px; }
+.tools-head { gap: 12px; }
+.tools-head h2 { font-size: 1.35rem; }
+.center-filters { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: #e5f1f8; border-radius: 12px; }
+.center-filters button { min-height: 40px; padding: 4px 13px; border: 0; border-radius: 9px; color: #395e74; background: transparent; font: inherit; font-weight: 650; cursor: pointer; }
+.center-filters button[aria-pressed="true"] { color: #0d547a; background: #fff; box-shadow: 0 2px 6px #20466519; }
+.center-filters button:hover { color: #073d5d; background: #ffffffa3; }
 .center-grid { display: grid; gap: 14px; align-items: stretch; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.center-grid.is-filtered { grid-template-columns: minmax(0,1fr); }
+.center-grid.is-filtered ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 227px), 1fr)); gap: 5px; padding: 12px; }
+.center-grid.is-filtered .tool-entry { min-height: 100%; border: 1px solid var(--glacier-line); padding: 12px; }
+.center-grid .center { --center-fg: #17668d; --center-wash: #e6f4fb; }
+.center-grid [data-center="operations"] { --center-fg: #17568b; --center-wash: #e8f1fc; }
+.center-grid [data-center="visual"] { --center-fg: #455ba1; --center-wash: #eff0fc; }
+.center-grid [data-center="compliance"] { --center-fg: #146b61; --center-wash: #e3f5ef; }
+.center-grid .center .center-icon { background: var(--center-wash); color: var(--center-fg); }
+.center-grid .center .tool-entry > .app-icon { color: var(--center-fg); }
+.center-grid .center .tool-entry:hover { background: var(--center-wash); }
+.review-tip { display: flex; align-items: flex-start; gap: 6px; padding: 12px; margin: 0 12px 12px; background: var(--center-wash); color: #205749; border-radius: 10px; font-size: 13px; line-height: 1.65; }
+.review-tip .app-icon { margin-top: 2px; }
 .home-workspace .center { padding: 0; overflow: hidden; }
-.center-heading { display: flex; gap: 12px; align-items: center; padding: 15px 16px; border-bottom: 1px solid var(--tool-line); background: #f7fbfd; }
+.center-heading { display: flex; gap: 10px; align-items: center; padding: 15px 14px; border-bottom: 1px solid var(--tool-line); background: linear-gradient(110deg, color-mix(in srgb, var(--center-wash) 45%, white), white); }
 .center-heading p, .project-card p { margin-top: 3px; color: var(--c-ink-2); font-size: .86rem; }
 .center ul { list-style: none; padding: 5px 8px 8px; }
-[data-center="visual"] ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
-[data-center="visual"] li:first-child { grid-column: 1 / -1; }
-[data-center="visual"] li:not(:first-child) .tool-entry { display: flex; height: 100%; flex-wrap: wrap; align-content: start; align-items: center; gap: 5px; padding: 8px; background: var(--tool-bg); }
-[data-center="visual"] li:not(:first-child) .tool-entry:hover { background: var(--tool-selected); }
-[data-center="visual"] li:not(:first-child) .entry-arrow { display: none; }
-[data-center="visual"] li:not(:first-child) .tool-entry small { margin-top: 3px; }
 .center-icon, .project-icon { flex: none; display: grid; place-items: center; width: 39px; height: 39px; border-radius: 10px; color: var(--tool-blue); background: var(--tool-selected); font-size: 19px; }
-[data-center="visual"] .center-icon { color: #3f5e93; background: #ecf1fa; }
-[data-center="compliance"] .center-icon { color: #246f65; background: #e7f4ef; }
 .tool-entry { display: grid; align-items: center; gap: 9px; grid-template-columns: auto minmax(0,1fr) auto; min-height: 50px; padding: 6px 9px; color: var(--tool-ink); border: 1px solid transparent; border-radius: 9px; text-decoration: none; }
 .tool-entry > .app-icon { color: var(--tool-blue); }
 .tool-entry strong, .tool-entry small { display: block; }
@@ -438,10 +566,46 @@ h3 { font-size: 1.04rem; }
 .task-progress, .task-list small { color: var(--c-ink-2); }
 .secondary-overview summary { cursor: pointer; font-weight: 680; }
 .secondary-overview > div { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 1280px) {
+  .center-grid:not(.is-filtered) { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .center-grid:not(.is-filtered) .center-heading { align-items: center; min-height: 83px; }
+  .center-grid:not(.is-filtered) .tool-entry { gap: 7px; border-radius: 9px; padding: 8px 6px; }
+  .center-grid:not(.is-filtered) .tool-entry small { line-height: 1.5; margin-top: 2px; font-size: 13px; }
+  .center-grid:not(.is-filtered) li + li { border-top: 1px solid #e7f0f5; }
+}
+@media (min-width: 1280px) and (max-width: 1500px) {
+  .center-grid:not(.is-filtered) .center-heading { gap: 8px; padding-inline: 10px; }
+  .center-grid:not(.is-filtered) .center-heading p { font-size: 13px; }
+  .center-grid:not(.is-filtered) .entry-arrow { display: none; }
+  .center-grid:not(.is-filtered) .tool-entry { grid-template-columns: auto minmax(0,1fr); }
+}
 @media (max-width: 1200px) { .project-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 1100px) {
+  .submit-key { display: none; }
+  .launch-desk { gap: 12px; }
+  .launch-form .action-button, .launch-actions .tool-cta { font-size: 13px; padding-inline: 9px; }
+  .quick-links { gap: 5px 12px; }
+}
+@media (max-width: 860px) {
+  .launch-desk { grid-template-columns: minmax(0, 1fr); }
+  .next-step { min-height: auto; padding: 16px; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; }
+  .next-step :is(a,button) { grid-column: 2; grid-row: 1 / 4; align-self: center; margin-top: 0; padding-inline: 10px; }
+  .next-step :is(h2,.next-name) { font-size: 17px; }
+  .next-step p { font-size: 13px; }
+}
 @media (max-width: 760px) {
   .home-workspace { gap: 20px; }
   .launch-block, .center-grid { grid-template-columns: minmax(0,1fr); }
+  .home-workspace .launch-block { padding: 14px; gap: 12px; }
+  .launch-form { padding: 10px; }
+  .member-strip { display: flex; gap: 10px; padding: 4px 10px; flex-wrap: wrap; align-items: center; max-width: 100%; font-size: 14px; }
+  .member-strip a { display: inline-flex; align-items: center; min-height: 34px; }
+  .member-strip small { font-size: 13px; }
+  .launch-entry { gap: 6px; }
+  .quick-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px 10px; }
+  .quick-links a { font-size: 14px; }
+  .center-filters { display: grid; grid-template-columns: .62fr repeat(4, minmax(0,1fr)); width: 100%; }
+  .center-filters button { padding-inline: 0; font-size: 13px; min-height: 44px; }
   .recommendation { grid-template-columns: auto minmax(0,1fr); }
   .recommendation .action-button { grid-column: 2; justify-self: start; }
   .member-strip { justify-self: start; }
@@ -449,15 +613,25 @@ h3 { font-size: 1.04rem; }
   .task-name { grid-column: 1 / -1; }
 }
 @media (max-width: 450px) {
-  .launch-block { padding: 15px; }
+  .next-step { padding: 14px; }
   .project-grid { grid-template-columns: minmax(0,1fr); }
-  [data-center="visual"] ul { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .launch-actions .tool-cta { flex: 1 1 100%; margin-inline-start: 0; }
-  .launch-actions .action-button { flex: 1 1 auto; }
+  .launch-actions .action-button { flex: 1 1 auto; padding-inline: 6px; gap: 4px; }
+  .next-step :is(a,button) .app-icon { display: none; }
+  .center-filters button { font-size: 12px; }
+  .launch-form .field-control { font-size: 16px; }
+  .launch-form .field-control::placeholder { font-size: 14px; }
+}
+@media (max-width: 360px) {
+  .next-step { display: flex; flex-direction: column; align-items: start; }
+  .next-step :is(a,button) { align-self: start; }
+  .launch-actions .action-button .app-icon { display: none; }
+  .quick-links a { font-size: 13px; }
+  .center-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .center-filters button:first-child { grid-row: span 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tool-entry, .entry-arrow { transition: none; }
   .tool-entry:hover .entry-arrow { transform: none; }
 }
 </style>
-

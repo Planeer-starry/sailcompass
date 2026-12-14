@@ -25,6 +25,7 @@ from . import (
     images_v1,
     intent,
     intent_v1,
+    listing_claims_v1,
     market_research_v1,
     photo_intake_v1,
     plan_models,
@@ -65,6 +66,7 @@ router.include_router(exports.router)
 router.include_router(settings.router)
 # M3a：旧 service 的 /api/v1 新形状（tasks / intent / images）
 router.include_router(tasks_v1.router)
+router.include_router(listing_claims_v1.router)
 router.include_router(intent_v1.router)
 router.include_router(images_v1.router)
 # M4a：改写 / 版本 / 质检重算 / 追问 / 合规重算

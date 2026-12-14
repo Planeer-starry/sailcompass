@@ -13,6 +13,7 @@ import {
   type SettingsResponse,
   type TestSettingsResult,
 } from '@/api/endpoints/settings'
+import { useSessionStore } from '@/stores/session'
 import { useSettingsStore } from '@/stores/settings'
 import { GLOSSARY } from '@/data/glossary'
 import Settings from '@/views/Settings.vue'
@@ -52,6 +53,42 @@ beforeEach(() => {
   sessionStorage.clear()
   mockedGetSettings.mockReset()
   mockedTestSettings.mockReset()
+})
+
+describe('Settings 登录状态和实际模型能力', () => {
+  it.each(['admin', 'user'] as const)('按 %s 身份展示入口和三类模型，已登录不再提示登录', (role) => {
+    const session = useSessionStore()
+    session.status = 'ready'
+    session.session = {
+      user: { id: 'preview', username: 'preview', role },
+      ai: { text: true, vision: false, image: false },
+    }
+    const wrapper = mountSettings()
+    expect(wrapper.get('.workspace-header').text()).not.toContain('登录后可')
+    expect(wrapper.get('.settings-action').text()).toBe('查看账号')
+    expect(wrapper.find('a[href="#/admin"]').exists()).toBe(role === 'admin')
+    expect(wrapper.find('a[href="#/settings/personal-api"]').exists()).toBe(role === 'user')
+    expect(wrapper.findAll('.capability-list dd').map(item => item.text())).toEqual(['可用', '暂未开通', '暂未开通'])
+    expect(mockedGetSettings).not.toHaveBeenCalled()
+  })
+
+  it('身份读取失败可重试，不把加载中或请求失败显示为未登录', async () => {
+    const session = useSessionStore()
+    const restore = vi.spyOn(session, 'restore').mockResolvedValue()
+    session.status = 'checking'
+    const wrapper = mountSettings()
+    expect(wrapper.get('[role=status]').text()).toContain('确认账号状态')
+    expect(wrapper.find('.settings-action').exists()).toBe(false)
+    session.status = 'error'
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('暂时无法读取账号设置')
+    await wrapper.get('.state-retry').trigger('click')
+    expect(restore).toHaveBeenCalledOnce()
+    session.status = 'ready'
+    await flushPromises()
+    expect(wrapper.get('.settings-action').text()).toBe('前往登录')
+    expect(wrapper.find('.capability-list').exists()).toBe(false)
+  })
 })
 
 describe('Settings 三块 provider 与托管只读', () => {

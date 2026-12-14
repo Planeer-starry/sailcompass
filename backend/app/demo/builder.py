@@ -5,6 +5,7 @@
 import json
 
 from ..domain import tools
+from ..domain.agent_audit import independent_findings
 
 MARKETS = {
     "美国": {"profile": "体量大、竞争激烈，平台规则和售后要求成熟", "cert": "FDA / FCC / UL（按品类）", "local": "英文文案、英寸/磅等本地单位、售后响应要快"},
@@ -210,7 +211,8 @@ def demo_compliance_review(info: dict) -> dict:
     }
 
 
-def build_demo_result(info, ruleset=None):
+def build_demo_result(info, ruleset=None, *, saved_sections: dict | None = None, review: dict | None = None):
+    """复用已经保存的前置正文；词检和商标提示必须针对本次实际核验的 Listing。"""
     info = info or {}
     product = (info.get("product") or "你的产品").strip()
     category_name = (info.get("category") or "其他").strip() or "其他"
@@ -281,6 +283,24 @@ def build_demo_result(info, ruleset=None):
         f"当前为中文演示文案。需要外语，请到 05 多语翻译选择目标语言；演示模式不编造外语正文。",
     ])
 
+    product_text = _demo_product(info)
+    review = review or demo_compliance_review(info)
+    edited = {}
+    if saved_sections:
+        checks = dict(review["checks"])
+        for name, original in (("product", product_text), ("insight", insight), ("listing", listing)):
+            if name in saved_sections and saved_sections[name] != original:
+                # 人工改过的正文不再满足「仅复述原资料」前提；本地演示无法替代事实核验。
+                edited[name] = saved_sections[name]
+                checks[name] = {
+                    "status": "manual_review",
+                    "summary": "正文已修改，请对照原始资料人工核实规格、卖点与来源。",
+                }
+        review = {**review, "checks": checks}
+        product_text = saved_sections.get("product", product_text)
+        insight = saved_sections.get("insight", insight)
+        listing = saved_sections.get("listing", listing)
+
     word_check = tools.check_text(listing, platform_name, ruleset)
     rows = [
         {
@@ -345,6 +365,23 @@ def build_demo_result(info, ruleset=None):
         "action_status": "待处理",
     })
 
+    if edited:
+        # 只复用可从输入直接计算的冲突；未核实的推断不当作确定事实。
+        labels = {"product": "产品分析", "insight": "市场洞察", "listing": "上架文案"}
+        for issue in independent_findings(info, edited):
+            if issue["confidence"] != "CONFIRMED":
+                continue
+            source = issue["source"]
+            review["checks"][source] = {"status": "risk", "summary": issue["problem"]}
+            rows.append({
+                "item": f"{labels[source]}与原始资料不一致",
+                "risk_level": "红",
+                "basis": f"{issue['problem']}。当前正文：{issue['quote']}",
+                "action": issue["action"],
+                "need_verify": "是",
+                "action_status": "待处理",
+            })
+
     quality = "\n".join([
         "## 检查结论",
         f"三份结果围绕「{product} / {market_name} / {platform_name}」展开，整体可用；合规体检还有红项和需人工核实项。",
@@ -366,12 +403,12 @@ def build_demo_result(info, ruleset=None):
     ])
 
     return {
-        "product": _demo_product(info),
+        "product": product_text,
         "insight": insight,
         "listing": listing,
         "compliance": rows,
         "compliance_raw": json.dumps(rows, ensure_ascii=False, indent=2),
-        "compliance_review": demo_compliance_review(info),
+        "compliance_review": review,
         "quality": quality,
         "tool_trace": {
             "word_check": word_check,

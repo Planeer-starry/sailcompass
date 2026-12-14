@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test'
+
+test('只读导览不读取账号或报告；投屏与键盘可切换到真实首页示例', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const calls: string[] = []
+  page.on('request', r => { if (r.url().includes('/api/')) calls.push(r.url()) })
+  await page.goto('/assets/judge-guide.html')
+  const stage = page.locator('.scene.current')
+  await expect(stage).toContainText('500 mL')
+  await page.getByRole('button', { name: '投屏模式' }).click()
+  await expect(page.locator('#project')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#project')).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('End')
+  await expect(stage).toContainText('阻止导出')
+  await expect(stage).toContainText('允许导出')
+  await expect(stage.locator('.proof')).toHaveCSS('animation-name', 'none')
+  await page.keyboard.press('ArrowLeft')
+  await expect(stage).toContainText('重新核验')
+  await page.keyboard.press('ArrowLeft')
+  await expect(stage).toContainText('316 Stainless Steel')
+  expect(calls).toEqual([])
+  await page.getByRole('link', { name: '逐词核对标题' }).click()
+  await expect(page.locator('#home-demo .listing-preview')).toBeVisible()
+})
+
+test('标题词组可以核对原文；演示只预填，不提交任务', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let submissions = 0
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/v1/tasks')) submissions++ })
+  await page.goto('/#/home')
+  const demo = page.locator('#home-demo')
+  await demo.getByRole('button', { name: '查看标题如何取材' }).click()
+  await expect(demo.getByRole('button', { name: '上架文案' })).toBeFocused()
+  for (const [term, fact] of [['Double-Wall', '双层隔热'], ['316 Stainless Steel', '杯身 316 不锈钢'], ['500 mL', '容量 500 mL']]) {
+    await demo.getByRole('button', { name: term, exact: true }).click()
+    await expect(demo.locator('#demo-proof')).toContainText(fact)
+  }
+  await demo.getByRole('button', { name: '上架文案' }).press('ArrowRight')
+  await expect(demo.getByRole('button', { name: '风险复核' })).toBeFocused()
+  await demo.getByRole('button', { name: '查看处理建议' }).click()
+  await expect(demo.locator('#demo-advice')).toContainText('阻止导出')
+  await demo.getByRole('link', { name: '3 分钟导览' }).click()
+  await expect(page.locator('#facts')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole('link', { name: '预填保温杯示例' }).click()
+  await expect(page.locator('#pf-product')).toHaveValue('316 不锈钢保温杯')
+  expect(submissions).toBe(0)
+})

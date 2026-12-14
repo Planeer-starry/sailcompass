@@ -8,18 +8,22 @@
   <section v-else class="selection-workspace">
     <p v-if="error" class="selection-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="muted" role="status">{{ notice }}</p>
+    <div v-if="poolError" class="selection-warning" role="alert">
+      <span><strong>选品库读取失败</strong> · {{ poolError }}<template v-if="!poolMode"> 仍可查询选品机会。</template></span>
+      <button type="button" class="action-button" @click="loadPool">重试读取选品库</button>
+    </div>
     <template v-if="!poolMode">
-      <form class="selection-panel" @submit.prevent="loadOpportunities">
+      <form class="selection-panel scope-panel" @submit.prevent="loadOpportunities">
         <header class="selection-head">
-          <div><h2>AI 选品机会</h2><p class="muted">使用当前账号的市场观测与仓库成交样本。评分覆盖不足的商品仍可查看来源。</p></div>
+          <div><h2>AI 选品机会</h2><p class="muted">查询机会使用已导入的市场观测和自有成交。联网分析另查外部来源，需填写类目或关键词。</p></div>
           <div class="actions">
             <button class="action-button" type="submit" :disabled="busy"><AppIcon name="search" /> {{ busy ? '正在查询…' : '查询机会' }}</button>
             <button class="action-button action-button--primary" type="button" :disabled="researchBusy" @click="research?.start()"><AppIcon name="insight" />{{ researchBusy ? '联网调研中…' : '联网分析' }}</button>
           </div>
         </header>
         <div class="scope-fields">
-          <label>目标市场 <input v-model.trim="filters.market" class="field-control" list="selection-markets" maxlength="80" required /></label>
-          <label>销售平台 <input v-model.trim="filters.platform" class="field-control" list="selection-platforms" maxlength="80" required /></label>
+          <label>目标市场 <input v-model.trim="filters.market" class="field-control" list="selection-markets" maxlength="80" placeholder="例如 美国" required /></label>
+          <label>销售平台 <input v-model.trim="filters.platform" class="field-control" list="selection-platforms" maxlength="80" placeholder="例如 Amazon" required /></label>
           <label>商品类目 <input v-model.trim="filters.category" class="field-control" list="selection-categories" maxlength="80" placeholder="全部类目" /></label>
           <label>商品关键词 <input v-model.trim="filters.query" class="field-control" maxlength="120" placeholder="例如 保温杯" /></label>
           <div><span>观测范围</span><FieldSelect v-model="filters.days" label="观测范围" :options="durationOptions" /></div>
@@ -28,7 +32,7 @@
         <datalist id="selection-platforms"><option v-for="platform in platforms" :key="platform" :value="platform" /></datalist>
         <datalist id="selection-categories"><option v-for="category in catalog.categories" :key="category" :value="category" /></datalist>
         <details class="weights">
-          <summary>评分依据与权重 · {{ weightTotal }}%</summary>
+          <summary>评分依据与权重 · {{ weightTotal }}%<span v-if="weightTotal !== 100" class="selection-error">（合计需为 100%）</span></summary>
           <div class="weight-fields">
             <label v-for="(label, key) in metricLabels" :key="key">{{ label }}（%）
               <input v-model.number="filters.weights[key]" class="field-control" type="number" min="0" max="100" step="1" required />
@@ -39,17 +43,30 @@
         </details>
       </form>
       <MarketResearchWorkspace ref="research" :criteria="filters" @busy="researchBusy = $event" />
-      <SelectionDataImport :market="filters.market" :platform="filters.platform" :datasets="datasets" @change="refreshData" />
+      <div v-if="datasetError" class="selection-warning" role="alert">
+        <span><strong>导入记录读取失败</strong> · {{ datasetError }}</span>
+        <button class="action-button" type="button" @click="loadDatasets">重试读取导入记录</button>
+      </div>
+      <SelectionDataImport :key="session.user.id" :market="filters.market" :platform="filters.platform" :datasets="datasets"
+        :loading="datasetsLoading" :stale="!!datasetError" @change="refreshData" />
 
-      <section class="selection-panel" aria-labelledby="selection-ranking-title">
+      <section ref="ranking" class="selection-panel rank-panel" aria-labelledby="selection-ranking-title" :aria-busy="busy">
         <header class="selection-head">
           <div><h2 id="selection-ranking-title">选品机会排行榜</h2>
-            <p v-if="result" class="muted">{{ result.market }} / {{ result.platform }} · {{ result.from }} 至 {{ result.to }} · {{ result.items.length }} 件候选</p>
-            <p v-else class="muted">选择市场和渠道后查询。新增的市场观测数据将参与相应范围内的分析。</p></div>
+            <p v-if="result" class="muted">{{ result.market }} / {{ result.platform }} · {{ result.from }} 至 {{ result.to }}</p></div>
+          <span v-if="result?.items.length" class="selection-stat" role="status">{{ visible.length }} / {{ result.items.length }} 个候选方向</span>
         </header>
-        <template v-if="result?.items.length">
-          <div class="rank-filters">
+        <p v-if="busy" class="selection-state" role="status">正在读取市场观测和自有成交记录…</p>
+        <div v-else-if="queryError" class="selection-warning" role="alert">
+          <span><strong>查询未完成</strong> · {{ queryError }}</span>
+          <button type="button" class="action-button" @click="loadOpportunities">重试查询</button>
+        </div>
+        <template v-else-if="result?.items.length">
+          <div class="rank-filters" :class="{ expanded: expandedFilters }">
             <label>排序 <select v-model="sort" class="field-control"><option value="score">机会评分</option><option value="trend">趋势变化</option></select></label>
+            <button class="mobile-filters action-button" type="button" :aria-expanded="expandedFilters" @click="expandedFilters = !expandedFilters">
+              {{ expandedFilters ? '收起筛选' : '更多筛选' }}<span v-if="activeFilters"> · {{ activeFilters }}</span>
+            </button>
             <label>机会类型 <select v-model="opportunityType" class="field-control">
               <option value="">全部</option><option value="growth">趋势上升</option><option value="competition">低竞争</option><option value="profit">有正毛利</option>
             </select></label>
@@ -59,29 +76,37 @@
             <label>报价币种 <select v-model="currency" class="field-control">
               <option value="">全部币种</option><option v-for="code in currencies" :key="code">{{ code }}</option>
             </select></label>
-            <label>最低价 <input v-model="minPrice" class="field-control" type="number" min="0" :disabled="!currency" /></label>
-            <label>最高价 <input v-model="maxPrice" class="field-control" type="number" min="0" :disabled="!currency" /></label>
+            <label>最低价 <input v-model="minPrice" class="field-control" type="number" min="0" :placeholder="currency || '先选币种'" :disabled="!currency" /></label>
+            <label>最高价 <input v-model="maxPrice" class="field-control" type="number" min="0" :placeholder="currency || '先选币种'" :disabled="!currency" /></label>
           </div>
-          <div class="selection-table" tabindex="0" aria-label="滚动查看选品排行">
+          <div v-if="visible.length" class="selection-table" tabindex="0" aria-label="选品排行">
             <table>
-              <thead><tr><th scope="col">排名</th><th scope="col">商品方向</th><th scope="col">市场需求</th><th scope="col">需求趋势</th><th scope="col">竞争程度</th><th scope="col">价格区间</th><th scope="col">利润空间</th><th scope="col">机会评分</th><th scope="col">数据覆盖</th><th scope="col">操作</th></tr></thead>
+              <thead><tr><th scope="col">评分排名</th><th scope="col">商品方向</th><th scope="col">需求指数</th><th scope="col">来源趋势</th><th scope="col">竞争程度</th><th scope="col">价格区间</th><th scope="col">毛利率</th><th scope="col">机会评分</th><th scope="col">数据覆盖</th><th scope="col">操作</th></tr></thead>
               <tbody>
                 <tr v-for="item in visible" :key="item.id">
-                  <td>{{ item.rank ?? '—' }}</td>
-                  <th scope="row"><RouterLink :to="selectionDetail(item, resultQuery!)">{{ item.product }}</RouterLink>
+                  <td class="rank-position">{{ item.rank ?? '—' }}</td>
+                  <th scope="row" class="rank-name"><RouterLink :to="selectionDetail(item, resultQuery!)">{{ item.product }}</RouterLink>
                     <small>{{ item.category || '未分类' }} · {{ seriesLabels[item.series[0].kind] }}</small></th>
-                  <td>{{ item.demand ?? '待补充' }}</td><td>{{ trendLabels[item.trend] }}</td><td>{{ competitionLabels[item.competition] }}</td>
-                  <td>{{ priceLabel(item.price) }}</td><td>{{ item.margin == null ? '待补充' : item.margin + '%' }}</td>
-                  <td><strong>{{ item.score ?? '待补充' }}</strong></td><td>{{ item.coverage }}%</td>
-                  <td><button class="action-button" type="button" :disabled="pendingId === item.id || isSaved(item.id)" @click="favorite(item)">{{ isSaved(item.id) ? '已收藏' : '收藏' }}</button></td>
+                  <td class="rank-demand" data-label="需求指数">{{ item.demand ?? '待补充' }}</td>
+                  <td class="rank-trend" data-label="来源趋势">{{ trendLabels[item.trend] }}<small v-if="item.trend_change != null">{{ item.trend_change > 0 ? '+' : '' }}{{ item.trend_change }}%</small></td>
+                  <td class="rank-competition" data-label="竞争程度">{{ competitionLabels[item.competition] }}</td>
+                  <td class="rank-price" data-label="价格区间">{{ priceLabel(item.price) }}</td>
+                  <td class="rank-margin" data-label="毛利率">{{ item.margin == null ? '待补充' : item.margin + '%' }}</td>
+                  <td class="rank-score" data-label="机会评分"><strong>{{ item.score ?? '待补充' }}</strong></td>
+                  <td class="rank-coverage" data-label="数据覆盖">{{ item.coverage }}%</td>
+                  <td class="rank-action"><button class="action-button" type="button" :disabled="!!pendingId || poolLoading || !!poolError || isSaved(item.id)" @click="favorite(item)">{{ isSaved(item.id) ? '已收藏' : '收藏' }}</button></td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p v-if="!visible.length" class="muted">没有符合筛选的商品。</p>
-          <p class="muted">趋势类型见商品来源。「自有成交」行只代表当前账号的 SKU，不作为市场需求指标。</p>
+          <div v-else class="selection-state">
+            <span role="status">没有符合筛选的商品。</span>
+            <button class="action-button" type="button" @click="resetRankingFilters">清除筛选</button>
+          </div>
+          <p class="muted">需求指数按 0–100 分计，搜索热度不等于销量。自有成交只代表当前账号的 SKU。评分用于初筛，不是销量预测。</p>
         </template>
-        <p v-else-if="!busy" class="muted">{{ result ? '此范围暂无可用观测或成交记录。可以导入对应市场和渠道的资料。' : '暂无查询结果。' }}</p>
+        <p v-else-if="result" role="status" class="selection-state">查询完成，此范围没有可用观测或成交记录。可调整观测范围或导入对应市场的数据。</p>
+        <p v-else class="selection-state"><AppIcon name="search" />选择市场和平台，点击「查询机会」查看本账号的数据。</p>
       </section>
       <section v-if="result?.items.length" class="selection-panel" aria-labelledby="selection-distribution-title">
         <h2 id="selection-distribution-title">类目机会分布</h2>
@@ -116,15 +141,17 @@
         <input v-model.trim="poolSearch" class="field-control" type="search" aria-label="搜索收藏" placeholder="搜索商品、市场、平台或备注" />
         <select v-model="poolFolder" class="field-control" aria-label="筛选分类"><option value="">全部分类</option><option v-for="folder in folders" :key="folder">{{ folder }}</option></select>
       </div>
-      <p v-if="!filteredPool.length" class="muted">{{ pool.length ? '没有符合筛选的收藏。' : '暂无收藏，可以从选品机会榜加入商品。' }}</p>
-      <ul v-else class="pool-list">
+      <p v-if="monitorError" role="alert" class="selection-error">{{ monitorError }}</p>
+      <p v-if="poolLoading" role="status" class="selection-state">正在读取选品库…</p>
+      <p v-else-if="!filteredPool.length && !poolError" class="muted">{{ pool.length ? '没有符合筛选的收藏。' : '暂无收藏，可以从选品机会榜加入商品。' }}</p>
+      <ul v-else-if="filteredPool.length" class="pool-list">
         <li v-for="entry in filteredPool" :key="entry.id">
           <input v-model="checked" type="checkbox" :value="entry.id" :aria-label="'选中 ' + entry.opportunity.product"
             :disabled="checked.length >= 5 && !checked.includes(entry.id)" />
           <div class="pool-item">
             <RouterLink :to="selectionDetail(entry.opportunity, entry.query, true)">{{ entry.opportunity.product }}</RouterLink>
             <small>{{ entry.opportunity.market }} / {{ entry.opportunity.platform }} · {{ entry.opportunity.category || '未分类' }} · {{ entry.saved_at.slice(0, 10) }}</small>
-            <p>{{ priceLabel(entry.opportunity.price) }} · {{ trendLabels[entry.opportunity.trend] }} · 竞争 {{ competitionLabels[entry.opportunity.competition] }} · {{ entry.opportunity.score ?? '待补充' }} 分</p>
+            <p>{{ priceLabel(entry.opportunity.price) }} · {{ trendLabels[entry.opportunity.trend] }} · 竞争 {{ competitionLabels[entry.opportunity.competition] }} · {{ entry.opportunity.score == null ? '评分待补充' : entry.opportunity.score + ' 分' }}</p>
             <small v-if="monitored[entry.id]">{{ statusLabel(monitored[entry.id]) }}</small>
             <small v-if="entry.folder || entry.notes">{{ [entry.folder, entry.notes].filter(Boolean).join(' · ') }}</small>
             <div v-if="editing === entry.id" class="pool-edit">
@@ -147,16 +174,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   checkSelectionPool, editSelection, getDatasets, getSelectionPool, queryOpportunities, removeSelection, saveSelection,
-  type DatasetInfo, type Opportunity, type OpportunityList, type PoolEntry, type PoolMonitor, type SelectionQuery,
+  type Opportunity, type OpportunityList, type PoolEntry, type PoolMonitor, type SelectionQuery,
 } from '@/api/endpoints/selection'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import SelectionDataImport from './SelectionDataImport.vue'
+import { selectionMessage, useSelectionList } from './selectionFeedback'
 import MarketResearchWorkspace from './MarketResearchWorkspace.vue'
 import { competitionLabels, defaultWeights, durationOptions, metricLabels, priceLabel, researchProduct, selectionDetail, selectionProfit, seriesLabels, trendLabels } from '@/data/productSelection'
 import { useCatalogStore } from '@/stores/catalog'
@@ -173,10 +201,15 @@ const filters = reactive<SelectionQuery>({ market: props.market, platform: props
 const markets = computed(() => [...new Set(catalog.markets.flatMap(({ items }) => items))])
 const platforms = computed(() => [...new Set([...catalog.platforms.flatMap(({ items }) => items), 'Shopify', 'Etsy'])])
 const weightTotal = computed(() => Object.values(filters.weights).reduce((sum, value) => sum + Number(value), 0))
+const ranking = ref<HTMLElement>()
 const result = shallowRef<OpportunityList>()
 const resultQuery = shallowRef<SelectionQuery>()
-const pool = ref<PoolEntry[]>([])
-const datasets = shallowRef<DatasetInfo[]>([])
+const { rows: pool, loading: poolLoading, error: poolError, refresh: loadPool, reset: resetPool } =
+  useSelectionList(getSelectionPool, '暂时无法读取收藏。')
+const { rows: datasets, loading: datasetsLoading, error: datasetError, refresh: loadDatasets, reset: resetDatasets } =
+  useSelectionList(getDatasets, '暂时无法读取市场观测列表。')
+const queryError = ref('')
+const monitorError = ref('')
 const busy = ref(false)
 const researchBusy = ref(false)
 const research = ref<InstanceType<typeof MarketResearchWorkspace>>()
@@ -191,13 +224,16 @@ const opportunityType = ref('')
 const currency = ref('')
 const minPrice = ref('')
 const maxPrice = ref('')
+const expandedFilters = ref(false)
+const activeFilters = computed(() => [opportunityType.value, competition.value, currency.value,
+  currency.value && minPrice.value, currency.value && maxPrice.value].filter(value => value !== '').length)
 const poolSearch = ref('')
 const poolFolder = ref('')
 const editing = ref('')
 const editNotes = ref('')
 const editFolder = ref('')
 let queryRequest: AbortController | undefined
-let readRequest: AbortController | undefined
+let accountRevision = 0
 let monitorRequest: AbortController | undefined
 const monitoring = ref(false)
 const monitored = shallowRef<Record<string, PoolMonitor>>({})
@@ -248,51 +284,72 @@ const folders = computed(() => [...new Set(pool.value.map(({ folder }) => folder
 const filteredPool = computed(() => pool.value.filter((entry) => (!poolFolder.value || entry.folder === poolFolder.value)
   && [entry.opportunity.product, entry.opportunity.market, entry.opportunity.platform, entry.folder, entry.notes].join(' ').toLowerCase().includes(poolSearch.value.toLowerCase())))
 
-function fail(cause: unknown, fallback: string) { error.value = cause instanceof Error ? cause.message : fallback }
+function fail(cause: unknown, fallback: string) { error.value = selectionMessage(cause, fallback) }
 
-async function refreshLists() {
-  readRequest?.abort()
-  if (!session.user) { pool.value = []; datasets.value = []; return }
-  const request = new AbortController()
-  readRequest = request
-  try {
-    const [saved, batches] = await Promise.all([getSelectionPool(request.signal), getDatasets(request.signal)])
-    if (request.signal.aborted) return
-    pool.value = saved
-    datasets.value = batches
-  } catch (cause) {
-    if (!request.signal.aborted) fail(cause, '暂时无法读取选品资料。')
-  }
-}
-
-watch(() => session.user?.id, () => {
+function clearQuery() {
   queryRequest?.abort()
-  monitorRequest?.abort()
+  queryRequest = undefined
+  busy.value = false
+  queryError.value = ''
   result.value = undefined
   resultQuery.value = undefined
-  pool.value = []
-  datasets.value = []
+  expandedFilters.value = false
+  resetRankingFilters()
+}
+
+function resetRankingFilters() {
+  currency.value = ''
+  minPrice.value = ''
+  maxPrice.value = ''
+  competition.value = ''
+  opportunityType.value = ''
+}
+
+watch(filters, clearQuery, { deep: true })
+watch(() => session.user?.id, () => {
+  accountRevision++
+  clearQuery()
+  monitorRequest?.abort()
+  resetPool()
+  resetDatasets()
   monitored.value = {}
   checked.value = []
   editing.value = ''
+  pendingId.value = ''
+  removing.value = ''
+  editNotes.value = ''
+  editFolder.value = ''
+  poolSearch.value = ''
+  poolFolder.value = ''
   error.value = ''
   notice.value = ''
-  void refreshLists()
-  if (props.poolMode && session.user) void refreshMonitor()
+  monitorError.value = ''
+  if (session.user) {
+    void loadPool()
+    void loadDatasets()
+  }
 }, { immediate: true })
-watch(() => props.poolMode, (active) => { if (active && session.user) void refreshMonitor() })
-onBeforeUnmount(() => { queryRequest?.abort(); readRequest?.abort(); monitorRequest?.abort() })
+watch([() => props.poolMode, () => pool.value.length > 0], ([active, available]) => {
+  if (active && available && session.user) void refreshMonitor()
+  else {
+    monitorRequest?.abort()
+    monitoring.value = false
+    monitorError.value = ''
+  }
+})
+onBeforeUnmount(() => { accountRevision++; queryRequest?.abort(); monitorRequest?.abort() })
 
 async function refreshMonitor() {
   monitorRequest?.abort()
   const request = new AbortController()
   monitorRequest = request
   monitoring.value = true
+  monitorError.value = ''
   try {
     const rows = await checkSelectionPool(request.signal)
     if (!request.signal.aborted) monitored.value = Object.fromEntries(rows.map((row) => [row.id, row]))
   } catch (cause) {
-    if (!request.signal.aborted) fail(cause, '暂时无法检查观测更新。')
+    if (!request.signal.aborted) monitorError.value = selectionMessage(cause, '暂时无法检查观测更新。')
   } finally { if (monitorRequest === request) monitoring.value = false }
 }
 
@@ -307,11 +364,16 @@ async function loadOpportunities() {
   if (busy.value) return
   error.value = ''
   notice.value = ''
-  if (!filters.market || !filters.platform) return
-  if (weightTotal.value !== 100 || Object.values(filters.weights).some((number) => !Number.isInteger(number) || number < 0 || number > 100)) {
-    error.value = '评分权重必须为 0–100 的整数，合计 100。'
+  clearQuery()
+  if (!filters.market || !filters.platform) {
+    queryError.value = '请先填写目标市场和销售平台。'
     return
   }
+  if (weightTotal.value !== 100 || Object.values(filters.weights).some((number) => !Number.isInteger(number) || number < 0 || number > 100)) {
+    queryError.value = '评分权重必须为 0–100 的整数，合计 100。'
+    return
+  }
+  const startPosition = window.scrollY
   const snapshot = { ...filters, weights: { ...filters.weights } }
   const request = new AbortController()
   queryRequest = request
@@ -321,31 +383,40 @@ async function loadOpportunities() {
     if (request.signal.aborted) return
     result.value = data
     resultQuery.value = snapshot
-    currency.value = ''
   } catch (cause) {
-    if (!request.signal.aborted) fail(cause, '机会查询失败。')
+    if (!request.signal.aborted) queryError.value = selectionMessage(cause, '暂时无法查询选品机会。')
   } finally {
-    busy.value = false
+    if (queryRequest === request) {
+      busy.value = false
+      await nextTick()
+      const panel = ranking.value
+      // 桌面与手机都可能在榜单上方展开调研报告。如果已滚动去查看其它内容，不抢回视口。
+      if (queryRequest === request && panel && window.scrollY === startPosition
+          && panel.getBoundingClientRect().top > window.innerHeight * .6) panel.scrollIntoView({ block: 'start' })
+    }
   }
 }
 
 function refreshData() {
-  void refreshLists()
-  void loadOpportunities()
+  void loadDatasets()
+  clearQuery()
+  if (filters.market && filters.platform) void loadOpportunities()
 }
 
 function isSaved(id: string) { return pool.value.some((entry) => entry.id === id) }
 
 async function favorite(item: Opportunity) {
   if (!resultQuery.value || pendingId.value) return
+  const revision = accountRevision
   pendingId.value = item.id
   error.value = ''
   try {
     const entry = await saveSelection({ ...resultQuery.value, id: item.id })
+    if (accountRevision !== revision) return
     pool.value = [entry, ...pool.value.filter(({ id }) => id !== entry.id)]
     notice.value = '已加入我的选品库。'
-  } catch (cause) { fail(cause, '收藏失败。') }
-  finally { pendingId.value = '' }
+  } catch (cause) { if (accountRevision === revision) fail(cause, '收藏失败。') }
+  finally { if (accountRevision === revision) pendingId.value = '' }
 }
 
 function startEdit(entry: PoolEntry) {
@@ -356,26 +427,30 @@ function startEdit(entry: PoolEntry) {
 
 async function updateEntry(entry: PoolEntry) {
   if (pendingId.value) return
+  const revision = accountRevision
   pendingId.value = entry.id
   try {
     const updated = await editSelection(entry.id, { folder: editFolder.value, notes: editNotes.value })
+    if (accountRevision !== revision) return
     pool.value = pool.value.map((item) => item.id === entry.id ? updated : item)
     editing.value = ''
-  } catch (cause) { fail(cause, '保存失败。') }
-  finally { pendingId.value = '' }
+  } catch (cause) { if (accountRevision === revision) fail(cause, '保存失败。') }
+  finally { if (accountRevision === revision) pendingId.value = '' }
 }
 
 async function discard(entry: PoolEntry) {
   if (removing.value !== entry.id) { removing.value = entry.id; return }
   if (pendingId.value) return
+  const revision = accountRevision
   pendingId.value = entry.id
   try {
     await removeSelection(entry.id)
+    if (accountRevision !== revision) return
     pool.value = pool.value.filter(({ id }) => id !== entry.id)
     checked.value = checked.value.filter((id) => id !== entry.id)
     notice.value = '已移除收藏。'
-  } catch (cause) { fail(cause, '移除失败。') }
-  finally { pendingId.value = ''; removing.value = '' }
+  } catch (cause) { if (accountRevision === revision) fail(cause, '移除失败。') }
+  finally { if (accountRevision === revision) { pendingId.value = ''; removing.value = '' } }
 }
 
 function comparePool() {
@@ -406,3 +481,44 @@ function exportPool() {
 </script>
 
 <style src="./selection.css" scoped></style>
+
+<style scoped>
+.rank-filters .mobile-filters { display: none; }
+.rank-score strong { color: #135a7e; font-size: 17px; }
+.rank-price { font-variant-numeric: tabular-nums; }
+/* 同一份榜单，窄屏按商品展示，避免评分与收藏藏在横向滚动区域。 */
+@media (max-width: 1023px) {
+  .rank-panel .selection-table { border: none; overflow: visible; }
+  .rank-panel .selection-table table { display: block; min-width: 0; }
+  .rank-panel .selection-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rank-panel .selection-table tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .rank-panel .selection-table tbody tr {
+    display: grid; align-content: start; min-width: 0; gap: 10px 6px; padding: 12px;
+    border: 1px solid #cee2ee; border-radius: 14px; background: linear-gradient(170deg, #f1f9fe, white 42%);
+    grid-template-columns: 25px minmax(0, 1fr) repeat(2, minmax(0, 1.45fr));
+    grid-template-areas: "position title title score" "demand demand trend competition" "price price price margin" "coverage coverage action action";
+  }
+  .rank-panel .selection-table tbody :is(th, td) { min-width: 0; padding: 0; border: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .rank-panel .selection-table [data-label]::before { display: block; content: attr(data-label); font-size: 12px; color: #45647a; font-weight: 500; }
+  .rank-panel .selection-table .rank-position { grid-area: position; align-self: start; text-align: center; font-weight: 750; border-radius: 7px; background: #dceefa; color: #145878; }
+  .rank-name { grid-area: title; }
+  .rank-name a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .rank-name small { font-size: 12px; }
+  .rank-panel .selection-table .rank-score { grid-area: score; text-align: end; }
+  .rank-score strong { font-size: 19px; }
+  .rank-demand { grid-area: demand; }
+  .rank-trend { grid-area: trend; }
+  .rank-competition { grid-area: competition; }
+  .rank-price { grid-area: price; }
+  .rank-margin { grid-area: margin; }
+  .rank-panel .selection-table .rank-coverage { grid-area: coverage; align-self: center; }
+  .rank-action { grid-area: action; justify-self: end; align-self: center; }
+  .rank-panel .selection-table .rank-action button { min-height: 40px; min-width: 78px; }
+}
+@media (max-width: 679px) {
+  .rank-panel .selection-table tbody { grid-template-columns: minmax(0, 1fr); }
+  .rank-panel .rank-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .rank-filters .mobile-filters { display: flex; min-height: 44px; padding-inline: 5px; }
+  .rank-filters:not(.expanded) > label:not(:first-child) { display: none; }
+}
+</style>

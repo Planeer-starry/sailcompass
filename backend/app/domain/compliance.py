@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from ..agents import compliance_check
 from ..demo.builder import build_demo_result, demo_compliance_review
-from ..storage.repository import get_repository
+from ..storage.repository import audited_snapshot_checks, get_repository
 from . import tools
 from .release_review import build_agent_audit, registry_evidence
 from .rules import active_ruleset
@@ -64,15 +64,22 @@ def _row_key(item: str, basis: str) -> str:
     return hashlib.sha1(f"{item}|{basis}".encode()).hexdigest()
 
 
-def _carry_row_statuses(rows: list, old_status_map: dict) -> tuple[list, list]:
-    """按 row_key 携带旧处理状态：命中旧行保留原状态并记入 preserved，其余回「待处理」。"""
+def _carry_row_statuses(rows: list, previous_rows: list, *, check_obligations: bool = False) -> tuple[list, list]:
+    """v1 沿用 row_key；v2 还需风险级别、整改要求和核实要求全部未变。"""
+    previous = {row["row_key"]: row for row in previous_rows}
     preserved = []
     final_rows = []
     for row in rows or []:
         item = str(row.get("item", "") or "")
         basis = str(row.get("basis", "") or "")
         key = _row_key(item, basis)
-        old_status = old_status_map.get(key, "待处理")
+        prior = previous.get(key) or {}
+        old_status = prior.get("action_status") or "待处理"
+        if check_obligations and any(
+            str(prior.get(field) or "") != str(row.get(field) or "")
+            for field in ("risk_level", "action", "need_verify")
+        ):
+            old_status = "待处理"
         final_rows.append({
             "item": item,
             "risk_level": str(row.get("risk_level", "") or ""),
@@ -107,18 +114,18 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None, lease_id: st
                   for section, version in v_before.items()}
         if any(stored[section] is not None and stored[section] != result.get(section) for section in sections):
             return {"status": 409, "ok": False, "error": "正文版本已变化，请刷新后重新核验"}
-        old_status_map = {
-            row["row_key"]: row.get("action_status") or "待处理"
-            for row in repo.get_compliance_rows(task_id)
-        }
+        previous_rows = repo.get_compliance_rows(task_id)
         manual_run = None
         try:
             # 先取出本次重算使用的规则集，词库查询与快照版本都取自这次读取
             ruleset = active_ruleset()
             if demo:
                 # 演示模式：规则生成三检查，不调用模型、不编造 pass
-                checks = demo_compliance_review(info)["checks"]
-                data = build_demo_result(info, ruleset)
+                data = build_demo_result(
+                    info, ruleset, saved_sections={name: result[name] for name in sections},
+                    review=demo_compliance_review(info),
+                )
+                checks = data["compliance_review"]["checks"]
                 rows = data.get("compliance") or []
                 raw = data.get("compliance_raw", "")
             else:
@@ -161,7 +168,7 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None, lease_id: st
                 "code": "COMPLIANCE_RECHECK_CONFLICT",
                 "details": {"versions": v_before},
             }
-        final_rows, preserved = _carry_row_statuses(rows, old_status_map)
+        final_rows, preserved = _carry_row_statuses(rows, previous_rows, check_obligations=True)
         # 三检查填充对应段当前版本，state 置 current 后经组合方法同事务提交（含清 compliance 待复核标记）
         for section in sections:
             if isinstance(checks.get(section), dict):
@@ -172,33 +179,38 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None, lease_id: st
             section: repo.get_current_version(task_id, section)
             for section in snapshot_sections_for(int(task.get("workflow_version", 1)))
         }
-        metadata = None
+        # 同一事务更新执行详情中的词检记录，避免展示上次 Listing 的命中词。
+        trace = dict(result.get("tool_trace") or {})
+        if demo:
+            trace.update({name: data["tool_trace"][name] for name in ("word_check", "trademark_check")})
+        else:
+            trace["word_check"] = word_result
+        metadata = {"tool_trace": trace}
+        snapshot_checks = checks
         if not demo:
-            history, _ = build_agent_audit(
+            history, audit = build_agent_audit(
                 repo, task_id, info, checks, final_rows, {name: result[name] for name in sections},
                 v_after, raw, ruleset["version"], "human-recheck",
             )
+            snapshot_checks = audited_snapshot_checks(checks, audit["audit_id"])
             finished = time.time()
             manual_run.update(state="completed", finished_at=finished, duration=finished - manual_run["started_at"],
                               output_version=section_versions.get("compliance"))
-            metadata = {"agent_runs": [*(result.get("agent_runs") or []), manual_run],
+            metadata.update({"agent_runs": [*(result.get("agent_runs") or []), manual_run],
                         "agent_audits": history, "review_sources": {
-                "rules_version": ruleset["version"], "versions": v_after,
+                "rules_version": ruleset["version"], "versions": v_after, "audit_id": audit["audit_id"],
                 "items": registry_evidence(ruleset.get("rules", []), info, word_result),
-            }}
+            }})
         if not repo.commit_compliance_recheck(
-            task_id, final_rows, raw, checks, ruleset["version"], review, section_versions,
-            metadata=metadata, lease_id=lease_id,
+            task_id, final_rows, raw, snapshot_checks, ruleset["version"], review, section_versions,
+            metadata=metadata, lease_id=lease_id, expected_rows=previous_rows,
         ):
-            return {"status": 409, "ok": False, "error": "正文版本或执行状态已变化，请重新核验"}
+            return {"status": 409, "ok": False, "error": "正文版本、风险处理记录或执行状态已变化，请刷新后重新核验"}
         return {"rows": repo.get_compliance_rows(task_id), "preserved": preserved}
     if not result.get("insight") or not result.get("listing"):
         return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算合规"}
     info = task.get("info") or {}
-    old_status_map = {
-        row["row_key"]: row.get("action_status") or "待处理"
-        for row in repo.get_compliance_rows(task_id)
-    }
+    previous_rows = repo.get_compliance_rows(task_id)
     try:
         # 先取出本次重算使用的规则集，词库查询与快照版本都取自这次读取
         ruleset = active_ruleset()
@@ -211,7 +223,7 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None, lease_id: st
             rows, raw = compliance_check(info, result.get("listing", ""), cfg=cfg, word_result=word_result)
     except Exception as e:
         return {"status": 500, "ok": False, "error": f"重算合规失败：{e}"}
-    final_rows, preserved = _carry_row_statuses(rows, old_status_map)
+    final_rows, preserved = _carry_row_statuses(rows, previous_rows)
     repo.append_result(task_id, compliance=final_rows, compliance_raw=raw)
     repo.set_section_time(task_id, "compliance")
     section_versions = {section: repo.get_current_version(task_id, section) for section in SECTION_NAMES}

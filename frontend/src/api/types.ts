@@ -1010,6 +1010,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/listing-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing Claims */
+        get: operations["listing_claims_api_v1_tasks__task_id__listing_claims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/listing-claims/locate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Locate Listing Claims */
+        post: operations["locate_listing_claims_api_v1_tasks__task_id__listing_claims_locate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/sections/{section}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Revision Impact
+         * @description 只读比对当前报告和草稿，不写版本、不调用模型，也不替代保存后的合规核验。
+         */
+        post: operations["preview_revision_impact_api_v1_tasks__task_id__sections__section__impact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1358,6 +1412,7 @@ export interface components {
             instruction: string;
             /** Content */
             content?: string | null;
+            original?: string | null;
         };
         /** SectionUsage */
         SectionUsage: {
@@ -1372,7 +1427,7 @@ export interface components {
             /** Costs */
             costs: components["schemas"]["CostAmount"][];
             /** Section */
-            section: ("insight" | "listing" | "compliance" | "quality") | null;
+            section: ("product" | "insight" | "listing" | "compliance" | "quality" | "opportunity_score") | null;
         };
         /**
          * TaskCreateRequest
@@ -1502,6 +1557,132 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** RevisionImpactResponse */
+        RevisionImpactResponse: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "product" | "insight" | "listing";
+            /** Current Version */
+            current_version: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "unchanged" | "formatting" | "facts_changed" | "uncertain";
+            /** Changes */
+            changes: components["schemas"]["ChangedField"][];
+            /** Reused */
+            reused: ("product" | "insight" | "listing")[];
+            /** Needs Review */
+            needs_review: ("product" | "insight" | "listing" | "compliance")[];
+            /** Requires Recheck */
+            requires_recheck: boolean;
+            /** Reason */
+            reason: string;
+            /** Next Step */
+            next_step: string;
+        };
+        /** ChangedField */
+        ChangedField: {
+            /** Field */
+            field: string;
+            /** Label */
+            label: string;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+            /** Submitted */
+            submitted: string;
+            /** Conflict */
+            conflict: boolean;
+        };
+        /** RevisionImpactRequest */
+        RevisionImpactRequest: {
+            /** Content */
+            content: string;
+            /** Original */
+            original?: string | null;
+        };
+        /** FileCandidates */
+        FileCandidates: {
+            /** Task Id */
+            task_id: string;
+            /** Listing Version */
+            listing_version: number;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Matches */
+            matches: components["schemas"]["FileMatch"][];
+        };
+        /** FileMatch */
+        FileMatch: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "capacity" | "steel" | "weight" | "thermal_hot" | "thermal_cold";
+            /** Value */
+            value: string;
+            /** Location */
+            location: string;
+            /** Quote */
+            quote: string;
+        };
+        /** ListingClaims */
+        ListingClaims: {
+            /** Task Id */
+            task_id: string;
+            /** Listing Version */
+            listing_version: number;
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Claims */
+            claims: components["schemas"]["ListingClaim"][];
+        };
+        /** ListingClaim */
+        ListingClaim: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "capacity" | "steel" | "weight" | "thermal_hot" | "thermal_cold";
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Quote */
+            quote: string;
+            /** Line No */
+            line_no: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "self_reported" | "missing" | "ambiguous" | "conflict";
+            /** Sources */
+            sources: components["schemas"]["SubmittedSource"][];
+            /** Gap */
+            gap: string;
+        };
+        /** SubmittedSource */
+        SubmittedSource: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "params" | "selling_points" | "product";
+            /** Value */
+            value: string;
+            /** Quote */
+            quote: string;
         };
     };
     responses: never;
@@ -3249,6 +3430,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    listing_claims_api_v1_tasks__task_id__listing_claims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingClaims"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    locate_listing_claims_api_v1_tasks__task_id__listing_claims_locate_post: {
+        parameters: {
+            query: {
+                format: "csv" | "tsv" | "xlsx" | "pdf";
+                listing_version: number;
+            };
+            header: {
+                "if-match": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileCandidates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_revision_impact_api_v1_tasks__task_id__sections__section__impact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                section: "product" | "insight" | "listing";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionImpactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionImpactResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

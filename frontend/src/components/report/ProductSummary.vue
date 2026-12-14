@@ -1,8 +1,9 @@
 <template>
-  <ReportInfoCard title="产品摘要" icon="box" class="product-summary" @header-click="open = !open">
+  <ReportInfoCard title="产品摘要" icon="box" class="product-summary" :class="{ compact }" @header-click="open = !open">
     <template #subtitle>
-      <p class="summary-product">{{ info.product || '未命名产品' }}</p>
-      <p v-if="summaryMeta" class="summary-meta">{{ summaryMeta }}</p>
+      <p v-if="compact" class="summary-facts">{{ info.params || info.selling_points || summaryMeta || '展开查看原始资料' }}</p>
+      <p v-else class="summary-product">{{ info.product || '未命名产品' }}</p>
+      <p v-if="!compact && summaryMeta" class="summary-meta">{{ summaryMeta }}</p>
     </template>
     <template #action>
       <button type="button" class="summary-toggle action-button" :aria-expanded="open" :aria-controls="detailsId" @click.stop="open = !open">
@@ -27,7 +28,7 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import ReportDisclosure from './ReportDisclosure.vue'
 import ReportInfoCard from './ReportInfoCard.vue'
 
-const props = defineProps<{ info: TaskInfo }>()
+const props = defineProps<{ info: TaskInfo; compact?: boolean }>()
 
 const open = ref(false)
 const detailsId = useId()
@@ -80,6 +81,27 @@ const summaryMeta = computed(() => [props.info.category, props.info.platform, pr
 .summary-fields dt { color: var(--c-ink-2); font-size: var(--fs-body-m); }
 .summary-fields dd { margin: var(--sp-1) 0 0; color: var(--c-ink); white-space: pre-wrap; }
 
+.product-summary.compact { padding: 8px 14px; }
+.compact :deep(.info-heading) { flex-wrap: nowrap; gap: 8px; }
+.compact :deep(.info-icon) { height: 30px; flex-basis: 30px; border-radius: 9px; font-size: 16px; }
+.compact :deep(.info-title) { display: flex; align-items: center; gap: 10px; }
+.compact :deep(.info-title h2) { flex: none; font-size: 14px; }
+.summary-facts {
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.compact .summary-toggle { min-block-size: 34px; border: 0; background: transparent; box-shadow: none; padding-inline: 4px; font-size: 13px; }
+.compact .summary-toggle:focus-visible { box-shadow: var(--focus-ring); }
+@media (max-width: 767px) {
+  .compact :deep(.info-title) { display: block; }
+  .compact .summary-toggle { min-block-size: 44px; }
+  .compact :deep(.info-icon) { display: none; }
+  .compact .summary-fields { grid-template-columns: minmax(0, 1fr); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .summary-toggle.action-button {
     transition: background-color var(--motion-fast), border-color var(--motion-fast);

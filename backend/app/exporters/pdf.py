@@ -1,8 +1,6 @@
 """出海罗盘 · PDF 导出（PyMuPDF 内置简体中文字体，不依赖系统字体文件）"""
-import os
 import re
 import time
-from pathlib import Path
 
 import fitz
 
@@ -20,43 +18,18 @@ def _safe_filename(product: str) -> str:
     return cleaned[:24] or "report"
 
 
-# 粗体中文字体惰性探测：Windows 微软雅黑 Bold / Linux Noto CJK Bold；缺失时降级为标题色普通字
-_BOLD_FONT_FILE = None
-_BOLD_FONT = None
-_BOLD_SEARCHED = False
-_BOLD_CANDIDATES = (
-    Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "msyhbd.ttc",
-    Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
-    Path("/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc"),
-)
-
-
-def _load_bold_font():
-    """返回 (fontfile, fitz.Font)；探测失败保持 (None, None)，渲染走颜色降级（不阻塞导出）"""
-    global _BOLD_FONT_FILE, _BOLD_FONT, _BOLD_SEARCHED
-    if not _BOLD_SEARCHED:
-        _BOLD_SEARCHED = True
-        for path in _BOLD_CANDIDATES:
-            if not path.is_file():
-                continue
-            try:
-                _BOLD_FONT_FILE = str(path)
-                _BOLD_FONT = fitz.Font(fontfile=str(path))
-                break
-            except Exception:
-                _BOLD_FONT_FILE = None
-                _BOLD_FONT = None
-    return _BOLD_FONT_FILE, _BOLD_FONT
-
-
 class _Writer:
-    def __init__(self):
+    def __init__(self, *, embed_cjk=False):
         self.doc = fitz.open()
-        self.page = self.doc.new_page(width=PAGE_W, height=PAGE_H)
-        self.y = TOP
+        # 使用 PyMuPDF 自带的单字体、同一套字宽。不要把系统的多字重 TTC 整包嵌入。
+        self.font = fitz.Font("china-s") if embed_cjk else None
+        self.fontname = "sail-cjk" if embed_cjk else "china-s"
+        self._new_page()
 
     def _new_page(self):
         self.page = self.doc.new_page(width=PAGE_W, height=PAGE_H)
+        if self.font is not None:
+            self.page.insert_font(fontname=self.fontname, fontbuffer=self.font.buffer)
         self.y = TOP
 
     def text(self, text, size=10.5, color=TEXT_COLOR, gap=5, indent=0):
@@ -68,14 +41,14 @@ class _Writer:
             self._new_page()
         rect = fitz.Rect(LEFT + indent, self.y, RIGHT, BOTTOM)
         try:
-            rc = self.page.insert_textbox(rect, text, fontsize=size, fontname="china-s", color=color)
+            rc = self.page.insert_textbox(rect, text, fontsize=size, fontname=self.fontname, color=color)
         except ValueError:
             rc = -1
         if rc < 0:
             self._new_page()
             rect = fitz.Rect(LEFT + indent, self.y, RIGHT, BOTTOM)
             try:
-                rc = self.page.insert_textbox(rect, text, fontsize=size, fontname="china-s", color=color)
+                rc = self.page.insert_textbox(rect, text, fontsize=size, fontname=self.fontname, color=color)
             except ValueError:
                 rc = -1
             if rc < 0:
@@ -112,9 +85,7 @@ class _Writer:
                 self.text(line, size=10.5, gap=4)
 
     def rich_text(self, text, size=10.5, color=TEXT_COLOR, gap=4, indent=0):
-        """行内 **加粗** 片段渲染：逐片段 insert_text + 自动折行；粗体字体缺失时降级为标题色普通字"""
-        bold_file, bold_font = _load_bold_font()
-        normal_font = fitz.Font("china-s")
+        """用 PDF 填充 + 细描边强调同一份可选中文字；中英文混排时按嵌入字体字宽折行。"""
         segments = []
         for index, part in enumerate(re.split(r"\*\*([^*]+)\*\*", (text or "").rstrip())):
             if part:
@@ -136,23 +107,18 @@ class _Writer:
             nonlocal x, buffer
             if not buffer:
                 return
-            font = bold_font if buffer_bold and bold_font else normal_font
-            if buffer_bold and bold_file:
-                self.page.insert_text(fitz.Point(x, baseline), buffer, fontsize=size,
-                                      fontname="plan-bold", fontfile=bold_file, color=color)
-            else:
-                # 粗体字体不可用的降级：内容保留，用标题色区分强调
-                self.page.insert_text(fitz.Point(x, baseline), buffer, fontsize=size,
-                                      fontname="china-s", color=TITLE_COLOR if buffer_bold else color)
-            x += font.text_length(buffer, fontsize=size)
+            self.page.insert_text(
+                fitz.Point(x, baseline), buffer, fontsize=size, fontname=self.fontname,
+                color=color, fill=color, render_mode=2 if buffer_bold else 0, border_width=0.035,
+            )
+            x += self.font.text_length(buffer, fontsize=size)
             buffer = ""
 
         for seg_text, seg_bold in segments:
             for char in seg_text:
                 if buffer and seg_bold != buffer_bold:
                     flush()
-                font = bold_font if seg_bold and bold_font else normal_font
-                if x + font.text_length(buffer + char, fontsize=size) > RIGHT:
+                if x + self.font.text_length(buffer + char, fontsize=size) > RIGHT:
                     flush()
                     self.y += line_height
                     if self.y + line_height > BOTTOM:
@@ -195,14 +161,18 @@ class _Writer:
                 continue
             self.rich_text(stripped, size=10.5, gap=4)
 
-    def save(self, subset: bool = False):
-        """输出 PDF 字节流；subset=True 时先做字体子集化（自定义粗体字体完整嵌入可达十几 MB）"""
-        if subset:
-            try:
-                self.doc.subset_fonts()
-            except Exception:
-                pass
-        return self.doc.tobytes(garbage=4, clean=True)
+    def save(self):
+        """内嵌字体优先子集化。即使子集化失败，也只保留一份压缩的内置字体。"""
+        try:
+            if self.font is not None:
+                try:
+                    self.doc.subset_fonts()
+                except Exception:
+                    # 字体子集化是可选优化，不能因缺少可选依赖阻断交付。
+                    pass
+            return self.doc.tobytes(garbage=4, clean=True, deflate=True, deflate_fonts=True)
+        finally:
+            self.doc.close()
 
 
 def build_report_pdf(result, info, sections=None) -> bytes:
@@ -254,11 +224,8 @@ def build_report_pdf(result, info, sections=None) -> bytes:
     return writer.save()
 
 def build_plan_pdf(plan_markdown: str, product: str, demo: bool = False) -> bytes:
-    """M24b 品牌运营方案 PDF 导出：纯文本排版（内置中文 + 可选粗体字体），不访问网络、不调用模型
-
-    demo=True 时首页标题下标注「示例方案」；自定义粗体字体在保存前做子集化控制体积。
-    """
-    writer = _Writer()
+    """品牌方案：本机生成可检索的 Unicode 文本，演示稿在标题下标注「示例方案」。"""
+    writer = _Writer(embed_cjk=True)
     stamp = time.strftime("%Y-%m-%d %H:%M")
     writer.text("品牌运营方案", size=18, color=TITLE_COLOR, gap=4)
     writer.text(" · ".join(filter(None, [str(product or "").strip(), stamp, "信风队 Tradewind"])),
@@ -266,4 +233,4 @@ def build_plan_pdf(plan_markdown: str, product: str, demo: bool = False) -> byte
     if demo:
         writer.text("示例方案", size=12, color=DEMO_COLOR, gap=8)
     writer.rich_markdown(plan_markdown)
-    return writer.save(subset=True)
+    return writer.save()

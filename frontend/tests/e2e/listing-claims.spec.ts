@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test'
+
+test('从工作台查看主张，按真实表格行定位同值线索；不冒充核验或跨版本保留', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/report')
+  await page.getByRole('button', { name: '填入示例' }).first().click()
+  const created = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/tasks' && r.request().method() === 'POST')
+  await page.locator('.generate-shortcut').click()
+  const root = '/api/v1/tasks/' + (await (await created).json()).task.id
+  await expect(page.locator('.review-panel')).toBeVisible({ timeout: 40000 })
+  await page.getByRole('tab', { name: 'Listing 优化' }).click()
+  const cards = page.getByRole('region', { name: '上架主张证据' })
+  const capacity = cards.getByRole('button', { name: /容量.*500 mL/ })
+  await expect(capacity).toContainText('工厂自报', { timeout: 12000 })
+  await capacity.click()
+  await expect(cards).toContainText('产品参数')
+  await expect(cards).toContainText('还缺什么')
+  await cards.locator('input[type=file]').setInputFiles({
+    name: 'SC-500-synthetic.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('SKU,容量,材质\n竞品,500 mL,SUS316\nSC-500,0.5 L,316 不锈钢\n'),
+  })
+  await expect(cards).toContainText('第 3 行 · 第 2 列')
+  await expect(cards).not.toContainText('第 2 行')
+  await cards.getByRole('button', { name: /材质.*316/ }).click()
+  await expect(cards).toContainText('第 3 行 · 第 3 列')
+  await expect(cards).toContainText('原件定位待核')
+  await expect(cards).not.toContainText('已核原件')
+  const blocked = await page.request.post(root + '/export', { data: { format: 'md' } })
+  expect(blocked.status()).toBe(422)
+  await page.getByRole('button', { name: '编辑正文' }).click()
+  const draft = page.locator('#rewrite-instruction')
+  await draft.fill(await draft.inputValue() + '\n保冷 18 小时')
+  await page.getByRole('button', { name: '保存正文' }).click()
+  await expect(cards.getByRole('button', { name: /保冷.*18 小时/ })).toContainText('缺少依据', { timeout: 15000 })
+  await expect(cards).not.toContainText('SC-500-synthetic.csv')
+  await expect(cards).toContainText('保冷测试记录')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

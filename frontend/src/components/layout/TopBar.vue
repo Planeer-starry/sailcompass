@@ -9,9 +9,10 @@
         <RouterLink v-for="link in landingLinks" :key="link.hash" class="nav-underlined"
           :to="{ hash: link.hash }"><span class="nav-underline">{{ link.label }}</span></RouterLink>
       </nav>
-      <details ref="menu" class="landing-menu" @keydown.esc="closeMenu">
-        <summary aria-label="打开首页导航"><AppIcon name="menu" /></summary>
+      <details ref="menu" class="landing-menu" @keydown.esc.prevent="dismissMenu" @focusout="onMenuBlur">
+        <summary aria-label="首页导航菜单"><AppIcon name="menu" /></summary>
         <nav aria-label="手机首页导航">
+          <RouterLink v-if="user" :to="aiWorkspaceLink.to" @click="closeMenu">进入 AI 工作台</RouterLink>
           <RouterLink v-for="link in landingLinks" :key="link.hash"
             :to="{ hash: link.hash }" @click="closeMenu">{{ link.label }}</RouterLink>
           <RouterLink v-if="registrationEnabled && !user" :to="{ name: 'Account', query: { mode: 'register' } }" @click="closeMenu">注册</RouterLink>
@@ -40,13 +41,15 @@
       <RouterLink v-if="registrationEnabled && !user" class="registration-link action-button action-button--primary"
         :to="{ name: 'Account', query: { mode: 'register' } }">注册</RouterLink>
       <RouterLink v-else-if="landing" class="registration-link action-button action-button--primary"
-        :to="{ name: user ? 'AiWorkspace' : 'Workbench' }">开始使用</RouterLink>
+        :to="{ name: user ? 'AiWorkspace' : 'Workbench' }" :title="user ? '进入 AI 工作台' : '打开报告工作台'">
+        <AppIcon v-if="user" name="tools" /> 开始使用
+      </RouterLink>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
@@ -71,6 +74,11 @@ const currentPage = computed(() => {
   const path = route?.path
   if (path?.startsWith('/report/')) return '报告详情'
   if (path?.startsWith('/settings/')) return '设置'
+  if (path?.startsWith('/projects/')) return '商品项目'
+  if (path?.startsWith('/sales-forecast/opportunity/')) return '选品机会'
+  if (path?.startsWith('/sales-forecast/research/')) return '调研商品'
+  if (path === '/activity') return '运营动态'
+  if (path === '/strategies') return '选品策略'
   if (path === '/admin') return '后台管理'
   if (path === '/account') return '账号'
   if (path === '/drafts') return '草稿箱'
@@ -88,6 +96,19 @@ const menu = ref<HTMLDetailsElement>()
 function closeMenu() {
   if (menu.value) menu.value.open = false
 }
+function dismissMenu() {
+  closeMenu()
+  menu.value?.querySelector('summary')?.focus()
+}
+function onMenuBlur(event: FocusEvent) {
+  if (event.relatedTarget instanceof Node && !menu.value?.contains(event.relatedTarget)) closeMenu()
+}
+function onPointerDown(event: PointerEvent) {
+  if (menu.value?.open && !event.composedPath().includes(menu.value)) closeMenu()
+}
+
+onMounted(() => document.addEventListener('pointerdown', onPointerDown))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown))
 </script>
 
 <style scoped>
@@ -171,6 +192,16 @@ function closeMenu() {
 .account-link:hover { background: var(--c-selected); }
 .account-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .registration-link { display: none; }
+.topbar--landing .registration-link {
+  padding-inline: 17px;
+  background: #115d86;
+  border-radius: 11px;
+  color: white;
+  box-shadow: 0 4px 12px rgb(18 88 126 / 14%);
+}
+.topbar--landing .registration-link:hover { background: #09496c; }
+.topbar--landing .brand { color: var(--glacier-ink); }
+.topbar--landing .brand-en { color: #185d78; }
 @media (min-width: 1024px) { .registration-link { display: inline-flex; } }
 
 @media (max-width: 767px) {
@@ -182,16 +213,18 @@ function closeMenu() {
   .account-link { padding-inline: 7px; }
 
   /* M41 B3：brand 文字隐藏后仅剩 28px 图标，补内边距使点击区达到 44×44（WCAG 触控目标） */
-  .brand { padding-inline: var(--sp-2); }
+  .brand { flex: none; padding-inline: var(--sp-2); }
 }
 
 @media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
   .brand-name { display: none; }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 380px) {
   .account-icon { display: none; }
-  .topbar { padding-inline: var(--sp-3); }
+  .topbar { padding-inline: var(--sp-2); }
+  .account-tools .mode { font-size: 12px; padding-inline: 7px; gap: 5px; }
+  .account-link { min-width: 44px; justify-content: center; padding-inline: 5px; }
 }
 
 @media (max-width: 420px) {
@@ -240,7 +273,17 @@ function closeMenu() {
   .landing-menu { display: block; }
   .topbar--landing .account-tools { margin-inline-start: auto; }
 }
-@media (max-width: 360px) {
+@media (max-width: 380px) {
   .topbar--landing { padding-inline: var(--sp-2); }
+}
+@media (min-width: 1024px) and (max-width: 1150px) {
+  .topbar--landing { padding-inline: 20px; gap: 8px; }
+  .landing-navigation { gap: 12px; }
+  .topbar--landing .account-tools { gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The global reduced-motion reset sets a tiny duration on every property.
+     Don't interpolate the desktop search width for a frame after resizing. */
+  .topbar, .topbar :deep(*) { transition-property: none; }
 }
 </style>

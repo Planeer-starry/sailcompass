@@ -39,8 +39,18 @@ test('首页标题逐字解码，导航定位到工具，演示可切换', async
   const title = page.getByRole('heading', { name: '做你的第一份出海报告', exact: true })
   await expect(title).toBeVisible()
   await expect(page.locator('.home')).toHaveAttribute('data-intro', 'idle')
+  // 订阅短暂的逐字解码状态，而不是依赖测试驱动在动画结束前抢到一帧。
+  await title.evaluate(element => {
+    const observed = new MutationObserver(() => {
+      if (element.querySelector('[data-decoded="false"]')) {
+        element.setAttribute('data-test-observed-decoding', 'true')
+        observed.disconnect()
+      }
+    })
+    observed.observe(element, { attributes: true, attributeFilter: ['data-decoded'], childList: true, subtree: true })
+  })
   await page.getByRole('button', { name: '重播首页动画' }).click()
-  await expect(title.locator('[data-decoded="false"]').first()).toBeVisible()
+  await expect(title).toHaveAttribute('data-test-observed-decoding', 'true')
   await expect(title.locator('[data-decoded="false"]')).toHaveCount(0)
 
   const demo = page.getByRole('region', { name: '产品演示' })

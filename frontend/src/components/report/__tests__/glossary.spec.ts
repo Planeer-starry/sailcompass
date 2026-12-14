@@ -203,7 +203,7 @@ describe('Report 关键术语行', () => {
 })
 
 describe('Report 合规重跑提示', () => {
-  it('按前后待处理数差提示新增项', async () => {
+  it('按前后待处理风险标识提示新增项，而不是按净变化', async () => {
     const initial = [row('k1', '红'), row('k2', '黄'), row('k3', '绿')]
     const updated = [row('k1', '红'), row('k4', '红'), row('k5', '红'), row('k2', '黄', '已整改')]
     let afterRecheck = false
@@ -221,8 +221,8 @@ describe('Report 合规重跑提示', () => {
     await flushPromises()
 
     expect(mockedRecheck).toHaveBeenCalledWith('task-1')
-    // before=2（红/黄待处理），after=3（k1/k4/k5）
-    expect(wrapper.find('.recheck-notice').text()).toBe('合规重跑完成，新增 1 项需处理')
+    // k2 已处理；新出现的是 k4 / k5。
+    expect(wrapper.find('.recheck-notice').text()).toBe('合规重跑完成，新增 2 项需处理')
     expect(wrapper.findAll('tbody .risk-row')).toHaveLength(4)
   })
 

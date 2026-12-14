@@ -9,7 +9,7 @@
         <div class="search-row">
           <label class="visually-hidden" for="workspace-query">搜索产品、类目或功能</label>
           <AppIcon class="search-field-icon" name="search" />
-          <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter.prevent="results?.querySelector('a')?.click()" />
+          <input id="workspace-query" ref="field" v-model="query" type="search" maxlength="60" placeholder="例如 保温杯、合规、翻译" @keydown.enter="selectFirstResult" />
           <button type="button" class="action-icon close-search" aria-label="关闭搜索" @click="close(true)"><AppIcon name="close" /></button>
         </div>
         <p v-if="loading" role="status">正在搜索产品和类目…</p>
@@ -35,13 +35,15 @@ import { searchWorkspace, type SearchMatch } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { reportEntries } from '@/data/dashboard'
 import { registerOverlayClose, registerSearchToggle } from '@/composables/globalHotkeys'
-import { skillsLink } from '@/components/layout/navLinks'
+import { aiWorkspaceLink, homeLink, skillsLink } from '@/components/layout/navLinks'
 
 const props = defineProps<{ hero?: boolean }>()
 const searchLabel = computed(() => props.hero ? '你今天想完成什么？' : '搜索产品、类目或功能')
 
 const shortcuts = [
   ...reportEntries,
+  { ...homeLink, keywords: '品牌首页 产品演示 保温杯样例' },
+  { ...aiWorkspaceLink, keywords: 'AI工作台 工作区 商品项目 最近任务 工具中心' },
   { label: '报告工作台', to: '/report', keywords: '新建报告 生成资料 表单' },
   { label: '小罗盘问答', to: '/ask', keywords: '智能 问答' },
   { label: '多语翻译', to: '/translate', keywords: '文档 OCR' },
@@ -81,6 +83,12 @@ const links = computed(() => {
   return [...local, ...data]
 })
 
+function selectFirstResult(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  results.value?.querySelector('a')?.click()
+}
+
 function animatePanel(expanding: boolean): Animation | undefined {
   const node = panel.value
   const source = trigger.value
@@ -92,6 +100,8 @@ function animatePanel(expanding: boolean): Animation | undefined {
   const panelBox = node.getBoundingClientRect()
   const triggerBox = source.getBoundingClientRect()
   if (!panelBox.width || !panelBox.height) return
+
+  if (props.hero && (triggerBox.bottom <= 72 || triggerBox.top >= window.innerHeight)) return
 
   const pill = {
     transform: `translate(${triggerBox.left - panelBox.left}px, ${triggerBox.top - panelBox.top}px) scale(${triggerBox.width / panelBox.width}, ${triggerBox.height / panelBox.height})`,
@@ -250,5 +260,15 @@ input:focus-visible, a:focus-visible, summary:focus-visible, .close-search:focus
 .workspace-search--hero { position: relative; width: min(100%, 430px); }
 .workspace-search--hero summary { justify-content: start; width: 100%; padding-inline: var(--sp-3); border-color: var(--c-selected-line); }
 .workspace-search--hero summary span { display: inline; }
-.workspace-search--hero .search-panel { --search-edge: 0px; top: 0; width: 100%; z-index: 4; }
+/* Keep the home search visible after scrolling and above phone controls. */
+.workspace-search--hero .search-panel {
+  position: fixed;
+  inset: clamp(84px, 15dvh, 140px) 0 auto;
+  margin-inline: auto;
+  width: min(520px, calc(100% - 32px));
+  max-height: min(420px, calc(100dvh - clamp(84px, 15dvh, 140px) - 78px - env(safe-area-inset-bottom)));
+  z-index: 4;
+  box-shadow: 0 20px 56px -12px #123c5c55, 0 0 0 100vmax #123c5c27;
+}
+.workspace-search--hero .search-row { position: sticky; top: 0; z-index: 1; background: var(--c-card); }
 </style>

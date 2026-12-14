@@ -2,25 +2,34 @@
   <section class="selection-panel" aria-labelledby="market-research">
     <header class="selection-head">
       <div><h2 id="market-research">联网市场调研</h2>
-        <p class="muted">查询已启用的外部来源。包装食品目录可试搜「花生酱」，渠道报价取决于授权数据源。</p></div>
+        <p class="muted">只查询已启用的外部来源。搜索结果是调研线索，不能当作成交量。</p></div>
       <div class="actions">
         <button v-if="activeJob && active(selected)" class="action-button" :disabled="stopping" type="button" @click="cancel">取消任务</button>
         <button v-else-if="selected && ['failed', 'cancelled', 'partial'].includes(selected.status)" class="action-button" type="button"
           :disabled="busy" @click="start(selected.id)">重试此任务</button>
       </div>
     </header>
-    <p v-if="error" class="selection-error" role="alert">{{ error }}</p>
+    <div v-if="historyError" class="selection-warning" role="alert">
+      <span><strong>历史调研读取失败</strong> · {{ historyError }}</span>
+      <button class="action-button" type="button" :disabled="busy || activeJob" @click="refresh">重试读取历史调研</button>
+    </div>
+    <div v-if="error" class="selection-warning" role="alert">
+      <span>{{ error }}</span>
+      <button v-if="unreadJob" class="action-button" type="button" :disabled="busy || stopping"
+        @click="open(unreadJob)">重新读取任务</button>
+    </div>
+    <p v-if="busy" class="muted" role="status">正在读取调研任务…</p>
     <div v-if="history.length" class="history-select">
       <label for="research-history">历史调研</label>
-      <select id="research-history" class="field-control" :value="selected?.id || ''" @change="open(($event.target as HTMLSelectElement).value)">
-        <option value="">选择一条调研记录</option>
+      <select id="research-history" class="field-control" :disabled="busy || stopping" :value="selected?.id || ''" @change="open(($event.target as HTMLSelectElement).value)">
+        <option value="" disabled>选择一条调研记录</option>
         <option v-for="entry in history" :key="entry.id" :value="entry.id">
           {{ entry.query.market }} / {{ entry.query.platform }} · {{ entry.query.query || entry.query.category }} · {{ entry.created_at.slice(0, 16).replace('T', ' ') }} · {{ statusLabels[entry.status] }}
         </option>
       </select>
     </div>
     <template v-if="selected">
-      <p role="status"><strong>{{ statusLabels[selected.status] }}</strong><span v-if="selected.error"> · {{ selected.error }}</span></p>
+      <p role="status" :class="{ 'selection-warning': selected.status === 'partial' }"><strong>{{ statusLabels[selected.status] }}</strong><span v-if="selected.status === 'partial'"> · 请先查看哪些来源未返回数据，再判断样本是否足够。</span><span v-if="selected.error"> · {{ selected.error }}</span></p>
       <ol v-if="selected.steps.length" class="research-steps" aria-label="实际执行阶段">
         <li v-for="step in selected.steps" :key="step.stage">{{ stages[step.stage] || step.stage }}</li>
       </ol>
@@ -45,7 +54,7 @@
             <th scope="row"><RouterLink :to="{ name: 'MarketResearchProduct', params: { jobId: selected.id, productId: row.id } }">{{ row.product.product_name }}</RouterLink>
               <small v-if="row.product.brand">{{ row.product.brand }}</small></th>
             <td>{{ row.product.market ?? '待核验' }} / {{ row.product.platform ?? '未验证上架' }}</td>
-            <td>{{ row.product.price === null ? '暂无报价' : `${row.product.currency} ${row.product.price}` }}</td>
+            <td>{{ row.product.price == null || !row.product.currency ? '暂无可比报价' : `${row.product.currency} ${row.product.price}` }}</td>
             <td>{{ row.sample_competitors ?? '待补充' }}</td><td>{{ trendLabels[row.trend_direction] }}</td>
             <td>{{ row.score ?? '证据不足' }}</td><td>{{ row.coverage }}%</td>
             <td><a :href="row.product.product_url" target="_blank" rel="noopener noreferrer">{{ row.product.source_name }}</a></td>
@@ -106,6 +115,7 @@ import type { SelectionQuery } from '@/api/endpoints/selection'
 import { downloadBlob } from '@/utils/downloadBlob'
 import { useSessionStore } from '@/stores/session'
 import SalesHistoryChart from './SalesHistoryChart.vue'
+import { selectionMessage } from './selectionFeedback'
 
 const props = defineProps<{ criteria: SelectionQuery }>()
 const emit = defineEmits<{ busy: [value: boolean] }>()
@@ -114,6 +124,8 @@ const session = useSessionStore()
 const selected = shallowRef<ResearchJob>()
 const history = shallowRef<ResearchJob[]>([])
 const error = ref('')
+const historyError = ref('')
+const unreadJob = ref('')
 const busy = ref(false)
 const stopping = ref(false)
 const exporting = ref<'pdf' | 'docx'>()
@@ -154,8 +166,7 @@ watch(() => selected.value?.id, () => { compareReq?.abort(); previous.value = un
 onBeforeUnmount(() => { request?.abort(); historyReq?.abort(); compareReq?.abort() })
 
 function describe(cause: unknown) {
-  if (cause instanceof ApiError && cause.status === 404 && cause.code === 'HTTP_404') return '当前服务未加载联网调研接口，请刷新已更新的 SailCompass 服务。'
-  return cause instanceof Error ? cause.message : '调研操作未完成，请重试。'
+  return selectionMessage(cause, '调研操作未完成，请重试。')
 }
 
 function update(job: ResearchJob) {
@@ -167,17 +178,25 @@ async function refresh() {
   historyReq?.abort()
   const controller = new AbortController()
   historyReq = controller
+  historyError.value = ''
   try {
     const jobs = await researchHistory(controller.signal)
     if (controller.signal.aborted) return
+    if (!Array.isArray(jobs)) throw new Error('历史调研数据不完整。')
     history.value = jobs
     const id = typeof route.query.research === 'string' ? route.query.research : jobs.find(active)?.id ?? jobs[0]?.id
     if (id) await open(id)
-  } catch (cause) { if (!controller.signal.aborted) error.value = describe(cause) }
+  } catch (cause) {
+    if (!controller.signal.aborted) historyError.value = selectionMessage(cause, '暂时无法读取历史调研。')
+  }
 }
 
 watch(() => session.user?.id, () => {
   request?.abort()
+  historyReq?.abort()
+  historyError.value = ''
+  unreadJob.value = ''
+  busy.value = false
   selected.value = undefined
   history.value = []
   error.value = ''
@@ -185,8 +204,11 @@ watch(() => session.user?.id, () => {
 }, { immediate: true })
 
 function begin() {
+  // 初始历史列表晚于主动查询返回时，不能切回旧任务。
+  historyReq?.abort()
   request?.abort()
   error.value = ''
+  unreadJob.value = ''
   return (request = new AbortController())
 }
 
@@ -208,7 +230,7 @@ async function start(retryId?: string) {
     if (controller.signal.aborted) return
     update(result)
     busy.value = false
-    await watchJob(result.id, controller.signal)
+    if (active(result)) await followJob(result.id, controller.signal)
   } catch (cause) { if (!controller.signal.aborted) error.value = describe(cause) }
   finally { if (request === controller) busy.value = false }
 }
@@ -216,12 +238,20 @@ async function start(retryId?: string) {
 async function open(id: string) {
   if (!id) return
   const controller = begin()
+  busy.value = true
+  if (selected.value?.id !== id) selected.value = undefined
   try {
     const result = await readResearch(id, controller.signal)
     if (controller.signal.aborted) return
     update(result)
-    if (active(result)) await watchJob(id, controller.signal)
-  } catch (cause) { if (!controller.signal.aborted) error.value = describe(cause) }
+    busy.value = false
+    if (active(result)) await followJob(id, controller.signal)
+  } catch (cause) {
+    if (!controller.signal.aborted) {
+      unreadJob.value = id
+      error.value = selectionMessage(cause, '暂时无法读取调研任务。')
+    }
+  } finally { if (request === controller) busy.value = false }
 }
 
 async function compareWith(id: string) {
@@ -236,6 +266,21 @@ async function compareWith(id: string) {
     if (!controller.signal.aborted) previous.value = result
   } catch (cause) { if (!controller.signal.aborted) error.value = describe(cause) }
   finally { if (compareReq === controller) loadingComparison.value = false }
+}
+
+// 订阅或轮询中断后仅重新读取原任务，不重复发起联网调研。
+async function followJob(id: string, signal: AbortSignal) {
+  try {
+    await watchJob(id, signal)
+    if (signal.aborted || !active(selected.value)) return
+    unreadJob.value = id
+    error.value = '本次等待已结束。调研任务仍在进行，可重新读取进度。'
+  } catch (cause) {
+    if (!signal.aborted) {
+      unreadJob.value = id
+      error.value = selectionMessage(cause, '任务进度暂时无法刷新。')
+    }
+  }
 }
 
 async function watchJob(id: string, signal: AbortSignal) {
@@ -262,7 +307,12 @@ async function cancel() {
   stopping.value = true
   try {
     const result = await cancelResearch(id)
-    if (selected.value?.id === id) { request?.abort(); update(result) }
+    if (selected.value?.id === id) {
+      request?.abort()
+      unreadJob.value = ''
+      error.value = ''
+      update(result)
+    }
   } catch (cause) { error.value = describe(cause) }
   finally { stopping.value = false }
 }

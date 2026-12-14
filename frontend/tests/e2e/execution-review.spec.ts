@@ -111,3 +111,47 @@ test('演示服务完整执行四段，待处理时拦截、确认后下载带�
   await page.getByText('Listing 关键词', { exact: true }).click()
   await expect(page.locator('.listing-keywords').getByRole('listitem').first()).toBeVisible()
 })
+
+test('审查面板分别呈现规则与模型观察，不猜测旧记录的来源', async ({ page }) => {
+  const id = 'audit-origin-qa'
+  const check = { version: 2, status: 'pass', summary: '已核对正文' }
+  await page.route('**/api/v1/tasks/' + id, route => route.fulfill({ json: { task: {
+    id, status: 'done', stage: '', progress: 4, error: '', created: 1797040000,
+    workflow_version: 2, demo: false, compliance_rows: [], needs_review: [],
+    info: { product: '样例杯', platform: 'Amazon', market: '美国', category: '', selling_points: '', params: '', languages: [] },
+    sections: { product: '商品资料', insight: '市场趋势', listing: '保冷 18 小时', compliance: '核验摘要' },
+    compliance_review: { state: 'current', checks: { product: check, insight: check, listing: check } },
+  } } }))
+  const finding = {
+    source: 'listing', dimension: 'data_reliability', status: 'NEEDS_REVIEW',
+    category: 'FACTUAL', severity: 'HIGH', confidence: 'UNVERIFIED', quote: '保冷 18 小时',
+    evidence: [], action: '补证后复核', requires_human_review: true,
+  }
+  await page.route('**/api/v1/tasks/' + id + '/execution', route => route.fulfill({ json: {
+    status: 'done', runs: [], calls: [{ section: 'opportunity_score', status: 'success', latency_ms: 42 }], word_check: null,
+    review: { overall_status: 'NEEDS_REVIEW', pending_count: 0, rules_version: 1, demo: false, evidence: [], findings: [] },
+    audits: [{
+      audit_id: 'test', audit_version: 2, phase: 'human-recheck', reviewed_at: 1797040000,
+      source_versions: { listing: 2, product: 2, insight: 2 }, agent_results: {},
+      summary: '审查了 Listing v2', overall_status: 'NEEDS_REVIEW', final_recommendation: '补证后复核',
+      findings: [
+        { ...finding, finding_id: 'one', field: 'thermal_cold', basis: '规则发现缺资料', origin: 'rule' },
+        { ...finding, finding_id: 'two', field: '时长', basis: '模型定位到声明', origin: 'model' },
+        { ...finding, finding_id: 'three', field: '时长', basis: '历史未分类发现' },
+      ],
+    }],
+  } }))
+  await page.goto('/#/report/' + id + '/compliance')
+  const audit = page.getByRole('region', { name: '独立审查与修订记录' })
+  await expect(audit).toBeVisible()
+  for (const basis of ['规则发现缺资料', '模型定位到声明', '历史未分类发现']) {
+    await audit.getByText(basis, { exact: true }).click()
+  }
+  await expect(audit.getByText('发现方式', { exact: true })).toHaveCount(2)
+  await expect(audit.getByText('规则对照', { exact: true })).toBeVisible()
+  await expect(audit.getByText('模型观察 · 待核实', { exact: true })).toBeVisible()
+  await expect(audit.getByText('Listing 优化 · 保冷时长', { exact: true })).toBeVisible()
+  const score = page.locator('details[aria-label="机会评分调用"]')
+  await score.locator('summary').click()
+  await expect(score).toContainText('成功 · 42 ms')
+})

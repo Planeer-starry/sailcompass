@@ -1,7 +1,9 @@
 """API 请求模型与任务响应模型（M24a 起新增任务响应模型）。"""
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...domain.usage import UsageSection
 
 
 class GenerateRequest(BaseModel):
@@ -84,6 +86,14 @@ class LoginRequest(BaseModel):
     password: str = ""
 
 
+class RegisterRequest(BaseModel):
+    """注册请求只接收用户名与密码。"""
+
+    model_config = ConfigDict(extra="forbid")
+    username: str
+    password: str
+
+
 class GenerateImageRequest(BaseModel):
     """02 生图请求：商品主图 / 详情长图 / 场景图，可带描述和参考图
 
@@ -131,6 +141,7 @@ class SectionPatchRequest(BaseModel):
     """M4a v1 段落改写：优先 instruction（模型改写），仅 content 时直接替换"""
     instruction: str = ""
     content: str | None = None
+    original: str | None = Field(default=None, max_length=120_000)
 
 
 class RevisionVersionsRequest(BaseModel):
@@ -192,7 +203,7 @@ class UsageTotals(BaseModel):
 
 
 class SectionUsage(UsageTotals):
-    section: Literal["insight", "listing", "compliance", "quality"] | None
+    section: UsageSection | None
 
 
 class TaskUsageResponse(BaseModel):

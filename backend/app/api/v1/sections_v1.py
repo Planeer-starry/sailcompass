@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...agents import llm_config
@@ -18,6 +18,7 @@ from ...domain.revision import (
     restore_business,
     revise as revise_business,
 )
+from ...domain.revision_impact import revision_impact
 from ...storage.repository import MAX_REVISIONS, get_repository
 from ._deps import agent_cfg, force_demo
 from ._access import require_task
@@ -28,6 +29,57 @@ router = APIRouter()
 
 WRITABLE_SECTIONS = ("product", "insight", "listing", "quality")
 REVISION_FIELDS = ("section", "content", "quality", "revision", "previous")
+
+
+class RevisionImpactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    content: str = Field(min_length=1, max_length=100_000)
+    original: str | None = Field(default=None, max_length=100_000)
+
+
+class ChangedField(BaseModel):
+    field: str
+    label: str
+    before: str
+    after: str
+    submitted: str
+    conflict: bool
+
+
+class RevisionImpactResponse(BaseModel):
+    section: Literal["product", "insight", "listing"]
+    current_version: int
+    kind: Literal["unchanged", "formatting", "facts_changed", "uncertain"]
+    changes: list[ChangedField]
+    reused: list[Literal["product", "insight", "listing"]]
+    needs_review: list[Literal["product", "insight", "listing", "compliance"]]
+    requires_recheck: bool
+    reason: str
+    next_step: str
+
+
+@router.post("/api/v1/tasks/{task_id}/sections/{section}/impact", response_model=RevisionImpactResponse)
+def preview_revision_impact(
+    task_id: str, section: Literal["product", "insight", "listing"],
+    req: RevisionImpactRequest, request: Request, response: Response,
+):
+    """只读比对当前报告和草稿，不写版本、不调用模型，也不替代保存后的合规核验。"""
+    task = require_task(request, task_id)
+    if task.get("workflow_version") != 2:
+        raise ApiError("VALIDATION_ERROR", "仅四段报告支持改稿影响预览", 400)
+    if not req.content.strip():
+        raise ApiError("VALIDATION_ERROR", "请填写完整的修改后正文", 400)
+    current = (task.get("result") or {}).get(section)
+    if task.get("status") != "done" or not isinstance(current, str) or not current.strip():
+        raise ApiError("SECTION_UNAVAILABLE", "报告完成后可以预览修改影响", 409)
+    repo = get_repository()
+    version = repo.get_current_version(task_id, section)
+    if ((req.original is not None and current != req.original)
+            or repo.get_section_content_by_version(task_id, section, version) != current):
+        raise ApiError("REVISION_CONFLICT", "当前版本已变化，请刷新报告再比对", 409)
+    response.headers["Cache-Control"] = "private, no-store"
+    return revision_impact(task, section, version, req.content)
 
 
 class ReportFeedbackRequest(BaseModel):
@@ -69,12 +121,17 @@ def raise_domain_error(payload: dict) -> None:
     raise ApiError(code, message, status)
 
 
-def _write_section(task_id: str, task: dict, write: Callable[[], dict]) -> dict:
+def _write_section(task_id: str, task: dict, write: Callable[[], dict],
+                   *, expected_original: tuple[str, str] | None = None) -> dict:
     if task.get("workflow_version") != 2:
         return write()
     repo = get_repository()
     reservation = {"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS}
-    if not repo.claim_report_retry(task_id, task.get("compliance_review") or {}, reservation=reservation):
+    # Preserve the live compliance review rather than reinstalling the request's older task snapshot.
+    if not repo.claim_report_retry(task_id, None, reservation=reservation, expected_original=expected_original):
+        latest = repo.get_task(task_id)
+        if expected_original and latest and (latest.get("result") or {}).get(expected_original[0]) != expected_original[1]:
+            raise ApiError("REVISION_VERSION_CONFLICT", "正文已有新版本，未覆盖。请保留草稿并刷新报告后再比对", 409)
         raise ApiError("REPORT_EXECUTION_IN_PROGRESS", "工作流执行结束后可以编辑或回退段落", 409)
     try:
         return write()
@@ -106,13 +163,18 @@ def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, reque
     if not instruction and content is None:
         raise ApiError("VALIDATION_ERROR", "请先写一句要怎么改", 400)
     task = require_task(request, task_id)
+    if req.original is not None and (task.get("workflow_version") != 2 or instruction or content is None):
+        raise ApiError("VALIDATION_ERROR", "原稿比对只适用于直接编辑当前版正文", 400)
     cfg = llm_config.resolve_llm_config(request)
     demo = force_demo(request) or not llm_config.text_ready(cfg)
+    # 与续跑、重核验一致：演示报告不能因为之后配置了模型而变成真实调用。
+    if task.get("workflow_version") == 2 and (task.get("result") or {}).get("demo") is True:
+        demo = True
     if task.get("workflow_version") == 2 and instruction and (task.get("result") or {}).get("demo") is False and demo:
         raise ApiError("MODEL_UNAVAILABLE", "真实报告需要可用的模型执行改写，也可直接编辑正文", 503)
     payload = _write_section(task_id, task, lambda: revise_business(
         task_id, section, instruction, demo=demo, cfg=agent_cfg(cfg), content=content,
-    ))
+    ), expected_original=(section, req.original) if req.original is not None else None)
     if payload.get("status"):
         raise_domain_error(payload)
     body = {field: payload.get(field) for field in REVISION_FIELDS}

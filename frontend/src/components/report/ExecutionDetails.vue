@@ -57,6 +57,16 @@
           </details>
         </li>
       </ol>
+      <details v-if="opportunityCalls.length" class="review-evidence" aria-label="机会评分调用">
+        <summary>机会评分调用 · {{ opportunityCalls.length }} 次（不计入四段流程）</summary>
+        <ul>
+          <li v-for="(call, index) in opportunityCalls" :key="index">
+            {{ call.status === 'success' ? '成功' : call.status === 'error' ? '失败' : call.status || '未记录' }}
+            <span v-if="call.latency_ms != null"> · {{ call.latency_ms }} ms</span>
+            <span v-if="call.created_at"> · {{ evidenceTime(call.created_at) }}</span>
+          </li>
+        </ul>
+      </details>
     </section>
     <details v-if="data?.review" aria-label="发布判断" class="review-evidence">
       <summary>发布判断 <span>{{ reviewLabels[data.review.overall_status] }}</span></summary>
@@ -81,6 +91,7 @@ import AgentAuditCenter from './AgentAuditCenter.vue'
 
 const props = defineProps<{ task: Task; data?: ReportExecution; error: string; loading: boolean; busy?: boolean }>()
 const emit = defineEmits<{ retry: []; recover: []; recheck: []; edit: [source: ReviewSource] }>()
+const opportunityCalls = computed(() => props.data?.calls?.filter(call => call.section === 'opportunity_score') ?? [])
 const states = { done: '已完成', running: '执行中', failed: '执行中断', waiting: '等待执行' }
 const runStates: Record<string, string> = { completed: '已完成', running: '执行中', failed: '执行失败', interrupted: '执行中断' }
 const phaseLabels: Record<string, string> = { generate: '生成', repair: '定向修订', revalidate: '依赖更新', 're-audit': '复审', 'human-recheck': '人工发起复审' }

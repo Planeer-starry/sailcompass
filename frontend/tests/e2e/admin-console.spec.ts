@@ -90,19 +90,26 @@ test('共享标签指示条弹性移动，支持返回和减少动效', async ({
   const indicator = navigation.locator('.admin-tab-indicator')
   await expect(indicator).toBeAttached()
   const usage = navigation.getByRole('link', { name: '模型用量与成本' })
-  await usage.click()
-  const overshoot = await indicator.evaluate(element => {
-    const motion = element.getAnimations().find((item): item is CSSTransition =>
-      item instanceof CSSTransition && item.transitionProperty === 'transform')
-    if (!motion) return 0
-    motion.pause()
-    motion.currentTime = 220
-    const position = element.getBoundingClientRect().left
-    const destination = element.parentElement!.querySelector('[aria-current=page]')!.getBoundingClientRect().left
-    motion.finish()
-    return position - destination
+  // Sample inside the frame that starts the transition, rather than waiting for a
+  // browser round trip that can outlast the 420ms animation on a busy test machine.
+  await indicator.evaluate(element => {
+    const inspect = (event: Event) => {
+      if (!(event instanceof TransitionEvent) || event.propertyName !== 'transform') return
+      const motion = element.getAnimations().find((item): item is CSSTransition =>
+        item instanceof CSSTransition && item.transitionProperty === 'transform')
+      if (!motion) return
+      element.removeEventListener('transitionrun', inspect)
+      motion.pause()
+      motion.currentTime = 220
+      const position = element.getBoundingClientRect().left
+      const destination = element.parentElement!.querySelector('[aria-current=page]')!.getBoundingClientRect().left
+      element.setAttribute('data-test-overshoot', String(position - destination))
+      motion.finish()
+    }
+    element.addEventListener('transitionrun', inspect)
   })
-  expect(overshoot).toBeGreaterThan(0)
+  await usage.click()
+  await expect.poll(async () => Number(await indicator.getAttribute('data-test-overshoot'))).toBeGreaterThan(0)
   await expect(usage).toHaveAttribute('aria-current', 'page')
   await page.goBack()
   await expect(navigation.getByRole('link', { name: '运营概览' })).toHaveAttribute('aria-current', 'page')
@@ -187,7 +194,8 @@ for (const width of [1920, 1440, 1280, 768, 375]) {
     await expect(page.getByText('未监控')).toHaveCount(3)
     if (width === 1440 || width === 375) {
       const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-      expect(result.violations.filter(issue => ['serious', 'critical'].includes(issue.impact ?? '')).map(issue => issue.id)).toEqual([])
+      const blockingIssues = result.violations.filter(issue => ['serious', 'critical'].includes(issue.impact ?? ''))
+      expect(blockingIssues.map(issue => ({ id: issue.id, nodes: issue.nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }))).toEqual([])
       if (process.env.SAILCOMPASS_ADMIN_SCREENSHOTS) await page.screenshot({ path: `test-results/admin-overview-${width}.png`, fullPage: true })
     }
     await chart.getByRole('button', { name: '30 天' }).click()
@@ -199,3 +207,70 @@ for (const width of [1920, 1440, 1280, 768, 375]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })
 }
+
+test('概览刷新先保留临时故障前的快照，权限失效后移除全部管理数据', async ({ page }) => {
+  const { changes } = await visit(page)
+  const pageTitle = page.getByRole('heading', { name: '运营概览' })
+  const metrics = page.getByRole('list', { name: '平台核心指标' })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(metrics).toContainText('124')
+  await expect(page.getByText('operator · account-01')).toBeVisible()
+  let status = 503
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({
+    status, json: { error: { code: status === 503 ? 'SERVICE_UNAVAILABLE' : 'FORBIDDEN', message: 'internal-only-detail' } },
+  }))
+  await refresh.click()
+  await expect(page.getByText(/核心指标刷新失败/)).toBeVisible()
+  await expect(metrics).toContainText('124')
+  status = 403
+  await refresh.click()
+  await expect(page.getByText('当前账号无权查看后台数据。')).toBeVisible()
+  await expect(metrics).toHaveCount(0)
+  await expect(pageTitle).toHaveCount(0)
+  await expect(page.getByText('operator · account-01')).toHaveCount(0)
+  await expect(page.getByText('internal-only-detail')).toHaveCount(0)
+  await page.unroute('**/api/v1/admin/overview')
+  await page.getByRole('button', { name: '重新确认身份' }).click()
+  await expect(metrics).toContainText('124')
+  expect(changes).toEqual([])
+})
+
+test('运营概览支持键盘切换周期、定位日期及访问两项管理资源', async ({ page }) => {
+  const { changes } = await visit(page)
+  const chart = page.getByRole('region', { name: '平台任务趋势' })
+  const month = chart.getByRole('button', { name: '30 天' })
+  await month.focus()
+  await page.keyboard.press('Enter')
+  await expect(month).toHaveAttribute('aria-pressed', 'true')
+  const date = chart.getByRole('slider', { name: '查看日期' })
+  await expect(date).toHaveAttribute('max', '29')
+  await date.focus()
+  await page.keyboard.press('Home')
+  await expect(date).toHaveAttribute('aria-valuetext', /2026-11-13.*3 份/)
+  await page.keyboard.press('ArrowRight')
+  await expect(date).toHaveAttribute('aria-valuetext', /2026-11-14.*0 份/)
+  const resources = page.getByRole('region', { name: '管理资源' })
+  await expect(resources.getByRole('link', { name: /合规规则库/ })).toHaveAttribute('href', /#\/settings\/compliance-rules$/)
+  await expect(resources.getByRole('link', { name: /项目 Skill/ })).toHaveAttribute('href', /#\/settings\/skills$/)
+  expect(changes).toEqual([])
+})
+
+test('320px 窄屏可用左右按钮查看全部后台入口，滚动不切换页面', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await visit(page)
+  const nav = page.getByRole('navigation', { name: '后台管理导航' })
+  const next = nav.getByRole('button', { name: '向右滚动后台导航' })
+  const previous = nav.getByRole('button', { name: '向左滚动后台导航' })
+  await expect(previous).toBeDisabled()
+  await next.click()
+  await expect(previous).toBeEnabled()
+  await next.click()
+  await expect(next).toBeDisabled()
+  await expect(nav.getByRole('link', { name: '审计日志' })).toBeInViewport({ ratio: 0.95 })
+  await expect(nav.getByRole('link', { name: '运营概览' })).toHaveAttribute('aria-current', 'page')
+  await previous.click()
+  await previous.click()
+  await expect(previous).toBeDisabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})

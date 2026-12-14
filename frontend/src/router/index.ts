@@ -4,6 +4,9 @@ import type { RouteRecordRaw } from 'vue-router'
 import Home from '@/views/Home.vue'
 import { installRouteTransitions, scrollWithRouteTransition } from './routeTransitions'
 
+// All four sections appear as AI tools on the homepage, but share one ReportHub view.
+const reportHubMeta = { glacierTool: true, reportHub: true }
+
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'Home', component: Home },
   { path: '/home', name: 'UserHome', component: Home },
@@ -22,10 +25,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/drafts', name: 'ReportDrafts', component: () => import('@/views/ReportDrafts.vue') },
   { path: '/report/:taskId', name: 'Report', component: () => import('@/views/Report.vue') },
   { path: '/report/:taskId/:section', name: 'ReportSection', component: () => import('@/views/Report.vue') },
-  { path: '/products', name: 'ProductOverview', component: () => import('@/views/ReportHub.vue'), props: { section: 'product' } },
-  { path: '/insights', name: 'MarketInsights', component: () => import('@/views/ReportHub.vue'), props: { section: 'insight' } },
-  { path: '/listing', name: 'ListingOverview', meta: { glacierTool: true }, component: () => import('@/views/ReportHub.vue'), props: { section: 'listing' } },
-  { path: '/compliance', name: 'ComplianceOverview', component: () => import('@/views/ReportHub.vue'), props: { section: 'compliance' } },
+  { path: '/products', name: 'ProductOverview', meta: reportHubMeta, component: () => import('@/views/ReportHub.vue'), props: { section: 'product' } },
+  { path: '/insights', name: 'MarketInsights', meta: reportHubMeta, component: () => import('@/views/ReportHub.vue'), props: { section: 'insight' } },
+  { path: '/listing', name: 'ListingOverview', meta: reportHubMeta, component: () => import('@/views/ReportHub.vue'), props: { section: 'listing' } },
+  { path: '/compliance', name: 'ComplianceOverview', meta: reportHubMeta, component: () => import('@/views/ReportHub.vue'), props: { section: 'compliance' } },
   { path: '/ask', name: 'Ask', meta: { glacierTool: true }, component: () => import('@/views/Ask.vue'), props: (route) => ({ initialQuestion: route.query.q }) },
   { path: '/compare', name: 'CompetitorCompare', meta: { glacierTool: true }, component: () => import('@/views/CompetitorCompare.vue') },
   { path: '/translate', name: 'Translate', meta: { glacierTool: true }, component: () => import('@/views/Translate.vue') },

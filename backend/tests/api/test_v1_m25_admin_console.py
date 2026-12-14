@@ -8,11 +8,13 @@ X-Request-ID 校验、缓存头、合规规则写路由权限收紧与审计。
 """
 import re
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import auth
+from app.api.v1 import admin_v1
 from app.main import app
 from app.storage.repository import get_repository
 
@@ -394,8 +396,10 @@ def test_membership_grant_extend_revoke_state_machine(env):
     repo = get_repository()
     admin = _admin_client()
     uid = repo.create_user("alice", "h", role="user")["id"]
-    actor = {"id": "a", "username": "admin"}
-    base = _now()
+    # 仅固定本路由的业务时钟，避免请求前后跨秒；不修改全局时间、认证或会话时钟。
+    base = datetime(2026, 12, 1, tzinfo=UTC).timestamp()
+    now = base
+    env.setattr(admin_v1, "time", SimpleNamespace(time=lambda: now))
     # grant 30 天
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "grant", "duration_days": 30, "reason": "答辩", "expected_version": 0}, headers=H)
@@ -403,7 +407,8 @@ def test_membership_grant_extend_revoke_state_machine(env):
     m = resp.json()["membership"]
     assert m["status"] == "active" and m["version"] == 1
     assert m["expires_at"] == admin_console_utc(base + 30 * 86400)
-    # extend 90 天：从原到期追加而非从现在
+    # 一天后续期：仍应从原到期日追加 90 天，而不是从此次请求开始算。
+    now += 86400
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "extend", "duration_days": 90, "reason": "续期一个季度", "expected_version": 1}, headers=H)
     m = resp.json()["membership"]
@@ -412,7 +417,8 @@ def test_membership_grant_extend_revoke_state_machine(env):
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "revoke", "reason": "合作方违规使用", "expected_version": 2}, headers=H)
     m = resp.json()["membership"]
-    assert m["status"] == "revoked" and m["version"] == 3 and m["expires_at"] is not None
+    assert m["status"] == "revoked" and m["version"] == 3
+    assert m["expires_at"] == admin_console_utc(base + 30 * 86400 + 90 * 86400)
     # revoked 后可重新 grant
     resp = admin.post(f"/api/v1/admin/memberships/{uid}/actions",
                       json={"action": "grant", "duration_days": 90, "reason": "重新开通权益", "expected_version": 3}, headers=H)

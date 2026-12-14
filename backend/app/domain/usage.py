@@ -5,10 +5,12 @@ import os
 import re
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import lru_cache
+from typing import Literal, get_args
 
 LOGGER = logging.getLogger(__name__)
 MAX_SAFE_INTEGER = 2**53 - 1
-REPORT_SECTIONS = ("insight", "listing", "compliance", "quality")
+UsageSection = Literal["product", "insight", "listing", "compliance", "quality", "opportunity_score"]
+REPORT_SECTIONS = get_args(UsageSection)
 
 
 def _get(data, field):

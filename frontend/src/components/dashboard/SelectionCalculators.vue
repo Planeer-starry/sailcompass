@@ -43,7 +43,7 @@
       <dl class="calculator-metrics">
         <div><dt>预计销量</dt><dd>{{ forecasts.units_estimate }} 件</dd></div>
         <div><dt>历史波动区间</dt><dd>{{ forecasts.units_low }}–{{ forecasts.units_high }} 件</dd></div>
-        <div><dt>日预测平均绝对误差</dt><dd>{{ forecasts.mae_daily }} 件</dd></div>
+        <div><dt>日预测平均绝对误差</dt><dd>{{ forecasts.mae_daily }} 件 / 日</dd></div>
         <div><dt>连续日样本</dt><dd>{{ forecasts.observations }} 天</dd></div>
       </dl>
       <SalesHistoryChart :sales="forecasts.sales" />
@@ -72,7 +72,7 @@
             <td>{{ entry.units_estimate }} 件</td><td>{{ entry.actual_units == null ? `已覆盖 ${entry.covered_days} / ${entry.horizon_days} 天` : `${entry.actual_units} 件` }}</td>
             <td>{{ entry.absolute_error == null ? '待核验' : `${entry.absolute_error} 件 · ${entry.within_range ? '在原区间内' : '超出原区间'}` }}</td></tr></tbody></table>
       </div>
-      <p v-else-if="!historyBusy" class="muted">暂无此仓库 SKU 的预测记录。</p>
+      <p v-else-if="!historyBusy && !historyError" class="muted">暂无此仓库 SKU 的预测记录。</p>
     </section>
   </div>
 
@@ -139,8 +139,9 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import SalesHistoryChart from './SalesHistoryChart.vue'
 import { currencyOptions } from '@/data/comparisonWorkspace'
-import { warehouseFile } from '@/data/warehouseFile'
+import { readSelectionSales } from './selectionSales'
 import { useSessionStore } from '@/stores/session'
+import { selectionMessage } from './selectionFeedback'
 
 const props = defineProps<{ profitMode: boolean; market: string; platform: string; markets: string[]; platforms: string[] }>()
 const session = useSessionStore()
@@ -208,6 +209,7 @@ watch(() => [props.profitMode, route.query.product, route.query.evidence], () =>
 function applyWarehouse() {
   const item = warehouseEntry.value
   forecastHistory.value = []
+  historyError.value = ''
   forecasts.value = undefined
   historyRequest?.abort()
   historyBusy.value = false
@@ -230,27 +232,29 @@ async function refreshAccuracy() {
     const rows = await selectionForecastHistory(id, controller.signal)
     if (!controller.signal.aborted) forecastHistory.value = rows
   } catch (cause) {
-    if (!controller.signal.aborted) historyError.value = cause instanceof Error ? cause.message : '暂时无法核验历史预测。'
+    if (!controller.signal.aborted) historyError.value = selectionMessage(cause, '暂时无法核验历史预测。')
   } finally { if (historyRequest === controller) historyBusy.value = false }
 }
+
+// 修改输入后，旧销量区间不能挂在新 SKU、周期或成交记录下。
+watch([sku, saleText, warehouseId], () => {
+  forecastRequest?.abort()
+  forecastBusy.value = false
+  forecasts.value = undefined
+  forecastError.value = ''
+}, { deep: true })
 
 function copySales(rows: DailySale[]) { saleText.value = rows.map(({ day, units }) => `${day},${units}`).join('\n') }
 
 async function readSalesFile(file: File, signal: AbortSignal) {
   fileNotice.value = ''
   const result = await extractFile(file, signal)
-  const data = warehouseFile(result)
-  if (data.skipped || result.truncated || !data.sales.length || data.sales.length > 90 || new Set(data.sales.map(({ day }) => day)).size !== data.sales.length) {
-    throw new Error('请提供单 SKU 的完整日期和日销量，最多 90 条，每日一条。')
-  }
-  if (new Set(data.sales.map(({ sku, warehouse, market, platform }) => JSON.stringify([sku, warehouse, market, platform]))).size > 1) {
-    throw new Error('文件中包含多个 SKU 或渠道，请拆分后重新导入。')
-  }
+  const sales = readSelectionSales(result)
   if (signal.aborted) return
   warehouseId.value = ''
-  copySales(data.sales)
+  copySales(sales)
   sku.source = file.name.slice(0, 200)
-  fileNotice.value = `已导入 ${data.sales.length} 条历史记录。`
+  fileNotice.value = `已导入 ${sales.length} 条历史记录。`
 }
 
 async function runForecast() {
@@ -277,7 +281,7 @@ async function runForecast() {
       if (warehouseEntry.value) void refreshAccuracy()
     }
   } catch (cause) {
-    if (!controller.signal.aborted) forecastError.value = cause instanceof Error ? cause.message : '暂时无法预测。'
+    if (!controller.signal.aborted) forecastError.value = selectionMessage(cause, '暂时无法预测。')
   } finally { if (forecastRequest === controller) forecastBusy.value = false }
 }
 
@@ -312,7 +316,7 @@ async function runProfit() {
       fx: terms.currency === terms.cost_currency ? null : terms.fx || null, scenarios: cases }, controller.signal)
     if (!controller.signal.aborted) profit.value = result
   } catch (cause) {
-    if (!controller.signal.aborted) profitError.value = cause instanceof Error ? cause.message : '暂时无法测算。'
+    if (!controller.signal.aborted) profitError.value = selectionMessage(cause, '暂时无法测算。')
   } finally { if (profitRequest === controller) profitBusy.value = false }
 }
 

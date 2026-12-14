@@ -2,49 +2,32 @@
   <section class="workbench">
     <header class="workspace-header">
       <WorkspaceHeading feature="report" :title="initialSection === 'listing' ? '生成 Listing' : '出海四项报告'">
-        <p>填入商品资料，按目标市场依次生成产品分析、市场洞察和上架文案，再核验合规。</p>
+        <ol class="workbench-steps" aria-label="四步报告流程">
+          <li v-for="(stage, index) in REPORT_STAGES" :key="stage">
+            <AppIcon :name="STAGE_ICONS[stage]" /> {{ STAGE_LABELS[stage] }}
+            <AppIcon v-if="index < REPORT_STAGES.length - 1" class="step-arrow" name="chevron" />
+          </li>
+        </ol>
       </WorkspaceHeading>
-      <a class="action-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
+      <div class="workbench-actions">
+        <a class="action-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
+        <button type="button" class="action-button use-sample" :disabled="submitting || checkingDraftScope" @click="applyExample">
+          <AppIcon name="spark" /> 填入示例
+        </button>
+      </div>
     </header>
-
-    <section class="workflow-plan bento-card" aria-labelledby="workflow-plan-title">
-      <h2 id="workflow-plan-title" class="card-title">四步报告流程</h2>
-      <ol class="workbench-steps">
-        <li v-for="(stage, index) in REPORT_STAGES" :key="stage" class="bento-inset">
-          <AppIcon :name="STAGE_ICONS[stage]" />
-          <strong>{{ STAGE_LABELS[stage] }}</strong>
-          <AppIcon v-if="index < REPORT_STAGES.length - 1" class="step-arrow" name="arrow" />
-          <small v-else>核验前三步的产出</small>
-        </li>
-      </ol>
-    </section>
 
     <div class="workbench-layout">
       <div class="workbench-main">
-        <section aria-labelledby="fill-method-title">
-          <div class="method-head">
-            <h2 id="fill-method-title" class="card-title">选择填表方式</h2>
-            <button type="button" class="action-button" @click="applyExample">
-              <AppIcon name="spark" /> 填入示例
-            </button>
-          </div>
-          <p v-if="exampleNotice" class="example-note" role="status">{{ exampleNotice }}</p>
-          <div class="entry-cards" role="group" aria-labelledby="fill-method-title">
-            <button
-              v-for="entry in FILL_ENTRIES"
-              :key="entry.key"
-              type="button"
-              class="entry-card bento-card"
-              :class="{ active: mode === entry.key }"
-              :aria-pressed="mode === entry.key"
-              @click="mode = entry.key"
-            >
-              <AppIcon class="entry-icon" :name="entry.icon" />
-              <span class="entry-title">{{ entry.title }}</span>
-              <span class="entry-desc">{{ entry.description }}</span>
-            </button>
-          </div>
-        </section>
+        <p v-if="exampleNotice" class="example-note" role="status">{{ exampleNotice }}</p>
+        <div class="entry-cards bento-card" role="group" aria-label="选择填表方式">
+          <button v-for="entry in FILL_ENTRIES" :key="entry.key" type="button"
+            class="entry-card" :class="{ active: mode === entry.key }" :aria-pressed="mode === entry.key"
+            :title="entry.description" @click="mode = entry.key">
+            <AppIcon class="entry-icon" :name="entry.icon" />
+            <span class="entry-title">{{ entry.title }}</span>
+          </button>
+        </div>
 
         <IntentFill v-if="mode === 'intent'" :model-value="info" :catalog="catalog.data" @apply="onIntentApply" />
         <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table"
@@ -54,15 +37,17 @@
 
         <section class="form-card bento-card" aria-labelledby="product-form-title">
           <div class="form-head">
-            <h2 id="product-form-title" class="card-title">产品资料</h2>
+            <div class="form-heading">
+              <h2 id="product-form-title" class="card-title">产品资料</h2>
+              <span v-if="!productReady" class="required-note">仅产品名称必填</span>
+            </div>
             <button v-if="productReady" type="button" class="example-button" @click="importIntoComparison">
               <AppIcon name="compare" /> 导入竞品对比
             </button>
-            <span v-else class="required-note">仅产品名称必填</span>
+            <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
+              :available="!productReady || optionalFilled < 6"
+              :disabled="submitting || checkingDraftScope" :apply="applyReport" />
           </div>
-          <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
-            :available="!productReady || optionalFilled < 6"
-            :disabled="submitting || checkingDraftScope" :apply="applyReport" />
           <FileImportAssistant v-if="mode !== 'photo'" profile="product"
             :scope="JSON.stringify([draftScope, initialDraft])" :disabled="submitting || checkingDraftScope" :apply="importProduct" />
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
@@ -74,7 +59,7 @@
             <Skeleton :count="4" width="100%" height="44px" rounded="11px" />
             <Skeleton width="38%" height="44px" rounded="999px" />
           </div>
-          <ProductForm v-show="!checkingDraftScope" v-model="info" :submitting="submitting" @submit="onSubmit" @clear="detachDraft">
+          <ProductForm id="report-product-form" v-show="!checkingDraftScope" v-model="info" :submitting="submitting" @submit="onSubmit" @clear="detachDraft">
             <template #actions-extra>
               <button class="example-button" type="button" :disabled="!canSaveDraft || submitting" @click="saveManually">
                 <AppIcon name="draft" /> 保存草稿
@@ -91,21 +76,37 @@
 
       <aside class="guide bento-card" aria-labelledby="guide-title">
         <div class="guide-status">
-          <AppIcon :name="productReady ? 'check' : 'report'" />
-          <h2 id="guide-title">资料检查</h2>
-          <p>{{ productReady ? '产品名称已填，可以生成报告。' : '填写产品名称后即可生成报告。' }}</p>
-        </div>
-        <div class="guide-body">
-          <div class="guide-progress">
-            <span>选填资料</span>
-            <strong>{{ optionalFilled }} / 6</strong>
+          <div class="guide-header">
+            <AppIcon name="compass" />
+            <h2 id="guide-title">资料检查</h2>
+            <span class="guide-count">{{ filledCount }} / {{ checks.length }}</span>
           </div>
-          <progress :value="optionalFilled" max="6" aria-label="已填写的选填资料"></progress>
-          <dl>
-            <div><dt>目标平台</dt><dd>{{ info.platform || '待选择' }}</dd></div>
-            <div><dt>目标市场</dt><dd>{{ info.market || '待选择' }}</dd></div>
-          </dl>
-          <p>补充规格、平台和市场，有助于生成更具体的上架文案和合规建议。</p>
+          <progress :value="filledCount" :max="checks.length" aria-label="已填写的产品资料"></progress>
+          <p v-if="!productReady">先写产品名称，其他资料可按需补充。</p>
+          <p v-else-if="aiFieldLabels.length">有 {{ aiFieldLabels.length }} 项 AI 推测，请先核对。</p>
+          <p v-else-if="!info.market || !info.platform">可以生成报告。补充站点和平台，便于核对规则。</p>
+          <p v-else>目标：{{ info.platform }} · {{ info.market }}</p>
+        </div>
+        <ul class="guide-checks">
+          <li v-for="check in checks" :key="check.key">
+            <button type="button" :data-filled="check.filled" :data-ai="check.ai"
+              :aria-label="'定位' + check.label + '，' + check.summary" :title="check.summary"
+              :disabled="checkingDraftScope" @click="focusField(check.target)">
+              <span class="check-mark">
+                <AppIcon v-if="check.ai || check.filled" :name="check.ai ? 'alert' : 'check'" />
+              </span>
+              <span class="check-label">{{ check.label }}</span>
+              <span class="check-summary">{{ check.summary }}</span>
+              <AppIcon name="chevron" />
+            </button>
+          </li>
+        </ul>
+        <div class="guide-body">
+          <button class="generate-shortcut" type="submit" form="report-product-form"
+            :disabled="!productReady || submitting || checkingDraftScope">
+            {{ submitting ? '生成中…' : '生成报告' }} <AppIcon name="arrow" />
+          </button>
+          <p>合规检测会核对前三段正文。红黄风险处理后，仍需核对发布判断。</p>
         </div>
       </aside>
     </div>
@@ -144,7 +145,6 @@ import {
 } from '@/data/reportDrafts'
 import { useCatalogStore } from '@/stores/catalog'
 import { usePrefillStore } from '@/stores/prefill'
-import { useTaskStore } from '@/stores/task'
 
 type FillField = keyof TaskInfo
 const props = defineProps<{ initialMode?: unknown; initialCategory?: unknown; initialSection?: unknown; initialDraft?: unknown; initialExample?: boolean }>()
@@ -160,7 +160,6 @@ const FIELD_LABELS: Record<FillField, string> = {
 }
 
 const router = useRouter()
-const taskStore = useTaskStore()
 const prefillStore = usePrefillStore()
 const catalog = useCatalogStore()
 const { scope: draftScope, checking: checkingDraftScope } = useReportDraftScope()
@@ -194,11 +193,24 @@ const toast = useToast()
 const exampleNotice = ref('')
 const productReady = computed(() => Boolean(info.value.product.trim()))
 const canSaveDraft = computed(() => Boolean(draftScope.value && hasDraftContent(info.value)))
-const optionalFilled = computed(() => {
-  const { selling_points, params, category, platform, market, languages } = info.value
-  return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
-    + Number(languages.length > 0)
-})
+const checks = computed(() => (Object.keys(FIELD_LABELS) as FillField[]).map((key) => {
+  const raw = info.value[key]
+  const value = Array.isArray(raw) ? raw.join('、') : raw.trim()
+  const ai = Boolean(value && aiMarked.value[key] !== undefined)
+  return {
+    key, label: FIELD_LABELS[key], filled: Boolean(value), ai,
+    summary: ai ? '待核对' : value || (key === 'product' ? '必填' : '选填'),
+    target: key === 'languages' ? '#report-product-form .lang-chip' : '#pf-' + key.replace('_', '-'),
+  }
+}))
+const filledCount = computed(() => checks.value.filter((check) => check.filled).length)
+const optionalFilled = computed(() => filledCount.value - Number(productReady.value))
+
+function focusField(target: string): void {
+  const control = document.querySelector<HTMLElement>(target)
+  control?.scrollIntoView?.({ block: 'center' })
+  control?.focus({ preventScroll: true })
+}
 
 function applyProductLink(patch: ImportPatch): void {
   const fields: Partial<TaskInfo> = {}
@@ -264,6 +276,11 @@ function importIntoComparison(): void {
 function applyExample(): void {
   if (submitting.value) return
   const current = info.value
+  if (!reportMatchesProduct(current.product, reportExample.product)
+    || (!productReady.value && (current.selling_points.trim() || current.params.trim()))) {
+    exampleNotice.value = '已保留原有资料。为避免混入保温杯参数，请先保存草稿并清空资料，再试示例。'
+    return
+  }
   if (productReady.value && optionalFilled.value === 6) {
     exampleNotice.value = '七项资料已填写，无需补入示例。'
     return
@@ -342,6 +359,7 @@ function saveManually(): void {
 
 function detachDraft(): void {
   persistDraft()
+  exampleNotice.value = ''
   productUrl.value = ''
   const kept = currentDraft !== null
   currentDraft = null
@@ -445,7 +463,7 @@ async function onSubmit(values: TaskInfo): Promise<void> {
     }
     if (disposed) return
     if (submittedContent === JSON.stringify(snapshotDraft())) savedContent = submittedContent
-    taskStore.setTask(task)
+    // 创建接口只返回任务摘要；报告页会按 id 加载含正文和风险行的完整快照。
     const section = reportSection(props.initialSection)
     await router.push(section ? { name: 'ReportSection', params: { taskId: task.id, section } } : `/report/${task.id}`)
   } catch (err) {
@@ -496,195 +514,177 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
 </script>
 
 <style scoped>
-.workbench-layout {
+.workbench {
+  --bench-accent: #15587d;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  align-items: start;
-  gap: var(--sp-6);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
-
-.workbench-main {
-  display: grid;
-  gap: var(--sp-4);
-  min-width: 0;
-}
-
-
-.entry-cards {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--bento-gap);
-}
-
-.workflow-plan { display: grid; gap: var(--sp-3); padding: var(--bento-padding); --bento-surface: var(--surface-feature-card); }
-
+.workbench .workspace-header { padding: 18px 22px; }
+.workbench .workspace-header :deep(.workspace-emblem) { background: var(--c-rail); color: var(--glacier-light); border: 0; }
 .workbench-steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-2);
-  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
   padding: 0;
+  margin: 3px 0 0;
   list-style: none;
-}
-
-.workbench-steps li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--h-control);
-  padding: var(--sp-2) var(--sp-3);
-  color: var(--c-ink);
-  --bento-surface: var(--surface-emblem);
-}
-
-.workbench-steps .app-icon { color: var(--c-primary); }
-.workbench-steps li:last-child { --bento-surface: var(--surface-night); color: var(--c-white); }
-.workbench-steps small { grid-column: 2 / -1; color: var(--c-ink-2); }
-.workbench-steps li:last-child :is(.app-icon, small) { color: var(--c-night-muted); }
-
-.entry-card {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  min-height: var(--h-control);
-  padding: var(--sp-3);
-  --bento-surface: var(--surface-feature-card);
-  color: var(--c-ink);
-  font-family: var(--font-stack);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  text-align: left;
-  cursor: pointer;
-}
-
-.entry-card:hover {
-  border-color: var(--c-input-line);
-}
-
-.entry-card.active {
-  border-color: var(--c-primary);
-  background: var(--c-selected);
-  color: var(--c-primary);
-}
-
-.entry-card:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.entry-title {
-  font-weight: 700;
-}
-
-.entry-icon {
-  color: var(--c-primary);
-}
-
-.entry-desc {
-  grid-column: 2;
+  font-size: 13px;
   color: var(--c-ink-2);
 }
-
-.form-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  padding: var(--sp-6);
-  --bento-surface: var(--surface-feature-card);
-}
-
-.form-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-1) var(--sp-3);
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--c-line);
-}
-
-.required-note {
-  color: var(--c-ink-2);
-}
-
-.card-title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
-}
-
-.method-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-}
-
-.example-button {
+.workbench-steps li, .workbench-actions, .form-heading {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
+}
+.workbench-steps .app-icon { color: var(--c-primary); }
+.workbench-steps .step-arrow { margin-inline-start: 3px; color: var(--glacier-muted); }
+.workbench-steps li:last-child { color: var(--bench-accent); font-weight: 650; }
+.workbench-actions { gap: 9px; }
+.workbench .action-button, .workbench :deep(.action-button) { border-radius: 10px; }
+.workbench .use-sample { background: var(--c-selected); color: var(--bench-accent); border-color: var(--glacier-light); }
+.workbench .use-sample:hover { background: var(--glacier-light); }
+.workbench-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 23vw, 320px);
+  align-items: start;
+  gap: 16px;
+}
+.workbench-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.entry-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 5px; }
+.entry-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 7px;
-  min-height: var(--h-control);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--c-line);
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
   border-radius: var(--r-control);
+  color: var(--c-ink-2);
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.entry-card:hover { background: var(--c-bg); }
+.entry-card.active { background: var(--c-selected); border-color: var(--glacier-primary); color: var(--bench-accent); }
+.entry-icon { font-size: 17px; }
+.workbench button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.form-card { display: flex; flex-direction: column; gap: 15px; padding: clamp(16px, 1.6vw, 24px); }
+.form-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.form-heading { gap: 12px; margin-inline-end: auto; }
+.card-title { margin: 0; font-size: var(--fs-section); line-height: var(--lh-section); }
+.required-note, .desc { color: var(--c-ink-2); font-size: 13px; }
+.desc { margin: 0; }
+.form-head :deep(.report-autofill) { min-width: 0; }
+.form-head :deep(.report-autofill:has(.autofill-panel, .autofill-feedback)) { flex-basis: 100%; }
+.form-head :deep(.action-button), .example-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding-inline: 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 9px;
   background: var(--c-card);
   color: var(--c-primary);
   font: inherit;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 650;
   cursor: pointer;
 }
-
 .example-button:hover { background: var(--c-selected); }
-.example-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .example-button:disabled { opacity: .65; cursor: default; }
-
-.example-note {
-  margin: 0 0 var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-control);
-  background: var(--c-selected);
-  color: var(--c-ink);
-}
-
-.guide {
-  position: sticky;
-  top: calc(var(--topbar-h) + 24px);
-  overflow: hidden;
-}
-
+.example-note { margin: 0; padding: 8px 13px; border-radius: 9px; background: var(--c-selected); color: var(--c-ink); }
+.form-card :deep(.field-help) { color: var(--c-ink-2); font-size: 13px; line-height: 1.55; }
+.form-card :deep(.control) { background: #fbfdff; }
+.form-card :deep(.control:focus-visible) { background: var(--c-card); }
+.form-card :deep(.btn-primary) { background: var(--c-rail); color: var(--c-white); }
+.form-card :deep(.btn-primary:disabled) { background: var(--c-disabled); color: var(--c-ink-2); }
+.guide { position: sticky; top: calc(var(--topbar-h) + 18px); min-width: 0; }
 .guide-status {
   padding: 18px;
-  background: var(--surface-emblem);
+  border-radius: var(--r-card) var(--r-card) 0 0;
+  background: linear-gradient(115deg, #163e5c, #20597b);
+  color: var(--c-white);
+}
+.guide-header { display: flex; align-items: center; gap: 8px; }
+.guide-header > .app-icon { color: var(--glacier-light); font-size: 21px; }
+.guide-status h2 { margin: 0; font-size: 17px; }
+.guide-status p { margin: 0; font-size: 13px; color: var(--c-night-muted); overflow-wrap: anywhere; }
+.guide-count { margin-inline-start: auto; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.guide-status progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  background: #ffffff37;
+  color: var(--glacier-light);
+  accent-color: var(--glacier-light);
+  margin: 14px 0 10px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.guide-status progress::-webkit-progress-bar { background: transparent; }
+.guide-status progress::-webkit-progress-value { background: var(--glacier-light); border-radius: 6px; }
+.guide-status progress::-moz-progress-bar { background: var(--glacier-light); border-radius: 6px; }
+.guide-checks { margin: 0; padding: 9px 10px; list-style: none; }
+.guide-checks button {
+  display: grid;
+  grid-template-columns: 18px auto minmax(0, 1fr) 13px;
+  align-items: center;
+  width: 100%;
+  min-height: 41px;
+  gap: 7px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--c-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-
-.guide-status .app-icon { font-size: 24px; color: var(--c-primary); }
-.guide-status h2 { margin: 8px 0 4px; font-size: var(--fs-section); }
-.guide-status p { margin: 0; color: var(--c-ink-2); }
-.guide-body { padding: 16px; }
-.guide-progress { display: flex; justify-content: space-between; gap: 8px; }
-.guide-body progress { width: 100%; height: 9px; accent-color: var(--c-primary); }
-.guide-body dl { margin: 12px 0; }
-.guide-body dl div {
+.guide-checks button:hover { background: var(--c-selected); }
+.guide-checks button > .app-icon { color: var(--glacier-muted); }
+.check-summary { text-align: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--c-ink-2); }
+.check-mark { display: grid; place-items: center; border-radius: 50%; width: 16px; height: 16px; border: 1px solid var(--c-input-line); }
+[data-filled="true"] .check-mark { color: var(--c-primary); border-color: transparent; background: var(--c-selected); }
+.check-mark .app-icon { stroke-width: 2.4; }
+[data-ai="true"] .check-mark, [data-ai="true"] .check-summary { color: var(--c-yellow); }
+.guide-body { display: grid; gap: 11px; padding: 15px 17px 17px; border-top: 1px solid var(--c-line); }
+.guide-body p { margin: 0; color: var(--c-ink-2); font-size: 13px; line-height: 1.6; }
+.generate-shortcut {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--c-line);
+  border-radius: 10px;
+  min-height: var(--h-control);
+  border: 0;
+  background: var(--c-rail);
+  color: var(--c-white);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
 }
-.guide-body dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.guide-body dt { flex: none; }
-.guide-body p { margin: 0; color: var(--c-ink-2); }
-
+.generate-shortcut:disabled { background: var(--c-disabled); color: var(--c-ink-2); cursor: not-allowed; }
+.generate-shortcut:not(:disabled):hover { background: var(--c-primary-hover); }
 @media (max-width: 1023px) {
   .workbench-layout { grid-template-columns: minmax(0, 1fr); }
   .guide { position: static; }
+  .generate-shortcut { display: none; }
+}
+@media (max-height: 690px) {
+  .guide { position: static; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-status progress::-webkit-progress-value { transition: width 220ms var(--ease-arrive); }
+  .entry-card, .guide-checks button { transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast); }
 }
 
 .ai-banner {
@@ -713,38 +713,25 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
 }
 
 @media (max-width: 767px) {
-  .workbench {
-    gap: var(--sp-4);
-  }
-
-  .workbench-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .workbench-steps li {
-    padding-inline: var(--sp-2);
-  }
-
-  .workbench-steps .step-arrow { display: none; }
-
-  .entry-cards {
-    gap: var(--sp-2);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .entry-card {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    padding-inline: var(--sp-1);
-    text-align: center;
-  }
-
-  .entry-desc {
-    display: none;
-  }
-
-  .form-card {
-    padding: var(--sp-4);
-  }
+  .workbench, .workbench-layout, .workbench-main { gap: 12px; }
+  .workbench .workspace-header { padding: 15px; gap: 10px; }
+  .workbench .workspace-header :deep(.workspace-emblem) { display: none; }
+  .workbench .workspace-header :deep(.workspace-heading h1) { font-size: 21px; line-height: 1.4; }
+  .workbench-steps { gap: 3px 4px; font-size: 12px; }
+  .workbench-steps li { gap: 0; }
+  .workbench-steps .app-icon:not(.step-arrow) { display: none; }
+  .workbench-steps .step-arrow { margin-inline-start: 2px; }
+  .workbench-actions { width: 100%; }
+  .workbench-actions > * { flex: 1; font-size: 13px; }
+  .entry-cards { gap: 2px; }
+  .entry-card { flex-direction: column; font-size: 12px; gap: 4px; min-height: 58px; padding: 6px 1px; }
+  .form-card { padding: 14px; gap: 12px; }
+  .form-head :deep(.action-button), .example-button { min-height: 44px; }
+  .guide-checks button { min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .workbench-steps { font-size: 11px; }
+  .entry-card { font-size: 11px; }
+  .entry-icon { font-size: 15px; }
 }
 </style>

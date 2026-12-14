@@ -17,7 +17,7 @@ export interface UsageTotals {
 export interface TaskUsage {
   demo: boolean
   totals: UsageTotals
-  breakdown: (UsageTotals & { section: TaskSection | null })[]
+  breakdown: (UsageTotals & { section: TaskSection | 'opportunity_score' | null })[]
 }
 
 export function getTaskUsage(id: string, signal: AbortSignal): Promise<TaskUsage> {

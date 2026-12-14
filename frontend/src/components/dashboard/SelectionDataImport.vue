@@ -1,6 +1,6 @@
 <template>
   <details class="selection-panel">
-    <summary>导入市场观测数据</summary>
+    <summary>导入市场观测数据 <small v-if="loading" role="status">正在读取导入记录…</small><small v-else-if="datasets.length">{{ stale ? '上次读取' : '已保存' }} {{ datasets.length }} 份数据集</small></summary>
     <form class="dataset-form" @submit.prevent="publish">
       <p class="muted">上传自行核对的数据。表格需包含商品名称、日期和 0–100 指数或其他观测列。每次导入一份同来源数据。</p>
       <div class="dataset-fields">
@@ -27,7 +27,7 @@
       <ul>
         <li v-for="batch in datasets" :key="batch.id">
           <div><strong>{{ batch.source }}</strong><small>{{ batch.market }} / {{ batch.platform }} · {{ batch.count }} 条 · {{ batch.from }} 至 {{ batch.to }}</small></div>
-          <button class="action-button" type="button" :disabled="saving" @click="discard(batch.id)">
+          <button class="action-button" type="button" :disabled="saving || stale || loading" @click="discard(batch.id)">
             {{ removing === batch.id ? '确认移除' : '移除' }}
           </button>
         </li>
@@ -43,8 +43,9 @@ import { removeDataset, saveDataset, type DatasetInfo, type SelectionObservation
 import { fileRows, productFileFields } from '@/data/fileFields'
 import FileDrop from '@/components/common/FileDrop.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
+import { selectionMessage } from './selectionFeedback'
 
-const props = defineProps<{ market: string; platform: string; datasets: DatasetInfo[] }>()
+const props = defineProps<{ market: string; platform: string; datasets: DatasetInfo[]; loading?: boolean; stale?: boolean }>()
 const emit = defineEmits<{ change: [] }>()
 const metricOptions = [
   { value: 'search_interest', label: '搜索热度指数' },
@@ -119,7 +120,7 @@ async function publish() {
   } catch (cause) {
     if (controller.signal.aborted) return
     error.value = true
-    notice.value = cause instanceof Error ? cause.message : '数据保存失败。'
+    notice.value = selectionMessage(cause, '数据保存失败。')
   } finally {
     saving.value = false
     request = undefined
@@ -136,7 +137,7 @@ async function discard(id: string) {
     emit('change')
   } catch (cause) {
     error.value = true
-    notice.value = cause instanceof Error ? cause.message : '移除失败。'
+    notice.value = selectionMessage(cause, '移除失败。')
   } finally {
     removing.value = ''
     saving.value = false
@@ -151,6 +152,7 @@ async function discard(id: string) {
 .dataset-field { gap: 4px; font-weight: 650; }
 .dataset-field :deep(.field-control) { min-width: 0; }
 summary { cursor: pointer; font-weight: 650; }
+summary small { margin-inline-start: 8px; color: var(--c-ink-2); font-weight: 400; }
 .dataset-list ul { list-style: none; padding: 0; margin: 0; }
 .dataset-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--c-line); overflow-wrap: anywhere; }
 .dataset-list small { display: block; color: var(--c-ink-2); }

@@ -133,6 +133,54 @@ def _pending_from_rows(rows: list) -> int:
     )
 
 
+def _require_current_export(repo, task_id: str, task: dict) -> None:
+    """显式选中当前版本与默认导出都要检查现时状态，包括快照创建后重开的风险。"""
+    serial = int(task.get("workflow_version", 1)) == 2
+    if serial:
+        state = (task.get("compliance_review") or {}).get("state")
+        if state == "stale":
+            raise ApiError("COMPLIANCE_REVIEW_STALE", "前三步内容已更新，请重新核验后导出",
+                           422, {"state": "stale"})
+        if state != "current":
+            raise ApiError("COMPLIANCE_REVIEW_PENDING", "等待合规检测完成对前三步的核验",
+                           422, {"state": "pending"})
+    pending = repo.pending_compliance_count(task_id)
+    if pending > 0:
+        raise ApiError("COMPLIANCE_PENDING", f"还有 {pending} 项红黄风险待处理", 422, {"pending": pending})
+    if serial and task.get("status") != "done":
+        raise ApiError("COMPLIANCE_REVIEW_PENDING", "等待工作流完成核验后导出", 422, {"state": "pending"})
+
+
+def _snapshot_audit(snapshot: dict, result: dict) -> tuple[dict | None, bool]:
+    """同一份正文和三项 checks 可能产生不同的独立发现，不能用最新一轮替代当时审查。"""
+    versions = {key: snapshot["section_versions"][key] for key in SOURCES}
+    signature = fingerprint(snapshot.get("checks"))
+    matches = [
+        record for record in (result.get("agent_audits") or [])
+        if record.get("task_id") == snapshot["task_id"] and record.get("source_versions") == versions
+        and record.get("rules_version") == snapshot["rules_version"] and record.get("checks_hash") == signature
+    ]
+    if "audit_id" in snapshot:
+        # 已绑定的快照缺失审查记录时不得降级使用旧逻辑。
+        matches = [a for a in matches if snapshot["audit_id"] and a.get("audit_id") == snapshot["audit_id"]]
+    else:
+        # 旧版没有审查历史时沿用原来的 checks + 规则门槛；不可借用快照之后的审查。
+        matches = [a for a in matches if a.get("reviewed_at", 0) <= snapshot["created_at"]]
+        if not matches:
+            return None, True
+        runs = [r for r in (result.get("agent_runs") or []) if r.get("section") == "compliance"
+                and r.get("input_versions") == versions and r.get("state") == "completed"]
+        if runs:
+            matches = [a for a in matches if any(
+                r.get("output_version") == snapshot["section_versions"]["compliance"]
+                and (r.get("started_at") or 0) <= a.get("reviewed_at", 0) <= (r.get("finished_at") or 0)
+                for r in runs
+            )]
+    if len(matches) != 1 or not isinstance(matches[0].get("observations"), list):
+        return None, False
+    return matches[0], True
+
+
 def _release_review(repo, task_id: str, task: dict, versions: dict | None = None):
     effective = {section: (versions or {}).get(section) or repo.get_current_version(task_id, section)
                  for section in snapshot_sections_for(2)}
@@ -146,12 +194,12 @@ def _release_review(repo, task_id: str, task: dict, versions: dict | None = None
     rows = (snapshot or {}).get("rows") or []
     if snapshot and snapshot["rules_version"] != repo.get_rules_version() and not demo:
         snapshot = None
+    audit = None
+    if snapshot and not demo:
+        audit, matched = _snapshot_audit(snapshot, task.get("result") or {})
+        if not matched:
+            snapshot = None  # 复用缺失核验证据的 NEEDS_REVIEW 状态与导出门禁。
     checks = (snapshot or {}).get("checks")
-    history = (task.get("result") or {}).get("agent_audits") or []
-    audit = next((record for record in reversed(history)
-                  if snapshot and record["source_versions"] == {key: effective[key] for key in SOURCES}
-                  and record["rules_version"] == snapshot["rules_version"]
-                  and record["checks_hash"] == fingerprint(checks)), None)
     gate = evaluate_review(checks, rows, bodies, effective, demo=demo, info=task.get("info") or {},
                            observations=audit["observations"] if audit else None)
     if audit:
@@ -159,7 +207,8 @@ def _release_review(repo, task_id: str, task: dict, versions: dict | None = None
     gate["rules_version"] = snapshot["rules_version"] if snapshot else None
     sources = (task.get("result") or {}).get("review_sources") or {}
     gate["evidence"] = list(sources.get("items") or []) if (
-        snapshot is not None and sources.get("rules_version") == gate["rules_version"]
+        snapshot is not None and sources.get("audit_id") == snapshot.get("audit_id")
+        and sources.get("rules_version") == gate["rules_version"]
         and sources.get("versions") == gate["versions"]
     ) else []
     return gate, bodies, rows, checks
@@ -566,10 +615,11 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
 
         # M28：按任务版本的快照段集组装 effective（v2 四新段 / v1 旧四段），
         # 与写入端（流水线初次快照 / recheck 快照）共用 snapshot_sections_for 保持两端一致
-        effective = {
-            sec: int(versions_req.get(sec) or repo.get_current_version(task_id, sec))
-            for sec in snapshot_sections_for(workflow_version)
-        }
+        current = {sec: repo.get_current_version(task_id, sec) for sec in snapshot_sections_for(workflow_version)}
+        effective = {sec: versions_req.get(sec, version) for sec, version in current.items()}
+        is_current = workflow_version == 2 and effective == current
+        if is_current:
+            _require_current_export(repo, task_id, task)
         snap = repo.get_compliance_snapshot(task_id, effective)
         if snap is None:
             raise ApiError(
@@ -590,42 +640,16 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
         result = dict(task.get("result") or {})
         result.update(historic)
         if workflow_version == 2:
-            gate, bodies, rows, checks = _release_review(repo, task_id, task, versions=effective)
+            gate, bodies, rows, checks = _release_review(
+                repo, task_id, task, versions=None if is_current else effective,
+            )
             _require_release(gate)
             result.update(bodies)
-            result["compliance"] = rows
+            result["compliance"] = (task.get("result") or {}).get("compliance", []) if is_current else rows
     else:
-        # M27：v2 当前版导出先校验 compliance_review 状态（先于红黄待处理门槛）；
-        # pending/stale 拦截、current 放行；v1 任务 review 为 None，不加新门槛。
-        if int(task.get("workflow_version", 1)) == 2:
-            review_state = (task.get("compliance_review") or {}).get("state")
-            if review_state == "pending":
-                raise ApiError(
-                    "COMPLIANCE_REVIEW_PENDING",
-                    "等待合规检测完成对前三步的核验",
-                    422,
-                    {"state": "pending"},
-                )
-            if review_state == "stale":
-                raise ApiError(
-                    "COMPLIANCE_REVIEW_STALE",
-                    "前三步内容已更新，请重新核验后导出",
-                    422,
-                    {"state": "stale"},
-                )
-        pending = repo.pending_compliance_count(task_id)
-        if pending > 0:
-            raise ApiError(
-                "COMPLIANCE_PENDING",
-                f"还有 {pending} 项红黄风险待处理",
-                422,
-                {"pending": pending},
-            )
-
+        _require_current_export(repo, task_id, task)
         result = dict(task.get("result") or {})
         if workflow_version == 2:
-            if task.get("status") != "done":
-                raise ApiError("COMPLIANCE_REVIEW_PENDING", "等待工作流完成核验后导出", 422, {"state": "pending"})
             saved = _task_detail(repo, task_id, task)["sections"]
             if any(value and value != saved.get(key) for key, value in (req.contents or {}).items()):
                 raise ApiError("COMPLIANCE_CONTENT_NOT_REVIEWED", "请先保存并重新核验修改后的正文", 422)

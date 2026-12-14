@@ -5,7 +5,7 @@
         <span class="heading-icon"><AppIcon name="compare" /></span>
         <div>
           <h1>竞品分析</h1>
-          <p>对比自家商品与海外竞品，发现价格差异、产品优势和市场机会。</p>
+          <p>将自家商品与最多 4 件竞品并排核对，比较标价、规格和主要卖点。</p>
         </div>
       </div>
       <div class="heading-actions">
@@ -88,7 +88,7 @@
         <header class="section-label">
           <div>
             <h2 id="compare-input-title">商品资料</h2>
-            <p>填写商品名称即可对比。同币种报价可计算差价，图片、品牌和备注供本地核对。</p>
+            <p>填写商品名称即可对比。差价按同币种标价计算，请核对规格、包装件数和税运口径。</p>
           </div>
         </header>
         <ul class="readiness" aria-label="商品资料状态">
@@ -122,6 +122,28 @@
       </section>
     </form>
 
+    <footer ref="actionBar" class="compare-actions" aria-label="竞品分析操作">
+      <div class="action-status">
+        <span class="action-status-icon"><AppIcon name="compare" /></span>
+        <div>
+          <strong>已录入 {{ filledCount }} 件商品</strong>
+          <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+          <p v-else-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
+          <p v-else-if="saveNotice" role="status">{{ saveNotice }}</p>
+          <p v-else>{{ ready ? '资料已就绪，可以开始对比' : '填写自家商品和至少一件竞品的名称' }}</p>
+        </div>
+      </div>
+      <div class="action-buttons">
+        <button type="button" class="action-button" :disabled="!scope || !products.some(hasProductDetails)" @click="saveDraft">
+          <AppIcon name="draft" /> 保存草稿
+        </button>
+        <button form="compare-form" type="submit" class="action-button start-analysis"
+          :disabled="importing || analysisPending">
+          <AppIcon name="spark" /> {{ analysisPending ? '正在分析…' : '开始 AI 竞品分析' }}
+        </button>
+      </div>
+    </footer>
+
 
     <section
       v-if="result"
@@ -137,6 +159,18 @@
           {{ result.kind === 'example' ? '示例数据' : result.hasDemoSource ? '含演示资料' : result.kind === 'history' ? '历史记录' : '本次资料' }}
         </span>
       </header>
+
+      <aside v-if="quoteSummary" class="quote-context" aria-label="标价对比依据">
+        <div>
+          <h3>同币种标价对比</h3>
+          <p>未自动换汇，也未按容量、包装件数或税运差异折算。请先核对原始规格，再判断价格优势。</p>
+        </div>
+        <dl>
+          <div><dt>可计算差价</dt><dd>{{ quoteSummary.matched }} 件</dd></div>
+          <div><dt>币种不同</dt><dd>{{ quoteSummary.mixed }} 件</dd></div>
+          <div><dt>缺少报价</dt><dd>{{ quoteSummary.missing }} 件</dd></div>
+        </dl>
+      </aside>
 
       <CompetitorAnalysis
         :key="result.id"
@@ -205,28 +239,6 @@
         </article>
       </div>
     </section>
-    <footer ref="actionBar" class="compare-actions" aria-label="竞品分析操作">
-      <div class="action-status">
-        <span class="action-status-icon"><AppIcon name="compare" /></span>
-        <div>
-          <strong>已录入 {{ filledCount }} 件商品</strong>
-          <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-          <p v-else-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
-          <p v-else-if="saveNotice" role="status">{{ saveNotice }}</p>
-          <p v-else>{{ ready ? '资料已就绪，可以开始对比' : '填写自家商品和至少一件竞品的名称' }}</p>
-        </div>
-      </div>
-      <div class="action-buttons">
-        <button type="button" class="action-button" :disabled="!scope || !products.some(hasProductDetails)" @click="saveDraft">
-          <AppIcon name="draft" /> 保存草稿
-        </button>
-        <button form="compare-form" type="submit" class="action-button start-analysis"
-          :disabled="importing || analysisPending">
-          <AppIcon name="spark" /> {{ analysisPending ? '正在分析…' : '开始 AI 竞品分析' }}
-        </button>
-      </div>
-    </footer>
-
     <dialog ref="historyDialog" class="history-dialog" aria-labelledby="history-title" @click.self="historyDialog?.close()">
       <div class="history-body">
         <header class="section-label">
@@ -350,6 +362,18 @@ const ready = computed(() => eligibleProducts.value.length >= 2 && !Object.keys(
 const submitted = ref(false)
 const fieldErrors = computed<Record<number, ProductErrors>>(() => submitted.value ? errors.value : {})
 const result = ref<ComparisonResult | null>(null)
+// 数字与下方对比表使用同一份快照，不能拿表单中刚编辑的报价重算旧报告。
+const quoteSummary = computed(() => {
+  if (!result.value) return null
+  const { own_product, competitors } = result.value.comparison
+  const summary = { matched: 0, mixed: 0, missing: 0 }
+  for (const { quote } of competitors) {
+    if (!own_product.quote || !quote) summary.missing++
+    else if (own_product.quote.currency !== quote.currency) summary.mixed++
+    else summary.matched++
+  }
+  return summary
+})
 const form = ref<HTMLFormElement>()
 const intakeSection = ref<HTMLElement>()
 const ownSection = ref<HTMLElement>()
@@ -432,6 +456,7 @@ function applyLinkImport(patch: ImportPatch, demo: boolean): void {
 async function importComparisonFile(file: File, signal: AbortSignal): Promise<string | void> {
   const source = await extractFile(file, signal)
   if (signal.aborted || importing.value) return
+  if (source.truncated) throw new Error('附件未完整解析，请拆分后重新导入。当前商品资料已保留。')
   const rows = fileRows(source, {
     name: productFileFields.product, specs: productFileFields.params, sellingPoints: productFileFields.selling_points,
     price: ['价格', '报价', '单价'], currency: ['货币', '币种'], source: ['链接', '商品链接', '来源链接', 'url'],
@@ -453,6 +478,9 @@ async function importComparisonFile(file: File, signal: AbortSignal): Promise<st
     const currency = COMPETITOR_CURRENCIES.find((value) => value === row.currency?.toUpperCase())
     if (!item.price && row.price) {
       if (!currency) throw new Error(`第 ${index + 1} 条记录的报价需要受支持的币种，例如 USD。`)
+      if (row.price.length > 14 || priceInMinorUnits(row.price, currency) === null) {
+        throw new Error('第 ' + (index + 1) + ' 条记录的报价格式不正确，请核对金额和币种。')
+      }
       item.currency = currency
       item.price = row.price
     }
@@ -463,7 +491,7 @@ async function importComparisonFile(file: File, signal: AbortSignal): Promise<st
   for (const item of next.slice(1, rows.length)) expandedRivals.value.add(item.id)
   clearResult()
   const incomplete = next.slice(0, rows.length).filter((item) => completeness(item) < 100).length
-  return `导入成功 · ${rows.length} 件商品${incomplete ? `，${incomplete} 件资料待补充` : ''}。${source.truncated ? '附件仅解析了前一部分，请检查记录是否齐全。' : ''}`
+  return `导入成功 · ${rows.length} 件商品${incomplete ? `，${incomplete} 件资料待补充` : ''}。`
 }
 
 function applyImport(info: TaskInfo, task: Task | null, linkSource = false): ReportFillResult {
@@ -726,6 +754,29 @@ function openSavedAnalysis(entry: ComparisonHistory): void {
 }
 .compare-heading, .section-label, .rivals-head { justify-content: space-between; flex-wrap: wrap; }
 .heading-actions { gap: 8px; flex-wrap: wrap; }
+.compare-heading {
+  padding: clamp(15px,1.8vw,24px); background: linear-gradient(112deg,#fff,#e9f6fd);
+  border: 1px solid var(--compare-border); border-radius: var(--r-card); box-shadow: var(--glacier-panel-shadow);
+}
+.quote-context {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 15px; padding: 16px 18px; min-width: 0;
+  background: linear-gradient(105deg,#f1faff,#fff); border-radius: var(--r-card); border: 1px solid var(--compare-border);
+}
+.quote-context > div { flex: 1 1 290px; min-width: 0; }
+.quote-context :is(h3,p,dl,dd) { margin: 0; }
+.quote-context p { color: var(--c-ink-2); font-size: 13px; margin-top: 4px; }
+.quote-context dl { flex: 1 1 335px; display: grid; gap: 5px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.quote-context dl div { padding-inline-start: 12px; border-inline-start: 1px solid #bad8e8; }
+.quote-context dt { color: var(--c-ink-2); font-size: 13px; }
+.quote-context dd { font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
+@media (max-width: 500px) {
+  .heading-group { align-items: start; }
+  .heading-actions { width: 100%; }
+  .heading-actions .action-button { flex: 1 1 auto; padding-inline: 7px; }
+  .quote-context { padding: 12px; }
+  .quote-context dl div { padding-inline-start: 6px; }
+  .quote-context dt { font-size: 12px; }
+}
 .heading-icon {
   width: 46px; height: 46px; flex: none; display: grid; place-items: center;
   background: var(--compare-light); color: #22698c; border: 1px solid var(--compare-border); border-radius: 13px;
@@ -734,6 +785,7 @@ function openSavedAnalysis(entry: ComparisonHistory): void {
 .compare-heading h1 { margin: 0; color: var(--compare-ink); font-size: clamp(23px, 2.3vw, 30px); line-height: 1.2; }
 .compare-heading p, .section-label p { margin: 5px 0 0; color: var(--c-ink-2); overflow-wrap: anywhere; }
 .section-label h2 { margin: 0; font-size: clamp(16px, 1.5vw, 19px); scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.results .section-label h2 { scroll-margin-top: 14px; }
 .workflow { padding: 7px 12px; border-radius: var(--r-card); background: #fff; border: 1px solid var(--compare-border); }
 .workflow ol { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .workflow li { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
@@ -748,7 +800,7 @@ function openSavedAnalysis(entry: ComparisonHistory): void {
   display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px;
   color: #245773; background: var(--compare-page); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums;
 }
-.workflow button[aria-current='step'] .step-number { background: var(--compare-primary); color: var(--compare-ink); }
+.workflow button[aria-current='step'] .step-number { background: #155f89; color: #fff; }
 .step-label { font-size: 13px; font-weight: 650; line-height: 1.3; }
 #compare-form, .workspace-section { display: grid; min-width: 0; gap: 14px; }
 #compare-form { gap: clamp(14px, 2vw, 24px); }

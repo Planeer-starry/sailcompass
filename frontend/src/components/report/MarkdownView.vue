@@ -1,7 +1,9 @@
 <template>
-  <section class="markdown-view" :class="{ 'markdown-view--compact': compact }">
+  <section class="markdown-view" :class="{ 'markdown-view--compact': compact, 'report-document': reportDocument }">
     <nav v-if="toc.length" class="md-toc" aria-label="内容目录">
-      <p class="md-toc-title">目录</p>
+      <component :is="reportDocument ? 'details' : 'div'" :key="reportDocument ? content : ''">
+        <summary v-if="reportDocument" class="toc-disclosure">本段目录 · {{ toc.length }} 个标题</summary>
+        <p v-else class="md-toc-title">目录</p>
       <ul class="md-toc-list">
         <li v-for="item in toc" :key="item.id" class="md-toc-item" :class="`md-toc-item--h${item.level}`">
           <a class="md-toc-link" :href="`#${item.id}`" @click.prevent="scrollTo(item.id)">
@@ -9,6 +11,7 @@
           </a>
         </li>
       </ul>
+      </component>
     </nav>
     <!-- html 已由 DOMPurify 清洗，锚点 id 由下方脚本注入，故此处可直接渲染。 -->
     <article ref="bodyRef" class="md-body" v-html="html"></article>
@@ -28,7 +31,7 @@ interface TocItem {
 
 type RenderedMarkdown = { html: string; toc: TocItem[] }
 
-const props = defineProps<{ content: string; compact?: boolean; cacheSize?: number }>()
+const props = defineProps<{ content: string; compact?: boolean; cacheSize?: number; reportDocument?: boolean }>()
 const bodyRef = ref<HTMLElement | null>(null)
 const recentDocuments = new Map<string, RenderedMarkdown>()
 
@@ -238,5 +241,44 @@ function scrollTo(id: string): void {
   overflow-x: auto;
   border-radius: var(--r-control);
   background: var(--c-bg);
+}
+.report-document { min-width: 0; gap: 10px; }
+.report-document .md-toc {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.toc-disclosure { width: fit-content; border-radius: 5px; padding-block: 5px; cursor: pointer; font-size: 13px; color: var(--c-primary); }
+.toc-disclosure:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.report-document .md-toc-list { padding: 10px 13px; border-radius: 9px; background: var(--c-selected); }
+.report-document .md-body { padding: 0; border: 0; border-radius: 0; font-size: 15px; line-height: 1.85; }
+.report-document .md-body :deep(h2) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  line-height: 1.5;
+  margin-bottom: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--c-line);
+}
+.report-document .md-body :deep(h2::before) {
+  content: '';
+  width: 4px;
+  height: 16px;
+  border-radius: 3px;
+  flex: none;
+  background: var(--glacier-deep);
+}
+.report-document .md-body :deep(h2:first-child) { border-top: 0; padding-top: 0; }
+.report-document .md-body :deep(h3) { font-size: 15px; color: var(--c-primary); }
+.report-document .md-body :deep(li::marker) { color: var(--glacier-deep); }
+.md-body :deep(img) { max-width: 100%; height: auto; }
+.md-body :deep(pre) { max-width: 100%; white-space: pre-wrap; }
+.report-document .md-body :deep(table) { display: block; overflow-x: auto; width: 100%; }
+.report-document .md-body :deep(th) { background: var(--c-selected); }
+@media (max-width: 767px) {
+  .report-document .md-body { font-size: 14px; line-height: 1.75; }
+  .report-document .md-body :deep(h2) { font-size: 17px; }
 }
 </style>

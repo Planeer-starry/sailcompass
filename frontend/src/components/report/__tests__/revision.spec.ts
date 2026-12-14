@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
@@ -31,6 +31,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }))
 
+import { ApiError } from '@/api/client'
 import { getTask } from '@/api/endpoints/tasks'
 import type { Task, TaskInfo, TaskSections } from '@/api/endpoints/tasks'
 import {
@@ -150,6 +151,49 @@ afterEach(() => {
 })
 
 describe('Report 改写流程', () => {
+  const previous = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close }
+  beforeAll(() => { Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) { this.open = true },
+    close(this: HTMLDialogElement) { this.open = false },
+  }) })
+  afterAll(() => { Object.assign(HTMLDialogElement.prototype, previous) })
+
+  it('正文保存携带打开时的原稿，写入冲突时保留草稿并禁止覆盖，放弃前需要再次确认', async () => {
+    routeState.section = 'listing'
+    serverTask = makeTask({ workflow_version: 2, sections: { ...DONE_SECTIONS, product: '保温杯' } })
+    mockedPatch.mockRejectedValueOnce(new ApiError('REVISION_VERSION_CONFLICT', '版本冲突', {}, 409))
+    const wrapper = mountReport()
+    await flushPromises()
+    await wrapper.get('.document-tools button').trigger('click')
+    await flushPromises()
+
+    const form = wrapper.get('.section-editor form')
+    const input = form.get<HTMLTextAreaElement>('textarea')
+    const submit = form.get<HTMLButtonElement>('button[type=submit]')
+    expect(input.element.value).toBe(serverTask.sections.listing)
+    expect(submit.element.disabled).toBe(true)
+    await input.setValue('750 mL 保温杯')
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(mockedPatch).toHaveBeenCalledWith('task-1', 'listing', {
+      content: '750 mL 保温杯', original: DONE_SECTIONS.listing,
+    })
+    expect(form.get('[role=alert]').text()).toContain('请先复制草稿')
+    expect(input.element.value).toBe('750 mL 保温杯')
+    expect(submit.element.disabled).toBe(true)
+    await input.setValue('750 mL 保温杯，保留草稿')
+    await form.trigger('submit')
+    expect(mockedPatch).toHaveBeenCalledTimes(1)
+    await wrapper.get('.section-editor').trigger('cancel')
+    expect(form.get('.discard').text()).toContain('放弃修改')
+    await form.get('.discard button').trigger('click')
+    expect(input.element.value).toBe('750 mL 保温杯，保留草稿')
+    await wrapper.get('.section-editor').trigger('cancel')
+    await form.get('.discard-confirm').trigger('click')
+    expect(wrapper.find('.section-editor').exists()).toBe(false)
+  }, 30_000)
+
   it('在追问面板内改写本段并保留追问草稿', async () => {
     mockedPatch.mockImplementation(async (_id, section, body) => {
       const content = `## 市场机会\n\n${body.instruction ?? ''}改写后的内容`

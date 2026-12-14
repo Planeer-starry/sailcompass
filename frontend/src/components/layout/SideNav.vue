@@ -18,7 +18,7 @@
       <li v-for="link in primaryLinks" :key="link.to" :class="{ 'portal-divider': link === aiWorkspaceLink }">
         <RouterLink
           class="nav-link nav-underlined"
-          :data-rail-active="activePage === link.to ? '' : undefined"
+          :data-rail-active="activePage === link.to ? '' : undefined" :aria-current="activePage === link.to ? 'page' : undefined"
           :to="link.to"
         >
           <AppIcon :name="link.icon" />
@@ -26,7 +26,7 @@
         </RouterLink>
       </li>
     </ul>
-    <details ref="toolsMenu" class="more-tools" :open="toolLinks.some((link) => link.to === route?.path)" @toggle="measureHighlight">
+    <details ref="toolsMenu" class="more-tools" :open="toolLinks.some((link) => link.to === activePage)" @toggle="measureHighlight">
       <summary class="nav-link nav-underlined" @click="nudgeToolsArrow">
         <AppIcon name="tools" />
         <span class="nav-underline">更多工具</span>
@@ -34,18 +34,18 @@
       </summary>
       <ul class="nav-list">
         <li v-for="link in toolLinks" :key="link.to">
-          <RouterLink class="nav-link nav-underlined" :to="link.to" :data-rail-active="activePage === link.to ? '' : undefined">
+          <RouterLink class="nav-link nav-underlined" :to="link.to" :data-rail-active="activePage === link.to ? '' : undefined" :aria-current="activePage === link.to ? 'page' : undefined">
             <AppIcon :name="link.icon" /><span class="nav-underline">{{ link.label }}</span>
           </RouterLink>
         </li>
       </ul>
     </details>
     <div class="rail-footer">
-      <RouterLink class="plan-link nav-underlined" :to="plansLink.to" :data-rail-active="activePage === plansLink.to ? '' : undefined">
+      <RouterLink class="plan-link nav-underlined" :to="plansLink.to" :data-rail-active="activePage === plansLink.to ? '' : undefined" :aria-current="activePage === plansLink.to ? 'page' : undefined">
         <AppIcon :name="plansLink.icon" /> <span class="nav-underline">{{ plansLink.label }}</span><AppIcon class="plan-arrow" name="chevron" />
       </RouterLink>
       <RouterLink class="nav-link settings-link nav-underlined" :to="settingsLink.to"
-        :data-rail-active="activePage === settingsLink.to ? '' : undefined">
+        :data-rail-active="activePage === settingsLink.to ? '' : undefined" :aria-current="activePage === settingsLink.to ? 'page' : undefined">
         <AppIcon :name="settingsLink.icon" />
         <span class="nav-underline">{{ settingsLink.label }}</span>
       </RouterLink>
@@ -71,6 +71,8 @@ const highlight = ref<{ top: number; left: number; width: number; height: number
 const activePage = computed(() => {
   const path = route?.path
   if (path === '/') return homeLink.to
+  if (path?.startsWith('/projects/')) return reportEntries[0].to
+  if (path?.startsWith('/sales-forecast/')) return '/sales-forecast'
   if (path?.startsWith('/settings/')) return settingsLink.to
   return [...primaryLinks, ...toolLinks, plansLink, settingsLink].find(({ to }) =>
     to === path || isReportDetail(to, path, route?.params.section),
@@ -109,13 +111,25 @@ function nudgeToolsArrow(event: MouseEvent): void {
 
 let resize: ResizeObserver | undefined
 onMounted(() => {
-  measureHighlight()
+  syncActiveLink()
   if (typeof ResizeObserver === 'undefined') return
   resize = new ResizeObserver(measureHighlight)
   if (rail.value) resize.observe(rail.value)
   if (toolsMenu.value) resize.observe(toolsMenu.value)
 })
-watch(activePage, measureHighlight, { flush: 'post' })
+function syncActiveLink() {
+  if (toolsMenu.value && toolLinks.some(link => link.to === activePage.value)) toolsMenu.value.open = true
+  measureHighlight()
+  const nav = rail.value
+  const link = nav?.querySelector<HTMLElement>('[data-rail-active]')
+  if (!nav || !link?.offsetWidth) return
+  // Keep the active link in view without moving the page or a report panel.
+  if (link.offsetTop < nav.scrollTop) nav.scrollTop = link.offsetTop
+  else if (link.offsetTop + link.offsetHeight > nav.scrollTop + nav.clientHeight) {
+    nav.scrollTop = link.offsetTop + link.offsetHeight - nav.clientHeight
+  }
+}
+watch(activePage, syncActiveLink, { flush: 'post' })
 onBeforeUnmount(() => {
   resize?.disconnect()
   arrowMotion?.cancel()
@@ -132,7 +146,7 @@ onBeforeUnmount(() => {
   --c-nav-plan-line: var(--glacier-line);
   --c-nav-divider: var(--glacier-line);
   --c-nav-hover-wash: var(--glacier-page);
-  --c-nav-highlight: var(--glacier-wash);
+  --c-nav-highlight: #def1fc;
 }
 
 @media (min-width: 1024px) {
@@ -224,8 +238,20 @@ onBeforeUnmount(() => {
 .nav-link[data-rail-active] {
   inline-size: 100%;
   background: transparent;
-  color: var(--c-nav-ink);
+  color: #0b5178;
   font-weight: 700;
+}
+.nav-link[data-rail-active]::after {
+  content: '';
+  margin-inline-start: auto;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: #1a789d;
+}
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .nav-link { padding-inline: var(--sp-2); gap: 6px; }
+  .rail-brand { padding-inline: 2px; }
 }
 
 .settings-link[data-rail-active] {

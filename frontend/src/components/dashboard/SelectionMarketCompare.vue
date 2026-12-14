@@ -1,7 +1,7 @@
 <template>
   <section class="selection-panel" aria-labelledby="selection-market-compare">
     <header class="selection-head"><div><h2 id="selection-market-compare">市场与渠道对比</h2>
-      <p class="muted">按同一时间窗查找同名、同类目的商品。请查看每组来源及口径，独立归一化的指数适合观察各自走势。</p></div></header>
+      <p class="muted">按相同观察天数查找同名、同类目及同关键词的商品。收藏快照与当前市场的日期可能不同。</p></div></header>
     <form class="contrast-form" @submit.prevent="compare">
       <label>对比市场 <input v-model.trim="market" class="field-control" list="compare-selection-markets" required maxlength="80" /></label>
       <label>对比渠道 <input v-model.trim="platform" class="field-control" list="compare-selection-platforms" required maxlength="80" /></label>
@@ -11,9 +11,12 @@
     <datalist id="compare-selection-platforms"><option v-for="name in platforms" :key="name" :value="name" /></datalist>
     <p v-if="error" role="alert" class="selection-error">{{ error }}</p>
     <p v-if="checked && !alternate && !error" class="muted" role="status">该市场与渠道暂无对应商品的可比观测。</p>
+    <p v-if="alternate" class="selection-state" role="status">{{ comparisonNote }}</p>
     <div v-if="alternate" class="contrast-charts">
       <div v-for="sample in [item, alternate]" :key="sample.id">
-        <strong>{{ sample.market }} / {{ sample.platform }}</strong>
+        <div class="selection-head"><strong>{{ sample.market }} / {{ sample.platform }}</strong>
+          <span class="selection-stat">{{ seriesLabels[sample.series[0].kind] }}</span></div>
+        <small>{{ sample.series[0].from }} 至 {{ sample.series[0].to }} · {{ sample.series[0].points.length }} 条记录</small>
         <p class="muted">{{ sample.series[0].source }} · {{ sample.series[0].method }}</p>
         <SalesHistoryChart v-if="sample.series[0].points.length" :sales="chart(sample)" :indexed="sample.series[0].kind !== 'observed_sales'"
           :title="seriesLabels[sample.series[0].kind]" :unit="sample.series[0].kind === 'observed_sales' ? '件 / 日' : '指数 · 0–100'" />
@@ -24,11 +27,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { queryOpportunities, type Opportunity, type SelectionQuery } from '@/api/endpoints/selection'
 import { seriesLabels } from '@/data/productSelection'
 import { useCatalogStore } from '@/stores/catalog'
 import SalesHistoryChart from './SalesHistoryChart.vue'
+import { selectionMessage } from './selectionFeedback'
 
 const props = defineProps<{ item: Opportunity; query: SelectionQuery }>()
 const catalog = useCatalogStore()
@@ -43,6 +47,25 @@ const platforms = computed(() => [...new Set([...catalog.platforms.flatMap(({ it
 let request: AbortController | undefined
 onMounted(() => { void catalog.load() })
 onBeforeUnmount(() => request?.abort())
+
+const comparisonNote = computed(() => {
+  const base = props.item.series[0]
+  const other = alternate.value?.series[0]
+  if (!other) return ''
+  if (base.kind !== other.kind) return '两边的指标类型不同，只能分别查看，不能直接比较数值。'
+  if (base.from !== other.from || base.to !== other.to) return '两边的实际观测日期不同，请先核对时间范围。'
+  return base.kind === 'observed_sales'
+    ? '销量只代表所列 SKU 的每日成交，不代表该站点的整体需求。'
+    : '指数可能按各自市场归一化。请对照走势，不要将指数差异换算为销量差异。'
+})
+
+watch([market, platform], () => {
+  request?.abort()
+  loading.value = false
+  checked.value = false
+  alternate.value = undefined
+  error.value = ''
+})
 
 function chart(sample: Opportunity) { return sample.series[0].points.map(({ day, value }) => ({ day, units: value })) }
 
@@ -64,7 +87,7 @@ async function compare() {
     }))
     checked.value = true
   } catch (cause) {
-    if (!controller.signal.aborted) error.value = cause instanceof Error ? cause.message : '暂时无法查询对比数据。'
+    if (!controller.signal.aborted) error.value = selectionMessage(cause, '暂时无法查询对比数据。')
   } finally { if (!controller.signal.aborted) loading.value = false }
 }
 </script>
@@ -74,6 +97,6 @@ async function compare() {
 .contrast-form, .contrast-charts { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 9px; align-items: end; }
 .contrast-form label, .contrast-charts > div { display: grid; gap: 4px; min-width: 0; }
 .contrast-charts { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
-.contrast-charts > div { border: 1px solid #dceaf1; border-radius: var(--r-control); padding: 9px; }
+.contrast-charts > div { border: 1px solid #dceaf1; border-radius: var(--r-control); padding: 14px; gap: 8px; background: #fbfdff; }
 @media(max-width: 650px) { .contrast-form, .contrast-charts { grid-template-columns: minmax(0,1fr); } }
 </style>

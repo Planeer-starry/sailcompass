@@ -1,0 +1,96 @@
+/* Only the two tool pickers: the homepage cards and the workspace rows.
+   Their hit targets and labels stay fixed while the icon shows direction. */
+#home-tools :is(.categories, .center-filters) button,
+#home-tools :is(.tool-link-card, .tool-entry) { position: relative; }
+
+#home-tools :is(.categories, .center-filters) button::after {
+  content: '';
+  position: absolute;
+  inset: auto 26% 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  pointer-events: none;
+  transform: scaleX(0);
+}
+
+#home-tools :is(.categories, .center-filters) button[aria-pressed='true']::after { transform: scaleX(1); }
+
+/* A focus ring is visible before any motion begins, even with motion disabled. */
+#home-tools :is(.categories button, .center-filters button, .tool-link-card, .tool-entry):focus-visible {
+  outline: 2px solid var(--glacier-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #home-tools :is(.categories, .center-filters) button {
+    scale: none;
+    filter: none;
+    transition: color 140ms var(--ease-arrive), background-color var(--glacier-interaction);
+  }
+
+  #home-tools :is(.categories, .center-filters) button::after { transition: transform var(--glacier-interaction); }
+
+  /* Retire the old full-grid scale. The icon ripple is decorative, lasts
+     at most 240ms, and never defers a link, text or keyboard interaction. */
+  #home-tool-grid { animation: none; }
+  #home-tool-grid > li:nth-child(2) { --icon-delay: 18ms; }
+  #home-tool-grid > li:nth-child(3) { --icon-delay: 36ms; }
+  #home-tool-grid > li:nth-child(4) { --icon-delay: 54ms; }
+  #home-tool-grid > li:nth-child(n + 5) { --icon-delay: 72ms; }
+  #home-tool-grid .workspace-emblem { animation: glacier-tool-ready 168ms var(--ease-arrive) var(--icon-delay, 0ms) backwards; }
+
+  #home-tools :is(.tool-link-card, .tool-entry) {
+    scale: none;
+    filter: none;
+    transition: background-color var(--glacier-interaction), border-color var(--glacier-interaction);
+  }
+
+  #home-tools :is(.tool-link-card, .tool-entry)::before {
+    content: '';
+    position: absolute;
+    inset: 23% auto 23% 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--center-fg, var(--glacier-deep));
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleY(.3);
+    transition: opacity 130ms ease, transform var(--glacier-interaction);
+  }
+
+  #home-tools :is(.tool-link-card, .tool-entry):focus-visible::before { opacity: 1; transform: scaleY(1); }
+  #home-tools .workspace-emblem,
+  #center-list .tool-entry > .app-icon,
+  #home-tools .tool-arrow .app-icon {
+    transition: transform var(--glacier-interaction), translate var(--glacier-interaction);
+  }
+  #home-tools .tool-link-card:focus-visible .tool-arrow .app-icon { translate: 3px 0; }
+  #center-list .tool-entry:focus-visible .entry-arrow { transform: translateX(2px); }
+
+  @media (hover: hover) and (pointer: fine) {
+    #home-tools :is(.tool-link-card, .tool-entry):hover::before { opacity: 1; transform: scaleY(1); }
+    #home-tools .tool-link-card:hover .workspace-emblem,
+    #center-list .tool-entry:hover > .app-icon:first-child { transform: translateY(-2px) rotate(-3deg); }
+  }
+
+  #home-tools .tool-link-card:active .workspace-emblem,
+  #center-list .tool-entry:active > .app-icon:first-child { transform: scale(.95); transition-duration: 80ms; }
+}
+
+@keyframes glacier-tool-ready {
+  from { opacity: .8; translate: -4px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #home-tools .tool-link-card .tool-arrow .app-icon,
+  #center-list .tool-entry .entry-arrow { transform: none; translate: none; transition: none; }
+}
+
+@media (forced-colors: active) {
+  #home-tools :is(.categories, .center-filters) button[aria-pressed='true'] { text-decoration: underline; }
+  #home-tools :is(.categories button, .center-filters button, .tool-link-card, .tool-entry):focus-visible {
+    outline-color: Highlight;
+  }
+}

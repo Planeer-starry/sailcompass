@@ -5115,6 +5115,192 @@
           }
         }
       }
+    },
+    "/api/v1/tasks/{task_id}/listing-claims": {
+      "get": {
+        "summary": "Listing Claims",
+        "operationId": "listing_claims_api_v1_tasks__task_id__listing_claims_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingClaims"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/listing-claims/locate": {
+      "post": {
+        "summary": "Locate Listing Claims",
+        "operationId": "locate_listing_claims_api_v1_tasks__task_id__listing_claims_locate_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "csv",
+                "tsv",
+                "xlsx",
+                "pdf"
+              ],
+              "type": "string",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "listing_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Listing Version"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCandidates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/sections/{section}/impact": {
+      "post": {
+        "summary": "Preview Revision Impact",
+        "description": "只读比对当前报告和草稿，不写版本、不调用模型，也不替代保存后的合规核验。",
+        "operationId": "preview_revision_impact_api_v1_tasks__task_id__sections__section__impact_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "product",
+                "insight",
+                "listing"
+              ],
+              "type": "string",
+              "title": "Section"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionImpactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionImpactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6551,6 +6737,18 @@
               }
             ],
             "title": "Content"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
           }
         },
         "type": "object",
@@ -6601,10 +6799,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "product",
                   "insight",
                   "listing",
                   "compliance",
-                  "quality"
+                  "quality",
+                  "opportunity_score"
                 ]
               },
               {
@@ -8002,6 +8202,355 @@
           "revision"
         ],
         "title": "WarehouseUpdate"
+      },
+      "RevisionImpactResponse": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "product",
+              "insight",
+              "listing"
+            ],
+            "title": "Section"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "formatting",
+              "facts_changed",
+              "uncertain"
+            ],
+            "title": "Kind"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedField"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "reused": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "product",
+                "insight",
+                "listing"
+              ]
+            },
+            "type": "array",
+            "title": "Reused"
+          },
+          "needs_review": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "product",
+                "insight",
+                "listing",
+                "compliance"
+              ]
+            },
+            "type": "array",
+            "title": "Needs Review"
+          },
+          "requires_recheck": {
+            "type": "boolean",
+            "title": "Requires Recheck"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "next_step": {
+            "type": "string",
+            "title": "Next Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "current_version",
+          "kind",
+          "changes",
+          "reused",
+          "needs_review",
+          "requires_recheck",
+          "reason",
+          "next_step"
+        ],
+        "title": "RevisionImpactResponse"
+      },
+      "ChangedField": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          },
+          "submitted": {
+            "type": "string",
+            "title": "Submitted"
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "label",
+          "before",
+          "after",
+          "submitted",
+          "conflict"
+        ],
+        "title": "ChangedField"
+      },
+      "RevisionImpactRequest": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "RevisionImpactRequest"
+      },
+      "FileCandidates": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "listing_version": {
+            "type": "integer",
+            "title": "Listing Version"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/FileMatch"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "listing_version",
+          "content_sha256",
+          "truncated",
+          "matches"
+        ],
+        "title": "FileCandidates"
+      },
+      "FileMatch": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "capacity",
+              "steel",
+              "weight",
+              "thermal_hot",
+              "thermal_cold"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "location",
+          "quote"
+        ],
+        "title": "FileMatch"
+      },
+      "ListingClaims": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "listing_version": {
+            "type": "integer",
+            "title": "Listing Version"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ListingClaim"
+            },
+            "type": "array",
+            "title": "Claims"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "listing_version",
+          "content_sha256",
+          "truncated",
+          "claims"
+        ],
+        "title": "ListingClaims"
+      },
+      "ListingClaim": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "capacity",
+              "steel",
+              "weight",
+              "thermal_hot",
+              "thermal_cold"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "self_reported",
+              "missing",
+              "ambiguous",
+              "conflict"
+            ],
+            "title": "Status"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SubmittedSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "gap": {
+            "type": "string",
+            "title": "Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "label",
+          "quote",
+          "line_no",
+          "status",
+          "sources",
+          "gap"
+        ],
+        "title": "ListingClaim"
+      },
+      "SubmittedSource": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "params",
+              "selling_points",
+              "product"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "quote"
+        ],
+        "title": "SubmittedSource"
       }
     }
   }

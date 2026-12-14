@@ -2,14 +2,16 @@
   <section class="admin-panel bento-card" aria-labelledby="admin-panel-title">
     <header class="panel-heading">
       <div><h2 id="admin-panel-title" ref="panelTitle" tabindex="-1">{{ sectionInfo[section].title }}</h2><p>{{ sectionInfo[section].description }}</p></div>
-      <button type="button" class="action-button" :disabled="loading" @click="load(cursor)">
+      <button type="button" class="action-button" :disabled="loading" @click="refresh">
         <AppIcon name="refresh" /> 刷新
       </button>
     </header>
     <div v-if="section === 'memberships'" class="membership-summary">
       <span class="admin-mark"><AppIcon name="star" /></span>
       <div><strong>专业版</strong><p>为普通账号开通和续期，可选 30 天或 90 天。</p></div>
-      <div v-if="counts"><small>生效会员</small><strong class="summary-number">{{ counts.active_pro.toLocaleString('zh-CN') }}</strong></div>
+      <div><small>生效会员</small><strong :class="{ 'summary-number': !countsLoading && isAdminCount(counts?.active_pro) }">
+        {{ countsLoading ? '正在读取' : isAdminCount(counts?.active_pro) ? counts.active_pro.toLocaleString('zh-CN') : '暂不可用' }}
+      </strong></div>
     </div>
     <details v-if="section === 'memberships'" class="admin-catalog">
       <summary>查看已发布的套餐</summary>
@@ -24,12 +26,14 @@
       </div>
       <p v-else>暂无已发布的套餐。</p>
     </details>
-    <p v-if="section === 'users' && counts" class="account-count">平台账号总数 <strong>{{ counts.accounts.toLocaleString('zh-CN') }}</strong></p>
+    <p v-if="section === 'users'" class="account-count">平台账号总数
+      <strong>{{ countsLoading ? '正在读取' : isAdminCount(counts?.accounts) ? counts.accounts.toLocaleString('zh-CN') : '暂不可用' }}</strong>
+    </p>
     <form v-if="section !== 'audit' && (loaded || searching)" class="admin-search" @submit.prevent="search">
       <label for="admin-query">{{ section === 'models' ? '搜索模型' : '搜索账号' }}</label>
       <input id="admin-query" v-model="query" class="field-control" type="search" maxlength="100"
         :placeholder="section === 'models' ? '模型名称或服务商' : '用户名或账号编号'" />
-      <button class="action-button action-button--primary" type="submit" :disabled="loading"><AppIcon name="search" /> 搜索</button>
+      <button class="action-button action-button--primary" type="submit" :disabled="loading" aria-label="搜索"><AppIcon name="search" /><span>搜索</span></button>
     </form>
     <div v-if="loaded && section !== 'audit'" class="local-filters">
       <template v-if="section === 'users'">
@@ -72,7 +76,10 @@
               <th scope="row">{{ row.cells[0] }}</th>
               <td v-for="(cell, index) in row.cells.slice(1)" :key="index">
                 <span v-if="index === 2" class="admin-badge" :data-tone="statusTone(cell)">{{ cell }}</span>
-                <template v-else>{{ cell }}</template>
+                <template v-else>
+                  <span class="compact-label" aria-hidden="true">{{ columns[section][index + 1] }}</span>
+                  <span>{{ cell }}</span>
+                </template>
               </td>
               <td><div class="row-actions">
                 <button type="button" class="action-button" :aria-label="'查看详情 ' + row.cells[0]" @click="inspected = row">详情</button>
@@ -154,6 +161,7 @@ import Skeleton from '@/components/common/Skeleton.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { adminActionLabel, adminActionOptions, adminTime as formatTime } from './adminDisplay'
+import { isAdminCount } from './adminOverview'
 
 type Action = { kind: 'active' | 'disabled' | MembershipAction; label: string }
 type Row = { id: string; cells: string[]; version?: number; actions?: Action[] }
@@ -189,7 +197,7 @@ const loaded = ref(false)
 const error = ref('')
 const notice = ref('')
 const rows = ref<Row[]>([])
-const { data: counts, load: loadCounts } = useDashboardResource(signal => getAdminOverview(signal))
+const { data: counts, loading: countsLoading, load: loadCounts } = useDashboardResource(signal => getAdminOverview(signal))
 const { data: planCatalog, loading: plansLoading, error: plansError, load: loadPlans } = useDashboardResource(signal => getAdminPlans(signal))
 const cursor = ref<string | null>(null)
 const nextCursor = ref<string | null>(null)
@@ -273,7 +281,7 @@ async function readRows(section: AdminList, target: string | null, signal: Abort
     case 'audit':
       return page(await listAuditRecords(q, target, signal, appliedAuditFilters.value), (item) => ({
         id: item.id,
-        cells: [item.actor, adminActionLabel(item.action), item.target_id, item.outcome === 'success' ? '成功' : '已拒绝',
+        cells: [item.actor, adminActionLabel(item.action), item.target_id, item.outcome === 'success' ? '成功' : item.outcome === 'rejected' ? '已拒绝' : '结果未知',
           formatTime(item.occurred_at), item.request_id],
       }))
   }
@@ -403,15 +411,18 @@ async function save(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void load()
+function refresh(): void {
+  void load(cursor.value)
   if (props.section === 'users' || props.section === 'memberships') void loadCounts()
   if (props.section === 'memberships') void loadPlans()
-})
+}
+onMounted(refresh)
 onBeforeUnmount(() => { request?.abort(); mutation?.abort() })
 </script>
 
 <style scoped>
+.admin-panel { container-type: inline-size; }
+.compact-label { display: none; }
 .admin-panel, .admin-dialog, .action-form { display: grid; gap: var(--sp-4); min-width: 0; padding: var(--admin-panel-padding, 22px); }
 .action-form { padding: 0; }
 h2, p, dl, dd { margin: 0; overflow-wrap: anywhere; }
@@ -458,5 +469,46 @@ thead { background: var(--glacier-page); color: var(--glacier-ink); font-size: 1
 .reason-hint { font-size: 13px; }
 .admin-dialog textarea { width: 100%; padding: var(--sp-2); border: 1px solid var(--c-input-line); border-radius: 8px; font: inherit; resize: vertical; }
 .admin-dialog .admin-pagination { justify-content: flex-end; }
+/* Keep the original table, headers and actions in a single DOM tree. At phone
+   widths every field is labelled inline instead of hiding actions offscreen. */
+@container (max-width: 660px) {
+  .table-container { border: 0; border-radius: 0; overflow: visible; }
+  .table-container table { display: block; min-width: 0; }
+  thead, .admin-search label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  tbody { display: grid; gap: 10px; }
+  tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+    gap: 6px 8px; padding: 11px; border: 1px solid var(--glacier-line); border-radius: 10px;
+  }
+  tbody :is(th, td) { min-width: 0; padding: 0; border: 0; }
+  tbody th { grid-area: 1 / 1; }
+  tbody td:nth-child(4) { grid-area: 1 / 2; }
+  tbody td:not(:nth-child(4), :last-child) {
+    grid-column: 1 / -1; display: grid; grid-template-columns: 4em minmax(0, 1fr);
+    gap: 8px; font-size: 13px;
+  }
+  .compact-label { display: block; color: var(--glacier-readable); }
+  tbody td:last-child { grid-column: 1 / -1; }
+  .row-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 3px; }
+  .row-actions .action-button { min-height: 40px; min-width: 54px; }
+  .admin-panel > .panel-heading { display: grid; position: relative; }
+  .admin-panel > .panel-heading h2 { padding-inline-end: 86px; min-height: 44px; display: flex; align-items: center; }
+  .admin-panel > .panel-heading > .action-button { position: absolute; inset: 0 0 auto auto; }
+  .admin-panel > .panel-heading p, .account-count { font-size: 13px; }
+  .local-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+  .local-filters .field-control { width: 100%; }
+  div.local-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .membership-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px; gap: 8px; }
+  .membership-summary p { font-size: 13px; }
+  .membership-summary .admin-mark { display: none; }
+  .membership-summary > div:last-child { text-align: end; }
+}
+@container (max-width: 360px) {
+  .admin-search button span { display: none; }
+  .admin-search button { padding: 0; min-width: 44px; }
+}
 @media (prefers-reduced-motion: no-preference) { .admin-panel { animation: panel-arrival var(--motion-enter); } }
 </style>

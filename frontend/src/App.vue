@@ -8,7 +8,7 @@
       <main id="workspace-main" class="main" v-on="reportDetail ? {} : scrollListeners">
         <div class="page-surface">
           <router-view :key="sessionScope" v-slot="{ Component }">
-            <Transition name="page" appear :css="!routeTransitionActive" @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
+            <Transition name="page" appear :css="!routeTransitionActive && !instantRouteChange" @before-leave="deactivateLeavingPage" @leave-cancelled="reactivatePage">
               <component :is="Component" class="workspace-page" />
             </Transition>
           </router-view>
@@ -44,7 +44,7 @@ import { useSmoothPageScroll } from '@/composables/useSmoothPageScroll'
 import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 import { useTaskStore } from '@/stores/task'
-import { reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
+import { instantRouteChange, reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
 import { rememberWorkspacePage } from '@/router/loginDestination'
 
 const router = useRouter()
@@ -60,12 +60,16 @@ const reportDetail = computed(() => route.name === 'Report' || route.name === 'R
 const { onWheel, stop: stopScroll } = useSmoothPageScroll()
 const scrollListeners = { wheel: onWheel }
 provide(accountDrawerKey, accountDrawerOpen)
+// Redirect legacy #/ links before commit. A second replace after committing the
+// landing page would cancel the return animation before it can reveal the page.
+const removeHomeRedirect = router.beforeEach(to => {
+  if (to.name === 'Home' && session.user) return { name: 'UserHome', hash: to.hash, query: to.query }
+})
+onBeforeUnmount(removeHomeRedirect)
 watch(() => route.fullPath, () => {
   stopScroll()
   accountDrawerOpen.value = false
-  if (!session.user) return
-  if (route.name === 'Home') void openLegacyHome()
-  else rememberWorkspacePage(session.user.id, route)
+  if (session.user) rememberWorkspacePage(session.user.id, route)
 })
 const tasks = useTaskStore()
 const prefill = usePrefillStore()
@@ -90,14 +94,11 @@ watch(() => session.user?.id, (value, previous) => {
   prefill.$reset()
   sessionScope.value += 1
 })
-function openLegacyHome() {
-  return router.replace({ name: 'UserHome', hash: route.hash, query: route.query })
-}
-
+// A cold load can finish routing before the session request settles.
 void session.restore().then(async () => {
   await router.isReady()
   if (!session.user) return
-  if (route.name === 'Home') await openLegacyHome()
+  if (route.name === 'Home') await router.replace({ name: 'UserHome', hash: route.hash, query: route.query })
   else rememberWorkspacePage(session.user.id, route)
 })
 </script>
@@ -149,8 +150,6 @@ void session.restore().then(async () => {
   --mobile-content-clearance: calc(90px + env(safe-area-inset-bottom));
 }
 
-.page-enter-active:not(.home, .report) { animation: page-arrival var(--motion-enter); }
-
 .shell--report :deep(.topbar) {
   background-color: var(--c-sky);
   backdrop-filter: none;
@@ -164,6 +163,8 @@ void session.restore().then(async () => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Keep text at full contrast from the first frame, including on a cold load. */
+  .page-enter-active:not(.home, .report) { animation: page-arrival 180ms var(--ease-arrive); }
   .home.workspace-page.page-leave-active {
     visibility: visible;
     animation: home-departure 180ms var(--ease-leave) both;
@@ -177,17 +178,13 @@ void session.restore().then(async () => {
 }
 
 @keyframes page-arrival {
-  from { opacity: .72; }
-  to { opacity: 1; }
+  from { transform: translateY(4px); }
+  to { transform: none; }
 }
 
 @keyframes home-departure {
   from { opacity: 1; transform: none; }
   to { opacity: 0; transform: translateY(-3px) scale(.99); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-enter-active { animation: none; }
 }
 
 @media (max-width: 1023px) {

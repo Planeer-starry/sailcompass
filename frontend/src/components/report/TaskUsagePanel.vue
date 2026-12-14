@@ -39,7 +39,10 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import { isSerialWorkflow, LEGACY_STAGE_LABELS, STAGE_LABELS } from '@/data/reportWorkflow'
 
 const props = defineProps<{ taskId: string; taskStatus: string; workflowVersion?: number }>()
-const labels = computed(() => isSerialWorkflow(props.workflowVersion) ? STAGE_LABELS : LEGACY_STAGE_LABELS)
+const labels = computed(() => ({
+  ...(isSerialWorkflow(props.workflowVersion) ? STAGE_LABELS : LEGACY_STAGE_LABELS),
+  opportunity_score: '市场机会评分',
+}))
 const open = ref(false)
 const loading = ref(false)
 const error = ref('')

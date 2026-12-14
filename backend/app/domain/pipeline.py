@@ -6,7 +6,8 @@ from ..agents import compliance_check, localize_listing, market_insight, opportu
 from ..agents.pipeline_agents import product_analysis, repair_agent_output
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
-from ..storage.repository import get_repository
+from ..storage.llm_trace import llm_scope
+from ..storage.repository import audited_snapshot_checks, get_repository
 from . import tools
 from .compliance import SECTION_NAMES, compliance_markdown
 from .opportunity import demo_opportunity_score
@@ -193,7 +194,9 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
         info = task.get("info", {}) or {}
         # 一次体检只读一次规则集，演示结果的词库查询与快照版本都来自这次读取
         ruleset = active_ruleset()
-        data = build_demo_result(info, ruleset)
+        # 合规段单独续跑时，按之前保存的正文核验，不用新模板覆盖用户改稿。
+        saved = {name: task["result"][name] for name in stages[:start_idx]} if version == 2 else {}
+        data = build_demo_result(info, ruleset, saved_sections=saved)
         if start_idx == 0:
             task_manager.append_result(
                 task_id, demo=True, demo_notice=data.get("demo_notice", ""), tool_trace=data.get("tool_trace", {})
@@ -203,6 +206,10 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
         rows = [dict(row, action_status="待处理") for row in data.get("compliance", [])]
         compliance_patch = {"compliance": rows, "compliance_raw": data.get("compliance_raw", "")}
         if version == 2:
+            if start_idx:
+                trace = dict((task.get("result") or {}).get("tool_trace") or {})
+                trace.update({name: data["tool_trace"][name] for name in ("word_check", "trademark_check")})
+                compliance_patch["tool_trace"] = trace
             # M27：v2 初次生成 compliance 段时写入规则生成的核验结论；三 checks 填充当前段版本（demo 初次均为 1）
             demo_review = data.get("compliance_review")
             if isinstance(demo_review, dict):
@@ -268,8 +275,11 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
                 opportunity_reason=scored["reason"],
                 opportunity_recommendation=scored.get("recommendation") or "",
             )
-        task_manager.update_task(task_id, status="done", stage="", progress=len(steps), **{PREVIEW_KEY: None})
-        # M27：重试重算前三段后置 stale（幂等，仅 current→stale）；失败吞并不阻塞完成
+        completed = {PREVIEW_KEY: None}
+        if version == 2 and start_idx:
+            # 仅清除本次已重跑成功的段；沿用的上游段仍保留各自待复核标记。
+            completed["needs_review"] = [s for s in task.get("needs_review") or [] if s not in stages[start_idx:]]
+        task_manager.update_task(task_id, status="done", stage="", progress=len(steps), **completed)
     except ExecutionLeaseLost:
         return
     except Exception as e:
@@ -299,11 +309,12 @@ def _run_audit(task_id, info, bodies, cfg, execution, preview, ruleset, word_res
     history, audit = build_agent_audit(repo, task_id, info, checks, rows, bodies, versions, raw, ruleset["version"], phase)
     task_manager.append_result(task_id, compliance=rows, compliance_raw=raw, agent_audits=history)
     _save_stage_version(task_id, "compliance", compliance_markdown(rows, checks=checks), True)
-    write_compliance_snapshot(task_id, rules_version=ruleset["version"], checks=checks)
+    write_compliance_snapshot(task_id, rules_version=ruleset["version"],
+                              checks=audited_snapshot_checks(checks, audit["audit_id"]))
     task_manager.update_task(task_id, compliance_review={"state": "current", "checks": checks},
                              needs_review=[], _audit_resume_stage="")
     task_manager.append_result(task_id, review_sources={
-        "rules_version": ruleset["version"], "versions": versions,
+        "rules_version": ruleset["version"], "versions": versions, "audit_id": audit["audit_id"],
         "items": registry_evidence(ruleset.get("rules", []), info, word_result),
     })
     execution.finish("completed")
@@ -471,7 +482,9 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
 
         if task.get("opportunity_score") is None:
             try:
-                scored = opportunity_score(insight, info, cfg=cfg)
+                # 评分是独立的辅助请求，不计作第五个正文阶段，也不能漏出本任务的用量。
+                with llm_scope(task_id, "opportunity_score"):
+                    scored = opportunity_score(insight, info, cfg=cfg)
             except Exception:
                 scored = None
             execution.assert_active()

@@ -1,10 +1,13 @@
-# 出海罗盘 SailCompass v6.0
+# 出海罗盘 SailCompass
 
-> 面向跨境卖家的 AI 出海工作台：填写产品资料后，四段流水线依次产出**市场洞察 → 多语种上架文案 → 合规体检 → 交叉质检**；支持逐段追问、改写与版本回退、合规门禁与 Word / PDF / Markdown 导出。
->
-> 版本：`v6.0-dev`（分支 `feat/m7`）· 技术栈：FastAPI + SQLModel + Vue 3 + Vite + TypeScript
->
-> 当前状态：M0–M6a 已交付并逐里程碑验收（日志见 `docs/codearts-log/`）；M6b（真实华为云部署）待人工凭据；M7（a11y / 文档 / 作品包）进行中。
+面向跨境卖家的 AI 出海工作台。把同一份商品资料带入**产品分析 → 市场洞察 → Listing 优化 → 合规核验**，让运营在查看版本和处理风险后再导出 Word、PDF 或 Markdown。
+
+- **第一次运行**：[源码交接与 Windows 启动](交接必读.md)
+- **现场排练和证据**：[国赛现场演示与复验](docs/国赛现场演示与复验.md)
+- **按智能体创新赛复验**：[线下五项证据对照](docs/finals/线下评分对照.md) · [答辩动作与追问](docs/finals/答辩动作与追问.md)
+- **打开内部演示工具**：应用启动后打开 `/assets/judge-guide.html`；试点量表在 `/assets/pilot-evidence.html`，也可直接打开本地 HTML。
+- **本机排练和材料组装**：用 `scripts/national_demo.py` 准备两份合成样例，组装前阅读[赛前打包与真实性](docs/finals/赛前打包与真实性.md)。
+- **版本边界**：本包从 2026-12-14 的开发快照（基于 `0b05209`）继续完善。以下保留的早期里程碑、测试统计和旧四段接口属于历史材料，不代表本次验证或当前部署。
 
 ## 目录
 
@@ -481,3 +484,7 @@ SailCompass/
 | [`deploy/huaweicloud.md`](deploy/huaweicloud.md) | 华为云部署与安全清单 |
 | [`docs/codearts-log/`](docs/codearts-log/) | 里程碑日志（M0–M6a，M7 待追加） |
 | [`REFACTOR_SPEC.md`](REFACTOR_SPEC.md) | v6.0 重构任务书（评分映射、附录 A–E） |
+
+## 上架主张证据与改稿影响
+
+在报告「上架文案」查阅主张及来源，在「编辑正文」预览影响。证据卡或影响预览不能代替重新核验，也不能解锁导出。查看[本轮交接与验收](docs/engineering/主张证据与改稿影响_交接.md)。

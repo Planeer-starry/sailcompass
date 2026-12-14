@@ -140,3 +140,50 @@ test('手机端示例明确标记且可取消请求', async ({ page }) => {
   await expect(page.getByText(/本次请求已取消/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('仅重试失败项保留成功报告和原条件，成交区间不混到搜索热度下', async ({ page }) => {
+  const calls: string[] = []
+  await page.route('**/api/v1/sales-forecasts/analyze', route => {
+    const { query, platform } = route.request().postDataJSON()
+    calls.push(query + '/' + platform)
+    if (query === '杯子' && calls.filter(c => c.startsWith('杯子/')).length === 1) return route.fulfill({ status: 503, json: {} })
+    const sources = [{ ...marketResult.sources[0], kind: 'observed_sales', title: '单品历史成交' }]
+    return route.fulfill({ json: query === '杯子' ? { ...marketResult, sources } : marketResult })
+  })
+  await page.goto('/#/sales-forecast')
+  await page.getByRole('combobox', { name: '目标市场' }).fill('美国')
+  await page.getByRole('combobox', { name: '销售渠道' }).fill('Amazon')
+  await page.getByLabel('研究关键词', { exact: true }).fill('收纳,杯子')
+  await page.getByRole('button', { name: '开始 AI 市场分析' }).click()
+  await expect(page.getByText('只有市场线索，不能据此估算销量。')).toBeVisible()
+  await expect(page.getByText('141–260 件')).toHaveCount(0)
+  await page.getByRole('combobox', { name: '销售渠道' }).fill('eBay')
+  await page.getByRole('button', { name: /仅重试失败项/ }).click()
+  await page.getByRole('group', { name: '切换分析条件' }).getByRole('button', { name: '杯子' }).click()
+  await page.getByText(/单店销量参考/).click()
+  await expect(page.getByText('141–260 件')).toBeVisible()
+  expect(calls.slice(0, 2).sort()).toEqual(['收纳/Amazon', '杯子/Amazon'].sort())
+  expect(calls.slice(2)).toEqual(['杯子/Amazon'])
+})
+
+test('导入成交记录不会混合多站点或跳过缺失日期', async ({ page }) => {
+  let calls = 0
+  let mixed = true
+  await page.route('**/api/v1/files/extract', route => {
+    const rows = [['日期', '日销量', '市场', '渠道', 'SKU'], ...Array.from({ length: 14 }, (_, i) => [
+      '2026-12-' + String(i + 1 + (!mixed && i === 13 ? 1 : 0)).padStart(2, '0'), '0',
+      mixed && i === 0 ? '德国' : '美国', 'Amazon', 'SC-500',
+    ])]
+    return route.fulfill({ json: { text: '', truncated: false, tables: [{ name: '日销量', rows }] } })
+  })
+  await page.route('**/api/v1/sales-forecasts/history-preview', route => { calls++; return route.abort() })
+  await page.goto('/#/sales-forecast')
+  const picker = page.locator('.import-pane input[type=file]')
+  const upload = (name: string) => picker.setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from('日期,日销量,市场,渠道,SKU') })
+  await upload('多个市场.csv')
+  await expect(page.getByText(/每次仅支持同一市场/)).toBeVisible()
+  mixed = false
+  await upload('缺少日期.csv')
+  await expect(page.getByText(/销售日期必须连续且不能重复/)).toBeVisible()
+  expect(calls).toBe(0)
+})

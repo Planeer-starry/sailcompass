@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-// M4b 全栈 E2E（demo 后端服务 dist，baseURL http://127.0.0.1:8010）。
+// 真实 v2 演示工作流：改写使当前核验失效；回退创建新版本，不能复用历史核验。
 const norm = (s: string) => s.replace(/[#>*`_\-|]/g, '').replace(/\s+/g, '')
 
 async function createDone(request: import('@playwright/test').APIRequestContext, product: string) {
@@ -16,17 +16,17 @@ async function createDone(request: import('@playwright/test').APIRequestContext,
   return tid
 }
 
-test('1280 改写→待复核→重质检→删除确认→ChatPanel→上限→回退导出', async ({ page, request }) => {
+test('1280 改写、重新核验、版本上限、回退后重新核验再导出', async ({ page, request }) => {
+  test.setTimeout(110000)
   const tid = await createDone(request, '316 不锈钢保温杯')
   const before = (await (await request.get(`/api/v1/tasks/${tid}`)).json()).task
   const origListing: string = before.sections.listing
 
   await page.setViewportSize({ width: 1280, height: 950 })
-  await page.goto(`/#/report/${tid}`)
-  await page.locator('.section-tabs').waitFor({ timeout: 20000 })
+  await page.goto(`/#/report/${tid}/listing`)
+  await page.getByRole('tab', { name: 'Listing 优化' }).waitFor({ timeout: 20000 })
 
-  // 切到 listing 段并改写
-  await page.locator('button.tab').filter({ hasText: '上架文案' }).click()
+  // 发起本段改写，实际 API 生成 v2 新版本。
   await page.getByRole('button', { name: '改写本段' }).click()
   await page.locator('#rewrite-instruction').fill('更突出性价比与防漏')
   const rewriteResp = page.waitForResponse(
@@ -35,14 +35,18 @@ test('1280 改写→待复核→重质检→删除确认→ChatPanel→上限→
   await page.getByRole('button', { name: '提交改写' }).click()
   expect((await rewriteResp).status()).toBe(200)
 
-  // 1) quality 出现「待复核」徽标
-  const qualityTab = page.locator('.tab-row button.tab').filter({ hasText: '交叉质检' })
-  await expect(qualityTab.locator('.tab-review')).toBeVisible({ timeout: 10000 })
+  const apiRoot = `/api/v1/tasks/${tid}`
+  const read = async () => (await (await request.get(apiRoot)).json()).task
+  const complianceTab = page.getByRole('tab', { name: /合规检测/ })
+  await expect.poll(async () => (await read()).compliance_review.state).toBe('stale')
+  const blocked = await request.post(apiRoot + '/export', { data: { format: 'md' } })
+  expect(blocked.status()).toBe(422)
+  expect((await blocked.json()).error.code).toBe('COMPLIANCE_REVIEW_STALE')
 
-  // 2) 重新质检 → quality 徽标消失（切到质检段再操作）
-  await page.locator('button.tab').filter({ hasText: '交叉质检' }).click()
-  await page.getByRole('button', { name: '重新质检' }).click()
-  await expect(qualityTab.locator('.tab-review')).toHaveCount(0, { timeout: 10000 })
+  await complianceTab.click()
+  await page.getByRole('button', { name: '重新核验前三步', exact: true }).click()
+  await expect.poll(async () => (await read()).compliance_review.state).toBe('current')
+  await page.getByRole('tab', { name: /Listing 优化/ }).click()
 
   // 3) 删除版本弹确认框
   await page.locator('.revision-history .rh-btn').filter({ hasText: '删除' }).first().click()
@@ -65,24 +69,31 @@ test('1280 改写→待复核→重质检→删除确认→ChatPanel→上限→
   }
   let limited = false
   for (let i = 0; i < 26; i += 1) {
-    const r = await request.patch(`/api/v1/tasks/${tid}/sections/listing`, { data: { instruction: `调整第${i}次` } })
+    const r = await request.patch(`/api/v1/tasks/${tid}/sections/listing`, { data: { content: `合成版本正文第 ${i} 次。` } })
     if (r.status() === 409) { limited = true; break }
   }
   expect(limited).toBeTruthy()
 
   await page.reload()
   await page.locator('.section-tabs').waitFor({ timeout: 20000 })
-  await page.locator('button.tab').filter({ hasText: '上架文案' }).click()
+  await page.getByRole('tab', { name: /Listing 优化/ }).click()
   await page.locator('.revision-history').waitFor({ timeout: 20000 })
   await expect(page.locator('.rh-limit')).toContainText('已达')
 
   // 6) 回退到第 1 版并导出 md，导出文本应含回退版（原始 listing）内容
   await page.locator('.rh-item').filter({ hasText: '第 1 版' }).locator('.rh-btn').filter({ hasText: '回退' }).click()
-  await page.waitForTimeout(800)
-  const bodyText = norm((await page.locator('.md-body').first().textContent()) || '')
+  await expect.poll(async () => (await read()).sections.listing).toBe(origListing)
+  const bodyText = norm((await page.getByRole('tabpanel').locator('.md-body').first().textContent()) || '')
   expect(bodyText).toContain(norm(origListing).slice(0, 16))
 
-  await page.getByRole('button', { name: '导出报告' }).click()
+  const afterRestore = await request.post(apiRoot + '/export', { data: { format: 'md' } })
+  expect(afterRestore.status()).toBe(422)
+  expect((await afterRestore.json()).error.code).toBe('COMPLIANCE_REVIEW_STALE')
+  await complianceTab.click()
+  await page.getByRole('button', { name: '重新核验前三步', exact: true }).click()
+  await expect.poll(async () => (await read()).compliance_review.state).toBe('current')
+
+  await page.getByRole('button', { name: '导出报告', exact: true }).click()
   await page.locator('input[name="export-format"][value="md"]').check()
   const dl = page.waitForEvent('download', { timeout: 20000 })
   await page.locator('.dialog .btn-primary').click()

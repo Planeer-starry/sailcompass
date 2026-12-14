@@ -12,6 +12,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .thermal_claims import thermal_claims
+
 SOURCES = ("product", "insight", "listing")
 AGENTS = {section: f"agent_{index}" for index, section in enumerate((*SOURCES, "compliance"), 1)}
 AGENT_NAMES = {"product": "产品分析", "insight": "市场洞察", "listing": "Listing 优化", "compliance": "独立审查"}
@@ -132,9 +134,13 @@ def _specs(text: str) -> dict:
 
 def finding(source: str, field: str, category: str, severity: str, confidence: str, problem: str,
             action: str, original: str = "", *, state="NEEDS_REVIEW", auto_fixable=False,
-            dimension="data_reliability", evidence=None) -> dict:
+            dimension="data_reliability", evidence=None, origin=None) -> dict:
     """Preserve the existing release finding keys and add precise audit fields."""
-    identity = fingerprint([source, field, category, original, problem])[:20]
+    # Keep stable deterministic IDs, but a model observation must not impersonate a rule finding.
+    identity_parts = [source, field, category, original, problem]
+    if origin == "model":
+        identity_parts.insert(0, "model")
+    identity = fingerprint(identity_parts)[:20]
     return {
         "finding_id": identity, "source_agent": AGENTS.get(source, "agent_4"),
         "field": field, "category": category, "severity": severity, "confidence": confidence,
@@ -142,7 +148,9 @@ def finding(source: str, field: str, category: str, severity: str, confidence: s
         "recommended_fix": action, "evidence": evidence or [], "auto_fixable": auto_fixable,
         "requires_human_review": state in ("BLOCKED", "NEEDS_REVIEW"),
         "dimension": dimension, "status": state, "source": source,
-        "basis": problem, "action": action, "quote": original[:220], "data_type": "AI_INFERENCE",
+        "basis": problem, "action": action, "quote": original[:220],
+        "data_type": "RULE_CHECK" if origin == "rule" else "AI_INFERENCE",
+        **({"origin": origin} if origin else {}),
     }
 
 
@@ -179,7 +187,7 @@ def independent_findings(info: dict, bodies: dict) -> list:
                     found.append(finding(source, field, "LOGIC", "HIGH", "CONFIRMED",
                                          f"{FIELD_LABELS[field]}与提交规格 {submitted} 冲突",
                                          f"以原始提交规格 {submitted} 为准，检查关联文案", line,
-                                         auto_fixable=True, dimension="content", evidence=[{
+                                         auto_fixable=True, dimension="content", origin="rule", evidence=[{
                                              "data_type": "USER_INPUT", "source": "提交的产品资料", "value": submitted,
                                          }, {
                                              "data_type": "CALCULATED_DATA", "source": "单位换算",
@@ -207,6 +215,26 @@ def independent_findings(info: dict, bodies: dict) -> list:
                                          state="NEEDS_REVIEW" if mentioned else "BLOCKED",
                                          auto_fixable=not mentioned, dimension="legal"))
                     seen.add(key)
+    # A generated paragraph cannot supply independent proof for another generated paragraph.
+    # Matching submitted statements establish consistency only, not a validated lab result.
+    submitted_facts = "\n".join(str(info.get(key) or "") for key in ("params", "selling_points"))
+    submitted = {(kind, minutes) for kind, minutes, _ in thermal_claims(submitted_facts)}
+    emitted = set()
+    for kind, minutes, line in thermal_claims(str(bodies.get("listing") or "")):
+        key = (kind, minutes)
+        if key in submitted or key in emitted:
+            continue
+        emitted.add(key)
+        label = "保冷" if kind == "cold" else "保温"
+        found.append(finding(
+            "listing", f"thermal_{kind}", "FACTUAL", "HIGH", "UNVERIFIED",
+            f"Listing 声称{label} {format(minutes.normalize(), 'f')} 分钟，提交资料中未找到同类同值依据",
+            "删除数字承诺，或核对对应规格及检测条件后再重新提交核验",
+            line, origin="rule", evidence=[{
+                "data_type": "RULE_CHECK", "source": "提交资料中的同类时长",
+                "value": "没有匹配值；不是检测或法律结论",
+            }],
+        ))
     return found
 
 
@@ -221,9 +249,9 @@ def observation_findings(raw: str, bodies: dict) -> list:
         findings.append(finding(
             item["source"], item["field"], item["category"], item["severity"], "SUSPECTED",
             item["problem"], item["recommended_fix"], item["original_content"],
-            state=risk, dimension="content" if item["category"] in ("QUALITY", "LOGIC") else "data_reliability",
+            state=risk, origin="model", dimension="content" if item["category"] in ("QUALITY", "LOGIC") else "data_reliability",
         ))
-    return findings
+    return list({entry["finding_id"]: entry for entry in findings}.values())
 
 
 def audit_record(task_id: str, history: list, gate: dict, rules_version: int, checks: dict, *, phase: str) -> dict:

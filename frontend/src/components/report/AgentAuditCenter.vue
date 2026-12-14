@@ -37,6 +37,7 @@
         </summary>
         <dl>
           <div><dt>来源</dt><dd>{{ sectionLabel(finding.source) }} · {{ fieldLabels[finding.field] || finding.field }}</dd></div>
+          <div v-if="finding.origin"><dt>发现方式</dt><dd>{{ finding.origin === 'rule' ? '规则对照' : '模型观察 · 待核实' }}</dd></div>
           <div><dt>审查分类</dt><dd>{{ categoryLabels[finding.category] }}</dd></div>
           <div v-if="finding.quote"><dt>原文</dt><dd><blockquote>{{ finding.quote }}</blockquote></dd></div>
           <div><dt>修订建议</dt><dd>{{ finding.action }}</dd></div>
@@ -113,9 +114,10 @@ const severityLabels = { HIGH: '高风险', MEDIUM: '中风险', LOW: '低风险
 const confidenceLabels = { CONFIRMED: '已定位冲突', SUSPECTED: '疑似问题', UNVERIFIED: '证据待核实' }
 const actionLabels = { acknowledge: '已确认风险', provide_evidence: '已补交证据', escalate: '已标记专业复核' }
 const evidenceLabels: Record<string, string> = { VERIFIED_DATA: '已核验资料', CALCULATED_DATA: '计算数据',
-  AI_INFERENCE: 'AI 推断', USER_INPUT: '用户提交资料' }
+  AI_INFERENCE: 'AI 推断', USER_INPUT: '用户提交资料', RULE_CHECK: '规则对照' }
 const fieldLabels: Record<string, string> = { capacity: '容量', weight: '重量', market: '目标市场',
-  market_metric: '市场数据', certification: '认证或安全声明', audit_protocol: '审查协议', gross_margin: '毛利率' }
+  market_metric: '市场数据', certification: '认证或安全声明', audit_protocol: '审查协议', gross_margin: '毛利率',
+  thermal_hot: '保温时长', thermal_cold: '保冷时长' }
 
 function isSource(source: string): source is ReviewSource {
   return Object.prototype.hasOwnProperty.call(agentIds, source)

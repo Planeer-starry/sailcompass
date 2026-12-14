@@ -1,18 +1,22 @@
 <template>
-  <section class="settings workspace-readable">
+  <section class="settings" :class="{ 'workspace-readable': legacySettings }">
     <header class="workspace-header">
       <WorkspaceHeading feature="settings" title="设置">
-        <p>{{ legacySettings ? '分别配置文本、识图、生图模型，并选择演示或真实运行模式。' : '登录后可查看当前账号可用的模型能力。' }}</p>
+        <p v-if="legacySettings">分别配置文本、识图、生图模型，并选择演示或真实运行模式。</p>
+        <p v-else-if="session.status !== 'ready'">查看项目资源和账号偏好。</p>
+        <p v-else-if="session.isAdmin">设置登录首页，管理平台账号和项目资源。</p>
+        <p v-else-if="session.user">设置登录首页，配置个人模型，查看项目资源。</p>
+        <p v-else>登录后可设置默认页面，查看账号可用的模型。</p>
       </WorkspaceHeading>
-      <AccountDrawerTrigger v-if="!legacySettings" class="action-button settings-action">
+      <AccountDrawerTrigger v-if="session.status === 'ready'" class="action-button settings-action">
         <AppIcon name="user" /> {{ session.user ? '查看账号' : '前往登录' }}
       </AccountDrawerTrigger>
     </header>
 
-    <section class="settings-links" aria-label="项目设置">
+    <section class="settings-links" :class="{ 'has-account': session.user }" aria-label="项目设置">
       <a v-if="session.isAdmin" class="settings-shortcut bento-card action-card" href="#/admin">
         <AppIcon name="shield" />
-        <div><strong>后台管理</strong><p>管理账号、专业版权益和平台运行。</p></div>
+        <div><strong>后台管理</strong><p>管理账号、权益和平台模型。</p></div>
         <AppIcon name="chevron" />
       </a>
       <a v-if="session.user?.role === 'user'" class="settings-shortcut bento-card action-card" href="#/settings/personal-api">
@@ -27,12 +31,12 @@
       </a>
       <a class="settings-shortcut bento-card action-card" href="#/settings/compliance-rules">
         <AppIcon name="shield" />
-        <div><strong>合规规则库</strong><p>查看与管理合规检测规则。</p></div>
+        <div><strong>合规规则库</strong><p>{{ session.isAdmin ? '查看与管理合规检测规则。' : '查看检测词条和认证要求。' }}</p></div>
         <AppIcon name="chevron" />
       </a>
       <a class="settings-shortcut bento-card action-card" href="#/settings/compliance-watch">
         <AppIcon name="refresh" />
-        <div><strong>合规变化 Agent</strong><p>检查认证变化，同步受影响的知识库 Skill。</p></div>
+        <div><strong>合规变化 Agent</strong><p>{{ session.isAdmin ? '检查认证变化并同步知识库。' : '查看已有的认证变化记录。' }}</p></div>
         <AppIcon name="chevron" />
       </a>
     </section>
@@ -46,13 +50,22 @@
       <p v-if="entryNotice" class="mode-notice" role="status">{{ entryNotice }}</p>
     </section>
 
-    <section v-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
-      <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
-      <p class="section-hint">
-        {{ session.hasLiveAI ? '已启用服务端 AI，打开账号页可查看具体能力。'
-          : session.isAdmin ? '当前管理员账号暂未开通模型能力。'
-          : session.user ? '可在个人 API 配置中添加模型。' : '登录后可查看账号可用的模型。' }}
-      </p>
+    <LoadingState v-if="session.status === 'checking'" text="正在确认账号状态…" />
+    <ErrorState v-else-if="session.status === 'error'" message="暂时无法读取账号设置。" @retry="session.restore()" />
+    <section v-else-if="!legacySettings" class="mode bento-card account-mode" aria-labelledby="account-mode-title">
+      <div>
+        <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
+        <p v-if="session.user" class="section-hint">
+          {{ session.isAdmin ? '管理员使用平台配置的模型。' : '可在个人 API 配置中分别设置三类模型。' }}
+        </p>
+        <p v-else class="section-hint">尚未登录，可先使用内置示例体验报告流程。</p>
+      </div>
+      <dl v-if="session.user && session.session" class="capability-list">
+        <div v-for="item in AI_CAPABILITIES" :key="item.key">
+          <dt>{{ item.label }}</dt>
+          <dd :class="{ available: session.session?.ai[item.key] }">{{ session.session?.ai[item.key] ? '可用' : '暂未开通' }}</dd>
+        </div>
+      </dl>
     </section>
     <template v-else>
       <p v-if="store.managed" class="managed-note" role="status">模型由服务端统一配置</p>
@@ -211,6 +224,7 @@ import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import { skillsLink } from '@/components/layout/navLinks'
 import { entryOptions, readEntryPreference, saveEntryPreference } from '@/router/loginDestination'
+import { AI_CAPABILITIES } from '@/api/endpoints/account'
 import type { ProviderKey } from '@/api/endpoints/settings'
 import { useSessionStore } from '@/stores/session'
 import { useSettingsStore, type SettingsMode } from '@/stores/settings'
@@ -322,12 +336,35 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
 </script>
 
 <style scoped>
+.settings { container-type: inline-size; }
 .mode.entry-preference { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
 .entry-preference .mode-notice { grid-column: 1 / -1; }
 @media (max-width: 600px) { .mode.entry-preference { grid-template-columns: minmax(0, 1fr); } }
 
-.settings-action {
-  align-self: flex-start;
+.settings-action { align-self: center; }
+.capability-list {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2); margin: 0;
+}
+.capability-list > div { display: grid; gap: 3px; padding: 10px 14px; background: var(--glacier-page); border-radius: 10px; }
+.capability-list dt { color: var(--c-ink); font-weight: 650; }
+.capability-list dd { margin: 0; color: var(--c-ink-2); font-size: 13px; }
+.capability-list .available { color: var(--c-green); }
+@container (min-width: 540px) {
+  .settings-links.has-account { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 990px) {
+  .settings-links.has-account { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .settings-links.has-account .settings-shortcut { padding-inline: 16px; gap: 9px; }
+}
+@container (min-width: 720px) {
+  .mode.account-mode:has(.capability-list) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center;
+  }
+}
+@container (max-width: 420px) {
+  .capability-list { grid-template-columns: 1fr; }
+  .capability-list > div { display: flex; align-items: center; justify-content: space-between; }
 }
 
 .managed-note {

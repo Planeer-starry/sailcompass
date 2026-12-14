@@ -107,10 +107,159 @@ test('动画引擎异常或连续选择时仍完成导航并清除遮罩', async
     }
   })
   await page.goto('/')
+  // Issue the second click at the cover boundary itself. A round trip to
+  // the test process may take longer than the entire 250ms cover on CI.
+  await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).evaluate(next => {
+    const interrupt = new MutationObserver(() => {
+      const phase = document.querySelector<HTMLElement>('.glacier-flow')?.dataset.phase
+      if (phase !== 'covering') return
+      interrupt.disconnect()
+      document.documentElement.dataset.interruptedPhase = phase
+      next.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    })
+    interrupt.observe(document.body, { childList: true })
+  })
   await page.locator('#home-tools').getByRole('link', { name: /生成 Listing/ }).click()
-  await expect(page.locator('.glacier-flow')).toHaveAttribute('data-phase', 'covering')
-  await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).dispatchEvent('click')
+  await expect(page.locator('html')).toHaveAttribute('data-interrupted-phase', 'covering')
   await expect(page).toHaveURL(/#\/compare$/)
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '竞品分析', exact: true })).toBeVisible()
+})
+
+test('登录后工具与首页双向各 520ms，旧版首页地址不会打断揭开或丢失锚点', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: {
+    user: { id: 'flow-user', username: 'flow-user', role: 'user' },
+    ai: { text: false, vision: false, image: false },
+  } }))
+  await page.route('**/api/v1/tasks?**', route => route.fulfill({ json: { tasks: [] } }))
+  await observeFlow(page)
+  await page.addInitScript(() => {
+    new MutationObserver(records => {
+      for (const record of records) {
+        // The covering phase is assigned before mounting the layer.
+        const layer = record.type === 'childList' ? record.addedNodes[0] : record.target
+        if (!(layer instanceof HTMLElement) || !layer.matches('.glacier-flow')) continue
+        const phase = layer.dataset.phase
+        if (phase !== 'covering' && phase !== 'revealing') continue
+        const banks = layer.querySelectorAll('.glacier-flow__bank')
+        const totals = Array.from(banks, bank => {
+          const timing = bank.getAnimations()[0]?.effect?.getTiming()
+          return timing && Number(timing.duration) + timing.delay
+        })
+        const style = getComputedStyle(layer)
+        const mirror = new DOMMatrixReadOnly(style.transform === 'none' ? undefined : style.transform).a
+        const root = document.documentElement
+        const proof = [phase, totals.join('/'), mirror, style.pointerEvents, layer.inert, layer.ariaHidden].join(':')
+        root.dataset.flowTiming = [root.dataset.flowTiming, proof].filter(Boolean).join(' ')
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-phase'], childList: true })
+  })
+  await page.goto('/#/home')
+  await expect(page.getByRole('link', { name: '账号设置，flow-user' })).toBeVisible()
+  await page.locator('#home-tools a[href="#/products"]').click()
+  await expect(page).toHaveURL(/#\/products$/)
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  await page.evaluate(() => { window.location.hash = '#/?ref=legacy#home-tools' })
+  await expect(page).toHaveURL(/#\/home\?ref=legacy#home-tools$/)
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-flow-proof',
+    'tool:covering:home tool:covered:home tool:revealing:tool home:covering:tool home:covered:tool home:revealing:home')
+  await expect(root).toHaveAttribute('data-flow-timing',
+    'covering:250/250:1:none:true:true revealing:270/270:1:none:true:true covering:250/250:-1:none:true:true revealing:270/270:-1:none:true:true')
+  await expect(page.locator('#home-tools')).toBeInViewport()
+})
+
+test('移动端中途切换为减少动效，立即释放被暂停的动画并完成目标页', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (keyframes, options) {
+      const animation = animate.call(this, keyframes, options)
+      if (this.classList.contains('glacier-flow__bank')) animation.pause()
+      return animation
+    }
+  })
+  await page.goto('/#/home')
+  await page.locator('#home-tools a[href="#/insights"]').click()
+  await expect(page.locator('.glacier-flow')).toHaveAttribute('data-phase', 'covering')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page).toHaveURL(/#\/insights$/)
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveAttribute('data-glacier-flow', /.+/)
+  await page.goBack()
+  await expect(page.locator('#home-title')).toBeVisible()
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+})
+
+test('工作台、不同工具间切换、套餐和后台不创建任何整页转场', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: {
+    user: null, ai: { text: false, vision: false, image: false },
+  } }))
+  await page.addInitScript(() => {
+    new MutationObserver(records => {
+      document.documentElement.dataset.unexpectedTransition = records.map(r => r.attributeName).join(' ')
+    }).observe(document, {
+      subtree: true, attributes: true, attributeFilter: ['data-glacier-flow', 'data-route-transition'],
+    })
+  })
+  await page.goto('/#/home')
+  await expect(page.locator('#home-title')).toBeVisible()
+  const main = page.getByRole('main')
+  for (const [path, title] of [
+    ['/workspace', 'AI 工作台'], ['/listing', 'Listing 优化'], ['/compare', '竞品分析'],
+    ['/plans', '专业版'], ['/admin', '后台管理'], ['/home', '做你的第一份出海报告'],
+  ]) {
+    await page.evaluate(target => { window.location.hash = target }, path)
+    await expect(main.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-unexpected-transition', /.+/)
+  }
+})
+
+test('合成器完全暂停也能完成正反方向的覆盖、切换、揭开', async ({ page }) => {
+  await observeFlow(page)
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (keyframes, options) {
+      const motion = animate.call(this, keyframes, options)
+      if (this.classList.contains('glacier-flow__bank')) motion.pause()
+      return motion
+    }
+  })
+  await page.goto('/#/home')
+  await page.locator('#home-tools a[href="#/listing"]').click()
+  await expect(page).toHaveURL(/#\/listing$/)
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  await page.goBack()
+  await expect(page.locator('#home-title')).toBeVisible()
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-flow-proof',
+    'tool:covering:home tool:covered:home tool:revealing:tool home:covering:tool home:covered:tool home:revealing:home')
+})
+
+test('键盘筛选与工具卡反馈不移动点击区，减少动效时保留选中和焦点提示', async ({ page }) => {
+  await page.goto('/#/home')
+  const tools = page.locator('#home-tools')
+  const media = tools.getByRole('button', { name: '素材与运营' })
+  await media.focus()
+  await page.keyboard.press('Enter')
+  await expect(media).toBeFocused()
+  await expect(media).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => media.evaluate(el => getComputedStyle(el, '::after').transform))
+    .toBe('matrix(1, 0, 0, 1, 0, 0)')
+  const card = tools.getByRole('link', { name: /智能生图/ })
+  await card.scrollIntoViewIfNeeded()
+  const position = await card.boundingBox()
+  await card.focus()
+  await expect(card).toBeFocused()
+  await expect(card).toHaveCSS('outline-style', 'solid')
+  await expect.poll(() => card.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1')
+  expect(await card.boundingBox()).toEqual(position)
+  await expect(card.locator('.workspace-emblem')).toHaveCSS('animation-name', 'glacier-tool-ready')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(card.locator('.workspace-emblem')).toHaveCSS('animation-name', 'none')
+  await expect(card.locator('.tool-arrow .app-icon')).toHaveCSS('translate', 'none')
+  await expect(card).toHaveCSS('outline-style', 'solid')
+  await expect(media).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.glacier-flow')).toHaveCount(0)
 })

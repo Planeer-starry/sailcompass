@@ -1,4 +1,4 @@
-html[data-route-transition="page"] .workspace-page:not([inert]) > .workspace-header {
+html:is([data-route-transition="page"], [data-route-transition="hub"]) .workspace-page:not([inert]) > .workspace-header {
   view-transition-name: route-heading;
 }
 
@@ -6,13 +6,14 @@ html[data-route-transition="report"] :is([data-route-report-active], .workspace-
   view-transition-name: route-report;
 }
 
-html[data-route-transition="page"] .workspace-page:not([inert]) > .workspace-header h1,
+html:is([data-route-transition="page"], [data-route-transition="hub"]) .workspace-page:not([inert]) > .workspace-header h1,
 html[data-route-transition="report"] :is([data-route-report-active] [data-route-title-source], .workspace-page:not([inert]) > .report-head h1) {
   view-transition-name: route-title;
 }
 
 /* Keep the shared card and rail transition without a full-window background snapshot. */
-html[data-route-transition="report"] {
+html[data-route-transition="report"],
+html[data-route-transition="hub"] {
   view-transition-name: none;
 }
 

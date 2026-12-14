@@ -2,12 +2,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import AdminPanel from '../AdminPanel.vue'
 
-const { listAdmin, changeAdminMembership } = vi.hoisted(() => ({
+const { listAdmin, changeAdminMembership, getAdminOverview, getAdminPlans } = vi.hoisted(() => ({
   listAdmin: vi.fn(),
+  getAdminOverview: vi.fn(),
+  getAdminPlans: vi.fn(),
   changeAdminMembership: vi.fn(),
 }))
 
-vi.mock('@/api/endpoints/admin', () => ({ listAdmin, changeAdminMembership }))
+vi.mock('@/api/endpoints/admin', () => ({ listAdmin, changeAdminMembership, getAdminOverview, getAdminPlans }))
 
 it('说明原因长度的限制，并允许提交符合要求的开通请求', async () => {
   const membership = {
@@ -53,6 +55,23 @@ it('说明原因长度的限制，并允许提交符合要求的开通请求', a
       expect.any(AbortSignal),
     )
     expect(wrapper.text()).toContain('生效中')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('专业版摘要区分缺失与真实零；刷新连同套餐与统计一起重读', async () => {
+  listAdmin.mockResolvedValue({ items: [], next_cursor: null })
+  getAdminPlans.mockResolvedValue({ plans: [] })
+  getAdminOverview.mockResolvedValueOnce({ active_pro: null }).mockResolvedValueOnce({ active_pro: 0 })
+  const wrapper = mount(AdminPanel, { props: { section: 'memberships' }, global: { stubs: { Teleport: true } } })
+  try {
+    await flushPromises()
+    expect(wrapper.get('.membership-summary').text()).toContain('暂不可用')
+    expect(wrapper.find('.summary-number').exists()).toBe(false)
+    await wrapper.get('.panel-heading button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.summary-number').text()).toBe('0')
   } finally {
     wrapper.unmount()
   }

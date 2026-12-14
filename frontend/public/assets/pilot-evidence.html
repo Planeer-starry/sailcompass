@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-q8eGWeb1KZWK7er+D4lklCv44YA1LiRAXuH+beACYYg='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:,">
+  <title>上架交付实测 · 出海罗盘 SailCompass</title>
+  <style>
+    :root {
+      --ink:#17364a; --blue:#135c84; --muted:#49687f; --line:#d8e7f1; --ice:#eaf7fc;
+      --green:#176451; --amber:#864b13; --red:#a82d3a;
+      font:15px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+      color:var(--ink); background:#f3f8fb; font-variant-numeric:tabular-nums;
+    }
+    * { box-sizing:border-box }
+    [hidden],.paper,.print-lock { display:none!important }
+    body,h1,h2,h3,p,dl,dd,figure,fieldset { margin:0 }
+    body { background:linear-gradient(165deg,#e4f4fd 0,#f5f9fc 32rem); min-height:100vh }
+    .wrap { max-width:1176px; margin:0 auto; padding:0 28px }
+    .row,.brand,.controls,.title,.tag,.section-title,.pair-head,.score-line,.reading,.dialog-head { display:flex; align-items:center; gap:10px }
+    .row,.title,.score-line,.dialog-head { justify-content:space-between }
+    .mast { border-bottom:1px solid var(--line); background:#ffffffed }
+    .mast .row { min-height:68px }
+    .brand { font-size:17px; font-weight:700; letter-spacing:.01em }
+    .brand small { color:var(--blue); font-size:14px }
+    .sail { height:36px; width:36px; padding:4px; border-radius:10px; background:var(--ice); border:1px solid #cce5ec }
+    .tag { color:#185b65; font-size:13px; font-weight:600; gap:6px }
+    .tag svg,.controls svg { width:18px; height:18px; flex:none }
+    .title { padding:26px 0 17px; flex-wrap:wrap; gap:13px }
+    h1 { font-size:clamp(26px,3vw,34px); line-height:1.35; letter-spacing:-.02em }
+    h2 { font-size:19px; line-height:1.4 }
+    h3 { font-size:16px }
+    .title p { margin-top:5px; color:var(--muted) }
+    .scope { display:flex; gap:7px 20px; align-items:center; flex-wrap:wrap; padding:12px 17px; background:#f6fcff; border:1px solid #c7e2ee; border-radius:13px; font-size:14px }
+    .scope strong { color:var(--blue) }
+    .scope span:last-child { margin-left:auto; color:var(--muted) }
+    .scope b { font-size:16px }
+    button,select,input { font:inherit; color:inherit; accent-color:var(--blue) }
+    button { border:1px solid #b3cfdf; background:white; border-radius:11px; padding:8px 14px; cursor:pointer; min-height:43px; font-weight:650; color:var(--blue) }
+    button:hover:not(:disabled) { background:#eaf7fc; border-color:#5794b5 }
+    button.primary { background:var(--blue); border-color:var(--blue); color:white }
+    button.primary:hover:not(:disabled) { background:#114765 }
+    button:disabled { cursor:not-allowed; color:#536a79; border-color:#d5e4eb; background:#edf3f7 }
+    button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:3px solid #388ab8; outline-offset:3px }
+    .tools { display:flex; flex-wrap:wrap; gap:10px }
+    .grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr); gap:18px; margin:18px 0; align-items:start }
+    .card,dialog { min-width:0; background:white; border:1px solid var(--line); border-radius:18px; box-shadow:0 5px 18px #19395007 }
+    .card { padding:21px }
+    .start { display:flex; align-items:flex-start; gap:11px; padding:13px 15px; background:var(--ice); border:1px solid #bcddea; border-radius:12px; cursor:pointer }
+    .start strong { display:block; font-size:15px }
+    .start span { color:var(--muted); font-size:13px; display:block }
+    input[type=checkbox],input[type=radio] { width:18px; height:18px; margin:3px 0 0; flex:none; cursor:pointer }
+    fieldset { padding:0; border:0; min-inline-size:0 }
+    .block { padding:19px 0 21px; border-bottom:1px solid var(--line) }
+    .block:last-child { padding-bottom:0; border:0 }
+    .step { display:inline-grid; place-content:center; font:700 13px/1 "Segoe UI",sans-serif; color:var(--blue); background:var(--ice); border-radius:8px; width:29px; height:29px }
+    .section-title { margin-bottom:12px }
+    .fields { display:grid; gap:11px 14px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .fields label,.wide { display:grid; gap:4px; min-width:0; font-size:14px; font-weight:600 }
+    input:not([type=checkbox],[type=radio]),select {
+      width:100%; min-width:0; height:43px; border-radius:10px; border:1px solid #91b0c4; background:white;
+      padding:7px 10px; font-size:15px; font-weight:400; text-overflow:ellipsis;
+    }
+    input::placeholder { color:#627a8a }
+    fieldset:disabled input:not([type=checkbox],[type=radio]),fieldset:disabled select {
+      color:#5b7181; -webkit-text-fill-color:#5b7181; opacity:1; cursor:not-allowed; border-color:#ccdde7; background:#f4f8fb
+    }
+    [aria-invalid=true] { border-color:var(--red)!important; background:#fff7f7!important }
+    .muted,small { font-size:13px; color:var(--muted) }
+    .wide { margin-top:11px }
+    details { margin-top:12px; color:var(--muted); font-size:14px }
+    summary { color:var(--blue); cursor:pointer; font-weight:600 }
+    details ul { padding-left:20px; margin:6px 0 0 }
+    details li+li { margin-top:5px }
+    .pair-head,.pair { display:grid; grid-template-columns:1fr 1.1fr 1.1fr; gap:10px; align-items:center; margin-top:10px }
+    .pair-head { margin:13px 0 0; align-items:end; font-size:14px; font-weight:650 }
+    .pair-head span { border-bottom:3px solid #96aebb; padding-bottom:5px }
+    .pair-head span:last-child { color:var(--blue); border-color:#3796bf }
+    .pair strong { font-size:14px; font-weight:600 }
+    .pair strong small { display:block; font-weight:400 }
+    .pair label { display:flex; align-items:center; gap:6px; min-width:0; font-size:13px; color:var(--muted) }
+    .pair .sample-size { grid-column:2/-1 }
+    .pair label input { color:var(--ink); flex:1 1 0 }
+    .followup { border:1px solid #ebd7b6; background:#fffbf4; border-radius:11px; padding:10px 12px; color:var(--amber) }
+    .choice { display:flex; flex-wrap:wrap; gap:8px; padding-top:9px }
+    .choice label { padding:9px 11px; display:flex; align-items:center; gap:7px; cursor:pointer; border:1px solid #cfdee7; border-radius:10px; font-size:14px; min-height:43px }
+    .choice label:has(:checked) { background:var(--ice); color:var(--blue); border-color:var(--blue) }
+    .choice input { margin:0 }
+    .summary { align-self:start; position:sticky; top:14px; padding:0; overflow:hidden }
+    .summary-top { background:linear-gradient(110deg,#174668,#1b6587); color:white; padding:17px 20px }
+    .summary-top p { color:#d9effb; font-size:13px; margin-top:6px }
+    .badge { border-radius:16px; font-size:13px; padding:3px 10px; background:#e3f4fb; color:#114663; font-weight:650 }
+    .metrics { padding:0 20px }
+    .metric { padding:14px 0; border-bottom:1px solid var(--line) }
+    .score-line { font-weight:600; gap:6px; flex-wrap:wrap; font-size:14px }
+    .score-line output { font-size:17px; color:var(--blue); white-space:normal }
+    .score-line output[data-trend=better] { color:var(--green) }
+    .score-line output[data-trend=worse] { color:var(--amber) }
+    .reading { font-size:13px; color:var(--muted); margin-top:6px; gap:8px }
+    .reading span { min-width:4em }
+    .reading b { font-size:14px; color:var(--ink); font-weight:600; text-align:right; min-width:4.75em }
+    .bar { flex:1; background:#edf3f7; border-radius:5px; height:8px; overflow:hidden }
+    .bar i { display:block; background:#98b1c0; height:100%; border-radius:inherit; width:0 }
+    .reading:last-child .bar i { background:#278db8 }
+    .bottom { padding:15px 20px 18px }
+    .confirm { display:flex; gap:9px; font-size:14px; align-items:flex-start; cursor:pointer }
+    .bottom .tools { display:grid; grid-template-columns:1fr 1fr; margin:13px 0 9px }
+    .bottom button { font-size:14px; padding:7px }
+    .hint { font-size:13px; color:var(--muted); overflow-wrap:anywhere; margin-top:8px }
+    .hint[data-error=true] { color:var(--red) }
+    .prompt { color:var(--blue); font-size:14px; margin:10px 0 0 }
+    footer { padding:0 0 24px; color:var(--muted); font-size:13px }
+    dialog { color:inherit; padding:23px; width:min(520px,calc(100vw - 28px)); max-width:none; max-height:88vh; margin:auto; box-shadow:0 20px 60px #102f4945 }
+    dialog::backdrop { background:#08283e78 }
+    dialog p { margin:9px 0 }
+    .notice { color:#7e450f; background:#fff4e2; padding:10px 13px; border-radius:10px; font-size:14px }
+    table { border-collapse:collapse; width:100%; margin:14px 0 9px; font-size:14px; text-align:left }
+    th,td { padding:9px 6px; border-bottom:1px solid var(--line); vertical-align:top }
+    thead th { background:var(--ice) }
+    dialog form { margin-top:17px; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px }
+    .danger { background:var(--red); color:white; border-color:var(--red) }
+    .danger:hover:not(:disabled) { background:#81222b; border-color:#81222b }
+    @media(max-height:765px) { .summary { position:static } }
+    @media(max-width:920px) {
+      .wrap { padding:0 16px }
+      .grid { grid-template-columns:1fr }
+      .summary { position:static }
+      .scope span:last-child { margin-left:0 }
+    }
+    @media(max-width:600px) {
+      .wrap { padding:0 12px }
+      .mast .row { min-height:57px }
+      .brand { gap:6px; font-size:16px }
+      .brand small { display:none }
+      .title { padding:18px 0 13px }
+      .scope { gap:6px 13px; padding:11px 13px; font-size:13px }
+      .grid { gap:13px; margin:13px 0 }
+      .card:not(.summary),dialog { padding:14px }
+      .pair-head,.pair { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px }
+      .pair-head strong { display:none }
+      .pair strong,.pair .sample-size { grid-column:1/-1 }
+      .pair strong small { display:inline; margin-left:7px }
+      .fields { gap:9px }
+      input:not([type=checkbox],[type=radio]),select { padding:6px; font-size:16px }
+      .choice { display:grid; grid-template-columns:1fr 1fr }
+      .choice label { padding:8px }
+      .choice input { width:16px; height:16px }
+      .metrics { padding:0 15px }
+      .summary-top,.bottom { padding:15px }
+      .tools button { font-size:14px; min-height:44px }
+      th,td { padding:7px 3px; font-size:13px }
+    }
+    @media(max-width:375px) {
+      .fields { grid-template-columns:1fr }
+      .pair label { gap:3px }
+      .choice label { font-size:13px }
+    }
+    @page { size:A4; margin:16mm }
+    @media print {
+      body { background:white; color:#142b3c; font:11pt/1.55 "Microsoft YaHei","Noto Sans CJK SC",sans-serif }
+      .screen,dialog,dialog::backdrop { display:none!important }
+      .print-lock { display:block!important }
+      body[data-confirmed=true]:not(:has(dialog[open])) .print-lock { display:none!important }
+      body[data-confirmed=true]:not(:has(dialog[open])) .paper { display:block!important }
+      .paper table { margin:18px 0; font-size:11pt }
+      .paper h1 { font-size:21pt; margin-bottom:12px }
+      .paper h2 { font-size:14pt; margin:20px 0 6px }
+      .paper p { margin-top:8px }
+      tr { break-inside:avoid }
+    }
+  </style>
+</head>
+<body>
+<div class="screen">
+  <header class="mast">
+    <div class="wrap row">
+      <div class="brand">
+        <svg class="sail" viewBox="0 0 32 32" aria-hidden="true">
+          <path fill="#155570" d="M17 3 14 20H3C9 16 13 10 17 3Z"/>
+          <path fill="#14848b" d="m19 4-2 16h12C24 15 21 10 19 4Z"/>
+          <path fill="#123d58" d="M2 22h28l-5 4H7Z"/>
+          <path stroke="#348db5" fill="none" stroke-width="1.6" d="M3 29q3-2 7 0t7 0t7 0t6 0"/>
+        </svg>
+        出海罗盘 <small>SailCompass</small>
+      </div>
+      <span class="tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>本地记录 · 不上传</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="title">
+      <div>
+        <h1>上架交付实测</h1>
+        <p>同一位运营用同一份 SKU 资料，分别按原流程和出海罗盘整理一份上架交付稿。</p>
+      </div>
+      <div class="tools">
+        <button id="example" type="button" class="primary controls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5C9 3 5 3 2 5v15c3-2 7-2 10 0 3-2 7-2 10 0V5c-3-2-7-2-10 0ZM12 5v15"/></svg>查看填写示例</button>
+        <button id="reset" type="button" disabled>清空本次</button>
+      </div>
+    </div>
+    <div class="scope">
+      <strong>项目起点</strong><span>已访谈 <b>1</b> 家东莞保温杯工厂</span><span>计划试点 <b>10</b> 家，尚未确认</span>
+      <span>访谈不计作试点，尚未验证付费。</span>
+    </div>
+    <noscript><p>请在启用 JavaScript 的本地浏览器中打开，才能填写和导出。</p></noscript>
+    <form class="grid" id="pilot" autocomplete="off" novalidate>
+      <section class="card" aria-label="实测录入">
+        <label class="start">
+          <input id="consent" type="checkbox">
+          <span><strong>已获得参与者同意，开始匿名记录</strong>不录入姓名、厂名、账号或商品原文。取消勾选会清空本页。</span>
+        </label>
+        <fieldset id="entry" disabled aria-label="同一商品两次交付记录">
+          <section class="block">
+            <h2 class="section-title"><span class="step" aria-hidden="true">01</span>对照条件</h2>
+            <div class="fields">
+              <label>匿名试点代号
+                <select id="code" required><option value="">选择代号</option></select>
+              </label>
+              <label>实测日期<input id="day" type="date" min="2000-01-01" required></label>
+              <label>目标站点
+                <select id="channel" required>
+                  <option value="">选择站点</option>
+                  <option>Amazon 美国站</option><option>Amazon 德国站</option><option>Amazon 英国站</option>
+                  <option>Amazon 日本站</option><option>TikTok Shop 美国站</option><option>其他站点</option>
+                </select>
+              </label>
+              <label>操作顺序
+                <select id="order" required>
+                  <option value="">选择顺序</option><option>原流程先做</option><option>出海罗盘先做</option>
+                </select>
+              </label>
+            </div>
+            <details>
+              <summary>开始前，如何统一测量口径？</summary>
+              <ul>
+                <li>一厂一代号。先约定同一 SKU、站点和交付清单。轮换先后顺序，第二次从空白开始，不复用第一次的稿件。</li>
+                <li>从拿到资料开始，到能移交 Listing 与已核验的风险记录为止。计入等待、返工和人工核对；未完成时记到停止为止。</li>
+                <li>统计已有资料但仍需再录入的不同字段，同一字段多次重填只计一次。预先抽取同一组事实，逐项尝试找到原始依据。</li>
+              </ul>
+            </details>
+          </section>
+          <section class="block">
+            <h2 class="section-title"><span class="step" aria-hidden="true">02</span>两次交付对照</h2>
+            <p class="muted">记录实际观察值。两次都交付后才计算差异；未完成也保留原因。</p>
+            <div class="pair-head"><strong>观察项</strong><span>原流程</span><span>出海罗盘</span></div>
+            <div class="pair">
+              <strong>交付状态</strong>
+              <select id="beforeState" aria-label="原流程交付状态" required><option value="">选择状态</option><option>已交付</option><option>未完成</option></select>
+              <select id="afterState" aria-label="出海罗盘交付状态" required><option value="">选择状态</option><option>已交付</option><option>未完成</option></select>
+            </div>
+            <label id="beforeBlock" class="wide followup" hidden>原流程未完成原因<select id="beforeReason"></select></label>
+            <label id="afterBlock" class="wide followup" hidden>出海罗盘未完成原因<select id="afterReason"></select></label>
+            <p id="stoppedHint" class="hint" hidden>未完成的一侧请输入停止前的耗时。若没有测到重填或回查项数，请留空，不要填 0。</p>
+            <div class="pair">
+              <strong>操作耗时<small>含复核与等待</small></strong>
+              <label><input id="beforeTime" aria-label="原流程操作耗时（分钟）" inputmode="decimal" maxlength="6" placeholder="分钟数" required>分钟</label>
+              <label><input id="afterTime" aria-label="出海罗盘操作耗时（分钟）" inputmode="decimal" maxlength="6" placeholder="分钟数" required>分钟</label>
+            </div>
+            <div class="pair">
+              <strong>重填字段<small>按字段去重</small></strong>
+              <label><input id="beforeFields" aria-label="原流程重填字段数" inputmode="numeric" maxlength="3" placeholder="可填 0" required>个</label>
+              <label><input id="afterFields" aria-label="出海罗盘重填字段数" inputmode="numeric" maxlength="3" placeholder="可填 0" required>个</label>
+            </div>
+            <div class="pair">
+              <strong>抽查事实数<small>两次查同一组</small></strong>
+              <label class="sample-size"><input id="total" aria-label="共同抽查事实数" inputmode="numeric" maxlength="2" placeholder="如：容量、材质共 2 项" required>项</label>
+            </div>
+            <div class="pair">
+              <strong>能回查原始依据<small>如规格表或检测报告</small></strong>
+              <label><input id="beforeTrace" aria-label="原流程可回查事实数" inputmode="numeric" maxlength="2" placeholder="可填 0" required>项</label>
+              <label><input id="afterTrace" aria-label="出海罗盘可回查事实数" inputmode="numeric" maxlength="2" placeholder="可填 0" required>项</label>
+            </div>
+            <p id="comparisonError" class="hint" role="alert" data-error="true" hidden></p>
+          </section>
+          <section class="block">
+            <h2 class="section-title"><span class="step" aria-hidden="true">03</span>运营反馈</h2>
+            <fieldset>
+              <legend>下一款商品，你还愿意用这份报告交接吗？</legend>
+              <div class="choice">
+                <label><input type="radio" name="reuse" value="愿意">愿意</label>
+                <label><input type="radio" name="reuse" value="需调整后再用">需调整后再用</label>
+                <label><input type="radio" name="reuse" value="不愿意">不愿意</label>
+                <label><input type="radio" name="reuse" value="未询问">未询问</label>
+              </div>
+            </fieldset>
+            <label class="wide">影响判断的主要因素
+              <select id="factor" required>
+                <option value="">选择一项</option><option>减少重填</option><option>依据易核对</option><option>交付更快</option>
+                <option>仍需改写</option><option>来源难找</option><option>耗时较长</option><option>操作复杂</option><option>其他</option><option>未说明</option>
+              </select>
+            </label>
+            <p class="hint">复用意愿是现场回答，不等于实际复用或愿意付费。</p>
+          </section>
+        </fieldset>
+      </section>
+      <aside class="card summary" aria-labelledby="summaryTitle">
+        <div class="summary-top">
+          <div class="row"><h2 id="summaryTitle">本次对照</h2><span id="state" class="badge">待开始</span></div>
+          <p id="scopeText">仅比较本次操作，不代表整体试点效果。</p>
+        </div>
+        <div class="metrics" id="metrics"></div>
+        <div class="bottom">
+          <label class="confirm"><input id="confirm" type="checkbox" disabled>已核对：同一人、同一 SKU、同一交付标准，记录来自真实试点而非演示。</label>
+          <p class="hint" id="feedback" role="status" aria-live="polite">先征得同意，或查看独立填写示例。</p>
+          <div class="tools">
+            <button class="primary" type="button" id="export" disabled>导出 CSV</button>
+            <button type="button" id="print" disabled>打印 / 存为 PDF</button>
+          </div>
+          <p class="muted">页面不自动保存。刷新或关闭会清空记录，请先将文件保存在获准的位置。</p>
+        </div>
+      </aside>
+    </form>
+    <footer>记录的是上架前的交付任务，不是实际上架、平台审批或销售结果。一次对照不能代表所有工厂。</footer>
+  </main>
+</div>
+<dialog id="sample" aria-labelledby="sampleTitle">
+  <div class="dialog-head"><h2 id="sampleTitle">填写示例 · 虚构数据</h2></div>
+  <p class="notice">仅说明计算方式，不代表已完成试点或真实提效。不会填入实测表，也不能导出为实测记录。</p>
+  <p><strong>500 mL 316 不锈钢保温杯</strong> · Amazon 美国站</p>
+  <p class="muted">同一运营从相同资料开始，两种流程均已交付。抽查容量、材质、净重三项事实。</p>
+  <table>
+    <thead><tr><th>观察项</th><th>原流程</th><th>出海罗盘</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">操作耗时</th><td>28 分钟</td><td>21 分钟</td></tr>
+      <tr><th scope="row">重填字段</th><td>5 个</td><td>2 个</td></tr>
+      <tr><th scope="row">可回查事实</th><td>2 / 3 项</td><td>3 / 3 项</td></tr>
+    </tbody>
+  </table>
+  <p>示例中少用 7 分钟（25%），少重填 3 个字段，多回查 1 项事实。</p>
+  <p class="muted">复用意愿：需调整后再用。主要因素：仍需改写。</p>
+  <form method="dialog"><button class="primary">返回实测表</button></form>
+</dialog>
+<dialog id="clear" aria-labelledby="clearTitle">
+  <h2 id="clearTitle">清空本次匿名记录？</h2>
+  <p>未导出的内容无法恢复，已下载的文件不受影响。</p>
+  <form method="dialog">
+    <button value="cancel" autofocus>保留记录</button>
+    <button value="erase" class="danger">确认清空</button>
+  </form>
+</dialog>
+<section class="paper" aria-label="打印记录">
+  <h1>出海罗盘 · 单 SKU 上架交付实测</h1>
+  <p>记录类型：匿名人工实测，未经独立核验</p>
+  <p id="printScope"></p><p id="printOrder"></p>
+  <table>
+    <thead><tr><th>观察项</th><th>原流程</th><th>出海罗盘</th><th>变化</th></tr></thead>
+    <tbody id="printRows"></tbody>
+  </table>
+  <h2>运营反馈</h2>
+  <p id="printReuse"></p>
+  <h2>记录方式与边界</h2>
+  <p>经同意匿名人工记录，记录者确认同一人、同一 SKU、同一交付标准，未由系统独立核验。</p>
+  <p>从拿到相同资料到移交 Listing 和核验记录，包含等待和返工。重填按不同字段去重；可回查指查到原始依据。两次均交付才比较差异。</p>
+  <p>一条记录只代表一次任务，不等于工厂数、上架批准、实际复用或付费验证。</p>
+</section>
+<p class="print-lock">请关闭示例窗口，完成匿名实测并确认数据后再打印。未生成试点证据。</p>
+<script>
+'use strict'
+;(() => {
+  const byId = id => document.getElementById(id)
+  const form = byId('pilot')
+  const sides = ['before', 'after']
+  const measures = [
+    { key: 'Time', label: '操作耗时', unit: '分钟', divisor: 10 },
+    { key: 'Fields', label: '重填字段', unit: '个', divisor: 1 },
+    { key: 'Trace', label: '可回查事实', unit: '项', divisor: 1 },
+  ]
+  const reuseOptions = ['愿意', '需调整后再用', '不愿意', '未询问']
+  const reasons = ['资料缺失', '文案待改', '缺少依据', '风险待核验', '操作中断', '超出约定时间', '其他']
+  const put = (id, value) => { byId(id).textContent = value }
+  const whole = n => Number.isInteger(n)
+  const number = n => String(Math.round(n * 10) / 10)
+  const dayStamp = () => {
+    const date = new Date()
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+  }
+  for (let i = 1; i <= 10; i++) {
+    const code = 'P' + String(i).padStart(2, '0')
+    byId('code').add(new Option(code, code))
+  }
+  for (const side of sides) {
+    byId(side + 'Reason').add(new Option('请选择', ''))
+    for (const reason of reasons) byId(side + 'Reason').add(new Option(reason, reason))
+  }
+  // 所有分类值都来自固定选项。没有自由文本、网址、身份字段或外部输入入口。
+  const accepted = new Map([...form.querySelectorAll('select')].map(select => [
+    select.id, new Set([...select.options].map(option => option.value).filter(Boolean)),
+  ]))
+  const choice = id => accepted.get(id).has(byId(id).value) ? byId(id).value : ''
+  const element = (name, text = '') => {
+    const el = document.createElement(name)
+    el.textContent = text
+    return el
+  }
+  for (const metric of measures) {
+    const box = element('div')
+    box.className = 'metric'
+    const header = element('div')
+    header.className = 'score-line'
+    const result = element('output', '待记录')
+    result.id = 'delta' + metric.key
+    result.setAttribute('aria-label', metric.label + '变化')
+    header.append(element('span', metric.label), result)
+    box.append(header)
+    for (const side of sides) {
+      const row = element('div')
+      row.className = 'reading'
+      const bar = element('div')
+      bar.className = 'bar'
+      bar.setAttribute('aria-hidden', 'true')
+      const fill = element('i')
+      fill.id = side + metric.key + 'Bar'
+      bar.append(fill)
+      const value = element('b', '—')
+      value.id = side + metric.key + 'Value'
+      row.append(element('span', side === 'before' ? '原流程' : '出海罗盘'), bar, value)
+      box.append(row)
+    }
+    byId('metrics').append(box)
+  }
+
+  // 以十分之一分钟为单位运算。空白不是零，0 个字段、0 项回查是有效观测。
+  function readRecord() {
+    const errors = []
+    const record = { errors, ready: false, comparable: false, stopped: false }
+    const day = byId('day').value
+    record.day = /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= '2000-01-01' && day <= dayStamp() ? day : ''
+    if (day && !record.day) errors.push(['day', '实测日期不能晚于今天或早于 2000 年。'])
+    for (const id of ['code','channel','order','beforeState','afterState','factor']) record[id] = choice(id)
+    const checked = form.querySelector('input[name="reuse"]:checked')
+    record.reuse = reuseOptions.includes(checked?.value) ? checked.value : ''
+    if (record.reuse === '未询问') record.factor = '未询问'
+    function readCount(id, max, min, message, minutes = false) {
+      const value = byId(id).value.trim()
+      if (!value) return null
+      const pattern = minutes ? /^\d{1,4}(\.\d)?$/ : /^\d{1,3}$/
+      if (pattern.test(value) && Number(value) >= min && Number(value) <= max) {
+        return minutes ? Math.round(Number(value) * 10) : Number(value)
+      }
+      errors.push([id, message])
+      return null
+    }
+    record.total = readCount('total', 99, 1, '共同抽查事实数应为 1–99 的整数。')
+    for (const side of sides) {
+      const name = side === 'before' ? '原流程' : '出海罗盘'
+      const unfinished = record[side + 'State'] === '未完成'
+      record[side + 'Reason'] = unfinished ? choice(side + 'Reason') : '不适用'
+      record[side + 'Time'] = readCount(side + 'Time', 1440, 0.1, name + '耗时应为 0.1–1440 分钟，最多一位小数。', true)
+      record[side + 'Fields'] = readCount(side + 'Fields', 999, 0, name + '重填字段数应为 0–999 的整数。')
+      record[side + 'Trace'] = readCount(side + 'Trace', record.total ?? 99, 0, name + '可回查项数应为非负整数，不得超过共同抽查事实数。')
+      if (unfinished) record.stopped = true
+    }
+    record.comparable = record.beforeState === '已交付' && record.afterState === '已交付'
+    const complete = ['day','code','channel','order','beforeState','afterState','beforeReason','afterReason','reuse','factor'].every(id => record[id])
+      && whole(record.total) && sides.every(side => whole(record[side + 'Time'])
+        && (record[side + 'State'] === '未完成' || (whole(record[side + 'Fields']) && whole(record[side + 'Trace']))))
+    record.ready = byId('consent').checked && complete && !errors.length
+    return record
+  }
+
+  function change(record, key) {
+    const before = record['before' + key]
+    const after = record['after' + key]
+    if (record.stopped) return { label:'未配对，不比较' }
+    if (!record.comparable || !whole(before) || !whole(after) || (key === 'Trace' && !record.total)) return { label:'待记录' }
+    const amount = key === 'Trace' ? after - before : before - after
+    if (!amount) return { label:'无变化', amount:0, rate:0 }
+    const better = amount > 0
+    const trend = better ? 'better' : 'worse'
+    const n = Math.abs(amount)
+    if (key === 'Time') {
+      const rate = amount * 100 / before
+      const rateText = Math.abs(rate) < 0.05 ? '不足 0.1' : number(Math.abs(rate))
+      return { trend, label:(better ? '少用 ' : '多用 ') + number(n / 10) + ' 分钟（' + rateText + '%）', amount:amount / 10, rate }
+    }
+    if (key === 'Fields') return { trend, label:(better ? '少重填 ' : '多重填 ') + n + ' 个', amount }
+    return { trend, label:(better ? '多回查 ' : '少回查 ') + n + ' 项', amount, rate:amount * 100 / record.total }
+  }
+  function valueOf(record, metric, side) {
+    const raw = record[side + metric.key]
+    if (!whole(raw)) return record[side + 'State'] === '未完成' ? '未测量' : '—'
+    if (metric.key === 'Trace') return raw + ' / ' + (record.total ?? '—') + ' 项'
+    return number(raw / metric.divisor) + ' ' + metric.unit
+  }
+  function printSheet(record) {
+    const tbody = byId('printRows')
+    tbody.replaceChildren()
+    for (const id of ['printScope','printOrder','printReuse']) put(id, '')
+    if (!record) return
+    put('printScope', [record.code, record.day, record.channel, record.order].join('  /  '))
+    put('printOrder', record.comparable ? '两次均已交付。以下差异仅描述本次任务。' : '至少一次未完成。仅保留过程记录，不比较效率。')
+    const row = cells => {
+      const tr = element('tr')
+      for (const [index, value] of cells.entries()) tr.append(element(index ? 'td' : 'th', value))
+      tbody.append(tr)
+    }
+    row(['交付状态', record.beforeState, record.afterState, '—'])
+    if (record.stopped) row(['未完成原因', record.beforeReason, record.afterReason, '—'])
+    for (const metric of measures) row([metric.label, ...sides.map(side => valueOf(record, metric, side)), change(record, metric.key).label])
+    put('printReuse', '下一款商品的复用意愿：' + record.reuse + '。主要影响因素：' + record.factor + '。')
+  }
+  function render() {
+    const consent = byId('consent').checked
+    byId('entry').disabled = !consent
+    byId('reset').disabled = !consent
+    for (const side of sides) {
+      const unfinished = choice(side + 'State') === '未完成'
+      byId(side + 'Block').hidden = !unfinished
+      for (const key of ['Fields','Trace']) {
+        byId(side + key).required = !unfinished
+        byId(side + key).placeholder = unfinished ? '未测留空' : '可填 0'
+      }
+      if (!unfinished) byId(side + 'Reason').value = ''
+    }
+    const skipFeedback = form.querySelector('input[name="reuse"]:checked')?.value === '未询问'
+    byId('factor').disabled = skipFeedback
+    if (skipFeedback) byId('factor').value = ''
+    byId('factor').closest('label').hidden = skipFeedback
+    const record = readRecord()
+    byId('stoppedHint').hidden = !record.stopped
+    const invalid = record.errors.length > 0
+    for (const input of form.querySelectorAll('[aria-invalid]')) input.removeAttribute('aria-invalid')
+    for (const [id] of record.errors) byId(id).setAttribute('aria-invalid','true')
+    byId('comparisonError').hidden = !invalid
+    put('comparisonError', record.errors[0]?.[1] || '')
+    byId('confirm').disabled = !record.ready
+    if (!record.ready) byId('confirm').checked = false
+    const confirmed = record.ready && byId('confirm').checked
+    document.body.dataset.confirmed = String(confirmed)
+    byId('export').disabled = !confirmed
+    byId('print').disabled = !confirmed
+    put('state', !consent ? '待开始' : invalid ? '待修正' : record.stopped ? '未配对' : confirmed ? '已确认' : record.ready ? '待确认' : '记录中')
+    const scope = [record.code, record.channel, record.order].filter(Boolean)
+    put('scopeText', record.stopped ? '有流程未完成。记录停止时的观察值，不据此推算节省。' : scope.join(' · ') || '仅比较本次操作，不代表整体试点效果。')
+    for (const metric of measures) {
+      const delta = change(record, metric.key)
+      const output = byId('delta' + metric.key)
+      output.textContent = delta.label
+      output.dataset.trend = delta.trend || ''
+      const limit = metric.key === 'Trace' ? record.total : Math.max(...sides.map(side => record[side + metric.key] || 0))
+      for (const side of sides) {
+        const key = side + metric.key
+        put(key + 'Value', valueOf(record, metric, side))
+        byId(key + 'Bar').style.width = (record.comparable && limit ? (record[key] || 0) * 100 / limit : 0) + '%'
+      }
+    }
+    const feedback = byId('feedback')
+    feedback.dataset.error = String(invalid)
+    feedback.textContent = !consent ? '先征得同意，或查看独立填写示例。'
+      : invalid ? record.errors[0][1]
+      : confirmed ? '可导出这一条人工记录。改动后需重新确认。'
+      : record.ready ? '请核对原始记录并勾选上方确认。'
+      : !record.day || !record.code || !record.channel || !record.order ? '请补齐日期、代号、站点和操作顺序。'
+      : !record.beforeReason || !record.afterReason ? '请注明未完成原因。'
+      : !record.reuse || !record.factor ? '请补齐对照数据和运营反馈，未提问可选“未询问”。'
+      : '请补齐两次交付状态及实际观察值。'
+    printSheet(confirmed ? record : null)
+    return confirmed ? record : null
+  }
+  // 纯数值来自校验后的计算；字符串逐格引用，并防止被电子表格识别为公式。
+  function csvCell(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return number(value)
+    let cell = String(value ?? '')
+    if (/^[\s\uFEFF]*[=+@-]/.test(cell)) cell = "'" + cell
+    return '"' + cell.replace(/"/g, '""') + '"'
+  }
+  function csv(record) {
+    const time = change(record,'Time')
+    const fields = change(record,'Fields')
+    const trace = change(record,'Trace')
+    const values = [
+      ['记录性质','匿名人工实测（未经独立核验）'],['试点代号',record.code],['日期',record.day],
+      ['站点',record.channel],['顺序',record.order],['原流程状态',record.beforeState],['出海罗盘状态',record.afterState],
+      ['原流程未完成原因',record.beforeReason],['出海罗盘未完成原因',record.afterReason],
+      ['原流程分钟',record.beforeTime / 10],['出海罗盘分钟',record.afterTime / 10],
+      ['原流程重填字段数',record.beforeFields],['出海罗盘重填字段数',record.afterFields],
+      ['共同抽查事实数',record.total],['原流程可回查项数',record.beforeTrace],['出海罗盘可回查项数',record.afterTrace],
+      ['比较口径',record.comparable ? '配对完成' : '未配对，不比较'],
+      ['节省分钟（原减新）',time.amount],['节省比例（%）',time.rate],
+      ['少重填字段数（原减新）',fields.amount],['可回查增加项数（新减原）',trace.amount],['可回查率增加（百分点）',trace.rate],
+      ['下一款复用意愿',record.reuse],['主要因素',record.factor],
+    ]
+    return '\uFEFF' + [0,1].map(index => values.map(row => csvCell(row[index])).join(',')).join('\r\n') + '\r\n'
+  }
+  function download() {
+    if (document.querySelector('dialog[open]')) return
+    const record = render()
+    if (!record) return
+    const url = URL.createObjectURL(new Blob([csv(record)], { type:'text/csv;charset=utf-8' }))
+    const link = element('a')
+    link.href = url
+    link.download = 'SailCompass-实测-' + record.code + '-' + record.day + '.csv'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  function wipe() {
+    form.reset()
+    byId('day').max = dayStamp()
+    render()
+  }
+  form.addEventListener('submit', event => event.preventDefault())
+  function update(event) {
+    if (event.target.id === 'consent') {
+      if (!event.target.checked) { wipe(); return }
+      byId('day').max = dayStamp()
+      byId('day').value = dayStamp()
+    }
+    if (event.target.id !== 'confirm') byId('confirm').checked = false
+    render()
+  }
+  form.addEventListener('input', update)
+  form.addEventListener('change', update)
+  byId('example').addEventListener('click', () => byId('sample').showModal())
+  byId('reset').addEventListener('click', () => {
+    byId('clear').returnValue = ''
+    byId('clear').showModal()
+  })
+  byId('clear').addEventListener('close', () => {
+    if (byId('clear').returnValue === 'erase') { wipe(); byId('consent').focus() }
+  })
+  byId('export').addEventListener('click', download)
+  byId('print').addEventListener('click', () => {
+    if (!document.querySelector('dialog[open]') && render()) window.print()
+  })
+  window.addEventListener('beforeprint', render)
+  window.addEventListener('pagehide', wipe)
+  window.addEventListener('pageshow', event => { if (event.persisted) wipe() })
+  wipe()
+})()
+</script>
+</body>
+</html>

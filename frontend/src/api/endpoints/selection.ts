@@ -86,12 +86,31 @@ export interface PoolEntry {
 }
 
 const path = '/api/v1/selection'
-export const queryOpportunities = (query: SelectionQuery, signal?: AbortSignal) =>
-  post<OpportunityList>(path + '/opportunities/query', query, { signal })
+// 排行、详情、收藏和市场对比均以第一条来源序列为评分口径。资料异常不等于成功空榜。
+function hasEvidence(item: Opportunity): boolean {
+  return !!item?.id && !!item.product && !!item.scores && Array.isArray(item.series) && item.series.length > 0
+    && item.series.every(series => ['observed_sales', 'market_signal', 'search_interest'].includes(series?.kind)
+      && Array.isArray(series.points))
+}
+
+export async function queryOpportunities(query: SelectionQuery, signal?: AbortSignal): Promise<OpportunityList> {
+  const data = await post<OpportunityList>(path + '/opportunities/query', query, { signal })
+  if (!data?.market || !data.platform || !data.from || !data.to || !Array.isArray(data.items)
+      || !data.items.every(hasEvidence) || (query.id && data.items.some(item => item.id !== query.id))) {
+    throw new Error('返回的选品资料不完整，请重新查询。')
+  }
+  return data
+}
 export const getDatasets = (signal?: AbortSignal) => get<DatasetInfo[]>(path + '/datasets', { signal })
 export const saveDataset = (input: DatasetInput, signal?: AbortSignal) => post<DatasetInfo>(path + '/datasets', input, { signal })
 export const removeDataset = (id: string) => del(path + '/datasets/' + encodeURIComponent(id))
-export const getSelectionPool = (signal?: AbortSignal) => get<PoolEntry[]>(path + '/pool', { signal })
+export async function getSelectionPool(signal?: AbortSignal): Promise<PoolEntry[]> {
+  const entries = await get<PoolEntry[]>(path + '/pool', { signal })
+  if (!Array.isArray(entries) || !entries.every(entry => entry?.query?.weights && entry.saved_at && hasEvidence(entry.opportunity))) {
+    throw new Error('选品库数据不完整，请重新读取。')
+  }
+  return entries
+}
 export interface PoolMonitor {
   id: string; status: 'updated' | 'same_date' | 'no_current_data'; score_change: number | null; observed_at: string | null;
 }

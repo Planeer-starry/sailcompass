@@ -4,7 +4,7 @@
     <ul v-if="findings.length" class="evidence-list">
       <li v-for="(finding, index) in findings" :key="index">
         <strong>{{ labels[finding.dimension] || finding.dimension }}</strong>
-        <span class="source-type">{{ finding.data_type === 'AI_INFERENCE' ? 'AI 推断' : finding.data_type || '类型未标注' }}</span>
+        <span class="source-type">{{ findingType(finding) }}</span>
         <p>判断依据 · {{ finding.basis || '未记录' }}</p>
         <blockquote v-if="finding.quote">{{ finding.quote }}</blockquote>
         <p v-if="finding.action">复核建议 · {{ finding.action }}</p>
@@ -31,6 +31,12 @@ import { evidenceTime, evidenceUrl, type ReportFinding, type RuleEvidence } from
 
 withDefaults(defineProps<{ findings?: ReportFinding[]; sources?: RuleEvidence[]; showMissingSource?: boolean }>(),
   { findings: () => [], sources: () => [] })
+
+function findingType(finding: ReportFinding): string {
+  if (finding.origin === 'rule' || finding.data_type === 'RULE_CHECK') return '规则对照'
+  if (finding.origin === 'model') return '模型观察 · 待核实'
+  return finding.data_type === 'AI_INFERENCE' ? 'AI 推断' : finding.data_type || '类型未标注'
+}
 
 const labels: Record<string, string> = {
   legal: '法规证据', platform: '平台政策', intellectual_property: '知识产权',

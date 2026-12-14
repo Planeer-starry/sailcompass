@@ -5,7 +5,7 @@
         <span class="page-icon"><AppIcon :name="workspaceIcons.forecast" /></span>
         <div>
           <h1>智能选品与销量预测</h1>
-          <p>基于目标市场、销售渠道与商品需求数据，识别市场机会，辅助制定选品和备货策略。</p>
+          <p>先用市场线索筛选商品，再用自己的成交记录估算销量与备货量。</p>
         </div>
       </div>
       <div class="actions">
@@ -14,44 +14,39 @@
       </div>
     </header>
 
-    <nav class="actions selection-nav" aria-label="智能选品工作区">
-      <RouterLink class="action-button" :class="{ 'action-button--primary': selectionView === '' }" :to="{ name: 'SalesForecast' }">分析工作台</RouterLink>
-      <RouterLink class="action-button" :class="{ 'action-button--primary': selectionView === 'opportunities' }"
-        :to="{ name: 'SalesForecast', query: { view: 'opportunities' } }"><AppIcon name="bars" /> AI 选品机会</RouterLink>
-      <RouterLink class="action-button" :class="{ 'action-button--primary': selectionView === 'sku' }"
-        :to="{ name: 'SalesForecast', query: { view: 'sku' } }">单品销量预测</RouterLink>
-      <RouterLink class="action-button" :class="{ 'action-button--primary': selectionView === 'profit' }"
-        :to="{ name: 'SalesForecast', query: { view: 'profit' } }">商品利润分析</RouterLink>
-      <RouterLink class="action-button" :class="{ 'action-button--primary': selectionView === 'pool' }"
-        :to="{ name: 'SalesForecast', query: { view: 'pool' } }"><AppIcon name="draft" /> 我的选品库</RouterLink>
+    <nav class="selection-nav" aria-label="智能选品工作区">
+      <RouterLink v-for="tab in tabs" :key="tab.view" :to="{ name: 'SalesForecast', query: tab.view ? { view: tab.view } : {} }"
+        :aria-current="selectionView === tab.view ? 'page' : undefined">
+        <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
+      </RouterLink>
     </nav>
-    <SelectionWorkspace v-if="selectionView === 'pool' || selectionView === 'opportunities'" :pool-mode="selectionView === 'pool'" :market="criteria.market"
+    <SelectionWorkspace :key="scope ?? 'checking'" v-if="selectionView === 'pool' || selectionView === 'opportunities'" :pool-mode="selectionView === 'pool'" :market="criteria.market"
       :platform="criteria.platform" :category="category" :keyword="keywords[0] ?? keywordDraft" />
-    <SelectionCalculators v-if="selectionView === 'sku' || selectionView === 'profit'" :profit-mode="selectionView === 'profit'"
+    <SelectionCalculators :key="scope ?? 'checking'" v-if="selectionView === 'sku' || selectionView === 'profit'" :profit-mode="selectionView === 'profit'"
       :market="criteria.market" :platform="criteria.platform" :markets="markets" :platforms="[...new Set([...platforms, 'Shopify', 'Etsy'])]" />
 
     <form v-show="!selectionView" class="panel analysis-form" novalidate @submit.prevent="analyze">
       <header class="panel-head">
-        <div><h2>分析条件</h2><p>选择市场和渠道。类目和关键词可以留空，先查看候选方向。</p></div>
+        <div><h2>分析条件</h2><p>先选市场与渠道。类目或关键词可留空，查看全部示例方向。</p></div>
         <div class="actions">
-          <RouterLink class="action-button" :to="{ name: 'SalesForecast', query: { view: 'opportunities' } }">联网市场调研</RouterLink>
+          <RouterLink class="action-button research-link" :to="{ name: 'SalesForecast', query: { view: 'opportunities' } }"><AppIcon name="insight" /> 联网市场调研</RouterLink>
           <button class="action-button" type="button" @click="openHistory"><AppIcon name="calendar" /> 历史分析记录</button>
         </div>
       </header>
       <div class="analysis-body">
         <div class="conditions">
           <fieldset>
-            <legend>基础分析条件</legend>
+            <legend><span class="field-step">01</span> 基础分析条件</legend>
             <div class="basic-fields">
               <div class="field">
                 <label for="forecast-market">目标市场 <small class="required">*</small></label>
                 <FieldSuggestions v-model="criteria.market" input-id="forecast-market" label="目标市场" :options="markets"
-                  placeholder="选择或输入市场" required :maxlength="80" />
+                  placeholder="例如 美国" required :maxlength="80" />
               </div>
               <div class="field">
                 <label for="forecast-platform">销售渠道 <small class="required">*</small></label>
                 <FieldSuggestions v-model="criteria.platform" input-id="forecast-platform" label="销售渠道" :options="platforms"
-                  placeholder="选择或输入渠道" required :maxlength="80" />
+                  placeholder="如 Amazon" required :maxlength="80" />
               </div>
               <div class="field">
                 <label for="forecast-period">预测周期</label>
@@ -61,7 +56,7 @@
             <p v-if="catalog.error" class="muted">目录暂未载入，可先使用常用市场和渠道。<button type="button" class="text-action" @click="catalog.load(true)">重试</button></p>
           </fieldset>
           <fieldset>
-            <legend>商品研究条件 <small>选填</small></legend>
+            <legend><span class="field-step">02</span> 商品研究条件 <small>选填</small></legend>
             <div class="research-fields">
               <div class="field">
                 <label for="forecast-category">商品类目</label>
@@ -91,8 +86,8 @@
           </fieldset>
         </div>
 
-        <aside class="import-pane" aria-labelledby="forecast-data-title">
-          <h3 id="forecast-data-title">导入资料</h3>
+        <aside :key="scope ?? 'checking'" class="import-pane" aria-labelledby="forecast-data-title">
+          <h3 id="forecast-data-title"><AppIcon name="upload" /> 导入资料</h3>
           <FileDrop ref="fileDrop" :accept="documentFileTypes" title="拖入文件，或选择上传" button-label="选择文件"
             hint="Excel / CSV 等格式。条件资料需含市场、渠道或关键词；成交表需含连续日期和日销量。"
             :disabled="busy || recalculating" :read="importForecastFile" />
@@ -115,11 +110,12 @@
         <div>
           <p v-if="formError" class="message-error" role="alert">{{ formError }}</p>
           <p v-else class="muted">类目和关键词分别查询，每次最多 {{ maxKeywords }} 个关键词。</p>
+          <p id="analysis-mode" class="mode-hint">演示分析不读取实时销量。查询外部来源请用「联网市场调研」。</p>
         </div>
         <div class="actions form-actions">
           <button class="action-button" type="button" :disabled="busy" @click="showExample"><AppIcon name="book" /> 查看分析示例</button>
           <button v-if="busy" class="action-button" type="button" @click="cancel">取消分析</button>
-          <button class="action-button primary" type="submit" :disabled="busy || uploading">
+          <button class="action-button primary" type="submit" aria-describedby="analysis-mode" :disabled="busy || uploading">
             <AppIcon name="spark" /> {{ busy ? '分析进行中…' : '开始 AI 市场分析' }}
           </button>
         </div>
@@ -147,7 +143,11 @@
       </section>
       <template v-else>
         <section v-if="issues.length" class="panel issued" role="alert">
-          <h2>{{ reports.length ? '部分条件分析失败' : '分析失败' }}</h2>
+          <header class="panel-head">
+            <h2>{{ reports.length ? '部分条件分析失败' : '分析失败' }}</h2>
+            <button v-if="failedInput" class="action-button" type="button" :disabled="uploading" @click="retryIssues"><AppIcon name="refresh" /> 仅重试失败项（{{ issues.length }}）</button>
+          </header>
+          <p v-if="failedInput" class="muted">将按原条件重试：{{ failedInput.market }} / {{ failedInput.platform }} · 未来 {{ failedInput.horizon_days }} 天。</p>
           <ul><li v-for="issue in issues" :key="issue.query">{{ issue.query || '市场概览' }} · {{ issue.message }}</li></ul>
         </section>
         <div v-if="reports.length > 1" class="result-switch" role="group" aria-label="切换分析条件">
@@ -166,6 +166,7 @@
           <button v-else-if="!attachment?.sales" type="button" class="action-button" :disabled="uploading || busy" @click="fileDrop?.focus()">上传历史销量</button>
         </header>
         <p v-if="salesError" class="message-error" role="alert">{{ salesError }}</p>
+        <p v-if="historyPreview && historyPreview.horizon_days !== criteria.horizon_days" class="mode-hint" role="status">预测周期已调整。下方仍是 {{ historyPreview.horizon_days }} 天的结果，请按当前周期重新计算。</p>
         <template v-if="historyPreview">
           <div class="sales-scope">
             <div><span>未来 {{ historyPreview.horizon_days }} 天参考区间</span><strong>{{ number.format(historyPreview.units_low) }}–{{ number.format(historyPreview.units_high) }} 件</strong></div>
@@ -184,7 +185,7 @@
           <button class="action-button" type="button" aria-label="关闭历史分析" @click="historyDialog?.close()"><AppIcon name="close" /></button>
         </header>
         <p v-if="historyError" class="message-error" role="alert">{{ historyError }}</p>
-        <p v-if="!history.length" class="muted">暂无分析记录，完成一次市场分析后即可查看。</p>
+        <p v-if="!history.length && !historyError" class="muted">暂无分析记录，完成一次市场分析后即可查看。</p>
         <ol v-else>
           <li v-for="item in history" :key="item.id">
             <div>
@@ -221,7 +222,8 @@ import SelectionWorkspace from '@/components/dashboard/SelectionWorkspace.vue'
 import SelectionCalculators from '@/components/dashboard/SelectionCalculators.vue'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { fileRows, productFileFields } from '@/data/fileFields'
-import { warehouseFile } from '@/data/warehouseFile'
+import { selectionMessage } from '@/components/dashboard/selectionFeedback'
+import { readSelectionSales, selectionSalesRows } from '@/components/dashboard/selectionSales'
 import { fillReportBlanks } from '@/data/reportAutofill'
 import { forecastExample, forecastExampleInput, forecastHistoryKey, type ForecastIssue, type ForecastRun, type MarketForecast } from '@/data/forecast'
 import { workspaceIcons } from '@/data/workspaceIcons'
@@ -250,6 +252,7 @@ const runNotice = ref('')
 const example = ref(false)
 const reports = shallowRef<MarketForecast[]>([])
 const issues = shallowRef<ForecastIssue[]>([])
+const failedInput = shallowRef<ForecastRequest>()
 const activeReport = ref(0)
 const selectedReport = computed(() => reports.value[activeReport.value])
 const attachment = shallowRef<Attachment>()
@@ -275,9 +278,16 @@ const catalog = useCatalogStore()
 const prefill = usePrefillStore()
 const router = useRouter()
 const route = useRoute()
+const tabs = [
+  { view: '', label: '分析工作台', icon: 'tools' },
+  { view: 'opportunities', label: 'AI 选品机会', icon: 'bars' },
+  { view: 'sku', label: '单品销量预测', icon: 'forecast' },
+  { view: 'profit', label: '商品利润分析', icon: 'cost' },
+  { view: 'pool', label: '我的选品库', icon: 'draft' },
+] as const
 const selectionView = computed(() => {
   const view = route.query.view
-  return typeof view === 'string' && ['pool', 'opportunities', 'sku', 'profit'].includes(view) ? view : ''
+  return tabs.find(tab => tab.view === view)?.view ?? ''
 })
 const { scope } = useReportDraftScope()
 let request: AbortController | undefined
@@ -321,14 +331,13 @@ function focusField(id: string): void { document.getElementById(id)?.focus() }
 function jumpToResults(): void { void nextTick(() => resultsStart.value?.scrollIntoView({ block: 'start' })) }
 
 function errorMessage(cause: unknown, fallback: string): string {
-  if (!(cause instanceof ApiError)) return cause instanceof Error ? cause.message : fallback
+  if (!(cause instanceof ApiError)) return selectionMessage(cause, fallback)
   if (cause.details && typeof cause.details === 'object') {
     const detail = Object.values(cause.details).filter((item): item is string => typeof item === 'string').join('；')
     if (detail) return detail
   }
-  if ([404, 501].includes(cause.status)) return '当前服务尚未开通。'
-  if (cause.code.startsWith('HTTP_')) return `${fallback}（HTTP ${cause.status}）`
-  return cause.message || fallback
+  if (cause.status === 0) return '网络连接失败，请检查连接后重试。'
+  return selectionMessage(cause, fallback)
 }
 
 function applyReport({ info }: Task): boolean {
@@ -348,21 +357,10 @@ async function importForecastFile(file: File, signal: AbortSignal): Promise<stri
   try {
     const source = await extractFile(file, signal)
     if (signal.aborted) return
-    const salesRows = fileRows(source, {
-      day: ['日期', '销售日期', '成交日期', '统计日期', 'date'],
-      units: ['销量', '销售数量', '日销量', '成交量', '成交件数', 'quantity'],
-    }, (keys) => keys.includes('day') && keys.includes('units'))
+    const salesRows = selectionSalesRows(source)
     if (salesRows.length) {
       attachment.value = { name: file.name, count: salesRows.length, kind: 'sales', status: '等待补充数据' }
-      if (source.truncated) throw new Error('销售表格被截断，请拆分后重新导入。')
-      const { sales } = warehouseFile(source)
-      if (new Set(sales.map(({ sku, warehouse }) => JSON.stringify([sku ?? '', warehouse ?? '']))).size > 1) {
-        throw new Error('每次仅支持一个仓库的单个 SKU，请拆分表格后重新导入。')
-      }
-      if (sales.length < 14 || sales.length > 90 || sales.length !== salesRows.length) {
-        throw new Error('请填写 14 至 90 天的有效销售日期和整数销量。')
-      }
-      const ordered = sales.map(({ day, units }) => ({ day, units })).sort((a, b) => a.day.localeCompare(b.day))
+      const ordered = readSelectionSales(source, salesRows)
       attachment.value = { ...attachment.value, sales: ordered }
       const result = await previewHistoryForecast(ordered, criteria.horizon_days, signal)
       if (signal.aborted) return
@@ -370,6 +368,7 @@ async function importForecastFile(file: File, signal: AbortSignal): Promise<stri
       attachment.value = { ...attachment.value, status: '解析成功' }
       return '销量预测已在下方单独生成。'
     }
+    if (source.truncated) throw new Error('分析条件文件未完整读取，请拆分后重新导入。')
     const rows = fileRows(source, {
       market: productFileFields.market, platform: productFileFields.platform,
       category: productFileFields.category, query: [...productFileFields.product, '关键词', 'keyword'],
@@ -389,7 +388,7 @@ async function importForecastFile(file: File, signal: AbortSignal): Promise<stri
     if (!signal.aborted) uploadFailed.value = true
     throw new Error(errorMessage(cause, '解析失败，请核对文件后重试。'))
   } finally {
-    uploading.value = false
+    if (!signal.aborted) uploading.value = false
   }
 }
 
@@ -440,6 +439,8 @@ function saveRun(entry: ForecastRun): void {
 }
 
 function openHistory(): void {
+  history.value = []
+  historyError.value = ''
   try { history.value = readHistory() }
   catch { historyError.value = '暂时无法读取本地分析记录。' }
   historyDialog.value?.showModal()
@@ -449,12 +450,14 @@ function openRun(item: ForecastRun): void {
   historyDialog.value?.close()
   reports.value = item.reports
   issues.value = item.issues
+  failedInput.value = item.issues.length ? item.input : undefined
   activeReport.value = 0
   example.value = false
   jumpToResults()
 }
 
 function showExample(): void {
+  failedInput.value = undefined
   reports.value = [{ input: forecastExampleInput, data: forecastExample }]
   issues.value = []
   activeReport.value = 0
@@ -483,17 +486,30 @@ async function analyze(): Promise<void> {
   }
   const queries = [...new Set([category.value.trim(), ...keywords.value].filter(Boolean))]
   if (!queries.length) queries.push('')
+  await runAnalysis(input, queries)
+}
+
+function retryIssues() {
+  if (busy.value || uploading.value || !failedInput.value || !issues.value.length) return
+  void runAnalysis(failedInput.value, issues.value.map(issue => issue.query), reports.value)
+}
+
+// 重试只提交上次失败的条件；已成功的结果与原查询范围保持不变。
+async function runAnalysis(input: ForecastRequest, queries: string[], completed?: MarketForecast[]) {
   const current = new AbortController()
   const started = { id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()), date: Date.now(), input,
-    label: queries.filter(Boolean).join('、') || '市场概览' }
+    label: [...(completed ?? []).map(entry => entry.input.query), ...queries].filter(Boolean).join('、') || '市场概览' }
   attempt = started
   request = current
   formError.value = ''
   runNotice.value = ''
   example.value = false
-  reports.value = []
-  issues.value = []
-  activeReport.value = 0
+  if (!completed) {
+    reports.value = []
+    issues.value = []
+    failedInput.value = undefined
+    activeReport.value = 0
+  }
   busy.value = true
   progress.done = 0
   progress.total = queries.length
@@ -503,7 +519,10 @@ async function analyze(): Promise<void> {
     try {
       const data = await runSalesForecast(conditions, current.signal)
       if (typeof data?.demo !== 'boolean' || !data.scope?.market || !data.scope?.platform || !data.window
-          || !Array.isArray(data.candidates) || !Array.isArray(data.sources) || !Array.isArray(data.limitations)) {
+          || !Array.isArray(data.candidates) || !Array.isArray(data.sources) || !Array.isArray(data.limitations)
+          || data.candidates.some(item => !item?.id || !item.product || !Array.isArray(item.source_ids))
+          || data.sources.some(source => !source?.id || !source.title || typeof source.title !== 'string')
+          || new Set(data.sources.map(source => source.id)).size !== data.sources.length) {
         throw new Error('服务返回的分析结果不完整。')
       }
       return { report: { input: conditions, data } }
@@ -514,8 +533,9 @@ async function analyze(): Promise<void> {
     }
   }))
   if (request !== current) return
-  reports.value = results.flatMap((result) => result.report ? [result.report] : [])
+  reports.value = [...(completed ?? []), ...results.flatMap((result) => result.report ? [result.report] : [])]
   issues.value = results.flatMap((result) => result.issue ? [result.issue] : [])
+  failedInput.value = issues.value.length ? input : undefined
   saveRun({ ...started, reports: reports.value, issues: issues.value,
     status: issues.value.length ? (reports.value.length ? 'partial' : 'failed') : 'complete' })
   request = undefined
@@ -531,6 +551,28 @@ function openReport(candidate: ForecastCandidate): void {
   void router.push({ name: 'Workbench' })
 }
 
+// 会话变化后丢弃旧请求，避免把原账号的结果写到另一个账号的本地记录中。
+watch(scope, (_, previous) => {
+  if (!previous) return
+  request?.abort()
+  request = undefined
+  attempt = undefined
+  historyRequest?.abort()
+  uploading.value = false
+  busy.value = false
+  criteria.market = ''
+  criteria.platform = ''
+  category.value = ''
+  keywordDraft.value = ''
+  keywords.value = []
+  runNotice.value = ''
+  reports.value = []
+  issues.value = []
+  failedInput.value = undefined
+  history.value = []
+  historyDialog.value?.close()
+  removeAttachment()
+})
 onBeforeUnmount(() => { request?.abort(); request = undefined; historyRequest?.abort() })
 </script>
 
@@ -652,5 +694,54 @@ legend small { margin-inline-start: 5px; color: var(--c-ink-2); font-weight: 400
   .form-actions .primary { flex: 1 1 auto; }
   .empty-state li { align-items: start; padding-inline: 6px; }
   .empty-state li small { display: block; }
+}
+</style>
+
+<style scoped>
+/* 用同一条分段导航串联市场发现、实销与利润；选中的标签只对应当前 query。 */
+.forecast .page-head {
+  padding: clamp(15px, 1.8vw, 24px); border: 1px solid var(--forecast-border);
+  border-radius: var(--r-card); background: linear-gradient(112deg, #fff, #e9f6fd);
+  box-shadow: var(--glacier-panel-shadow);
+}
+.page-head .page-icon { width: 50px; height: 50px; background: #d9f0fb; color: #155e83; border-color: #c7e5f4; }
+.selection-nav {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 5px;
+  border: 1px solid #d2e6f1; border-radius: 15px; background: #e7f3fa;
+}
+.selection-nav a {
+  display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 5px;
+  text-decoration: none; font-weight: 650; min-width: 0; min-height: 43px; border-radius: 10px;
+  color: #365f77; transition: background var(--glacier-interaction);
+}
+.selection-nav a:hover { background: #f7fcff; }
+.selection-nav a[aria-current="page"] { background: #185e85; color: white; box-shadow: 0 2px 5px rgb(17 70 104 / 10%); }
+.selection-nav a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.analysis-form { gap: 16px; box-shadow: var(--glacier-panel-shadow); }
+.analysis-form .conditions { align-content: center; gap: 19px; }
+.field-step { display: inline-block; color: #22688d; margin-right: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.analysis-body { gap: 18px; padding-block: 17px; }
+.analysis-form .import-pane { padding: 14px; gap: 9px; background: #f1f9fd; }
+.analysis-form .import-pane h3 { display: flex; align-items: center; gap: 7px; }
+.analysis-form :is(.basic-fields,.research-fields) { gap: 10px; }
+.analysis-form .field-control, .analysis-form :deep(.suggestion-field), .analysis-form :deep(.select-trigger) { border-color: #bed5e3; }
+.analysis-form .quick-categories button { min-height: 32px; padding-inline: 10px; border-radius: 16px; }
+.analysis-form .research-link { color: #165b82; background: var(--glacier-wash); }
+.analysis-form .primary:not(:disabled) { background: #155f89; color: #fff; border-color: #155f89; }
+.analysis-form .primary:hover:not(:disabled) { background: #104e71; }
+.form-foot p.mode-hint, .mode-hint { font-size: 13px; color: #75501c; max-width: none; }
+.result-stack .issued { background: #fffafa; }
+@media (max-width: 990px) {
+  .selection-nav a { font-size: 13px; gap: 4px; }
+  .selection-nav .app-icon { display: none; }
+}
+@media (max-width: 620px) {
+  .selection-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .selection-nav a { white-space: normal; text-align: center; line-height: 1.35; font-size: 13px; padding: 6px 2px; }
+  .analysis-form .conditions { gap: 15px; }
+  .analysis-form .panel-head .actions, .page-head .actions { width: 100%; }
+  .analysis-form .panel-head .action-button, .page-head .action-button { flex: 1 1 auto; padding-inline: 8px; }
+  .page-head .page-icon { width: 38px; height: 38px; }
+  .analysis-form .form-foot .action-button { padding-inline: 9px; }
 }
 </style>

@@ -2,7 +2,7 @@
   <section class="export-block bento-card">
     <div class="export-summary">
       <div class="export-copy">
-        <p class="export-hint">导出完整报告：Word / PDF / Markdown，可勾选要包含的段落。</p>
+        <p class="export-hint">Word / PDF / Markdown · 可选段落</p>
         <p v-if="!canExport" class="export-gate-hint" role="status" aria-live="polite">
           {{ complianceBlock || releaseBlock || `${gate.reason.value}，处理后才能导出。` }}
         </p>
@@ -28,7 +28,15 @@
             <button type="button" class="dialog-close" aria-label="关闭导出窗口" @click="close">×</button>
           </header>
 
-          <fieldset class="field-group">
+          <div class="export-context">
+            <p v-if="selectedVersions && localPreset">
+              {{ (serial ? STAGE_LABELS : LEGACY_STAGE_LABELS)[localPreset.section] }} 第 {{ localPreset.version }} 版。
+              导出前将核对所选版本的合规快照。
+            </p>
+            <p v-else>导出当前版本。{{ serial ? '服务端会再次核对正文、风险与审查结果。' : '' }}</p>
+            <p v-if="demo" class="demo-copy"><AppIcon name="info" /> 演示稿仅供流程展示，不代表平台审核通过。</p>
+          </div>
+          <fieldset class="field-group field-formats" :disabled="exporting">
             <legend class="group-legend">格式</legend>
             <label v-for="item in FORMATS" :key="item.value" class="choice">
               <input v-model="format" type="radio" name="export-format" :value="item.value" />
@@ -36,15 +44,21 @@
             </label>
           </fieldset>
 
-          <fieldset class="field-group">
-            <legend class="group-legend">段落</legend>
+          <fieldset class="field-group field-sections" :disabled="exporting">
+            <legend class="group-legend">段落 · 已选 {{ selected.length }} / {{ sectionChoices.length }}</legend>
             <label v-for="item in sectionChoices" :key="item.section" class="choice">
               <input v-model="selected" type="checkbox" name="export-section" :value="item.section" />
               <span>{{ item.label }}</span>
             </label>
           </fieldset>
 
-          <p v-if="blockReason" class="gate-reason" role="status">{{ blockReason }}</p>
+          <div v-if="blockReason" class="gate-reason" role="status">
+            {{ blockReason }}
+            <button v-if="locatePending && selected.length" type="button" class="export-locate" @click="closeAndLocate">
+              去处理红黄风险 <AppIcon name="arrow" />
+            </button>
+          </div>
+          <p v-if="toastKind === 'error' && toastMessage" class="toast" role="alert" aria-live="assertive">{{ toastMessage }}</p>
 
           <div class="dialog-actions">
             <button type="button" class="btn-ghost" @click="close">取消</button>
@@ -62,7 +76,7 @@
     </Transition>
 
     <p
-      v-if="toastMessage"
+      v-if="toastMessage && !open"
       class="toast"
       :role="toastKind === 'error' ? 'alert' : 'status'"
       :aria-live="toastKind === 'error' ? 'assertive' : 'polite'"
@@ -73,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -88,6 +102,7 @@ const props = defineProps<{
   taskId: string
   sections: TaskSections
   workflowVersion?: number
+  demo?: boolean
   complianceBlock?: string
   releaseBlock?: string
   locatePending?: boolean
@@ -165,18 +180,27 @@ const contents = computed<Record<string, string>>(() => {
 })
 
 function openDialog(): void {
+  toastMessage.value = ''
   localPreset.value = null
   selected.value = [...stages.value]
   open.value = true
 }
 
 function openWithPreset(section: TaskSection, content: string, version?: number): void {
+  toastMessage.value = ''
   localPreset.value = { section, content, version }
   selected.value = [section]
   open.value = true
 }
 
+async function closeAndLocate(): Promise<void> {
+  close()
+  await nextTick()
+  emit('locate-pending')
+}
+
 function close(): void {
+  if (toastKind.value === 'error') toastMessage.value = ''
   open.value = false
   localPreset.value = null
   emit('close')
@@ -190,6 +214,7 @@ function showToast(message: string, kind: 'success' | 'error' = 'success'): void
   toastKind.value = kind
   toastMessage.value = message
   if (toastTimer !== null) clearTimeout(toastTimer)
+  if (kind === 'error' && open.value) return
   toastTimer = setTimeout(() => {
     toastMessage.value = ''
     toastTimer = null
@@ -217,6 +242,7 @@ function exportErrorMessage(err: unknown): string {
 async function doExport(): Promise<void> {
   if (!canSubmit.value || exporting.value) return
   exporting.value = true
+  toastMessage.value = ''
   try {
     const sections = stages.value.filter((section) => selected.value.includes(section))
     const versions = selectedVersions.value
@@ -352,7 +378,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  width: min(420px, 100%);
+  width: min(464px, 100%);
   max-height: calc(100vh - var(--sp-8));
   overflow-y: auto;
   padding: var(--sp-4);
@@ -389,23 +415,36 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
+.export-context { font-size: 13px; color: var(--c-ink-2); }
+.export-context p { margin: 0 0 4px; }
+.demo-copy { display: flex; align-items: center; gap: 6px; color: var(--c-yellow); }
+.demo-copy .app-icon { flex: none; }
 .field-group {
-  display: flex;
-  flex-direction: column;
+  min-width: 0;
+  display: grid;
   gap: var(--sp-2);
   margin: 0;
   padding: 0;
   border: none;
 }
 
+.field-formats { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.field-sections { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .group-legend {
-  padding: 0;
+  padding: 0 0 7px;
   color: var(--c-ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }
 
 .choice {
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--c-line);
+  border-radius: 9px;
+  background: var(--c-card);
+  overflow-wrap: anywhere;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -415,6 +454,10 @@ onUnmounted(() => {
   line-height: var(--lh-body);
 }
 
+.choice input { margin: 0; flex: none; }
+.choice:has(input:checked) { background: var(--c-selected); border-color: var(--glacier-deep); color: var(--c-primary); }
+.choice:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.gate-reason .export-locate { display: flex; min-height: 32px; margin: 2px 0 0; padding-inline: 0; font-weight: 650; }
 .gate-reason {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -469,6 +512,12 @@ onUnmounted(() => {
   line-height: var(--lh-body);
 }
 
+.toast[role="status"] { background: var(--c-green-bg); color: var(--c-green); }
+@media (max-width: 480px) {
+  .field-formats { grid-template-columns: 1fr 1fr; }
+  .field-formats .choice:last-child { grid-column: 1 / -1; }
+  .choice { font-size: 13px; }
+}
 @media (max-width: 767px) {
   .export-summary {
     flex-direction: column;

@@ -15,6 +15,7 @@ export interface ReportFinding {
   action: string
   quote: string
   data_type?: string
+  origin?: 'rule' | 'model'
 }
 
 export interface AuditFinding extends ReportFinding {

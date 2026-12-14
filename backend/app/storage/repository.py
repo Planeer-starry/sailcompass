@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Protocol
 from uuid import uuid4
 
-from sqlalchemy import delete, and_, func, or_, text, update
+from sqlalchemy import delete, and_, case, func, or_, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -50,6 +50,7 @@ from .models import (
     UserSession,
 )
 from .warehouse import MemoryWarehouse, SqlWarehouse
+from .selection import MemorySelection, SqlSelection
 from .warehouse_planning import MemoryWarehousePlanning, SqlWarehousePlanning
 
 MAX_TASKS = 100
@@ -78,6 +79,10 @@ SKILL_UPDATE_CANDIDATE_UPDATE_FIELDS = (
     "applied_at",
     "applied_by",
 )
+
+
+class UsernameTakenError(Exception):
+    """Username uniqueness conflict in either repository."""
 
 
 class DuplicateSkillImportError(Exception):
@@ -144,6 +149,8 @@ class TaskRepository(Protocol):
 
     def create_task(self, owner_id: str = "") -> str: ...
 
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool: ...
+
     def get_task(self, task_id: str) -> Optional[dict]: ...
 
     def add_report_feedback(self, feedback_id: str, task_id: str, section: str, rating: str, comment: str) -> bool: ...
@@ -153,6 +160,9 @@ class TaskRepository(Protocol):
     def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str: ...
 
     def update_task(self, task_id: str, **kwargs) -> None: ...
+
+    def claim_report_retry(self, task_id: str, review: dict | None, *, expired_lease: dict | None = None,
+                           reservation: dict | None = None, expected_original: tuple[str, str] | None = None) -> bool: ...
 
     def append_result(self, task_id: str, **kwargs) -> None: ...
 
@@ -198,7 +208,11 @@ class TaskRepository(Protocol):
     # M27：recheck 组合提交（合规行 + 段时间 + 快照 + review + 清标记，单锁/单 session 原子）；
     # M28：快照段集 section_versions 由调用方按任务版本组装（storage 不 import domain 既有约束保持）
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict, section_versions: dict) -> None: ...
+                                  ruleset_version: int, review: dict, section_versions: dict,
+                                  *, metadata: dict | None = None, lease_id: str | None = None,
+                                  expected_rows: list | None = None) -> bool: ...
+
+    def append_audit_action(self, task_id: str, audit_id: str, event: dict) -> dict | None: ...
 
     def list_compliance_rules(self) -> list[dict]: ...
 
@@ -223,12 +237,14 @@ class TaskRepository(Protocol):
 
     def record_llm_call(self, **kwargs) -> None: ...
 
-    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict: ...
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float, *, breakdown: bool = False,
+                              model: str | None = None, tool: str | None = None) -> dict: ...
 
     def list_llm_calls(self, task_id: str) -> list[dict]: ...
 
     # M25：管理后台（列表 / 事务写 / 审计）；after_key 为 (排序键, id) 游标位置
-    def admin_list_users(self, q: str, limit: int, after_key) -> dict: ...
+    def admin_list_users(self, q: str, limit: int, after_key, *, now: float = 0,
+                         status: str = "", plan: str = "") -> dict: ...
 
     def admin_update_user_status(self, user_id: str, new_status: str, expected_version: int,
                                  actor: dict, request_id: str, reason: str, now: float) -> dict: ...
@@ -238,9 +254,11 @@ class TaskRepository(Protocol):
     def admin_membership_action(self, user_id: str, action: str, duration_days,
                                 expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict: ...
 
-    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict: ...
+    def admin_list_audit(self, q: str, actions, limit: int, after_key, *,
+                         actor: str = "", action: str = "", since: str = "", before: str = "") -> dict: ...
 
     def admin_overview(self, now: float) -> dict: ...
+    def admin_task_activity(self, start: float, days: int) -> list[int]: ...
 
     def append_audit_event(self, event: dict) -> None: ...
 
@@ -457,6 +475,18 @@ class TaskRepository(Protocol):
     def list_all_skill_imports(self) -> list[dict]: ...
 
     def update_skill_import_content(self, import_id: str, content: str) -> dict: ...
+
+
+def _audit_action(audits: list | None, actions: list, audit_id: str, event: dict) -> tuple[list | None, dict | None]:
+    for stored in actions:
+        if stored["submission_id"] == event["submission_id"]:
+            same = all(stored.get(key) == value for key, value in event.items() if key != "created_at")
+            return None, stored if same else None
+    if not audits or audits[-1]["audit_id"] != audit_id:
+        return None, None
+    if not any(row["finding_id"] == event["finding_id"] for row in audits[-1]["findings"]):
+        return None, None
+    return [*actions, event], event
 
 
 def _default_info() -> dict:
@@ -697,6 +727,19 @@ def _skill_update_audit_to_dict(row: SkillUpdateAudit) -> dict:
     }
 
 
+def audited_snapshot_checks(checks: dict, audit_id: str) -> dict:
+    """将服务端生成的审查 ID 与三项检查同快照持久化，不改旧表和对外 checks 结构。"""
+    return {**checks, "_audit_id": audit_id}
+
+
+def _unpack_snapshot(snapshot: dict) -> dict:
+    """只处理已复制/反序列化的快照，绝不修改持久化内容。旧快照没有 _audit_id。"""
+    checks = snapshot.get("checks")
+    if isinstance(checks, dict) and "_audit_id" in checks:
+        snapshot["audit_id"] = checks.pop("_audit_id")
+    return snapshot
+
+
 def _snapshot_to_dict(snapshot: ComplianceSnapshot) -> dict:
     """快照表行 → 契约 dict（rows 原样返回，保留 row_key / action_status）。"""
     return {
@@ -756,13 +799,10 @@ def _build_snapshot(
     )
 
 
-def _compliance_rows_in_session(session: Session, task_id: str) -> list:
-    """给定 session 内读取落库合规行（带 row_key），投影与 get_compliance_rows 完全一致。"""
-    rows = session.exec(
-        select(ComplianceRow)
-        .where(ComplianceRow.task_id == task_id)
-        .order_by(ComplianceRow.idx)
-    ).all()
+def _compliance_rows_in_session(session: Session, task_id: str, *, lock: bool = False) -> list:
+    """在同一事务回读合规行；提交核验时锁定比对，避免覆盖期间新增的人工处理。"""
+    statement = select(ComplianceRow).where(ComplianceRow.task_id == task_id).order_by(ComplianceRow.idx)
+    rows = session.exec(statement.with_for_update() if lock else statement).all()
     return [
         {
             "item": row.item,
@@ -855,7 +895,7 @@ def _admin_usage_price(row: dict) -> tuple[Optional[str], int]:
     return None, 0
 
 
-def _admin_usage_groups(rows: list[dict], owner_by_task: dict) -> dict:
+def _admin_usage_groups(rows: list[dict], owner_by_task: dict, breakdown: bool = False) -> dict:
     """内存聚合：(bucket, currency) 分组，输出与 SqlRepository.admin_usage_aggregate 同构。
 
     - tokens_in/out 为 0 视为未上报（缺值），合计与 null 传播由 domain 层完成；
@@ -867,6 +907,8 @@ def _admin_usage_groups(rows: list[dict], owner_by_task: dict) -> dict:
         return {"calls": 0, "tokens_in": 0, "tokens_out": 0, "zero_in": 0, "zero_out": 0, "amount": 0}
 
     stores: dict[str, dict] = {"totals": {}, "by_day": {}, "by_user": {}, "by_capability": {}}
+    if breakdown:
+        stores.update(by_model={}, by_tool={})
     for row in rows:
         currency, amount = _admin_usage_price(row)
         tokens_in = row.get("tokens_in") or 0
@@ -876,7 +918,10 @@ def _admin_usage_groups(rows: list[dict], owner_by_task: dict) -> dict:
         capability = row.get("capability") or ""
         if capability not in ADMIN_CAPABILITIES:
             capability = "other"
-        for name, bucket in (("totals", ""), ("by_day", day), ("by_user", owner), ("by_capability", capability)):
+        dimensions = [("totals", ""), ("by_day", day), ("by_user", owner), ("by_capability", capability)]
+        if breakdown:
+            dimensions.extend((("by_model", row.get("model") or ""), ("by_tool", row.get("section") or "")))
+        for name, bucket in dimensions:
             group = stores[name].setdefault((bucket, currency), _new_group())
             group["calls"] += 1
             group["tokens_in"] += tokens_in
@@ -927,6 +972,7 @@ class MemoryRepository:
 
     def __init__(self) -> None:
         self.warehouse = MemoryWarehouse()
+        self.selection = MemorySelection()
         self.planning = MemoryWarehousePlanning()
         # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
         self._lock = threading.RLock()
@@ -980,13 +1026,17 @@ class MemoryRepository:
             "version": 1,
             "created_at": time.time(),
         }
-        self._users[user_id] = record
+        with self._lock:
+            if self.get_user_by_username(username) is not None:
+                raise UsernameTakenError(username)
+            self._users[user_id] = record
         return dict(record)
 
     def get_user_by_username(self, username: str) -> Optional[dict]:
-        for record in self._users.values():
-            if record["username"] == username:
-                return dict(record)
+        with self._lock:
+            for record in self._users.values():
+                if record["username"] == username:
+                    return dict(record)
         return None
 
     def get_user_by_id(self, user_id: str) -> Optional[dict]:
@@ -1473,6 +1523,18 @@ class MemoryRepository:
         self.cleanup()
         return task_id
 
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool:
+        with self._lock:
+            if task_id in self._tasks:
+                return False
+            task = self._new_task()
+            task["owner_id"] = owner_id
+            task["info"].update(copy.deepcopy(info))
+            task["result"]["_request_hash"] = request_hash
+            self._tasks[task_id] = task
+            self.cleanup()
+        return True
+
     def get_task(self, task_id: str) -> Optional[dict]:
         task = self._tasks.get(task_id)
         if task is None or task.get("deleted_at", 0):
@@ -1562,6 +1624,24 @@ class MemoryRepository:
                     self._append_one(task, result_key, result_value)
             else:
                 task["result"][key] = value
+
+    def claim_report_retry(self, task_id: str, review: dict | None, *, expired_lease: dict | None = None,
+                           reservation: dict | None = None, expected_original: tuple[str, str] | None = None) -> bool:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None or task.get("deleted_at"):
+                return False
+            if expired_lease:
+                if task["status"] != "running" or task["result"].get("_agent_lease") != expired_lease:
+                    return False
+            elif task["status"] not in ("done", "failed"):
+                return False
+            if expected_original and task["result"].get(expected_original[0]) != expected_original[1]:
+                return False
+            changes = {} if review is None else {"compliance_review": review}
+            self.update_task(task_id, status="running", error="", failed_stage="",
+                             _report_preview=None, _agent_lease=reservation, **changes)
+            return True
 
     def append_result(self, task_id: str, **kwargs) -> None:
         task = self._tasks.get(task_id)
@@ -1660,16 +1740,17 @@ class MemoryRepository:
         return [{**row, "row_key": _row_key(row["item"], row["basis"])} for row in rows]
 
     def set_compliance_status(self, task_id: str, row_key: str, status: str) -> Optional[dict]:
-        task = self._tasks.get(task_id)
-        if task is None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                return None
+            rows = _normalize_compliance(task["result"].get("compliance"))
+            for row in rows:
+                if _row_key(row["item"], row["basis"]) == row_key:
+                    row["action_status"] = status
+                    task["result"]["compliance"] = rows
+                    return {**row, "row_key": row_key}
             return None
-        rows = _normalize_compliance(task["result"].get("compliance"))
-        for row in rows:
-            if _row_key(row["item"], row["basis"]) == row_key:
-                row["action_status"] = status
-                task["result"]["compliance"] = rows
-                return {**row, "row_key": row_key}
-        return None
 
     def pending_compliance_count(self, task_id: str) -> int:
         task = self._tasks.get(task_id)
@@ -1777,10 +1858,12 @@ class MemoryRepository:
         ]
         if not candidates:
             return None
-        return copy.deepcopy(max(candidates, key=lambda snap: (snap["created_at"], snap["id"])))
+        return _unpack_snapshot(copy.deepcopy(max(candidates, key=lambda snap: (snap["created_at"], snap["id"]))))
 
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict, section_versions: dict) -> None:
+                                  ruleset_version: int, review: dict, section_versions: dict,
+                                  *, metadata: dict | None = None, lease_id: str | None = None,
+                                  expected_rows: list | None = None) -> bool:
         """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
 
         整个序列在同一把任务锁内完成（内存顺序原子），任一步异常即中断，不产生部分提交；
@@ -1788,9 +1871,13 @@ class MemoryRepository:
         """
         with self._lock:
             task = self._tasks.get(task_id)
-            if task is None:
-                return
-            self.append_result(task_id, compliance=rows, compliance_raw=raw)
+            if task is None or (lease_id and (task["result"].get("_agent_lease") or {}).get("id") != lease_id):
+                return False
+            if any(self.get_current_version(task_id, name) != value for name, value in section_versions.items()):
+                return False
+            if expected_rows is not None and self.get_compliance_rows(task_id) != expected_rows:
+                return False
+            self.append_result(task_id, compliance=rows, compliance_raw=raw, **(metadata or {}))
             self.set_section_time(task_id, "compliance")
             self.add_compliance_snapshot(
                 task_id, section_versions, self.get_compliance_rows(task_id),
@@ -1801,6 +1888,19 @@ class MemoryRepository:
                 compliance_review=review,
                 needs_review=[name for name in (task.get("needs_review") or []) if name != "compliance"],
             )
+            return True
+
+    def append_audit_action(self, task_id: str, audit_id: str, event: dict) -> dict | None:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.get("deleted_at") or task["status"] != "done":
+                return None
+            result = task["result"]
+            actions = result.get("audit_actions") or []
+            updated, stored = _audit_action(result.get("agent_audits"), actions, audit_id, event)
+            if updated is not None:
+                result["audit_actions"] = updated
+            return copy.deepcopy(stored)
 
     def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
         for item in self.get_revisions(task_id, section):
@@ -1845,15 +1945,20 @@ class MemoryRepository:
     def record_llm_call(self, **kwargs) -> None:
         self.llm_calls.append({**kwargs, "created_at": time.time()})
 
-    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict:
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float, *, breakdown: bool = False,
+                              model: str | None = None, tool: str | None = None) -> dict:
         """内存聚合（M23）：范围内行按 (bucket, currency) 分组，语义与 SQL 版一致。"""
-        rows = [row for row in self.llm_calls if from_ts <= (row.get("created_at") or 0) < to_ts]
+        rows = [row for row in self.llm_calls if (
+            from_ts <= (row.get("created_at") or 0) < to_ts
+            and (model is None or (row.get("model") or "") == model)
+            and (tool is None or (row.get("section") or "") == tool)
+        )]
         owner_by_task = {}
         for row in rows:
             task_id = row.get("task_id") or ""
             if task_id not in owner_by_task:
                 owner_by_task[task_id] = (self._tasks.get(task_id) or {}).get("owner_id") or ""
-        return _admin_usage_groups(rows, owner_by_task)
+        return _admin_usage_groups(rows, owner_by_task, breakdown)
 
     def list_llm_calls(self, task_id: str) -> list[dict]:
         rows = [row for row in self.llm_calls if row.get("task_id") == task_id]
@@ -1886,8 +1991,21 @@ class MemoryRepository:
             rows = [r for r in rows if ((r.get("created_at") or 0.0), r.get("id") or "") < (ts, last_id)]
         return {"rows": rows[:limit], "has_more": len(rows) > limit}
 
-    def admin_list_users(self, q: str, limit: int, after_key) -> dict:
-        rows = [dict(user) for user in self._users.values()]
+    def admin_list_users(self, q: str, limit: int, after_key, *, now: float = 0,
+                         status: str = "", plan: str = "") -> dict:
+        rows = []
+        for user in tuple(self._users.values()):
+            if status and (user.get("status") or "active") != status:
+                continue
+            effective_plan = None
+            if now and user.get("role") == "user":
+                is_pro = _derive_membership_status(self._plan_memberships.get(user["id"]), now) == "active"
+                effective_plan = "pro" if is_pro else "basic"
+            if not plan or effective_plan == plan:
+                row = dict(user)
+                if now:
+                    row["plan"] = effective_plan
+                rows.append(row)
         return self._admin_filter_page(rows, q, limit, after_key)
 
     def admin_update_user_status(self, user_id: str, new_status: str, expected_version: int,
@@ -1987,8 +2105,15 @@ class MemoryRepository:
             membership["version"] = current_version + 1
         return {"membership": dict(membership), "user": dict(user)}
 
-    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict:
-        rows = [dict(event) for event in self.audit_events]
+    def admin_list_audit(self, q: str, actions, limit: int, after_key, *,
+                         actor: str = "", action: str = "", since: str = "", before: str = "") -> dict:
+        rows = [
+            dict(event) for event in self.audit_events
+            if (not actor or (event.get("actor_username") or "").lower() == actor)
+            and (not action or event.get("action") == action)
+            and (not since or (event.get("occurred_at") or "") >= since)
+            and (not before or (event.get("occurred_at") or "") < before)
+        ]
         if q:
             lowered = q.lower()
             rows = [
@@ -2020,6 +2145,15 @@ class MemoryRepository:
         failed = sum(1 for t in tasks if t.get("status") == "failed")
         return {"accounts": accounts, "active_pro": active_pro,
                 "tasks_24h": len(tasks), "failed_tasks_24h": failed}
+
+    def admin_task_activity(self, start: float, days: int) -> list[int]:
+        counts = [0] * days
+        end = start + days * DAY_SECONDS
+        for task in tuple(self._tasks.values()):
+            created = task.get("created") or 0
+            if not task.get("demo") and start <= created < end:
+                counts[int((created - start) // DAY_SECONDS)] += 1
+        return counts
 
     def add_image(
         self,
@@ -2177,6 +2311,7 @@ class SqlRepository:
         self._engine = engine or get_engine()
         init_db(self._engine)
         self.warehouse = SqlWarehouse(self._engine)
+        self.selection = SqlSelection(self._engine)
         self.planning = SqlWarehousePlanning(self._engine)
 
     @contextmanager
@@ -2233,8 +2368,13 @@ class SqlRepository:
             role=role,
             created_at=created_at,
         )
-        with self._session() as session:
-            session.add(user)
+        try:
+            with self._session() as session:
+                session.add(user)
+        except IntegrityError as exc:
+            if self.get_user_by_username(username) is not None:
+                raise UsernameTakenError(username) from exc
+            raise
         return {
             "id": user_id,
             "username": username,
@@ -2903,6 +3043,20 @@ class SqlRepository:
         self.cleanup()
         return task_id
 
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool:
+        try:
+            with self._session() as session:
+                session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time(),
+                                 workflow_version=2, meta_result={"_request_hash": request_hash},
+                                 **{field: info[field] for field in INFO_FIELDS if field in info}))
+        except IntegrityError:
+            with self._session() as session:
+                if session.get(Task, task_id) is None:
+                    raise
+            return False
+        self.cleanup()
+        return True
+
     def get_task(self, task_id: str) -> Optional[dict]:
         with self._session() as session:
             task = session.get(Task, task_id)
@@ -3040,6 +3194,35 @@ class SqlRepository:
                         self._apply_append(session, task, result_key, result_value)
                 else:
                     self._apply_append(session, task, key, value)
+
+    def claim_report_retry(self, task_id: str, review: dict | None, *, expired_lease: dict | None = None,
+                           reservation: dict | None = None, expected_original: tuple[str, str] | None = None) -> bool:
+        predicate = Task.status.in_(("done", "failed"))
+        if expired_lease:
+            lease = Task.meta_result["_agent_lease"]
+            predicate = and_(Task.status == "running", lease["id"].as_string() == expired_lease["id"],
+                             lease["expires_at"].as_float() == expired_lease["expires_at"])
+        with self._session() as session:
+            # Bind the editable body and the execution lease in the same SQL update.
+            if expected_original:
+                section, content = expected_original
+                section_unchanged = select(TaskSection.task_id).where(
+                    TaskSection.task_id == task_id, TaskSection.section == section, TaskSection.content == content,
+                ).exists()
+                predicate = and_(predicate, section_unchanged)
+            changes = {} if review is None else {"compliance_review_json": json.dumps(review, ensure_ascii=False)}
+            result = session.execute(
+                update(Task)
+                .where(Task.id == task_id, Task.deleted_at == 0, predicate)
+                .values(status="running", error="", **changes)
+            )
+            if result.rowcount != 1:
+                return False
+            task = session.get(Task, task_id)
+            self._apply_append(session, task, "failed_stage", "")
+            self._apply_append(session, task, "_report_preview", None)
+            self._apply_append(session, task, "_agent_lease", reservation)
+            return True
 
     def append_result(self, task_id: str, **kwargs) -> None:
         with self._session() as session:
@@ -3334,21 +3517,34 @@ class SqlRepository:
             selected = max(candidates, key=lambda row: (row.created_at, row.id))
             snap = _snapshot_to_dict(selected)
             snap["checks"] = _parse_json_text(selected.checks_json, None)
-            return snap
+            return _unpack_snapshot(snap)
 
     def commit_compliance_recheck(self, task_id: str, rows: list, raw: str, checks: dict | None,
-                                  ruleset_version: int, review: dict, section_versions: dict) -> None:
+                                  ruleset_version: int, review: dict, section_versions: dict,
+                                  *, metadata: dict | None = None, lease_id: str | None = None,
+                                  expected_rows: list | None = None) -> bool:
         """M27 recheck 组合提交：合规行 + 段时间 + 快照 + review + 清 compliance 待复核标记。
 
         全部写入在同一 session（单事务）内完成，任一步失败整体回滚，
         review/快照/合规行三者均不落库；M28：快照段集 section_versions 由调用方按任务版本组装后传入。
         """
         with self._session() as session:
+            if lease_id:
+                locked = session.execute(update(Task).where(
+                    Task.id == task_id, Task.status == "running", Task.meta_result["_agent_lease"]["id"].as_string() == lease_id,
+                ).values(status=Task.status))
+                if locked.rowcount != 1:
+                    return False
             task = session.get(Task, task_id)
-            if task is None:
-                return
+            if task is None or any(self._current_version(session, task_id, name) != value
+                                   for name, value in section_versions.items()):
+                return False
+            if expected_rows is not None and _compliance_rows_in_session(session, task_id, lock=True) != expected_rows:
+                return False
             self._apply_append(session, task, "compliance", rows)
             self._apply_append(session, task, "compliance_raw", raw)
+            for key, value in (metadata or {}).items():
+                self._apply_append(session, task, key, value)
             session.flush()  # 重写的合规行在本事务内可见，供快照读取落库后合规行
             self._ensure_section_row(session, task_id, "compliance").updated_at = time.time()
             session.add(_build_snapshot(
@@ -3361,6 +3557,22 @@ class SqlRepository:
             )
             task.needs_review = [name for name in (task.needs_review or []) if name != "compliance"]
             session.add(task)
+            return True
+
+    def append_audit_action(self, task_id: str, audit_id: str, event: dict) -> dict | None:
+        with self._session() as session:
+            # Take the same database row lock as the workflow claim. SQLite serializes this UPDATE.
+            locked = session.execute(update(Task).where(
+                Task.id == task_id, Task.deleted_at == 0, Task.status == "done",
+            ).values(status=Task.status))
+            if locked.rowcount != 1:
+                return None
+            task = session.get(Task, task_id)
+            result = task.meta_result or {}
+            updated, stored = _audit_action(result.get("agent_audits"), result.get("audit_actions") or [], audit_id, event)
+            if updated is not None:
+                self._apply_append(session, task, "audit_actions", updated)
+            return stored
 
     def get_section_content_by_version(self, task_id: str, section: str, version: int) -> Optional[str]:
         with self._session() as session:
@@ -3456,7 +3668,8 @@ class SqlRepository:
                 for row in rows
             ]
 
-    def admin_usage_aggregate(self, from_ts: float, to_ts: float) -> dict:
+    def admin_usage_aggregate(self, from_ts: float, to_ts: float, *, breakdown: bool = False,
+                              model: str | None = None, tool: str | None = None) -> dict:
         """范围聚合（M23）：SQL GROUP BY 单次完成（不拉全表），输出与内存聚合同构。
 
         - tokens_in/out 为 0 视为未上报，缺值传播为 null 由 domain 层完成；
@@ -3465,6 +3678,13 @@ class SqlRepository:
         """
         frag = _admin_usage_sql_fragments(self._engine.dialect.name)
         bind = {"from_ts": from_ts, "to_ts": to_ts}
+        filters = "llm_call.created_at >= :from_ts AND llm_call.created_at < :to_ts "
+        if model is not None:
+            filters += "AND COALESCE(llm_call.model, '') = :model "
+            bind["model"] = model
+        if tool is not None:
+            filters += "AND COALESCE(llm_call.section, '') = :tool "
+            bind["tool"] = tool
         select_cols = (
             "COUNT(*) AS calls, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, "
             "SUM(CASE WHEN tokens_in = 0 THEN 1 ELSE 0 END) AS zero_in, "
@@ -3482,18 +3702,18 @@ class SqlRepository:
 
         totals_sql = (
             "SELECT '' AS bucket, {currency} AS currency, " + select_cols +
-            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            f" FROM llm_call WHERE {filters}"
             "GROUP BY {currency}"
         ).format(currency=frag["currency"])
         by_day_sql = (
             "SELECT {day} AS bucket, {currency} AS currency, " + select_cols +
-            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            f" FROM llm_call WHERE {filters}"
             "GROUP BY {day}, {currency}"
         ).format(day=frag["day"], currency=frag["currency"])
         by_user_sql = (
             "SELECT COALESCE(t.owner_id, '') AS bucket, {currency} AS currency, " + select_cols +
             " FROM llm_call LEFT JOIN task t ON t.id = llm_call.task_id "
-            "WHERE llm_call.created_at >= :from_ts AND llm_call.created_at < :to_ts "
+            f"WHERE {filters}"
             "GROUP BY COALESCE(t.owner_id, ''), {currency}"
         ).format(currency=frag["currency"])
         capability_case = (
@@ -3502,15 +3722,24 @@ class SqlRepository:
         )
         by_cap_sql = (
             f"SELECT {capability_case} AS bucket, {{currency}} AS currency, " + select_cols +
-            " FROM llm_call WHERE created_at >= :from_ts AND created_at < :to_ts "
+            f" FROM llm_call WHERE {filters}"
             f"GROUP BY {capability_case}, {{currency}}"
         ).format(currency=frag["currency"])
-        return {
+        groups = {
             "totals": _run(totals_sql),
             "by_day": _run(by_day_sql),
             "by_user": _run(by_user_sql),
             "by_capability": _run(by_cap_sql),
         }
+        if breakdown:
+            for name, column in (("by_model", "model"), ("by_tool", "section")):
+                bucket = f"COALESCE({column}, '')"
+                currency = frag["currency"]
+                groups[name] = _run(
+                    f"SELECT {bucket} AS bucket, {currency} AS currency, {select_cols} "
+                    f"FROM llm_call WHERE {filters} GROUP BY {bucket}, {currency}"
+                )
+        return groups
 
     # ------------------------------------------------------------------
     # M25 管理后台：SQL 实现。写操作在单 session 内完成「业务写入 + 版本递增 +
@@ -3528,9 +3757,21 @@ class SqlRepository:
             stmt = stmt.where(or_(ts_column < ts, and_(ts_column == ts, id_column < last_id)))
         return stmt
 
-    def admin_list_users(self, q: str, limit: int, after_key) -> dict:
+    def admin_list_users(self, q: str, limit: int, after_key, *, now: float = 0,
+                         status: str = "", plan: str = "") -> dict:
         with self._session() as session:
             stmt = select(User)
+            if now:
+                effective_plan = case(
+                    (User.role != "user", None),
+                    (and_(PlanMembership.status == "active", PlanMembership.expires_at > now), "pro"),
+                    else_="basic",
+                )
+                stmt = select(User, effective_plan).outerjoin(PlanMembership, PlanMembership.user_id == User.id)
+                if plan:
+                    stmt = stmt.where(effective_plan == plan)
+            if status:
+                stmt = stmt.where(User.status == status)
             if q:
                 stmt = stmt.where(or_(func.lower(User.username).like(f"%{q.lower()}%"), User.id == q))
             stmt = self._admin_page_where(stmt, after_key, User, User.created_at, User.id)
@@ -3538,7 +3779,9 @@ class SqlRepository:
                 stmt.order_by(User.created_at.desc(), User.id.desc()).limit(limit + 1)
             ).all()
             return {
-                "rows": [_user_row_to_dict(row) for row in rows[:limit]],
+                "rows": [
+                    dict(_user_row_to_dict(user), plan=effective) for user, effective in rows[:limit]
+                ] if now else [_user_row_to_dict(row) for row in rows[:limit]],
                 "has_more": len(rows) > limit,
             }
 
@@ -3721,7 +3964,8 @@ class SqlRepository:
                 },
             }
 
-    def admin_list_audit(self, q: str, actions, limit: int, after_key) -> dict:
+    def admin_list_audit(self, q: str, actions, limit: int, after_key, *,
+                         actor: str = "", action: str = "", since: str = "", before: str = "") -> dict:
         with self._session() as session:
             stmt = select(AuditEvent)
             if q:
@@ -3733,6 +3977,14 @@ class SqlRepository:
                 if actions:
                     conds.append(AuditEvent.action.in_(actions))
                 stmt = stmt.where(or_(*conds))
+            if actor:
+                stmt = stmt.where(func.lower(AuditEvent.actor_username) == actor)
+            if action:
+                stmt = stmt.where(AuditEvent.action == action)
+            if since:
+                stmt = stmt.where(AuditEvent.occurred_at >= since)
+            if before:
+                stmt = stmt.where(AuditEvent.occurred_at < before)
             stmt = self._admin_page_where(stmt, after_key, AuditEvent, AuditEvent.occurred_at, AuditEvent.id)
             rows = session.exec(
                 stmt.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc()).limit(limit + 1)
@@ -3768,6 +4020,18 @@ class SqlRepository:
                 "accounts": int(accounts), "active_pro": int(active_pro),
                 "tasks_24h": int(tasks_24h), "failed_tasks_24h": int(failed_24h),
             }
+
+    def admin_task_activity(self, start: float, days: int) -> list[int]:
+        boundaries = [start + day * DAY_SECONDS for day in range(days + 1)]
+        columns = [
+            func.count(case((and_(Task.created_at >= day_start, Task.created_at < day_end), 1)))
+            for day_start, day_end in zip(boundaries, boundaries[1:])
+        ]
+        with self._session() as session:
+            statement = select(*columns).where(
+                Task.created_at >= boundaries[0], Task.created_at < boundaries[-1], Task.demo.is_(False),
+            )
+            return [int(count) for count in session.exec(statement).one()]
 
     def add_image(
         self,

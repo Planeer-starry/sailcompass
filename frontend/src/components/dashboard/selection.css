@@ -45,3 +45,36 @@ h3 { font-size: 15px; }
   .selection-empty .action-button { grid-column: 2; }
   .pool-actions { grid-column: 2; }
 }
+
+/* 多个数据源各自保留加载、失败和成功空集状态。 */
+.selection-panel { box-shadow: var(--glacier-panel-shadow); }
+.selection-head > div, .scope-fields > label, .rank-filters > label { min-width: 0; }
+.selection-head > div:first-child { flex: 1 1 270px; }
+.selection-state, .selection-warning {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0;
+  padding: 12px 15px; border-radius: var(--r-control); overflow-wrap: anywhere;
+}
+.selection-state { color: var(--c-ink-2); background: var(--glacier-page); }
+.selection-warning { color: var(--c-yellow); background: #fff7e9; border: 1px solid #edd9b6; }
+.selection-warning span:first-child { flex: 1 1 240px; }
+.selection-warning button { min-height: 36px; }
+.selection-stat { color: #135a7e; background: var(--glacier-wash); padding: 4px 11px; border-radius: 20px; font-weight: 650; }
+.rank-panel { scroll-margin-top: calc(var(--topbar-h) + 14px); }
+.scope-panel { gap: 17px; background: linear-gradient(110deg, #fff 40%, #f5fbfe); }
+.scope-panel .scope-fields, .rank-panel .rank-filters { gap: 10px; }
+.scope-panel label, .scope-panel .scope-fields, .rank-filters { font-size: 13px; }
+.scope-panel .field-control, .rank-filters .field-control { width: 100%; min-height: 42px; background: white; border-color: #bad2df; }
+.selection-table { max-width: 100%; font-variant-numeric: tabular-nums; }
+.selection-table :is(th, td) { font-size: 13px; padding: 11px 10px; }
+.selection-table th[scope="row"] { min-width: 145px; overflow-wrap: anywhere; }
+.selection-table :is(th, td):first-child { padding-inline-start: 14px; }
+.selection-table thead { color: #375c72; background: var(--glacier-wash); }
+.selection-table small { margin-top: 3px; }
+.selection-table :is(th, td) .action-button { min-height: 36px; }
+@media (max-width: 600px) {
+  .scope-panel .actions { width: 100%; }
+  .scope-panel .actions .action-button { flex: 1 1 auto; padding-inline: 10px; }
+  .scope-fields > :last-child { grid-column: 1 / -1; }
+  .selection-head > div:first-child { flex-basis: 100%; }
+  .selection-warning .action-button { width: 100%; }
+}

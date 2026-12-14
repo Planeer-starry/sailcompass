@@ -15,6 +15,8 @@ export interface RevisionItem {
 export interface SectionPatchBody {
   instruction?: string
   content?: string
+  /** 直接编辑打开时的原稿，供服务端在写锁下拒绝过期保存。 */
+  original?: string
 }
 
 export interface SectionFeedback {

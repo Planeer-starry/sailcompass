@@ -280,3 +280,42 @@ def test_recovery_claim_is_atomic_across_callers(tmp_path, sql):
     finally:
         if sql:
             engine.dispose()
+
+
+def test_public_recheck_distinguishes_version_rule_and_model(client, monkeypatch):
+    setup_agents(monkeypatch)
+    _, root = create_run()
+    assert client.post(root + "/export", json={"format": "md"}).status_code == 200
+    amended = GOOD["listing"] + "\n保冷 18 小时"
+    assert client.patch(root + "/sections/listing", json={"content": amended}).status_code == 200
+    stale = client.post(root + "/export", json={"format": "md"})
+    assert stale.status_code == 422 and stale.json()["error"]["code"] == "COMPLIANCE_REVIEW_STALE"
+    monkeypatch.setattr(compliance_v1, "force_demo", lambda _request: False)
+    monkeypatch.setattr(compliance_v1.llm_config, "text_ready", lambda _cfg: True)
+
+    def recheck(_info, listing, **_kwargs):
+        observations = [] if listing == GOOD["listing"] else [{
+            "source": "listing", "field": "卖点时长", "category": "FACTUAL", "severity": "HIGH",
+            "original_content": "保冷 18 小时", "problem": "声称了未提交的时长", "recommended_fix": "删除数字",
+        }]
+        return [], json.dumps({"rows": [], "checks": CHECKS, "findings": observations}), {
+            name: dict(check) for name, check in CHECKS.items()
+        }
+
+    monkeypatch.setattr(compliance, "compliance_check", recheck)
+    assert client.post(root + "/compliance/recheck").status_code == 200
+    trace = client.get(root + "/execution").json()
+    latest = trace["audits"][-1]
+    assert latest["source_versions"]["listing"] == 2
+    assert {(item["origin"], item["quote"]) for item in latest["findings"]} == {
+        ("rule", "保冷 18 小时"), ("model", "保冷 18 小时"),
+    }
+    blocked = client.post(root + "/export", json={"format": "md"})
+    assert blocked.status_code == 422 and blocked.json()["error"]["code"] == "COMPLIANCE_RELEASE_NEEDS_REVIEW"
+
+    assert client.patch(root + "/sections/listing", json={"content": GOOD["listing"]}).status_code == 200
+    assert client.post(root + "/compliance/recheck").status_code == 200
+    latest = client.get(root + "/execution").json()["audits"][-1]
+    assert latest["source_versions"]["listing"] == 3
+    assert latest["overall_status"] == "PASS"
+    assert client.post(root + "/export", json={"format": "md"}).status_code == 200

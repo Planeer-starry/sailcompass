@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>一只保温杯的上架审阅｜出海罗盘 · 3 分钟导览</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #103549;
+      --muted: #45657a;
+      --sea: #105e87;
+      --teal: #036c70;
+      --line: #cfdfeb;
+      --ice: #ebf6fd;
+      --amber: #834200;
+      --ease: cubic-bezier(.19,.84,.2,1);
+      font: 16px/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: radial-gradient(85% 100% at 100% 0%, #d8f1ff 0%, transparent 80%), #f4f9fc; min-height: 100vh; }
+    h1, h2, h3, p, dl, dd, figure, ul, ol { margin: 0; }
+    a { color: var(--sea); text-underline-offset: .22em; }
+    a, button { -webkit-tap-highlight-color: transparent; }
+    a:focus-visible, button:focus-visible { outline: 3px solid #1672ad; outline-offset: 4px; }
+    button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; }
+    button:disabled { color: #597587; cursor: default; background: #edf2f5; }
+    [hidden], .offline [data-app] { display: none !important; }
+    :where(h1,h2,h3,li,dd,p,a) { overflow-wrap: anywhere; }
+    .wrap { width: min(1160px, 92%); margin-inline: auto; }
+    .row, .group, .button, .identity { display: flex; align-items: center; }
+    .row { justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .group, .identity { gap: 10px; }
+    .mast { border-bottom: 1px solid #d6e7f2; background: #ffffffeb; }
+    .mast .row { min-height: 68px; padding-block: 10px; }
+    .identity { font-weight: 760; color: var(--ink); text-decoration: none; font-size: 18px; }
+    .identity svg { height: 36px; width: 36px; border-radius: 11px; }
+    .identity small { color: var(--sea); font-size: 14px; font-weight: 640; }
+    .button { min-height: 44px; padding: 8px 16px; gap: 8px; justify-content: center; border-radius: 11px; border: 1px solid #c1dae8; background: white; color: var(--sea); text-decoration: none; font-size: .92rem; font-weight: 670; }
+    .button:not(:disabled):hover { background: #ecf6fd; }
+    .primary, [aria-pressed="true"] { color: white; background: var(--sea); border-color: var(--sea); }
+    .primary:not(:disabled):hover, .button[aria-pressed="true"]:hover { background: #084668; }
+    .head { padding: clamp(22px,3.6vh,42px) 0 23px; align-items: flex-end; }
+    .eyebrow { color: var(--teal); font-weight: 690; font-size: .9rem; letter-spacing: .08em; }
+    .head h1 { margin-top: 4px; font-size: clamp(29px, 3vw, 40px); line-height: 1.27; letter-spacing: -.02em; }
+    .head .sub { font-size: .95rem; color: var(--muted); }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); border: 1px solid var(--line); border-radius: 16px; padding: 5px; gap: 5px; background: #ffffffc2; }
+    .steps a { display: flex; align-items: center; justify-content: flex-start; gap: .83rem; border-radius: 11px; padding: 10px clamp(8px,1.35vw,20px); color: var(--muted); text-decoration: none; line-height: 1.36; font-weight: 660; }
+    .step-no { flex: none; display: grid; place-items: center; width: 34px; height: 34px; color: var(--sea); background: var(--ice); border-radius: 50%; font: 650 15px/1 "Segoe UI",system-ui,sans-serif; }
+    .steps small { display: block; margin-top: 4px; font-size: .78rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .steps a:hover { background: var(--ice); }
+    .steps a[aria-current] { background: #125d86; color: white; }
+    .steps a[aria-current] .step-no { background: #ffffff26; color: white; }
+    .scene { display: grid; grid-template-columns: minmax(0,.96fr) minmax(0,1.04fr); gap: clamp(26px,3.5vw,48px); margin-top: 18px; padding: clamp(24px,2.6vw,36px); border-radius: 24px; border: 1px solid #c8e2ef; background: #fff; box-shadow: 0 14px 42px -26px #235e832e; }
+    .ready .scene:not(.current) { display: none; }
+    .script { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+    .script .eyebrow { font-size: .93rem; }
+    .script h2 { font-size: clamp(28px, 2.6vw, 35px); line-height: 1.32; text-wrap: balance; }
+    .script > p:not(.eyebrow) { color: var(--muted); font-size: 1.05rem; line-height: 1.78; text-wrap: pretty; }
+    .route { margin-top: auto; border-top: 1px solid #d8e7ef; padding-top: 13px; width: 100%; color: var(--muted); font-size: .94rem; }
+    .route strong { color: var(--ink); }
+    .route a { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-bottom: -7px; font-weight: 680; text-decoration: none; }
+    .route a::after { content: "→"; }
+    .route a:hover { text-decoration: underline; }
+    .proof { display: grid; min-width: 0; min-height: 316px; border-radius: 18px; border: 1px solid #d8e9f4; background: linear-gradient(135deg,#f6fbff,#e5f3fb); padding: clamp(18px,2vw,28px); align-content: center; gap: 16px; }
+    .proof h3, .proof figcaption { font-weight: 680; font-size: 1.08rem; line-height: 1.5; }
+    .blueprint { background: linear-gradient(120deg,#edfaff,#d1ebf9); grid-template-columns: minmax(0,.84fr) minmax(0,1.16fr); align-items: center; gap: 14px; }
+    .blueprint svg { width: 100%; max-height: 266px; }
+    .blueprint dl { display: grid; gap: 11px; }
+    .blueprint dl div, .matches div { border-top: 1px solid #b9d9e9; padding-top: 9px; }
+    .blueprint dl div:first-child { border-top: 0; padding-top: 0; }
+    dt { font-size: .86rem; color: var(--muted); }
+    dd { font-weight: 690; }
+    .blueprint dd { font-size: clamp(18px,1.56vw,24px); line-height: 1.4; }
+    .tag { color: var(--teal); font-weight: 650; font-size: .9rem; }
+    .english { font-size: clamp(22px,2vw,28px); font-weight: 700; line-height: 1.52; }
+    .english mark { display: inline-block; background: #ccedf6; color: #0e556a; border-radius: 4px; padding-inline: .08em; }
+    .matches { display: grid; gap: 8px; }
+    .matches div { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 8px; align-items: center; }
+    .matches dt { font-size: .96rem; }
+    .matches dd { color: var(--sea); }
+    .revision { background: linear-gradient(125deg,#f8fcfe,#edf7fc); }
+    .example-line { padding: 14px 16px; border: 1px solid #cee1ed; border-radius: 12px; background: white; }
+    .example-line h3 { margin: 2px 0 4px; font-size: 1.25rem; }
+    .example-line p:last-child { color: var(--muted); font-size: .93rem; }
+    .caution { background: #fff7ea; border-color: #ebd7b9; }
+    .caution .tag, .caution h3 { color: var(--amber); }
+    .audit { align-content: center; gap: 10px; }
+    .audit h3 { margin-bottom: 2px; }
+    .gate { display: grid; align-items: center; gap: 10px; grid-template-columns: minmax(0,1fr) auto; border-radius: 10px; background: white; padding: 14px; }
+    .gate span { font-size: .98rem; font-weight: 550; }
+    .gate strong { font-size: .97rem; color: var(--amber); }
+    .gate:last-child { color: white; background: #085e67; }
+    .gate:last-child strong { color: white; }
+    .controls { padding: 19px 0 12px; }
+    .hint { color: var(--muted); font-size: .86rem; }
+    .notice { color: var(--muted); padding: 5px 0 20px; font-size: .86rem; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (min-width: 960px) {
+      .project .wrap { width: min(1440px,94%); }
+      .project .head { padding-block: 14px 18px; }
+      .project .script h2 { font-size: clamp(35px,3.2vw,50px); }
+      .project .script > p:not(.eyebrow), .project .gate span, .project .matches *, .project .example-line p:last-child { font-size: clamp(18px,1.6vw,25px); }
+      .project .route { font-size: 1.06rem; }
+      .project .hint, .project .sub { display: none; }
+      .project .head > div { display: flex; align-items: center; gap: 16px; }
+      .project .head h1 { font-size: 18px; margin-top: 0; }
+      .project .proof { min-height: clamp(300px,42vh,520px); }
+    }
+    @media (max-width: 880px) {
+      .head .sub, .hint, #project { display: none; }
+      .scene { grid-template-columns: 1fr; gap: 22px; }
+      .proof { min-height: 0; }
+      .script { gap: 10px; }
+      .steps a { gap: 8px; }
+      .steps small { font-size: 12px; }
+      .step-no { width: 28px; height: 28px; font-size: 13px; }
+      .script > p:not(.eyebrow) { font-size: 1rem; }
+      .route { padding-top: 9px; }
+    }
+    @media (max-width: 680px) {
+      .mast .row { min-height: 58px; }
+      .identity small, .step-no { display: none; }
+      .identity { font-size: 16px; gap: 6px; }
+      .identity svg { width: 31px; height: 31px; }
+      .head { padding-block: 18px; }
+      .head h1 { font-size: clamp(22px,6vw,29px); }
+      .steps { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .steps a { padding: 8px 12px; font-size: 15px; }
+      .steps small { margin-top: 2px; }
+      .script h2 { font-size: 25px; }
+      .scene { gap: 16px; padding: 18px; margin-top: 12px; border-radius: 18px; }
+      .proof { padding: 14px; gap: 12px; }
+      .blueprint svg { max-height: 202px; }
+      .blueprint dl { gap: 6px; }
+      .blueprint dt { font-size: 12px; }
+      .blueprint dd, .proof h3 { font-size: 16px; }
+      .blueprint dl div { padding-top: 5px; }
+      .matches div { gap: 5px; }
+      .matches dd, .matches dt, .gate strong, .gate span { font-size: 14px; }
+      .english { font-size: 20px; }
+      .gate { padding: 11px; }
+      .route, .notice { font-size: 14px; }
+      .button { padding-inline: 12px; font-size: 14px; }
+      .controls { padding-top: 15px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .ready .current .script { animation: copy-in 320ms var(--ease) both; }
+      .ready .current .proof { animation: card-in 410ms var(--ease) both; }
+      .ready .current .proof :is(.example-line,.gate,dl > div) { animation: copy-in 360ms var(--ease) both; }
+      .ready .current .proof > :nth-child(2) { animation-delay: 50ms; }
+      .ready .current .proof > :nth-child(3) { animation-delay: 100ms; }
+      .ready .current .proof > :nth-child(4) { animation-delay: 150ms; }
+      .ready .current .drawing { animation: draw 760ms var(--ease) both; }
+      .steps a, .button { transition: background-color 180ms ease, color 180ms ease; }
+    }
+    @keyframes copy-in { from { opacity: .2; transform: translateY(8px); } }
+    @keyframes card-in { from { opacity: .2; transform: translateX(var(--slide, 12px)); } }
+    @keyframes draw { from { stroke-dasharray: 0 1; } to { stroke-dasharray: 1 0; } }
+    @media print {
+      .mast, .steps, .controls, .route a, .head .sub { display: none !important; }
+      .ready .scene:not(.current), .scene { display: grid; break-inside: avoid; grid-template-columns: 1fr 1fr; gap: 20px; box-shadow: none; }
+      .wrap { width: 100%; }
+      .scene { padding: 16px; }
+      * { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap row">
+      <a class="identity" href="/#/home" aria-label="出海罗盘 SailCompass，返回首页">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="11" fill="#e6f4f8"/>
+          <path d="M6 25 24 6q-2 11-8 19z" fill="#12394d"/>
+          <path d="M19 25q4-5 6-14 1 9 9 14zM5 29h29l-4 3H4z" fill="#0d7374"/>
+        </svg>
+        出海罗盘 <small>SailCompass</small>
+      </a>
+      <div class="group">
+        <button class="button" id="project" type="button" aria-pressed="false" hidden>投屏模式</button>
+        <a class="button primary" data-app href="/#/report?example=1">预填保温杯示例</a>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="head row">
+      <div>
+        <p class="eyebrow">3 分钟导览 · 只读案例</p>
+        <h1>一只保温杯的上架审阅</h1>
+      </div>
+      <p class="sub">316 不锈钢保温杯　/　Amazon 美国站</p>
+    </div>
+    <nav class="steps" aria-label="选择导览步骤">
+      <a href="#facts"><span class="step-no" aria-hidden="true">01</span><span>核对规格<small>0:00 – 0:35</small></span></a>
+      <a href="#listing"><span class="step-no" aria-hidden="true">02</span><span>追溯标题<small>0:35 – 1:15</small></span></a>
+      <a href="#review"><span class="step-no" aria-hidden="true">03</span><span>复核改稿<small>1:15 – 2:20</small></span></a>
+      <a href="#export"><span class="step-no" aria-hidden="true">04</span><span>检查导出<small>2:20 – 3:00</small></span></a>
+    </nav>
+    <article id="facts" class="scene" aria-labelledby="facts-title">
+      <div class="script">
+        <p class="eyebrow">01　商品资料</p>
+        <h2 id="facts-title">「双层隔热」等于<br>「保温 24 小时」吗？</h2>
+        <p>工厂给了容量、重量和材质，也说杯身双层隔热。要上架美国站，哪些能写进英文标题，哪些还缺证据？</p>
+        <div class="route">
+          <p><strong>实机看这里：</strong>核对商品参数和站点。预填示例后，确认才生成。</p>
+          <a data-app href="/#/report?example=1">打开示例表单</a>
+        </div>
+      </div>
+      <figure class="proof blueprint" aria-label="工厂样例规格：316 不锈钢保温杯">
+        <svg viewBox="0 0 212 268" aria-hidden="true">
+          <defs>
+            <linearGradient id="steel"><stop stop-color="#7fb4c7"/><stop offset=".28" stop-color="#ddf5fb"/><stop offset=".72" stop-color="#a3d2e5"/><stop offset="1" stop-color="#5f9bb9"/></linearGradient>
+            <linearGradient id="cap"><stop stop-color="#11394f"/><stop offset=".33" stop-color="#2f586d"/><stop offset="1" stop-color="#0a364e"/></linearGradient>
+            <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0v18" fill="none" stroke="#407da4" opacity=".14"/></pattern>
+          </defs>
+          <rect width="212" height="268" fill="url(#grid)" rx="16"/>
+          <ellipse cx="105" cy="247" rx="68" ry="8" fill="#306686" opacity=".13"/>
+          <path d="M69 50Q69 16 92 15h24q24 1 24 35" stroke="#163f56" fill="none" stroke-width="11" stroke-linecap="round"/>
+          <path d="M67 77C67 96 57 91 57 114v117q1 15 16 15h64q16 0 16-15V114c0-23-10-18-10-37z" fill="url(#steel)" stroke="#659fb8"/>
+          <rect x="62" y="45" width="86" height="33" rx="10" fill="url(#cap)"/>
+          <path d="M63 67h84M68 49h70" stroke="#dceef8" opacity=".38" stroke-linecap="round"/>
+          <path d="M70 115v105" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".46"/>
+          <g fill="none" stroke="#297693" stroke-width="1.45" stroke-linecap="round">
+            <path class="drawing" pathLength="1" d="M28 20v225M16 20h24M16 245h24M167 80h32M167 114h32M167 231h32"/>
+          </g>
+        </svg>
+        <dl>
+          <div><dt>容量</dt><dd>500 mL</dd></div>
+          <div><dt>重量</dt><dd>280 g</dd></div>
+          <div><dt>杯身材质</dt><dd>316 不锈钢</dd></div>
+          <div><dt>已提供的卖点</dt><dd>双层隔热</dd></div>
+        </dl>
+      </figure>
+    </article>
+    <article id="listing" class="scene" aria-labelledby="listing-title">
+      <div class="script">
+        <p class="eyebrow">02　Listing 优化</p>
+        <h2 id="listing-title">标题里的每个卖点，依据在哪里？</h2>
+        <p>容量、双层结构和杯身材质都能在原资料中找到。重量留在规格表里。没有测试记录，就不承诺保温时长。</p>
+        <div class="route">
+          <p><strong>实机看这里：</strong>在首页的上架文案样例中，点选英文词组，对照中文原文。</p>
+          <a data-app href="/#/home?demo=listing#home-demo">逐词核对标题</a>
+        </div>
+      </div>
+      <figure class="proof">
+        <figcaption class="tag">英文标题示例</figcaption>
+        <p lang="en" class="english"><mark>500 mL</mark> <mark>Double-Wall</mark> Water Bottle, <mark>316 Stainless Steel</mark></p>
+        <dl class="matches">
+          <div><dt lang="en">500 mL</dt><dd>容量 500 mL</dd></div>
+          <div><dt lang="en">Double-Wall</dt><dd>双层隔热</dd></div>
+          <div><dt lang="en">316 Stainless Steel</dt><dd>杯身 316 不锈钢</dd></div>
+        </dl>
+      </figure>
+    </article>
+    <article id="review" class="scene" aria-labelledby="review-title">
+      <div class="script">
+        <p class="eyebrow">03　人工复核</p>
+        <h2 id="review-title">改了正文，旧核验就不能放行新版本。</h2>
+        <p>假设运营人员加上「保温 24 小时」。缺少测试记录时，应补证据或撤回承诺。改写后，重新核验当前正文。</p>
+        <div class="route">
+          <p><strong>实机看这里：</strong>在已生成的报告中修改并保存 Listing，打开「智能体证据」检查版本和复核状态。</p>
+          <a data-app href="/#/home?demo=review#home-demo">查看风险处理示例</a>
+        </div>
+      </div>
+      <section class="proof revision" aria-label="改稿对比示例">
+        <div class="example-line caution"><p class="tag">假设改稿 · 缺少测试依据</p><h3>「保温 24 小时」</h3><p>双层结构不能证明具体保温时长。</p></div>
+        <div class="example-line"><p class="tag">建议改写 · 回到已知事实</p><h3>「双层隔热」</h3><p>撤回时长承诺后，仍须重新核验并处理风险。</p></div>
+      </section>
+    </article>
+    <article id="export" class="scene" aria-labelledby="export-title">
+      <div class="script">
+        <p class="eyebrow">04　交付条件</p>
+        <h2 id="export-title">这份报告，现在能导出吗？</h2>
+        <p>先核对前三段正文与核验版本，再看红黄风险是否逐项处理。任一风险重新标为待处理，系统会再次拦截。</p>
+        <div class="route">
+          <p><strong>实机看这里：</strong>在一份已生成的报告中打开「智能体证据」，看四段执行记录；再到「合规检测」检查实际导出条件。</p>
+          <a data-app href="/#/report?example=1">从示例表单开始</a>
+        </div>
+      </div>
+      <section class="proof audit" aria-label="报告完成后的检查规则">
+        <h3>报告完成后的导出规则</h3>
+        <div class="gate"><span>正文已改，核验版本未更新</span><strong>重新核验</strong></div>
+        <div class="gate"><span>版本匹配，红黄风险仍待处理</span><strong>阻止导出</strong></div>
+        <div class="gate"><span>版本匹配，红黄风险已处理</span><strong>允许导出</strong></div>
+      </section>
+    </article>
+    <div class="controls row" hidden>
+      <div class="group">
+        <button id="previous" class="button" type="button">← 上一步</button>
+        <button id="next" class="button primary" type="button">下一步 →</button>
+      </div>
+      <span class="hint">← / → 切换步骤　·　Esc 退出投屏模式</span>
+      <span role="status" class="sr" id="position"></span>
+    </div>
+  </main>
+  <footer class="wrap notice">以上是说明示例，不读取用户报告，不执行生成、核验或导出。导出报告不代表平台批准上架。 <a data-app href="./pilot-evidence.html">打开匿名实测表</a><span id="offline" hidden> 连接项目后，可从首页导览进入实机。</span></footer>
+  <script>
+    (() => {
+      const root = document.documentElement
+      const links = [...document.querySelectorAll('.steps a')]
+      const scenes = [...document.querySelectorAll('.scene')]
+      const prev = document.getElementById('previous')
+      const next = document.getElementById('next')
+      const project = document.getElementById('project')
+      const status = document.getElementById('position')
+      const offline = location.protocol === 'file:'
+      const fromAddress = () => Math.max(0, scenes.findIndex(scene => '#' + scene.id === location.hash))
+      const setProject = enabled => {
+        root.classList.toggle('project', enabled)
+        project.setAttribute('aria-pressed', String(enabled))
+        project.textContent = enabled ? '退出投屏模式' : '投屏模式'
+      }
+      let current = 0
+      function show(index, updateAddress = true) {
+        if (index < 0 || index >= scenes.length) return
+        root.style.setProperty('--slide', index < current ? '-12px' : '12px')
+        current = index
+        links.forEach((link, i) => {
+          if (i === current) link.setAttribute('aria-current', 'step')
+          else link.removeAttribute('aria-current')
+          scenes[i].classList.toggle('current', i === current)
+        })
+        prev.disabled = current === 0
+        next.textContent = current === scenes.length - 1 ? '回到开头 ↺' : '下一步 →'
+        status.textContent = '第 ' + (index + 1) + ' 步，' + scenes[index].querySelector('h2').textContent
+        if (updateAddress && !offline) history.replaceState(null, '', links[index].hash)
+      }
+      links.forEach((link, index) => link.addEventListener('click', event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        show(index)
+      }))
+      function step(index) {
+        show(index)
+        if (document.querySelector('.steps').getBoundingClientRect().top < 0) {
+          links[current].focus({ preventScroll: true })
+          document.querySelector('.steps').scrollIntoView({ block: 'start' })
+        }
+      }
+      prev.addEventListener('click', () => step(current - 1))
+      next.addEventListener('click', () => step((current + 1) % scenes.length))
+      project.addEventListener('click', () => setProject(!root.classList.contains('project')))
+      document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+        if (event.key === 'Escape') { setProject(false); return }
+        const index = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: scenes.length - 1 }[event.key]
+        if (typeof index !== 'number') return
+        event.preventDefault()
+        if (index >= 0 && index < scenes.length) {
+          const onNav = document.activeElement.closest('.steps')
+          step(index)
+          if (onNav) links[index].focus({ preventScroll: true })
+        }
+      })
+      window.addEventListener('hashchange', () => show(fromAddress(), false))
+      if (offline) {
+        root.classList.add('offline')
+        document.querySelector('.identity').href = '#facts'
+        document.querySelector('.identity').setAttribute('aria-label', '出海罗盘 SailCompass，回到开头')
+        document.getElementById('offline').hidden = false
+      }
+      document.querySelector('.controls').hidden = false
+      project.hidden = false
+      show(fromAddress(), false)
+      root.classList.add('ready')
+    })()
+  </script>
+</body>
+</html>
