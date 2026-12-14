@@ -1,9 +1,11 @@
 <template>
   <section class="hub" :class="{ 'product-hub': section === 'product' }">
-    <header class="workspace-header">
-      <WorkspaceHeading :feature="page.feature" :title="page.title"><p>{{ page.description }}</p></WorkspaceHeading>
-      <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
-    </header>
+    <PageHeader :feature="page.feature" :title="page.title">
+      <p>{{ page.description }}</p>
+      <template #actions>
+        <RouterLink class="action-button action-button--primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
+      </template>
+    </PageHeader>
 
     <FileDrop :accept="intakeTypes" :prominent="section === 'product'"
       :title="section === 'product' ? '上传产品资料' : '拖入资料开始分析'"
@@ -163,7 +165,7 @@ import type { TrendDays } from '@/api/endpoints/dashboard'
 import { getTask, listTasks, type TaskLite } from '@/api/endpoints/tasks'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import FileDrop from '@/components/common/FileDrop.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
@@ -189,7 +191,7 @@ const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const showRating = computed(() => props.section === 'insight' && route.query.metric === 'rating')
 const pages = {
   product: { title: '产品分析', description: '追踪产品报告进度，发现产品机会。', action: '新建产品分析', list: '近期产品报告', feature: 'product' },
-  insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', feature: 'insights' },
+  insight: { title: '市场调研', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', feature: 'insights' },
   listing: { title: 'Listing 优化', description: '查阅已有报告中的上架文案，继续改写与审阅。', action: '生成上架文案', list: '产品报告', feature: 'listing' },
   compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', feature: 'compliance' },
 } as const
@@ -316,10 +318,6 @@ p, small { color: var(--c-ink-2); }
 .product-metrics dt { color: var(--c-ink-2); }
 .product-metrics dd { font-size: 25px; font-weight: 750; }
 .metric-emblem { display: grid; flex: none; place-items: center; width: 37px; height: 37px; border-radius: 50%; background: linear-gradient(140deg,#e2f3ff,#c4dfff); color: var(--c-primary); }
-.product-hub > .workspace-header { border: 0; padding: 1px 0 4px; background: transparent; box-shadow: none; }
-.product-hub > .workspace-header :deep(.workspace-emblem) { display: none; }
-.product-hub > .workspace-header :deep(h1) { font-size: clamp(27px, 2.5vw, 36px); line-height: 1.15; }
-.product-hub > .workspace-header .button { border-radius: 9px; }
 .product-hub :deep(.file-intake--prominent) { border-color: #9bc2d2; background: var(--glacier-card); }
 .product-hub :deep(.file-intake--active) { background: var(--glacier-wash); border-color: var(--glacier-deep); }
 .product-hub :deep(.file-intake--prominent .file-intake-row > .app-icon) { border: 0; background: var(--glacier-wash); }
@@ -351,7 +349,7 @@ p, small { color: var(--c-ink-2); }
 .button.primary:hover { background: var(--c-action-hover); }
 .filters { gap: var(--sp-1); }
 .filters button { min-height: 38px; padding-inline: var(--sp-2); border-color: transparent; background: transparent; }
-.filters button[aria-pressed="true"] { background: #d5eaff; }
+.filters button[aria-pressed="true"] { background: var(--glacier-wash); color: var(--glacier-ink); border-color: var(--glacier-primary); }
 .empty { display: grid; place-content: center; min-height: 160px; padding: var(--sp-4); --bento-surface: var(--bento-tint); text-align: center; }
 .empty-state { display: grid; justify-items: start; gap: var(--sp-2); padding: var(--sp-3); }
 .categories ol, .task-list { display: grid; gap: var(--sp-2); padding: 0; list-style: none; }

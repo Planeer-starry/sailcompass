@@ -113,6 +113,8 @@ test('品牌方案使用报告资料和补充背景，支持周期预览、本�
 
 test('证书识别后核对官方来源，人工逐项结果通过既有复核接口保存', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
+  const reviews: unknown[] = []
+  await page.route('**/api/v1/certificates/history', route => route.fulfill({ json: { reviews, lookups: [] } }))
   await page.route('**/api/v1/certificates/recognize', (route) => route.fulfill({
     json: { fields: { scheme: 'fcc', number: 'SC-120', holder: '样例公司' }, uncertain: ['holder'], warnings: [], demo: false },
   }))
@@ -131,6 +133,7 @@ test('证书识别后核对官方来源，人工逐项结果通过既有复核�
     if (rejectReview) {
       return route.fulfill({ status: 503, json: { error: { code: 'TEMP_UNAVAILABLE', message: '暂时不可用' } } })
     }
+    reviews.push({ ...payload, id: 'review-1', context_task_id: '', created_at: '2026-12-14T01:02:00Z' })
     return route.fulfill({ json: { id: 'review-1', created_at: '2026-12-14T01:02:00Z' } })
   })
   await page.goto('/#/certificates')
@@ -158,6 +161,7 @@ test('证书识别后核对官方来源，人工逐项结果通过既有复核�
   rejectReview = false
   await page.getByRole('button', { name: '记录复核' }).click()
   await expect(page.getByText('人工复核已保存。')).toBeVisible()
+  await expect(page.getByRole('region', { name: '证书档案', exact: true })).toContainText('SC-120 · 发现不一致')
   await expect(page.getByText('存在差异 · 已保存', { exact: true }).last()).toHaveAttribute('data-tone', 'danger')
   await expect(page.getByRole('heading', { name: '证书核验摘要' })).toBeVisible()
   await fitsMobile(page)

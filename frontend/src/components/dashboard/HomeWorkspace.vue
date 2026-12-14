@@ -1,14 +1,15 @@
 <template>
-  <section class="home-workspace tool-workbench" :class="{ 'is-portal': portal }">
+  <section class="home-workspace tool-workbench" :class="{ 'is-portal': portal }" :data-audience="audience">
     <header class="launch-block tool-panel" aria-labelledby="workspace-welcome">
       <div class="welcome-copy">
-        <component :is="portal ? 'h2' : 'h1'" id="workspace-welcome" class="workspace-welcome-title">{{ welcomeTitle }}</component>
-        <p>{{ portal ? (personalized ? '查看你的商品项目和任务进展。' : '从一件商品开始，了解从市场调研到上架核验的流程。') : '导入商品资料，或从上次的任务继续。' }}</p>
+        <component :is="portal && !personalized ? 'h2' : 'h1'" id="workspace-welcome" class="workspace-welcome-title">{{ welcomeTitle }}</component>
+        <p>{{ intro }}</p>
       </div>
-      <aside v-if="!portal && plan" class="member-strip" aria-label="当前会员">
+      <aside v-if="plan" class="member-strip" aria-label="当前会员">
         <span><AppIcon name="spark" /> {{ plan.name }}</span>
         <RouterLink :to="{ name: 'Plans' }">{{ upgradeAvailable ? '升级会员' : '查看会员权益' }}</RouterLink>
         <small v-if="plan.features?.length">{{ plan.features.slice(0, 2).join(' · ') }}</small>
+        <small v-if="overview?.membership?.expires_at">{{ overview.membership.status === 'active' ? '有效期至' : '上期到期时间' }} {{ workspaceDate(overview.membership.expires_at) }}</small>
       </aside>
       <div class="launch-desk">
         <div class="launch-entry">
@@ -52,7 +53,7 @@
             </template>
           </nav>
         </div>
-        <aside v-if="!portal" class="next-step" aria-label="下一步">
+        <aside v-if="!portal || personalized" class="next-step" aria-label="下一步">
           <template v-if="resumeTask">
             <div class="step-kicker"><AppIcon :name="resumeTask.icon" /> {{ resumeTask.pending ? '继续处理' : '最近完成' }} · {{ resumeTask.tool }}</div>
             <strong class="next-name">{{ resumeTask.title }}</strong>
@@ -87,6 +88,18 @@
       <Skeleton width="100%" height="56px" :count="2" /><span class="visually-hidden">正在读取项目与任务…</span>
     </div>
 
+    <section v-if="onboarding" class="first-steps tool-panel" aria-label="三步开始">
+      <ol><li>创建商品项目</li><li>分析商品和目标市场</li><li>生成 Listing 与商品图片</li></ol>
+      <nav aria-label="认识四大工具中心">
+        <RouterLink v-for="center in centers" :key="center.id" :to="{ name: 'AiWorkspace', query: { center: center.id }, hash: '#home-tools' }">
+          <AppIcon :name="center.icon" /> {{ center.title }}
+        </RouterLink>
+      </nav>
+    </section>
+    <section v-if="portal && tips.length" class="daily tool-panel">
+      <h2>今日出海建议</h2>
+      <RouterLink v-for="tip in tips" :key="tip.key" :to="tip.to"><span>{{ tip.product }} · {{ tip.text }}</span><strong>{{ tip.action }} <AppIcon name="arrow" /></strong></RouterLink>
+    </section>
     <section v-if="!portal" id="home-tools" aria-labelledby="workspace-tools-title" class="workspace-section">
       <header class="tool-head tools-head">
         <h2 id="workspace-tools-title">按任务找工具</h2>
@@ -112,6 +125,9 @@
             </li>
           </ul>
           <p v-if="center.id === 'compliance'" class="review-tip"><AppIcon name="shield" /> 修改报告后需重新核验。待处理的红黄风险会阻止导出。</p>
+          <RouterLink v-if="center.id === 'compliance' && projects[0]" class="tool-entry" :to="projectTab(projects[0].id, 'risk')">
+            <AppIcon name="report" /><span><strong>风险档案</strong><small>{{ projects[0].info.product }} · 最近项目</small></span><AppIcon name="arrow" />
+          </RouterLink>
         </article>
       </div>
     </section>
@@ -124,12 +140,14 @@
       <div v-if="projects.length || drafts.length" class="project-grid">
         <article v-for="task in projects" :key="task.id" class="project-card tool-panel">
           <header>
-            <img v-if="projectCovers?.[task.id]" class="project-icon cover" :src="projectCovers[task.id]" alt="" loading="lazy" />
+            <img v-if="stats.get(task.id)?.cover || projectCovers?.[task.id]" class="project-icon cover" :src="stats.get(task.id)?.cover || projectCovers?.[task.id]" alt="" loading="lazy" />
             <span v-else class="project-icon"><AppIcon name="box" /></span>
             <div><h3>{{ task.info.product || '未命名商品' }}</h3><p>{{ [task.info.market, task.info.platform].filter(Boolean).join(' · ') || '市场与平台待补充' }}</p></div>
           </header>
           <div class="project-meta">
             <span class="tool-status" :data-tone="workspaceTaskState(task)[1]">{{ workspaceTaskState(task)[0] }}</span>
+            <span v-if="stats.get(task.id)">{{ stats.get(task.id)?.completed }} / 4 段已有输出</span>
+            <RouterLink v-if="stats.get(task.id)?.pending" class="tool-status" data-tone="warning" :to="projectTab(task.id, 'risk')">{{ stats.get(task.id)?.pending }} 项风险待处理</RouterLink>
             <span v-if="task.demo" class="tool-status" data-tone="warning">演示</span>
             <span>{{ workspaceDate(task.created) }} 创建</span>
           </div>
@@ -152,7 +170,7 @@
       <div v-else class="tool-empty"><h3>还没有商品项目</h3><p class="tool-muted">填写商品资料后，可保存草稿或生成第一份出海报告。</p></div>
     </section>
 
-    <aside v-if="portal && recommendation" class="tool-panel recommendation" aria-labelledby="home-recommendation-title">
+    <aside v-if="portal && recommendation && !tips.length && !resumeTask?.pending" class="tool-panel recommendation" aria-labelledby="home-recommendation-title">
       <span class="center-icon"><AppIcon :name="recommendation.icon" /></span>
       <div><h2 id="home-recommendation-title">{{ recommendation.title }}</h2><p>{{ recommendation.description }}</p></div>
       <RouterLink class="action-button" :to="recommendation.to">{{ recommendation.action }} <AppIcon name="arrow" /></RouterLink>
@@ -190,7 +208,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { projectOverview } from '@/api/endpoints/projects'
 import { importCompetitor } from '@/api/endpoints/competitors'
 import { getPlans } from '@/api/endpoints/dashboard'
 import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
@@ -215,12 +234,13 @@ import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ portal: boolean }>()
+const emit = defineEmits<{ audience: [returning: boolean] }>()
 const centers = [
   { id: 'market', title: '市场决策中心', icon: 'insight', description: '判断需求和备货量', tools: [
     { title: 'AI 智能选品', icon: 'compass', to: '/sales-forecast?view=opportunities', description: '对比需求、竞争与利润' },
     { title: '市场调研', icon: 'insight', to: '/sales-forecast?view=opportunities#market-research', description: '查找候选商品和来源' },
     { title: '竞品分析', icon: 'compare', to: '/compare', description: '比较报价、规格和卖点' },
-    { title: '销量预测', icon: 'forecast', to: '/sales-forecast', description: '查看趋势与预测依据' },
+    { title: '销量预测', icon: 'forecast', to: '/sales-forecast?view=sku', description: '根据连续日成交量估算销量' },
     { title: '仓库风险', icon: 'warehouse', to: '/warehouse-risk', description: '评估缺货、积压与补货' },
   ] },
   { id: 'operations', title: '商品运营中心', icon: 'box', description: '准备多市场上架内容', tools: [
@@ -242,6 +262,8 @@ const centers = [
 ] as const
 
 const activeCenter = ref<typeof centers[number]['id'] | ''>('')
+const route = useRoute()
+watch(() => route.query.center, value => { activeCenter.value = centers.find(c => c.id === value)?.id ?? '' }, { immediate: true })
 const shownCenters = computed(() => activeCenter.value ? centers.filter(center => center.id === activeCenter.value) : centers)
 
 const router = useRouter()
@@ -251,6 +273,9 @@ const { scope } = useReportDraftScope()
 const selectionLink = { name: 'SalesForecast', query: { view: 'opportunities' } }
 const reportLink = (taskId: string) => ({ name: 'Report', params: { taskId } })
 const projectLink = (taskId: string) => ({ name: 'ProductProject', params: { taskId } })
+const projectTab = (taskId: string, tab: string) => ({ ...projectLink(taskId), query: { tab } })
+const { data: overview, load: loadOverview } = useDashboardResource(projectOverview, { keepPreviousData: true })
+const stats = computed(() => new Map(overview.value?.projects?.map(item => [item.id, item])))
 const drafts = ref<ReportDraft[]>([])
 const { data: tasks, loading, error, load } = useDashboardResource(async signal => {
   const answer = await listTasks(8, signal)
@@ -278,6 +303,32 @@ const { data: researchJobs, loading: researchLoading, error: researchError, load
 const activityKnown = computed(() => tasks.value !== null && researchJobs.value !== null)
 const personalized = computed(() => Boolean(tasks.value?.length || researchJobs.value?.length || drafts.value.length))
 const onboarding = computed(() => props.portal && activityKnown.value && !personalized.value)
+const audience = computed(() => {
+  if (!props.portal) return 'workspace'
+  if (!personalized.value) return onboarding.value ? 'new' : 'unknown'
+  return tasks.value?.some(task => task.status === 'done' && !task.demo && stats.value.get(task.id)?.review === 'current') ? 'established' : 'growing'
+})
+watch(personalized, value => emit('audience', value), { immediate: true })
+const intro = computed(() => ({
+  workspace: '导入商品资料，或从上次的任务继续。',
+  new: '让 AI 帮你完成从市场调研到商品出海的每一步。',
+  growing: '继续完善商品资料、上架文案与审查记录。',
+  established: '跟进正在执行的任务，优先处理交付前的风险。',
+  unknown: '输入商品信息，或选择已有项目。',
+})[audience.value])
+const tips = computed(() => (tasks.value ?? []).flatMap(task => {
+  const item = stats.value.get(task.id)
+  if (!item || task.demo || item.demo) return []
+  const product = task.info.product
+  const tip = (tab: string, text: string, action: string) => ({ key: task.id + tab, product, text, action, to: projectTab(task.id, tab) })
+  if (item.pending) return [tip('risk', item.pending + ' 项红黄风险待处理', '复核风险')]
+  if (task.status === 'failed') return [tip('overview', '报告未完成，查看中断阶段', '继续分析')]
+  if (task.status !== 'done') return []
+  if (item.review === 'stale') return [tip('risk', '正文已有改动，需重新核验', '查看审查')]
+  if (item.actions) return [tip('brand', item.actions + ' 项运营任务待执行', '查看任务')]
+  if (item.missing_market) return [tip('market', '尚未指定目标市场，先核对目标渠道与样本', '查看调研')]
+  return []
+}).slice(0, 3))
 const welcomeTitle = computed(() => !props.portal ? 'AI 工作台' : personalized.value && session.user?.username
   ? `欢迎回来，${session.user.username}` : '欢迎使用 SailCompass')
 const { data: plans, load: loadPlans } = useDashboardResource(getPlans)
@@ -414,6 +465,7 @@ let refresh: number | undefined
 function refreshTasks() {
   void load()
   void loadResearch()
+  if (session.user) void loadOverview()
 }
 function syncDrafts() {
   try { drafts.value = scope.value ? listReportDrafts(scope.value).slice(0, 1) : [] } catch { drafts.value = [] }
@@ -421,10 +473,13 @@ function syncDrafts() {
 onMounted(() => {
   syncDrafts()
   refreshTasks()
-  if (!props.portal) void loadPlans()
+  void loadPlans()
   refresh = window.setInterval(() => {
     if (document.hidden) return
-    if (!loading.value && tasks.value?.some(({ status }) => ['pending', 'queued', 'running'].includes(status))) void load()
+    if (!loading.value && tasks.value?.some(({ status }) => ['pending', 'queued', 'running'].includes(status))) {
+      void load()
+      if (session.user) void loadOverview()
+    }
     if (!researchLoading.value && researchJobs.value?.some(({ status }) => status === 'queued' || status === 'running')) void loadResearch()
   }, 8_000)
 })
@@ -449,7 +504,14 @@ onBeforeUnmount(() => {
   box-shadow: 0 8px 24px -16px rgb(18 76 111 / 20%);
 }
 .launch-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 29%); align-items: start; gap: 18px; min-width: 0; }
-.is-portal .launch-desk { grid-template-columns: minmax(0, 1fr); }
+.is-portal:not([data-audience="growing"],[data-audience="established"]) .launch-desk { grid-template-columns: minmax(0, 1fr); }
+.first-steps, .daily { display: grid; gap: 12px; }
+.first-steps ol, .first-steps nav { display: flex; flex-wrap: wrap; gap: 12px 26px; padding: 0; margin: 0; list-style: none; }
+.first-steps li { counter-increment: step; font-weight: 650; }
+.first-steps li::before { content: counter(step, decimal-leading-zero); color: var(--tool-blue); margin-right: 9px; }
+.first-steps a, .daily strong { display: inline-flex; gap: 6px; align-items: center; color: var(--tool-blue); }
+.daily a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid var(--tool-line); padding-top: 10px; color: var(--tool-ink); overflow-wrap: anywhere; }
+.daily a:hover strong { text-decoration: underline; }
 .launch-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .next-step {
   display: grid;

@@ -6,6 +6,23 @@
     <p v-if="data?.recoverable" class="recovery-notice" role="status">
       此次执行已中断 <button type="button" class="action-button" :disabled="busy" @click="emit('recover')">从断点继续</button>
     </p>
+    <div v-else-if="task.status === 'running' && data?.cancellable_run" class="stop-run" @keydown.esc="confirmRun = ''">
+      <button v-if="confirmRun !== data.cancellable_run" type="button" class="action-button"
+        :disabled="busy || stopping" @click="confirmRun = data.cancellable_run">停止生成</button>
+      <template v-else>
+        <span>保留已完成段落。已发出的模型请求仍可能计费。</span>
+        <button type="button" class="action-button" :disabled="stopping" @click="confirmRun = ''">继续生成</button>
+        <button type="button" class="action-button confirm-stop" :disabled="busy || stopping" @click="stop">
+          {{ stopping ? '正在停止…' : '确认停止' }}
+        </button>
+      </template>
+      <span v-if="stopError" role="alert">{{ stopError }}</span>
+    </div>
+    <details v-if="data?.stops?.length" class="past-runs">
+      <summary>执行中断记录（{{ data.stops.length }}）</summary>
+      <p v-for="(event, index) in data.stops" :key="index">{{ evidenceTime(event.at) }} · {{ STAGE_LABELS[event.stage] }}
+        · {{ event.reason === 'CANCELLED' ? '用户停止生成' : '执行超时或服务中断' }}</p>
+    </details>
     <section aria-label="阶段与模型调用记录">
       <ol class="run-list">
         <li v-for="(stage, index) in stages" :key="stage.section" :data-review="stage.section === 'compliance'">
@@ -80,8 +97,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { evidenceTime, reviewLabels, type ReportExecution } from '@/api/endpoints/reportExecution'
+import { computed, ref } from 'vue'
+import { cancelReport, evidenceTime, reviewLabels, type ReportExecution } from '@/api/endpoints/reportExecution'
 import type { ReviewSource, Task, TaskSection } from '@/api/endpoints/tasks'
 import { deriveSectionStates } from '@/composables/useTaskStream'
 import { REPORT_STAGES, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
@@ -90,7 +107,27 @@ import ReportEvidence from './ReportEvidence.vue'
 import AgentAuditCenter from './AgentAuditCenter.vue'
 
 const props = defineProps<{ task: Task; data?: ReportExecution; error: string; loading: boolean; busy?: boolean }>()
-const emit = defineEmits<{ retry: []; recover: []; recheck: []; edit: [source: ReviewSource] }>()
+const emit = defineEmits<{ retry: []; recover: []; refresh: []; recheck: []; edit: [source: ReviewSource] }>()
+const confirmRun = ref('')
+const stopping = ref(false)
+const stopError = ref('')
+
+async function stop() {
+  const id = confirmRun.value
+  if (!id || id !== props.data?.cancellable_run || props.task.status !== 'running' || props.busy || stopping.value) return
+  stopping.value = true
+  stopError.value = ''
+  try {
+    const response = await cancelReport(props.task.id, id)
+    if (!response.stopped) throw new Error()
+    emit('refresh')
+  } catch {
+    stopError.value = '未能确认停止，请刷新任务状态后重试。'
+  } finally {
+    confirmRun.value = ''
+    stopping.value = false
+  }
+}
 const opportunityCalls = computed(() => props.data?.calls?.filter(call => call.section === 'opportunity_score') ?? [])
 const states = { done: '已完成', running: '执行中', failed: '执行中断', waiting: '等待执行' }
 const runStates: Record<string, string> = { completed: '已完成', running: '执行中', failed: '执行失败', interrupted: '执行中断' }
@@ -155,6 +192,8 @@ summary .app-icon { margin-inline: .35em; vertical-align: middle; color: var(--c
 .run-facts dt { color: var(--c-ink-2); }
 .run-facts dd { margin: 2px 0 0; }
 .past-runs { margin: 8px 0 0; }
+.stop-run { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: var(--fs-body); }
+.stop-run [role="alert"], .stop-run .confirm-stop { color: var(--c-red); }
 .review-evidence { border-top: 1px solid var(--c-line); margin-top: 14px; padding-top: 12px; }
 .review-evidence summary span { margin-inline-start: 8px; color: var(--c-primary); font-size: 13px; }
 .review-evidence p { margin: 5px 0; }

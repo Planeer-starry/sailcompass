@@ -1,17 +1,15 @@
 <template>
   <section class="warehouse-page">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="warehouse" title="仓库风险">
-        <p>导入或录入 SKU 库存、销量和税费台账，查看可售天数、补货建议与积压风险。</p>
-      </WorkspaceHeading>
-      <div class="actions">
+    <PageHeader feature="warehouse" title="仓库风险">
+      <p>导入或录入 SKU 库存、销量和税费台账，查看可售天数、补货建议与积压风险。</p>
+      <template #actions>
         <RouterLink v-if="demoMode" class="action-button" :to="{ name: 'WarehouseRisk' }">返回仓库工作台</RouterLink>
         <RouterLink v-else class="action-button action-button--primary" :to="{ name: 'WarehouseRisk', query: { demo: '1' } }">
           <AppIcon name="spark" /> 打开答辩演示
         </RouterLink>
         <RouterLink class="action-button" to="/sales-forecast"><AppIcon :name="workspaceIcons.forecast" /> 销量预测与选品</RouterLink>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <WarehouseDemo v-if="demoMode" />
     <section v-else-if="!session.user" class="bento-card panel">
@@ -162,7 +160,7 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 

@@ -47,7 +47,6 @@
                 <div><dt>报告目标平台</dt><dd>{{ platform || '未记录' }}</dd></div>
                 <div><dt>规则适用平台</dt><dd>未单独记录</dd></div>
                 <div><dt>需人工核实</dt><dd>{{ row.need_verify || '未标注' }}</dd></div>
-                <div><dt>人工处理记录</dt><dd>{{ row.action_status || '未记录' }} · 处理人及时间未提供</dd></div>
                 <div class="detail-wide"><dt>整改建议</dt><dd>{{ row.action || '未提供' }}</dd></div>
                 <div class="detail-wide">
                   <dt>相关内容、理由与来源</dt>
@@ -56,6 +55,8 @@
                   </dd>
                 </div>
               </dl>
+              <ManualProcessing v-if="taskId && expanded === row.row_key" class="manual-panel"
+                :task-id="taskId" :row-key="row.row_key" :row-name="row.item" :disabled="Boolean(updatingKey)" />
             </td>
           </tr>
         </template>
@@ -79,9 +80,10 @@ import FieldSelect from '@/components/common/FieldSelect.vue'
 import ReportEvidence from '@/components/report/ReportEvidence.vue'
 import { isPendingComplianceRisk } from '@/data/complianceRisk'
 import ComplianceStatusSelect from './ComplianceStatusSelect.vue'
+import ManualProcessing from './ManualProcessing.vue'
 
 const props = defineProps<{ rows: ComplianceRow[]; pending?: number; updatingKey?: string | null;
-  platform?: string; findings?: ReportFinding[]; sources?: RuleEvidence[] }>()
+  taskId?: string; platform?: string; findings?: ReportFinding[]; sources?: RuleEvidence[] }>()
 const emit = defineEmits<{ 'change-status': [rowKey: string, status: ComplianceStatus] }>()
 const rootEl = ref<HTMLElement | null>(null)
 const query = ref('')
@@ -187,6 +189,7 @@ defineExpose({ locateFirst, locateReview })
 .detail-wide { grid-column: 1 / -1; }
 .risk-details dt { font-weight: 650; color: var(--c-ink); }
 .risk-details dd { margin: 4px 0 0; color: var(--c-ink-2); }
+.manual-panel { margin: 10px 6px 4px; }
 .risk-pages { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px 10px; font-size: 13px; }
 @container (max-width: 550px) {
   .risk-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

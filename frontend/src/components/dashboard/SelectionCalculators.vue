@@ -9,6 +9,10 @@
       <header class="selection-head"><div><h2>单品销量预测</h2><p class="muted">使用单 SKU 日成交估算未来销量。录入 14–90 个已结束的连续销售日，零销量填 0。</p></div>
         <button class="action-button action-button--primary" type="submit" :disabled="forecastBusy">{{ forecastBusy ? '正在计算…' : '生成销量预测' }}</button>
       </header>
+      <p v-if="projectId" class="muted" role="status">
+        <RouterLink :to="{ name: 'ProductProject', params: { taskId: projectId }, query: { tab: 'market' } }">返回商品项目</RouterLink>
+        · {{ projectNotice }}
+      </p>
       <div class="calculator-fields">
         <label>商品名称 <input v-model.trim="sku.product" class="field-control" required maxlength="120" /></label>
         <label>商品类目 <input v-model.trim="sku.category" class="field-control" maxlength="80" /></label>
@@ -130,6 +134,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { getTask } from '@/api/endpoints/tasks'
 import { estimateProfit, forecastSku, selectionForecastHistory, type ForecastAccuracy, type ProfitEstimate, type ProfitScenario, type SkuForecast } from '@/api/endpoints/selection'
 import { extractFile, tableFileTypes } from '@/api/endpoints/fileIntake'
 import { listWarehouse, type WarehouseRecord } from '@/api/endpoints/warehouse'
@@ -148,6 +153,30 @@ const session = useSessionStore()
 const route = useRoute()
 const periods = [7, 30, 60, 90]
 const sku = reactive({ product: '', category: '', market: props.market, platform: props.platform, source: '', price: '', currency: '', horizon: 30 })
+const projectId = computed(() => !props.profitMode && typeof route.query.report === 'string' ? route.query.report : '')
+const projectNotice = ref('')
+watch(projectId, async (id, previous, cleanup) => {
+  if (previous) {
+    forecastRequest?.abort()
+    forecasts.value = undefined
+    warehouseId.value = saleText.value = sku.source = sku.product = sku.category = sku.price = sku.currency = ''
+  }
+  if (!id) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  projectNotice.value = '正在读取商品资料…'
+  try {
+    const { task } = await getTask(id, controller.signal)
+    if (controller.signal.aborted || task.id !== id) return
+    if (!sku.product && !warehouseId.value) {
+      sku.product = task.info.product
+      sku.category = task.info.category
+      sku.market = task.info.market || props.market
+      sku.platform = task.info.platform || props.platform
+    }
+    projectNotice.value = '预测结果将保存到「' + task.info.product + '」项目，请使用该商品的成交记录。'
+  } catch { if (!controller.signal.aborted) projectNotice.value = '项目读取失败，请返回项目重试。' }
+}, { immediate: true })
 const stockList = shallowRef<WarehouseRecord[]>([])
 const warehouseId = ref('')
 const warehouseEntry = computed(() => stockList.value.find(({ id }) => id === warehouseId.value))
@@ -275,7 +304,7 @@ async function runForecast() {
     const { price, currency, ...scope } = sku
     if (!!price !== !!currency) throw new Error('售价和币种需同时填写。')
     const result = await forecastSku({ ...scope, sale_price: price || null, currency: currency || null, sales,
-      warehouse_id: warehouseEntry.value?.id ?? '' }, controller.signal)
+      warehouse_id: warehouseEntry.value?.id ?? '' }, controller.signal, projectId.value)
     if (!controller.signal.aborted) {
       forecasts.value = result
       if (warehouseEntry.value) void refreshAccuracy()

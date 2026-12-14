@@ -1,10 +1,8 @@
 <template>
   <section class="image-studio tool-workbench">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="image" title="智能生图">
-        <p>带入出海报告的卖点，按需生成商品主图、详情图或场景图，再预览和保存。</p>
-      </WorkspaceHeading>
-    </header>
+    <PageHeader feature="image" title="智能生图">
+      <p>带入出海报告的卖点，按需生成商品主图、详情图或场景图，再预览和保存。</p>
+    </PageHeader>
 
     <div class="tool-split">
       <form class="panel tool-panel" @submit.prevent="onGenerate">
@@ -38,7 +36,7 @@
             <button class="action-button" type="button" :aria-pressed="isVisualSet" :disabled="genPhase === 'loading'" @click="prepareVisualSet">
               生成商品视觉套图
             </button>
-            <small v-if="isVisualSet" class="tool-muted">已选主图、详情图、详情方图和场景图。可上传同一张参考图帮助保持商品外观一致。</small>
+            <small v-if="isVisualSet" class="tool-muted">已选主图、卖点详情图、细节方图和场景图。可上传同一张参考图帮助保持商品外观一致。</small>
           </div>
         </div>
 
@@ -55,6 +53,15 @@
           </div>
         </div>
 
+        <div class="field">
+          <label class="label" for="im-platform">平台构图预设（可选）</label>
+          <FieldSelect v-model="platform" input-id="im-platform" label="平台构图预设"
+            :options="platformOptions" :disabled="genPhase === 'loading'" />
+          <p v-if="preset" class="tool-muted">
+            {{ preset.hint }} <a :href="preset.source" target="_blank" rel="noopener noreferrer">官方说明</a>
+            <br />仅调整商品主图构图，实际尺寸以模型输出为准。{{ kinds.includes('main') ? '' : '当前未选择商品主图。' }}
+          </p>
+        </div>
         <div class="row image-targets">
           <div class="field">
             <label class="label" for="im-scene">场景</label>
@@ -100,6 +107,16 @@
         </div>
         <details class="tool-section image-options" open>
           <summary>参考图与资料导入</summary>
+          <div v-if="projectReferences.length" class="tool-section">
+            <p class="tool-muted">选择项目里的图片作为本批参考，核对商品结构后再生成。</p>
+            <div class="tool-actions">
+              <button v-for="asset in projectReferences" :key="asset.id" type="button"
+                class="image-preview-trigger reference-preview" :disabled="refLoading || genPhase === 'loading'"
+                :aria-label="'使用项目参考图 ' + asset.id" @click="useProjectReference(asset)">
+                <img :src="asset.url" :alt="KIND_LABELS[asset.kind] || asset.kind" loading="lazy" />
+              </button>
+            </div>
+          </div>
           <div class="field" role="group" aria-labelledby="im-ref-label">
             <span id="im-ref-label" class="visually-hidden">生图素材</span>
             <FileDrop ref="referencePicker" :accept="documentFileTypes + ',' + imageFileTypes"
@@ -146,6 +163,7 @@
         <p v-if="batchStyle && generatedCount && genPhase === 'done'" class="market-result">
           {{ marketStyleLabel(batchStyle) }} · 已确认应用于 {{ localizedCount }} / {{ generatedCount }} 张
         </p>
+        <p v-for="notice in generationNotes" :key="notice" class="tool-status" data-tone="warning" role="status">{{ notice }}</p>
         <ErrorState v-if="genPhase === 'done' && failedKinds.length" :message="generationError"
           retry-label="重试未完成" @retry="retryGeneration" />
 
@@ -155,19 +173,30 @@
               <button v-for="filter in galleryFilters" :key="filter.value" type="button" class="tool-filter"
                 :aria-pressed="galleryFilter === filter.value" @click="setGalleryFilter(filter.value)">{{ filter.label }}</button>
             </div>
-            <button v-if="canLinkBatch" type="button" class="action-button" @click="saveBatchToProject">关联本批到项目</button>
+            <button v-if="canLinkBatch" type="button" class="action-button" :disabled="linking" @click="saveToProject([...recentIds])">关联本批到项目</button>
             <button v-if="batch && genPhase === 'done'" type="button" class="action-button" :disabled="reportLoading || refLoading" @click="regenerate">重新生成本批</button>
           </div>
           <div v-if="selectedIds.size" class="gallery-actions gallery-selection" aria-label="批量操作">
             <button type="button" class="ghost-btn" @click="saveSelected">保存（{{ selectedIds.size }}）</button>
+            <button v-if="projectKey && galleryFilter !== 'project'" type="button" class="ghost-btn" :disabled="linking" @click="saveToProject([...selectedIds])">关联所选到项目</button>
             <button type="button" class="ghost-btn danger" @click="openDeletion()">删除（{{ selectedIds.size }}）</button>
           </div>
-          <p v-if="galleryFilter === 'project'" class="tool-muted">本机记录的项目关联。图片来自当前账号图集。</p>
+          <div v-if="projectKey && galleryFilter === 'project'" class="tool-actions">
+            <span v-if="projectLoading" class="tool-muted" role="status">正在读取项目图集…</span>
+            <template v-else-if="projectError">
+              <span class="form-error" role="alert">无法读取项目图集。</span>
+              <button type="button" class="action-button" @click="loadProject">重试</button>
+            </template>
+            <template v-else-if="localOnly.length">
+              <span class="tool-muted">另有 {{ localOnly.length }} 张图片仅在此浏览器关联。</span>
+              <button type="button" class="action-button" :disabled="linking" @click="saveToProject(localOnly)">同步本机关联</button>
+            </template>
+          </div>
           <p v-if="batchNotice" class="batch-notice" role="status">{{ batchNotice }}</p>
           <LoadingState v-if="galleryPhase === 'loading'" text="读取图集…" />
           <ErrorBanner v-else-if="galleryPhase === 'error'" :message="galleryError" :retry="() => loadGallery()" />
           <p v-if="images.length >= LIMIT" class="limit-note">图集已达 {{ LIMIT }} 张，生成前请确认需要保留的作品。</p>
-          <div v-if="!visibleGallery.length && !visibleResultGroups.length && galleryPhase !== 'error' && galleryPhase !== 'loading' && genPhase !== 'loading'" class="tool-empty gallery-empty">
+          <div v-if="!visibleGallery.length && !visibleResultGroups.length && galleryPhase !== 'error' && galleryPhase !== 'loading' && genPhase !== 'loading' && !(galleryFilter === 'project' && (projectLoading || projectError))" class="tool-empty gallery-empty">
             <span class="gallery-empty-icon"><AppIcon name="image" /></span>
             <h3>{{ galleryFilter === 'project' ? '暂无已关联图片' : galleryFilter === 'saved' ? '还没有收藏的图片' : galleryFilter === 'recent' ? '本次还没有生成图片' : '开始创作你的商品视觉内容' }}</h3>
             <p class="tool-muted">{{ galleryFilter === 'project' ? '生成后可把本批图片关联到这个项目。' : galleryFilter === 'saved' ? '在图片卡片上选择收藏，即可在这里查看。' : '填写商品信息与画面要求，生成适合海外电商平台的商品图片。' }}</p>
@@ -185,6 +214,7 @@
                 <button v-if="asset.url && failedThumbnails.get(asset.id) !== asset.url" class="thumb image-preview-trigger" type="button"
                   :aria-label="`预览图集图片 ${KIND_LABELS[asset.kind] ?? asset.kind}`" @click="previewGallery(asset.id)">
                   <img :src="asset.url" :alt="KIND_LABELS[asset.kind] ?? asset.kind" loading="lazy"
+                    @load="measure(asset.id, $event)"
                     @error="failedThumbnails.set(asset.id, asset.url)" />
                   <span class="preview-affordance" aria-hidden="true"><AppIcon name="search" /></span>
                 </button>
@@ -198,6 +228,7 @@
                 </p>
                 <p v-if="productsByAsset.get(asset.id)" class="asset-product">{{ productsByAsset.get(asset.id) }}</p>
                 <time class="tool-muted">{{ assetTime(asset.created_at) }}</time>
+                <small v-if="dimensions.has(asset.id)" class="tool-muted">{{ sizeText(asset.id) }}</small>
                 <div class="asset-actions">
                   <button v-if="asset.url" type="button" class="action-button" @click="downloadImage(asset)">下载</button>
                   <button v-if="currentAssetKind(asset.id)" type="button" class="action-button" :disabled="genPhase === 'loading'"
@@ -284,11 +315,14 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ApiError } from '@/api/client'
+import { ApiError, requestBlob } from '@/api/client'
+import { dimensionHint, imagePresets, type ImagePlatform } from '@/data/imageSpecifications'
 import { ask } from '@/api/endpoints/ask'
-import { linkProjectImages, readProjectImages } from '@/data/productWorkspace'
+import { readProjectImages } from '@/data/productWorkspace'
+import { saveProjectImages } from '@/api/endpoints/projects'
+import { useToolProject } from '@/composables/useToolProject'
 import { RouterLink } from 'vue-router'
 import {
   deleteImages,
@@ -302,7 +336,7 @@ import {
 import { getTask, type Task } from '@/api/endpoints/tasks'
 import { reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
-import { reportImagePrompt } from '@/data/reportImagePrompt'
+import { assistantImageDraft, reportImagePrompt } from '@/data/reportImagePrompt'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
@@ -324,12 +358,24 @@ type GenPhase = 'idle' | 'loading' | 'done'
 type GalleryPhase = 'idle' | 'loading' | 'done' | 'error'
 type ImageParameters = Omit<GenerateImagesBody, 'image_kind' | 'count'>
 type ImageJob = { kind: ImageKind; count: number }
-type Batch = { params: ImageParameters; jobs: ImageJob[] }
+type Batch = { params: ImageParameters; jobs: ImageJob[]; platform?: ImagePlatform }
 type PreviewImage = { assetId?: number; url: string; demo: boolean; localized: boolean }
 type PreviewEntry = { url: string; label: string }
 
 const LIMIT = 60
 const catalog = useCatalogStore()
+const platform = ref<ImagePlatform>('')
+const platformOptions = [{ label: '通用构图', value: '' as const }, ...imagePresets]
+const preset = computed(() => imagePresets.find(item => item.value === platform.value))
+const dimensions = ref(new Map<number, [number, number]>())
+function measure(id: number, event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  dimensions.value.set(id, [image.naturalWidth, image.naturalHeight])
+}
+function sizeText(id: number) {
+  const size = dimensions.value.get(id)
+  return size ? dimensionHint(platform.value, ...size) : ''
+}
 const market = ref('')
 const imageStyle = ref<MarketStyle>()
 watch(market, () => { imageStyle.value = undefined }, { flush: 'sync' })
@@ -345,9 +391,9 @@ const COUNT_OPTIONS = Array.from({ length: 6 }, (_, index) => ({ value: index + 
 const KIND_OPTIONS: { value: ImageKind; label: string }[] = [
   { value: 'main', label: '商品主图' },
   { value: 'detail', label: '商品详情图' },
-  { value: 'detail_square', label: '详情方图' },
+  { value: 'detail_square', label: '详情方图（细节）' },
   { value: 'scene', label: '商品场景图' },
-  { value: 'other', label: '其他（如广告图）' },
+  { value: 'other', label: '其他（品牌宣传图）' },
 ]
 const KIND_LABELS: Record<string, string> = {
   main: '主图',
@@ -364,7 +410,7 @@ const SCENE_OPTIONS: { value: ImageScene; label: string }[] = [
 const SCENE_LABELS: Record<string, string> = { outdoor: '户外', home: '家居', gift: '礼品' }
 
 const product = ref('')
-const props = defineProps<{ report?: unknown; mode?: unknown; project?: boolean; gallery?: unknown }>()
+const props = defineProps<{ report?: unknown; mode?: unknown; project?: boolean; gallery?: unknown; assistant?: unknown; targetMarket?: unknown }>()
 const reportId = computed(() => typeof props.report === 'string' ? props.report.trim() : '')
 const imported = ref<(ReturnType<typeof reportImagePrompt> & { product: string; demo: boolean }) | null>(null)
 const reportLoading = ref(false)
@@ -446,6 +492,7 @@ function useSuggestedPrompt() {
   if (text && genPhase.value !== 'loading') description.value = text
 }
 const generated = ref<Partial<Record<ImageKind, PreviewImage[]>>>({})
+const generationNotes = ref(new Set<string>())
 const failures = ref<Partial<Record<ImageKind, { remaining: number; message: string }>>>({})
 const completedJobs = ref(0)
 const pendingJobs = ref(0)
@@ -484,10 +531,35 @@ const galleryFilters = computed(() => props.project && reportId.value
   ? [...baseGalleryFilters, { value: 'project' as const, label: '项目图片' }]
   : baseGalleryFilters)
 const galleryFilter = ref<GalleryFilter>(props.project && props.gallery === 'project' ? 'project' : 'all')
-const linkedProjectImages = ref(new Set<number>())
-watch([() => session.user?.id, reportId], ([owner, id]) => {
-  linkedProjectImages.value = new Set(owner && id ? readProjectImages(owner, id) : [])
-}, { immediate: true })
+const { data: projectFiles, key: projectKey, load: loadProject, loading: projectLoading, error: projectError } =
+  useToolProject(reportId, () => Boolean(props.project))
+const linking = ref(false)
+const linkedProjectImages = computed(() => new Set(projectFiles.value?.images.map(asset => asset.id)))
+const projectReferences = computed(() => (projectFiles.value?.images ?? [])
+  .filter(asset => !asset.demo && /^\/api\/v1\/images\/\d+\/content\.(?:png|jpg)$/.test(asset.url)).slice(0, 5))
+let referenceRequest: AbortController | undefined
+async function useProjectReference(asset: ImageAsset) {
+  if (refLoading.value || genPhase.value === 'loading' || !projectReferences.value.includes(asset)) return
+  const request = new AbortController()
+  const key = projectKey.value
+  referenceRequest = request
+  refLoading.value = true
+  refError.value = ''
+  try {
+    const { blob } = await requestBlob(asset.url, { signal: request.signal })
+    if (request.signal.aborted || key !== projectKey.value) return
+    setReference(new File([blob], '项目参考图 ' + asset.id, { type: blob.type }))
+  } catch {
+    if (!request.signal.aborted && key === projectKey.value) refError.value = '项目参考图读取失败，请重新选择。'
+  } finally {
+    if (referenceRequest === request && !referenceReader) refLoading.value = false
+  }
+}
+const localOnly = computed(() => {
+  if (!projectFiles.value || !session.user) return []
+  const localIds = new Set(readProjectImages(session.user.id, reportId.value))
+  return images.value.filter(asset => localIds.has(asset.id) && !linkedProjectImages.value.has(asset.id)).map(asset => asset.id)
+})
 const favoriteKey = computed(() => `sailcompass:image-favorites:${session.user?.id ?? 'guest'}`)
 const favorites = ref(new Set<number>())
 const productsByAsset = ref(new Map<number, string>())
@@ -497,26 +569,32 @@ const recentIds = computed(() => {
   const urls = new Set(results.map(({ url }) => url))
   return new Set(images.value.filter(({ id, url }) => ids.has(id) || urls.has(url)).map(({ id }) => id))
 })
-const visibleGallery = computed(() => images.value.filter(({ id, kind }) => {
+const visibleGallery = computed(() => galleryFilter.value === 'project'
+  ? (projectFiles.value?.images || []).map(asset => ({ ...asset, url: safeImageUrl(asset.url) }))
+  : images.value.filter(({ id, kind }) => {
   const filter = galleryFilter.value
   if (filter === 'all') return true
   if (filter === 'saved') return favorites.value.has(id)
   if (filter === 'recent') return recentIds.value.has(id)
-  if (filter === 'project') return linkedProjectImages.value.has(id)
   return filter === kind || (filter === 'detail' && kind === 'detail_square')
 }))
 const canLinkBatch = computed(() => Boolean(props.project && session.user && reportId.value
   && batchProjectId.value === reportId.value && genPhase.value === 'done' && recentIds.value.size))
-function saveBatchToProject() {
-  const owner = session.user?.id
-  if (!owner || !canLinkBatch.value) return
+async function saveToProject(ids: number[]) {
+  const key = projectKey.value
+  if (!key || linking.value || !ids.length) return
+  linking.value = true
+  batchNotice.value = ''
   try {
-    linkProjectImages(owner, reportId.value, [...recentIds.value])
-    linkedProjectImages.value = new Set(readProjectImages(owner, reportId.value))
-    batchNotice.value = '已在此浏览器中关联本批图集。'
+    await saveProjectImages(reportId.value, ids)
+    if (disposed || key !== projectKey.value) return
+    batchNotice.value = `已将 ${ids.length} 张图片关联到商品项目。`
     setGalleryFilter('project')
+    await loadProject()
   } catch {
-    batchNotice.value = '无法保存本机项目关联，图片仍保留在图集中。'
+    if (key === projectKey.value) batchNotice.value = '关联失败，请核对项目和图片后重试。'
+  } finally {
+    linking.value = false
   }
 }
 const visibleResultGroups = computed(() => {
@@ -659,7 +737,7 @@ function applyReport(task: Task): ReportFillResult {
   return fillName || fillDescription
 }
 
-watch(reportId, async (id, _, onCleanup) => {
+watch([reportId, () => props.assistant, () => props.targetMarket], async ([id, assistant, target], _, onCleanup) => {
   imported.value = null
   reportNotice.value = ''
   reportError.value = ''
@@ -675,9 +753,19 @@ watch(reportId, async (id, _, onCleanup) => {
       reportError.value = '报告资料暂不可用，请使用已完成的报告或手动填写。'
       return
     }
-    imported.value = { ...reportImagePrompt(task), product: name, demo: Boolean(task.demo) }
+    const requested = assistant === 'visual' && typeof target === 'string' ? target.trim().slice(0, 80) : ''
+    const suggestedMarket = requested || task.info.market?.trim() || ''
+    const prompt = assistant === 'visual' ? assistantImageDraft(task, suggestedMarket) : reportImagePrompt(task)
+    imported.value = { ...prompt, product: name, demo: Boolean(task.demo) }
     if (!product.value.trim()) product.value = name
     if (!description.value.trim()) appendReportPoints()
+    if (assistant === 'visual') reportNotice.value = '小罗盘已准备创作草稿，请核对参数。点击生成后才会调用图片模型。'
+    if (props.project && suggestedMarket && !productMismatch.value) {
+      await catalog.load()
+      if (!request.signal.aborted && !market.value && marketOptions.value.some(option => option.value === suggestedMarket)) {
+        market.value = suggestedMarket
+      }
+    }
   } catch {
     if (!request.signal.aborted) reportError.value = '报告读取失败，可返回报告重试或手动填写。'
   } finally {
@@ -728,13 +816,14 @@ async function onGenerate(): Promise<void> {
   }
   const jobs = KIND_OPTIONS.filter(({ value }) => kinds.value.includes(value))
     .map(({ value }) => ({ kind: value, count: count.value }))
-  await startBatch({ params, jobs })
+  await startBatch({ params, jobs, platform: platform.value })
 }
 
 async function startBatch(nextBatch: Batch): Promise<void> {
   if (genPhase.value === 'loading') return
   formError.value = batchNotice.value = ''
   batch.value = nextBatch
+  generationNotes.value.clear()
   batchProjectId.value = props.project && reportId.value && imported.value && !reportLoading.value
     && nextBatch.params.product === imported.value.product ? reportId.value : ''
   generated.value = {}
@@ -750,7 +839,7 @@ function currentAssetKind(id: number): ImageKind | undefined {
 function regenerateAsset(id: number): void {
   const kind = currentAssetKind(id)
   if (batch.value && kind && !reportLoading.value && !refLoading.value) {
-    void startBatch({ params: batch.value.params, jobs: [{ kind, count: 1 }] })
+    void startBatch({ ...batch.value, jobs: [{ kind, count: 1 }] })
   }
 }
 
@@ -787,8 +876,13 @@ async function runGeneration(params: ImageParameters, jobs: ImageJob[]): Promise
 
 async function generateKind(params: ImageParameters, { kind, count }: ImageJob): Promise<void> {
   try {
-    const result = await generateImages({ ...params, image_kind: kind, count })
+    const composition = kind === 'main' && imagePresets.find(item => item.value === batch.value?.platform)
+    const result = await generateImages({
+      ...params, image_kind: kind, count,
+      ...(composition ? { description: [params.description, composition.prompt].filter(Boolean).join('\n') } : {}),
+    })
     if (disposed) return
+    if (result.note || result.consistency_degraded) generationNotes.value.add(result.note || '参考图未能复用，请逐张检查商品外观。')
     const localized = Boolean(batchStyle.value && !result.demo && matchesMarketStyle(batchStyle.value, result.localization))
     const previews = result.images.flatMap((item) => {
       const url = safeImageUrl(item?.url) || safeImageUrl(item?.image_path) || safeImageUrl(item?.image_url) || safeImageUrl(item?.image_b64)
@@ -875,6 +969,7 @@ function setReference(file: File): void {
 }
 
 function clearReference(): void {
+  referenceRequest?.abort()
   referenceReader?.abort()
   referenceReader = undefined
   refLoading.value = false
@@ -892,7 +987,7 @@ function toggleSelect(id: number): void {
 }
 
 function saveSelected(): void {
-  const targets = images.value.filter((asset) => selectedIds.value.has(asset.id) && asset.url)
+  const targets = visibleGallery.value.filter((asset) => selectedIds.value.has(asset.id) && asset.url)
   if (!targets.length) {
     batchNotice.value = '选中的图片没有可下载地址'
     return
@@ -956,6 +1051,7 @@ async function confirmDeletion(): Promise<void> {
     selectedIds.value = new Set([...selectedIds.value].filter((id) => !deleted.has(id)))
     galleryPhase.value = images.value.length ? 'done' : 'idle'
     batchNotice.value = `已删除 ${deleted.size} 张图片`
+    if (projectKey.value) void loadProject()
     confirmOpen.value = false
     void nextTick(() => galleryTitle.value?.focus({ preventScroll: true }))
     void loadGallery(true)
@@ -977,6 +1073,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  referenceRequest?.abort()
   promptRequest?.abort()
   deleteRequest?.abort()
   referenceReader?.abort()

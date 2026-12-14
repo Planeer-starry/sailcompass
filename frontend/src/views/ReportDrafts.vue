@@ -1,11 +1,11 @@
 <template>
   <section class="draft-box">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="drafts" title="草稿箱">
-        <p>{{ scope === 'guest' ? '访客草稿保存在当前浏览器。' : '继续编辑未完成的报告资料。草稿保存在当前浏览器。' }}</p>
-      </WorkspaceHeading>
-      <RouterLink class="button primary" to="/report"><AppIcon name="plus" /> 新建报告</RouterLink>
-    </header>
+    <PageHeader feature="drafts" title="草稿箱">
+      <p>{{ scope === 'guest' ? '访客草稿保存在当前浏览器。' : '继续编辑未完成的报告资料。草稿保存在当前浏览器。' }}</p>
+      <template #actions>
+        <RouterLink class="action-button action-button--primary" to="/report"><AppIcon name="plus" /> 新建报告</RouterLink>
+      </template>
+    </PageHeader>
 
     <p v-if="checking" class="panel bento-card" role="status">正在确认账号…</p>
     <template v-else>
@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'

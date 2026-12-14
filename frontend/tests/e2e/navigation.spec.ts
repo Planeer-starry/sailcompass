@@ -182,8 +182,8 @@ test('不支持共享转场时使用标题形变，减少动态效果时跳过',
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await root.evaluate((node) => node.removeAttribute('data-test-animated-title'))
-  await rail.getByRole('link', { name: '市场洞察' }).click()
-  await expect(main.getByRole('heading', { name: '市场洞察' })).toBeVisible()
+  await rail.getByRole('link', { name: '市场调研' }).click()
+  await expect(main.getByRole('heading', { name: '市场调研' })).toBeVisible()
   await expect(root).not.toHaveAttribute('data-test-animated-title', /./)
 })
 

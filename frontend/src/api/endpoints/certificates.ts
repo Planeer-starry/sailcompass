@@ -1,4 +1,4 @@
-import { post } from '@/api/client'
+import { get, post } from '@/api/client'
 
 export type CertificateScheme = 'fcc' | 'ul' | 'ccc' | 'ce' | 'rohs' | 'management' | 'other'
 export type RegistryMatch = 'matched' | 'not_found' | 'mismatch' | 'unverified'
@@ -54,4 +54,15 @@ export function lookupCertificate(body: { certificate: CertificateFields; contex
 
 export function saveCertificateReview(body: CertificateReview, signal: AbortSignal): Promise<{ id: string; created_at: string }> {
   return post('/api/v1/certificates/reviews', body, { signal })
+}
+
+type HistoryEntry = { id: string; context_task_id: string; created_at: string }
+export interface CertificateHistory {
+  lookups: Array<HistoryEntry & CertificateLookup & { number: string; scheme: CertificateScheme }>
+  reviews: Array<HistoryEntry & CertificateReview>
+}
+
+export function listCertificateHistory(taskId?: string, signal?: AbortSignal): Promise<CertificateHistory> {
+  const query = taskId ? '?task_id=' + encodeURIComponent(taskId) : ''
+  return get('/api/v1/certificates/history' + query, { signal })
 }

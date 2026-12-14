@@ -6,8 +6,8 @@ export interface GlacierFlow {
 
 // Durations include the trailing bank's stagger. Never hold navigation for a lost
 // compositor callback: the cover deadline snaps to full coverage, not a blank page.
-const coverTime = 250
-const revealTime = 270
+const coverTime = 360
+const revealTime = 440
 const stagger = 24
 const outside = ['translate3d(-106%, -4%, 0) scaleY(.94)', 'translate3d(106%, 4%, 0) scaleY(.94)']
 const crest = ['translate3d(-60%, 3%, 0) scaleY(1.05)', 'translate3d(63%, -3%, 0) scaleY(1.05)']

@@ -27,7 +27,7 @@ async function signedIn(page: Page, owner = 'workspace-owner') {
   await page.route('**/api/v1/selection/research/jobs', route => route.fulfill({ json: [] }))
 }
 
-test('品牌首页与工作台直接切换，只有工具返回首页时播放冰川转场', async ({ page }) => {
+test('只有首页与工作台或工具之间使用冰川转场，支持前进后退', async ({ page }) => {
   await signedIn(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => {
@@ -43,8 +43,8 @@ test('品牌首页与工作台直接切换，只有工具返回首页时播放�
   const nav = page.getByRole('navigation', { name: '主导航' })
   const homeLink = nav.getByRole('link', { name: '首页', exact: true })
   const workLink = nav.getByRole('link', { name: 'AI 工作台', exact: true })
-  await expect(page.getByRole('heading', { name: '做你的第一份出海报告', level: 1 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '产品演示', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '欢迎回来，workspace-owner', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '产品演示', exact: true })).toHaveCount(0)
   await expect(nav).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '最近商品项目' })).toBeVisible()
   await expect(page.locator('[data-center]')).toHaveCount(0)
@@ -55,14 +55,15 @@ test('品牌首页与工作台直接切换，只有工具返回首页时播放�
   await expect(workLink).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-center]')).toHaveCount(4)
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
-  await expect(page.locator('html')).not.toHaveAttribute('data-portal-flow', /./)
+  await expect(page.locator('html')).toHaveAttribute('data-portal-flow', ' tool')
   await page.goBack()
-  await expect(page.getByRole('heading', { name: '做你的第一份出海报告', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '欢迎回来，workspace-owner', level: 1 })).toBeVisible()
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
-  await expect(page.locator('html')).not.toHaveAttribute('data-portal-flow', /./)
+  await expect(page.locator('html')).toHaveAttribute('data-portal-flow', ' tool home')
   await page.goForward()
   await expect(workLink).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-portal-flow', ' tool home tool')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'AI 工作台', exact: true })).toBeVisible()
   await page.locator('[data-center="visual"]').getByRole('link', { name: /智能生图/ }).click()
@@ -233,6 +234,15 @@ test('项目套图使用已有图种和真实建议，图集 ID 可在同一账�
   await signedIn(page)
   const kinds: string[] = []
   const assets: { id: number; kind: string; url: string; scene: string; demo: boolean; created_at: number }[] = []
+  let savedIds: number[] = []
+  await page.route('**/api/v1/projects/workspace-report', route => route.fulfill({ json: {
+    images: assets.filter(asset => savedIds.includes(asset.id)), brand: null, operations: [], documents: [],
+    comparisons: [], forecasts: [], research: [], activity: [], reports: [],
+  } }))
+  await page.route('**/api/v1/projects/workspace-report/images', route => {
+    savedIds = route.request().postDataJSON().ids
+    return route.fulfill({ status: 204 })
+  })
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFcUAAAAASUVORK5CYII=', 'base64')
   await page.route('**/api/v1/images?limit=60', route => route.fulfill({ json: { images: assets } }))
   await page.route('**/api/v1/images/*/content.png', route => route.fulfill({ body: png, contentType: 'image/png' }))
@@ -246,24 +256,44 @@ test('项目套图使用已有图种和真实建议，图集 ID 可在同一账�
     assets.push({ id, url, kind: body.image_kind, scene: body.scene, demo: false, created_at: 1797205800 })
     return route.fulfill({ json: { images: [{ id, url }], demo: false } })
   })
-  await page.goto('/#/image?report=workspace-report&project=1&mode=scene')
+  await page.goto('/#/image?report=workspace-report&project=1&mode=scene&assistant=visual')
   await expect(page.locator('#im-product')).toHaveValue(info.product)
   await expect(page.locator('#im-kind')).toContainText('商品场景图')
+  await expect(page.locator('#im-desc')).toHaveValue(/可拆洗杯盖[\s\S]*市场信号/)
+  await expect(page.locator('#im-market')).toContainText('美国')
+  expect(kinds).toHaveLength(0)
   await page.getByRole('button', { name: '生成商品视觉套图' }).click()
   await page.getByRole('button', { name: 'AI 优化提示词' }).click()
   await page.getByRole('button', { name: '采用此提示词' }).click()
   await page.getByRole('button', { name: '生成 4 张图片' }).click()
   await page.getByRole('button', { name: '关联本批到项目' }).click()
-  await expect(page.getByText('已在此浏览器中关联本批图集。')).toBeVisible()
+  await expect(page.getByText('已将 4 张图片关联到商品项目。')).toBeVisible()
+  expect(savedIds).toHaveLength(4)
   expect(kinds.sort()).toEqual(['detail', 'detail_square', 'main', 'scene'])
   await page.getByRole('link', { name: '返回项目' }).click()
-  await expect(page.locator('.project-images img')).toHaveCount(4)
+  await expect(page).toHaveURL(/#\/projects\/workspace-report/)
   await page.reload()
   await expect(page.locator('.project-images img')).toHaveCount(4)
+  await page.getByRole('link', { name: '打开项目图集' }).click()
+  await expect(page.getByRole('button', { name: '项目图片' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.gallery-item')).toHaveCount(4)
+  await page.getByRole('button', { name: '使用项目参考图 12' }).click()
+  await expect(page.getByRole('button', { name: '查看参考图大图' })).toBeVisible()
 })
 
 test('品牌项目读取报告资料并生成 30 天草案，保存后可从该项目恢复', async ({ page }) => {
   await signedIn(page)
+  let brand: unknown = null
+  const operations: unknown[] = []
+  await page.route('**/api/v1/projects/workspace-report', route => route.fulfill({ json: { images: [], brand, operations } }))
+  await page.route('**/api/v1/projects/workspace-report/operations', route => {
+    operations.push(route.request().postDataJSON())
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/projects/workspace-report/brand', route => {
+    brand = route.request().postDataJSON()
+    return route.fulfill({ status: 204 })
+  })
   await page.route('**/api/v1/agents/brand-operations/plan', route => {
     expect(route.request().postDataJSON().brief).toMatchObject({ product: info.product, days: 30, market: '美国', channel: 'Amazon' })
     return route.fulfill({ json: {
@@ -274,15 +304,25 @@ test('品牌项目读取报告资料并生成 30 天草案，保存后可从该�
   await expect(page.locator('#brand-product')).toHaveValue(info.product)
   await page.getByRole('button', { name: '生成 30 天营销计划' }).click()
   await expect(page.locator('.plan-schedule li')).toHaveCount(2)
+  await page.getByRole('button', { name: '转为运营任务' }).first().click()
+  await expect(page.locator('.plan-schedule li').first()).toContainText('待执行')
+  expect(operations).toEqual([expect.objectContaining({ day: '第 1 周', channel: 'Amazon', title: '规划商品卖点内容。', status: 'pending' })])
   await page.getByRole('button', { name: '保存到本机项目' }).click()
+  await page.getByRole('button', { name: '保存到商品项目' }).click()
+  await expect(page.getByText('方案已保存到商品项目。')).toBeVisible()
+  expect(brand).toMatchObject({ brief: { product: info.product, days: 30 }, plan: { demo: false } })
   await page.reload()
   await page.getByRole('button', { name: '打开本机方案' }).click()
+  await expect(page.getByText(/准备素材并核对文案/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: '打开项目方案' }).click()
   await expect(page.getByText(/准备素材并核对文案/)).toBeVisible()
 })
 
 
 test('产品演示区沿用保温杯样例，风险说明不触发生成', async ({ page }) => {
   await signedIn(page)
+  await page.route('**/api/v1/tasks?**', route => route.fulfill({ json: { tasks: [] } }))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let submissions = 0
   await page.route('**/api/v1/tasks', route => {

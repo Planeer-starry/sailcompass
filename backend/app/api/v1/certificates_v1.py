@@ -8,7 +8,7 @@ from typing import Optional
 from uuid import uuid4
 
 import fitz
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, Response, UploadFile
 
 from ... import auth
 from ...agents import llm_config
@@ -19,7 +19,7 @@ from ...security import sniff_image_kind
 from ...storage.repository import get_repository
 from ._deps import demo_for
 from .errors import ApiError
-from .schemas import CertificateReviewRequest, CertificateVerifyRequest
+from .schemas import CertificateContextModel, CertificateReviewRequest, CertificateVerifyRequest
 
 router = APIRouter()
 
@@ -206,8 +206,13 @@ def create_certificate_review(req: CertificateReviewRequest, request: Request):
 
     context_id = _context_task(req.context, user_id)
     lookup_id = (req.lookup_id or "").strip()
-    if lookup_id and get_repository().get_certificate_lookup(user_id, lookup_id) is None:
-        raise ApiError("NOT_FOUND", "查询记录不存在", 404)
+    if lookup_id:
+        lookup = get_repository().get_certificate_lookup(user_id, lookup_id)
+        if not lookup:
+            raise ApiError("NOT_FOUND", "查询记录不存在", 404)
+        if (lookup["context_task_id"] != context_id or lookup["number"] != fields["number"]
+                or lookup["scheme"] != fields["scheme"]):
+            raise ApiError("VALIDATION_ERROR", "查询与复核的商品项目或证书不一致，请重新查询", 400)
 
     record = get_repository().create_certificate_review(
         "rev-" + uuid4().hex[:16],
@@ -221,3 +226,19 @@ def create_certificate_review(req: CertificateReviewRequest, request: Request):
         context_id,
     )
     return {"id": record["id"], "created_at": _iso(record["created_at"])}
+
+
+@router.get("/api/v1/certificates/history")
+def certificate_history(request: Request, response: Response, task_id: Optional[str] = None):
+    """按账号或来源报告读取最近 50 条查询及 50 条人工复核，不合并两种结论。"""
+    user_id = _user_id(request)
+    if not user_id:
+        raise ApiError("UNAUTHORIZED", "请登录后查看证书档案", 401)
+    context_id = "" if task_id is None else _context_task(CertificateContextModel(task_id=task_id), user_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    history = get_repository().certificate_history(user_id, context_id)
+    for records in history.values():
+        for record in records:
+            record.pop("user_id", None)
+            record["created_at"] = _iso(record["created_at"])
+    return history

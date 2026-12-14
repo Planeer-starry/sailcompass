@@ -40,6 +40,7 @@
         <div :key="session.user?.id + '/' + active" class="admin-tab-content">
           <AdminUsagePanel v-if="active === 'usage'" />
           <AdminOverviewPanel v-else-if="active === 'overview'" @denied="denied = $event" />
+          <AdminManualProcessing v-else-if="active === 'manual-processing'" />
           <AdminPanel v-else :key="initialQuery" :section="active" :initial-query="initialQuery" />
         </div>
       </Transition>
@@ -52,6 +53,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import AdminPanel from '@/components/admin/AdminPanel.vue'
 import AdminOverviewPanel from '@/components/admin/AdminOverviewPanel.vue'
+import AdminManualProcessing from '@/components/admin/AdminManualProcessing.vue'
 import AdminUsagePanel from '@/components/admin/AdminUsagePanel.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -66,6 +68,7 @@ const entries = [
   { id: 'models', label: '平台模型', icon: 'spark' },
   { id: 'usage', label: '模型用量与成本', icon: 'cost' },
   { id: 'audit', label: '审计日志', icon: 'report' },
+  { id: 'manual-processing', label: '人工处理记录', icon: 'edit' },
 ] as const
 const route = useRoute()
 const session = useSessionStore()

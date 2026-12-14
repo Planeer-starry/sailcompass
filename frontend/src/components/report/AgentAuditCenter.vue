@@ -14,6 +14,11 @@
         <strong>第 {{ repair.attempt }} 轮 · {{ repairLabels[repair.state] }}</strong>
         <span>独立审查 → {{ repair.sections.map(section => STAGE_LABELS[section]).join(' → ') }}</span>
         <span v-if="repair.followup_audit_id"> → 再次独立审查</span>
+        <details v-for="change in repair.changes" :key="change.section" class="repair-change">
+          <summary>{{ STAGE_LABELS[change.section] }} · v{{ change.from_version }} → v{{ change.to_version }} · 首处改动</summary>
+          <div><strong>修订前</strong><p>{{ change.before }}</p></div>
+          <div><strong>修订后</strong><p>{{ change.after }}</p></div>
+        </details>
       </li>
     </ol>
 
@@ -29,6 +34,14 @@
           {{ STAGE_LABELS[source] }} v{{ version }} · {{ reviewLabels[audit.agent_results[agentIds[source]]] }}
         </li>
       </ul>
+      <details v-if="audit.lineage?.length" class="audit-finding">
+        <summary>受审内容与来源</summary>
+        <p class="audit-meta">商品资料提交于 {{ evidenceTime(audit.lineage[0].submitted_at) }}。正文摘录不能替代外部证据。</p>
+        <dl v-for="entry in audit.lineage" :key="entry.section">
+          <dt>{{ STAGE_LABELS[entry.section] }} v{{ entry.version }} · {{ entry.data_type === 'AI_INFERENCE' ? 'AI 推断' : '报告修订版' }} · {{ evidenceTime(entry.recorded_at) }}</dt>
+          <dd v-if="entry.excerpt">{{ entry.excerpt }}</dd>
+        </dl>
+      </details>
       <p v-if="!audit.findings.length">本次审查未记录风险项。</p>
       <details v-for="finding in audit.findings" :key="finding.finding_id" class="audit-finding">
         <summary>
@@ -170,6 +183,11 @@ async function save(auditId: string, findingId: string): Promise<void> {
 .repair-list, .version-list, .finding-evidence { padding-inline-start: 19px; font-size: var(--fs-body); }
 .repair-list li { margin: 5px 0; }
 .repair-list strong { display: block; }
+.repair-change { margin-block-start: 7px; }
+.repair-change summary { cursor: pointer; color: var(--c-primary); }
+.repair-change div { border-inline-start: 2px solid var(--c-line); padding-inline-start: 8px; margin-block: 8px; }
+.repair-change div:last-child { border-color: var(--c-primary); }
+.repair-change p { margin: 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .audit-finding dl { margin: 10px 0; }
 .audit-finding dt { font-size: 12px; color: var(--c-ink-2); }
 .audit-finding dd { margin: 2px 0 6px; overflow-wrap: anywhere; }

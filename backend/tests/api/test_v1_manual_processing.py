@@ -114,3 +114,38 @@ def test_sql_simultaneous_writes_create_only_one_next_revision(monkeypatch, tmp_
         statuses = list(workers.map(lambda _: client.put(url, json=payload()).status_code, range(2)))
         assert sorted(statuses) == [200, 409]
         assert len(client.get(url + '/history').json()['versions']) == 1
+
+
+@pytest.mark.parametrize('use_sql', [False, True])
+def test_processing_field_validation_and_future_time(monkeypatch, tmp_path, use_sql):
+    """字段校验：非法状态/超长字段/非 UUID 操作号/多余字段 422；未来时间 400；编辑缺修改说明 400。"""
+    monkeypatch.setenv('SAILCOMPASS_ADMIN_PASSWORD', 'test-record-password')
+    monkeypatch.setenv('SAILCOMPASS_ADMIN_USERNAME', 'test-record-admin')
+    if use_sql:
+        engine = build_engine('sqlite:///' + (tmp_path / 'validate.db').as_posix())
+        set_repository(SqlRepository(engine))
+    auth.ensure_admin_seeded()
+    owner = auth.create_user('test-record-owner', 'test-record-password')
+    task, row = report(get_repository(), owner['id'])
+    url = f'/api/v1/tasks/{task}/compliance/{row}/manual-processing'
+    with sign_in('test-record-owner') as client:
+        assert client.put(url, json=payload(status='已完成')).status_code == 422
+        assert client.put(url, json=payload(processing_time='not-a-date')).status_code == 422
+        assert client.put(url, json=payload(handler_name='x' * 101)).status_code == 422
+        assert client.put(url, json=payload(conclusion='x' * 2001)).status_code == 422
+        assert client.put(url, json=payload(operation_id='not-a-uuid')).status_code == 422
+        assert client.put(url, json={**payload(), 'unexpected': 1}).status_code == 422
+        assert client.put(url, json=payload(status='待处理', conclusion='')).status_code == 200
+    with sign_in('test-record-admin') as admin:
+        past = (datetime.now(BUSINESS_TZ) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+        future = (datetime.now(BUSINESS_TZ) + timedelta(days=1)).isoformat()
+        assert admin.put(url, json=payload(1, handler_name='test-record-owner', processing_time=future)).status_code == 400
+        edited = admin.put(url, json=payload(1, handler_name='test-record-owner', processing_time=past,
+                                             conclusion='管理员补录', change_reason='补充历史记录'))
+        assert edited.status_code == 200, edited.text
+        assert edited.json()['current']['processing_time'] == past
+        missing_reason = admin.put(url, json=payload(2, handler_name='test-record-owner', change_reason=''))
+        assert missing_reason.status_code == 400
+        assert missing_reason.json()['error']['code'] == 'VALIDATION_ERROR'
+        assert admin.put(url, json=payload(2, handler_name='test-record-owner', handler_id='no-such-user',
+                                           change_reason='调整处理人')).status_code == 400

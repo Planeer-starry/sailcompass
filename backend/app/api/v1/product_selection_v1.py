@@ -15,6 +15,7 @@ from ...exporters.product_selection import MIME, build_selection_export
 from ...storage.repository import get_repository
 from ._access import viewer
 from .errors import ApiError
+from .projects_v1 import _project, _same_product, _save
 
 router = APIRouter(prefix="/api/v1/selection", tags=["selection"])
 LOGGER = logging.getLogger(__name__)
@@ -156,10 +157,11 @@ def delete_pool(opportunity_id: str, request: Request):
 
 
 @router.post('/forecast')
-def forecast_sales(payload: calculations.ForecastInput, request: Request):
+def forecast_sales(payload: calculations.ForecastInput, request: Request, project_id: str = ""):
     owner = _owner(request)
     repo = get_repository()
     today = _now().date()
+    project = _project(request, project_id)[1] if project_id else None
     try:
         warehouse = repo.warehouse.get(owner, payload.warehouse_id) if payload.warehouse_id else None
         if payload.warehouse_id and not warehouse:
@@ -174,6 +176,11 @@ def forecast_sales(payload: calculations.ForecastInput, request: Request):
         result = calculations.forecast(payload, today)
     except domain.SelectionInputError as exc:
         raise ApiError('VALIDATION_ERROR', str(exc), 400) from exc
+    if project:
+        _same_product(project, result["product"])
+        summary = {key: result[key] for key in ("product", "source", "observations", "units_estimate",
+                                               "start_on", "end_on", "model")}
+        _save(repo, owner, project_id, "forecast", "生成销量预测", summary, domain.fingerprint(summary))
     if stock:
         snapshot = {key: result[key] for key in ('product', 'start_on', 'end_on', 'horizon_days', 'units_estimate', 'units_low', 'units_high')}
         snapshot['warehouse_id'] = payload.warehouse_id

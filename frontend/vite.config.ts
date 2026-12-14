@@ -10,6 +10,8 @@ export default defineConfig({
     },
   },
   server: {
+    // Playwright on Windows can hold an exclusive lock on active .crdownload files.
+    watch: { ignored: ['**/test-results*/**'] },
     proxy: {
       '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
       '/static/generated': 'http://127.0.0.1:8000',

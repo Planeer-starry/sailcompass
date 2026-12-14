@@ -9,24 +9,20 @@
   [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"],
   [type="button"], [type="submit"], [type="reset"], [type="image"]
 ))) {
-  --field-scale: 1;
-  --field-motion: 240ms var(--ease-arrive);
   box-sizing: border-box;
   min-width: 0;
   min-height: var(--h-control);
-  border: 1px solid #94aecf;
+  border: 1px solid var(--c-input-line);
   border-radius: var(--r-control);
-  background-color: #f8fbff;
+  background-color: var(--glacier-card);
   color: var(--c-ink);
   font: inherit;
   font-weight: 500;
-  box-shadow: inset 0 1px 2px rgb(33 72 123 / 6%);
+  box-shadow: inset 0 1px 2px rgb(23 54 74 / 3%);
 
-  &::placeholder { color: #566f92; opacity: 1; }
-  &:hover:not(:disabled) { border-color: #608abb; }
+  &::placeholder { color: var(--glacier-readable); opacity: 1; }
+  &:hover:not(:disabled) { border-color: var(--glacier-deep); }
   &:is(:focus, :focus-within, [aria-expanded="true"], [data-open="true"]) {
-    --field-scale: 1.008;
-    --field-motion: 290ms var(--ease-spring);
     outline: none;
     border-color: var(--c-primary);
     background-color: #fff;
@@ -36,9 +32,8 @@
   &:disabled { background-color: var(--c-disabled); border-color: var(--c-line); color: var(--c-ink-2); }
 
   @media (prefers-reduced-motion: no-preference) {
-    scale: var(--field-scale);
-    transition: scale var(--field-motion), border-color 180ms var(--ease-arrive),
-      background-color 180ms var(--ease-arrive), box-shadow 200ms var(--ease-arrive);
+    transition: border-color var(--glacier-interaction),
+      background-color var(--glacier-interaction), box-shadow var(--glacier-interaction);
   }
 }
 textarea.field-control { line-height: 1.5; resize: vertical; }

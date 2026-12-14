@@ -235,7 +235,47 @@ def independent_findings(info: dict, bodies: dict) -> list:
                 "value": "没有匹配值；不是检测或法律结论",
             }],
         ))
+    for item in found:
+        item["origin"] = "rule"
+        item["data_type"] = "RULE_CHECK"
     return found
+
+
+def repair_excerpt(section: str, old: str, new: str, before: int, after: int) -> dict:
+    """Capture the first differing span with context, bounded even for a large replacement."""
+    shared = min(len(old), len(new))
+    index = 0
+    while index < shared and old[index] == new[index]:
+        index += 1
+    start = max(0, index - 45)
+
+    def extract(value: str) -> str:
+        return ("…" if start else "") + value[start:start + 180] + ("…" if len(value) > start + 180 else "")
+
+    return {"section": section, "from_version": before, "to_version": after,
+            "before": extract(old), "after": extract(new)}
+
+
+def source_lineage(task: dict, bodies: dict, versions: dict) -> list:
+    """Reference the original submission and exact saved versions without inventing sources."""
+    runs = task["result"].get("agent_runs", [])
+    entries = []
+    for source in SOURCES:
+        version = versions[source]
+        run = next((row for row in reversed(runs) if row.get("section") == source
+                    and row.get("state") == "completed" and row.get("output_version") == version), None)
+        revision = next((row for row in task.get("revisions", {}).get(source, [])
+                         if row["version"] == version), {})
+        excerpt = next((line.strip() for line in bodies[source].splitlines()
+                        if line.strip() and not line.lstrip().startswith(("#", "|"))), "")
+        entries.append({
+            "section": source, "version": version, "submitted_at": task.get("created"),
+            "recorded_at": revision.get("time"), "excerpt": excerpt[:140],
+            "data_type": "AI_INFERENCE" if run and not run.get("demo") else "REPORT_REVISION",
+            "execution_id": run.get("execution_id") if run else None,
+            "input_versions": run.get("input_versions") if run else None,
+        })
+    return entries
 
 
 def observation_findings(raw: str, bodies: dict) -> list:

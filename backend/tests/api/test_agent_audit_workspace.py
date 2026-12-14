@@ -70,6 +70,13 @@ def test_directed_repair_audits_again_and_preserves_original(client, monkeypatch
     issue = next(item for item in trace["audits"][0]["findings"] if item["field"] == field)
     assert issue["source"] == section and issue["auto_fixable"] and issue["original_content"] == bad_text
     assert trace["repairs"][0]["followup_audit_id"] == trace["audits"][1]["audit_id"]
+    assert trace["repairs"][0]["changes"][0] == {
+        "section": section, "from_version": 1, "to_version": 2, "before": bad_text, "after": GOOD[section],
+    }
+    lineage = next(item for item in trace["audits"][1]["lineage"] if item["section"] == section)
+    assert lineage["version"] == 2 and lineage["excerpt"] == GOOD[section]
+    assert lineage["submitted_at"] and lineage["recorded_at"] and lineage["execution_id"]
+    assert lineage["data_type"] == "AI_INFERENCE"
     assert trace["runs"][-1]["phase"] == "re-audit"
     assert trace["runs"][-1]["input_versions"][section] == 2
     repo = get_repository()

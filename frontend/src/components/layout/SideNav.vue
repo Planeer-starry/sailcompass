@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
   --c-nav-plan-line: var(--glacier-line);
   --c-nav-divider: var(--glacier-line);
   --c-nav-hover-wash: var(--glacier-page);
-  --c-nav-highlight: #def1fc;
+  --c-nav-highlight: var(--glacier-wash);
 }
 
 @media (min-width: 1024px) {
@@ -238,19 +238,20 @@ onBeforeUnmount(() => {
 .nav-link[data-rail-active] {
   inline-size: 100%;
   background: transparent;
-  color: #0b5178;
+  color: var(--glacier-ink);
   font-weight: 700;
 }
 .nav-link[data-rail-active]::after {
   content: '';
-  margin-inline-start: auto;
-  inline-size: 6px;
-  block-size: 6px;
+  position: absolute;
+  inset-inline-start: 3px;
+  inline-size: 3px;
+  block-size: 16px;
   border-radius: 50%;
-  background: #1a789d;
+  background: var(--glacier-deep);
 }
 @media (min-width: 1024px) and (max-width: 1180px) {
-  .nav-link { padding-inline: var(--sp-2); gap: 6px; }
+  .nav-link { padding-inline: 12px var(--sp-2); gap: 6px; }
   .rail-brand { padding-inline: 2px; }
 }
 
@@ -276,7 +277,7 @@ onBeforeUnmount(() => {
 .more-tools summary::-webkit-details-marker { display: none; }
 .summary-arrow { margin-left: auto; }
 .more-tools[open] .summary-arrow { transform: rotate(90deg); }
-.more-tools .nav-list { padding-inline-start: var(--sp-2); }
+.more-tools .nav-link { white-space: normal; text-wrap: balance; padding-inline: 12px 5px; }
 
 .rail-footer { flex: none; display: grid; gap: var(--sp-2); margin-top: auto; }
 .plan-link { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); min-height: 54px; padding-inline: var(--sp-2); border: 1px solid var(--c-nav-plan-line); border-radius: 13px; background: var(--c-nav-plan-wash); color: var(--c-nav-ink); text-decoration: none; }
@@ -300,19 +301,13 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: no-preference) {
   .summary-arrow { transition: transform 210ms var(--ease-arrive) 72ms; }
-  [data-rail-active] .nav-underline { animation: rail-label-enter 290ms var(--ease-spring); }
 
   .rail-highlight {
-    transition: transform 350ms var(--ease-arrive), inline-size 260ms var(--ease-arrive),
-      block-size 260ms var(--ease-arrive), border-radius 260ms var(--ease-arrive), opacity 150ms ease;
+    transition: transform 250ms var(--ease-arrive), inline-size 210ms var(--ease-arrive),
+      block-size 210ms var(--ease-arrive), border-radius 210ms var(--ease-arrive), opacity 150ms ease;
   }
 
   .rail-highlight-enter-from, .rail-highlight-leave-to { opacity: 0; }
-}
-
-@keyframes rail-label-enter {
-  from { transform: translateX(-3px); }
-  to { transform: none; }
 }
 
 </style>

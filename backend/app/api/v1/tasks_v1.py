@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Literal
 from urllib.parse import quote
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ... import auth
 from ...agents import llm_config
 
-from ...domain.agent_audit import RUN_LEASE_SECONDS, fingerprint, recoverable_run, repair_budget
+from ...domain.agent_audit import fingerprint, recoverable_run, repair_budget
 from ...domain.compliance import compliance_markdown
 from ...domain.pipeline import (
     MissingPrerequisiteError,
@@ -28,6 +28,7 @@ from ...domain.pipeline import (
     stages_for,
 )
 from ...domain.report_stream import PREVIEW_KEY
+from ...domain.report_jobs import reserve_report, run_reserved
 from ...domain.release_review import SOURCES, evaluate_review
 from ...domain.usage import summarize_usage
 from ...exporters import docx as docx_exporter
@@ -81,13 +82,17 @@ def end_retry(task_id: str) -> None:
         _retry_inflight.discard(task_id)
 
 
-def _run_retry(task_id: str, info: dict, start: str, forced: bool, cfg: dict, cfg_for_agent) -> None:
+def _run_retry(task_id: str, info: dict, start: str, forced: bool, cfg: dict, cfg_for_agent,
+               reservation: dict | None = None) -> None:
     """后台执行重跑：演示/真实分流，结束时务必释放重跑标记。"""
     try:
-        if forced or not llm_config.text_ready(cfg):
-            run_demo_pipeline(task_id, from_stage=start)
+        demo = forced or not llm_config.text_ready(cfg)
+        callback = run_demo_pipeline if demo else run_pipeline
+        args = () if demo else (info, cfg_for_agent)
+        if reservation:
+            run_reserved(task_id, reservation, callback, *args, from_stage=start)
         else:
-            run_pipeline(task_id, info, cfg=cfg_for_agent, from_stage=start)
+            callback(task_id, *args, from_stage=start)
     finally:
         end_retry(task_id)
 
@@ -226,11 +231,13 @@ def _require_release(gate: dict) -> None:
 def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
     """复用生成逻辑：强制/无文本配置走示例流水线，否则跑真实四段流水线。"""
 
-    repo.append_result(task_id, _agent_lease={"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS})
-    if forced or not llm_config.text_ready(cfg):
-        background_tasks.add_task(run_demo_pipeline, task_id)
+    reservation = reserve_report()
+    demo = forced or not llm_config.text_ready(cfg)
+    repo.append_result(task_id, _agent_lease=reservation, demo=demo)
+    if demo:
+        background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)
     else:
-        background_tasks.add_task(run_pipeline, task_id, info, agent_cfg(cfg))
+        background_tasks.add_task(run_reserved, task_id, reservation, run_pipeline, info, agent_cfg(cfg))
 
 
 @router.post("/api/v1/tasks", response_model=TaskCreateOut)
@@ -404,8 +411,13 @@ def task_execution_v1(task_id: str, request: Request, response: Response):
             gate["overall_status"] = "NEEDS_REVIEW"
             gate["human_review_required"] = True
     calls = repo.list_llm_calls(task_id)
+    lease = result.get("_agent_lease") or {}
+    cancellable = (task.get("status") == "running" and lease.get("kind") == "pipeline"
+                   and viewer(request) != "visitor")
     return {
         "status": task.get("status"),
+        "cancellable_run": lease.get("id") if cancellable else None,
+        "stops": result.get("agent_stops") or [],
         "runs": runs,
         "calls": [{key: row.get(key) for key in ("section", "capability", "latency_ms", "status", "created_at")}
                   for row in calls],
@@ -418,6 +430,28 @@ def task_execution_v1(task_id: str, request: Request, response: Response):
         "recoverable": recoverable_run(task, time.time()) is not None,
         "human_actions": result.get("audit_actions") or [],
     }
+
+
+class CancelReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    run_id: str = Field(pattern="^[0-9a-f]{32}$")
+
+
+@router.post("/api/v1/tasks/{task_id}/cancel")
+def cancel_report(task_id: str, req: CancelReportRequest, request: Request):
+    task = require_task(request, task_id)
+    if viewer(request) == "visitor":
+        raise ApiError("UNAUTHORIZED", "登录后可停止自己的报告生成", 401)
+    result = task["result"]
+    lease = result.get("_agent_lease") or {}
+    if task["status"] == "failed" and any(
+        row["run_id"] == req.run_id and row["reason"] == "CANCELLED" for row in result.get("agent_stops", [])[-1:]
+    ):
+        return {"stopped": True}
+    if (lease.get("kind") != "pipeline" or req.run_id != lease.get("id")
+            or not get_repository().interrupt_report(task_id, lease, time.time(), cancelled=True)):
+        raise ApiError("REPORT_EXECUTION_CHANGED", "执行已结束或发生变化，请刷新后重试", 409)
+    return {"stopped": True}
 
 
 class AuditActionRequest(BaseModel):
@@ -517,6 +551,7 @@ def retry_task_v1(
 
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
+    reservation = None
     if workflow_version == 2:
         mode = (task.get("result") or {}).get("demo")
         if mode is False and (forced or not llm_config.text_ready(cfg)):
@@ -525,7 +560,7 @@ def retry_task_v1(
         if mode is True:
             forced = True
         review = task.get("compliance_review") or {}
-        reservation = {"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS}
+        reservation = reserve_report(start)
         if not repo.claim_report_retry(task_id, {"state": "stale", "checks": review.get("checks") or {}},
                                        expired_lease=expired_lease, reservation=reservation):
             end_retry(task_id)
@@ -533,7 +568,7 @@ def retry_task_v1(
     else:
         repo.update_task(task_id, status="running", error="", failed_stage="", **{PREVIEW_KEY: None})
     info = task.get("info") or {}
-    background_tasks.add_task(_run_retry, task_id, info, start, forced, cfg, agent_cfg(cfg))
+    background_tasks.add_task(_run_retry, task_id, info, start, forced, cfg, agent_cfg(cfg), reservation)
     return {"task": _task_brief(task_id, repo.get_task(task_id)), "from_stage": start}
 
 

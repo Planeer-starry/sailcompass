@@ -7,12 +7,13 @@ from ..agents.pipeline_agents import product_analysis, repair_agent_output
 from ..demo.builder import build_demo_result
 from ..storage import memory as task_manager
 from ..storage.llm_trace import llm_scope
+from ..storage.report_jobs import ExecutionLeaseLost, worker_id
 from ..storage.repository import audited_snapshot_checks, get_repository
 from . import tools
 from .compliance import SECTION_NAMES, compliance_markdown
 from .opportunity import demo_opportunity_score
 from .report_stream import PREVIEW_KEY, ReportPreview
-from .agent_audit import AGENTS, AGENT_NAMES, RUN_LEASE_SECONDS, SOURCES, repair_budget
+from .agent_audit import AGENTS, AGENT_NAMES, RUN_LEASE_SECONDS, SOURCES, repair_budget, repair_excerpt
 from .release_review import build_agent_audit, registry_evidence
 from .rules import active_ruleset
 
@@ -55,10 +56,6 @@ def _valid_text(value, serial: bool) -> str:
     if serial and (not isinstance(value, str) or not value.strip() or len(value) > 100_000):
         raise ValueError("模型未返回可用正文")
     return value
-
-
-class ExecutionLeaseLost(RuntimeError):
-    pass
 
 
 class _Execution:
@@ -115,7 +112,8 @@ class _Execution:
 
     def _write(self, **metadata) -> None:
         if self.serial:
-            metadata["_agent_lease"] = {"id": self.run_id, "expires_at": time.time() + RUN_LEASE_SECONDS}
+            metadata["_agent_lease"] = {"id": self.run_id, "kind": "pipeline",
+                                        "expires_at": time.time() + RUN_LEASE_SECONDS}
         task_manager.append_result(self.task_id, agent_runs=[dict(row) for row in self.rows], **metadata)
 
 
@@ -187,7 +185,7 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
         return
 
     current_stage = start
-    run_id = uuid4().hex
+    run_id = worker_id(task_id) or uuid4().hex
     execution = _Execution(task_id, task, run_id, demo=True)
     execution.begin()
     try:
@@ -284,10 +282,10 @@ def run_demo_pipeline(task_id: str, from_stage: str | None = None) -> None:
         return
     except Exception as e:
         # 演示数据缺失/损坏：明确记为失败并保留中文原因与失败段，不抛 500
+        execution.finish("failed", "DEMO_ERROR")
         task_manager.update_task(
             task_id, status="failed", error=f"演示数据不可用：{e}", failed_stage=current_stage
         )
-        execution.finish("failed", "DEMO_ERROR")
 
 
 def _run_audit(task_id, info, bodies, cfg, execution, preview, ruleset, word_result, phase):
@@ -332,7 +330,7 @@ def _repair_after_audit(task_id, info, bodies, cfg, execution, ruleset, audit):
         affected = SOURCES[first:]
         repair = {"attempt": attempt, "audit_id": audit["audit_id"], "state": "running",
                   "finding_ids": [item["finding_id"] for item in actionable], "sections": list(affected),
-                  "input_versions": audit["source_versions"], "started_at": time.time()}
+                  "input_versions": audit["source_versions"], "started_at": time.time(), "changes": []}
         repairs.append(repair)
         repo.append_result(task_id, agent_repairs=repairs)
         changed = []
@@ -353,7 +351,11 @@ def _repair_after_audit(task_id, info, bodies, cfg, execution, ruleset, audit):
                     repo.update_task(task_id, compliance_review={"state": "stale", "checks": previous_review["checks"]})
                     changed.append(section)
                     _save_stage_version(task_id, section, content, True, f"审查定向修订 · 第 {attempt} 轮")
-                    repo.append_result(task_id, **{section: content})
+                    repair["changes"].append(repair_excerpt(
+                        section, bodies[section], content, audit["source_versions"][section],
+                        repo.get_current_version(task_id, section),
+                    ))
+                    repo.append_result(task_id, agent_repairs=repairs, **{section: content})
                     bodies[section] = content
                 execution.finish("completed")
             if changed:
@@ -406,7 +408,7 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
     word_result = None
     ruleset = None
     current_stage = start
-    run_id = uuid4().hex
+    run_id = worker_id(task_id) or uuid4().hex
     execution = _Execution(task_id, task, run_id, demo=False)
     execution.begin()
     try:
@@ -516,8 +518,8 @@ def run_pipeline(task_id: str, info: dict, cfg=None, from_stage: str | None = No
 
         timeout = isinstance(e, (TimeoutError, APITimeoutError))
         current_stage = ((task_manager.get_task(task_id) or {}).get("result") or {}).get("_audit_resume_stage") or current_stage
+        execution.finish("failed", "TIMEOUT" if timeout else "STAGE_FAILED")
         task_manager.update_task(task_id, status="failed",
                                  error="模型响应超时，请从失败阶段重试。" if timeout else
                                  "该阶段生成失败，请重试或检查模型配置。",
                                  failed_stage=current_stage, **{PREVIEW_KEY: None})
-        execution.finish("failed", "TIMEOUT" if timeout else "STAGE_FAILED")

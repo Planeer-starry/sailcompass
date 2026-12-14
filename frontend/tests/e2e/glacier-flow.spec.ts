@@ -108,7 +108,7 @@ test('动画引擎异常或连续选择时仍完成导航并清除遮罩', async
   })
   await page.goto('/')
   // Issue the second click at the cover boundary itself. A round trip to
-  // the test process may take longer than the entire 250ms cover on CI.
+  // the test process may take longer than the entire 360ms cover on CI.
   await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).evaluate(next => {
     const interrupt = new MutationObserver(() => {
       const phase = document.querySelector<HTMLElement>('.glacier-flow')?.dataset.phase
@@ -126,7 +126,7 @@ test('动画引擎异常或连续选择时仍完成导航并清除遮罩', async
   await expect(page.getByRole('heading', { name: '竞品分析', exact: true })).toBeVisible()
 })
 
-test('登录后工具与首页双向各 520ms，旧版首页地址不会打断揭开或丢失锚点', async ({ page }) => {
+test('登录后工具与首页双向各 800ms，旧版首页地址不会打断揭开或丢失锚点', async ({ page }) => {
   await page.route('**/api/v1/auth/session', route => route.fulfill({ json: {
     user: { id: 'flow-user', username: 'flow-user', role: 'user' },
     ai: { text: false, vision: false, image: false },
@@ -166,7 +166,7 @@ test('登录后工具与首页双向各 520ms，旧版首页地址不会打断�
   await expect(root).toHaveAttribute('data-flow-proof',
     'tool:covering:home tool:covered:home tool:revealing:tool home:covering:tool home:covered:tool home:revealing:home')
   await expect(root).toHaveAttribute('data-flow-timing',
-    'covering:250/250:1:none:true:true revealing:270/270:1:none:true:true covering:250/250:-1:none:true:true revealing:270/270:-1:none:true:true')
+    'covering:360/360:1:none:true:true revealing:440/440:1:none:true:true covering:360/360:-1:none:true:true revealing:440/440:-1:none:true:true')
   await expect(page.locator('#home-tools')).toBeInViewport()
 })
 
@@ -192,7 +192,7 @@ test('移动端中途切换为减少动效，立即释放被暂停的动画并�
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
 })
 
-test('工作台、不同工具间切换、套餐和后台不创建任何整页转场', async ({ page }) => {
+test('工作台与工具、不同工具间切换、套餐和后台不创建任何整页转场', async ({ page }) => {
   await page.route('**/api/v1/auth/session', route => route.fulfill({ json: {
     user: null, ai: { text: false, vision: false, image: false },
   } }))
@@ -203,11 +203,11 @@ test('工作台、不同工具间切换、套餐和后台不创建任何整页�
       subtree: true, attributes: true, attributeFilter: ['data-glacier-flow', 'data-route-transition'],
     })
   })
-  await page.goto('/#/home')
-  await expect(page.locator('#home-title')).toBeVisible()
+  await page.goto('/#/workspace')
   const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: 'AI 工作台', exact: true, level: 1 })).toBeVisible()
   for (const [path, title] of [
-    ['/workspace', 'AI 工作台'], ['/listing', 'Listing 优化'], ['/compare', '竞品分析'],
+    ['/listing', 'Listing 优化'], ['/compare', '竞品分析'], ['/workspace', 'AI 工作台'],
     ['/plans', '专业版'], ['/admin', '后台管理'], ['/home', '做你的第一份出海报告'],
   ]) {
     await page.evaluate(target => { window.location.hash = target }, path)

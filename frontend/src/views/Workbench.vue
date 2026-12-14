@@ -1,21 +1,19 @@
 <template>
   <section class="workbench">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="report" :title="initialSection === 'listing' ? '生成 Listing' : '出海四项报告'">
-        <ol class="workbench-steps" aria-label="四步报告流程">
-          <li v-for="(stage, index) in REPORT_STAGES" :key="stage">
-            <AppIcon :name="STAGE_ICONS[stage]" /> {{ STAGE_LABELS[stage] }}
-            <AppIcon v-if="index < REPORT_STAGES.length - 1" class="step-arrow" name="chevron" />
-          </li>
-        </ol>
-      </WorkspaceHeading>
-      <div class="workbench-actions">
+    <PageHeader feature="report" :title="initialSection === 'listing' ? '生成 Listing' : '出海四项报告'">
+      <ol class="workbench-steps" aria-label="四步报告流程">
+        <li v-for="(stage, index) in REPORT_STAGES" :key="stage">
+          <AppIcon :name="STAGE_ICONS[stage]" /> {{ STAGE_LABELS[stage] }}
+          <AppIcon v-if="index < REPORT_STAGES.length - 1" class="step-arrow" name="chevron" />
+        </li>
+      </ol>
+      <template #actions>
         <a class="action-button" href="#/drafts"><AppIcon name="draft" /> 草稿箱</a>
         <button type="button" class="action-button use-sample" :disabled="submitting || checkingDraftScope" @click="applyExample">
           <AppIcon name="spark" /> 填入示例
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <div class="workbench-layout">
       <div class="workbench-main">
@@ -121,7 +119,7 @@ import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import { newRequestId } from '@/api/client'
 import type { ImportPreview, ImportRecord } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import FileImportAssistant from '@/components/common/FileImportAssistant.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
@@ -520,8 +518,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
-.workbench .workspace-header { padding: 18px 22px; }
-.workbench .workspace-header :deep(.workspace-emblem) { background: var(--c-rail); color: var(--glacier-light); border: 0; }
+
 .workbench-steps {
   display: flex;
   flex-wrap: wrap;
@@ -533,7 +530,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
   font-size: 13px;
   color: var(--c-ink-2);
 }
-.workbench-steps li, .workbench-actions, .form-heading {
+.workbench-steps li, .form-heading {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -541,7 +538,7 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
 .workbench-steps .app-icon { color: var(--c-primary); }
 .workbench-steps .step-arrow { margin-inline-start: 3px; color: var(--glacier-muted); }
 .workbench-steps li:last-child { color: var(--bench-accent); font-weight: 650; }
-.workbench-actions { gap: 9px; }
+
 .workbench .action-button, .workbench :deep(.action-button) { border-radius: 10px; }
 .workbench .use-sample { background: var(--c-selected); color: var(--bench-accent); border-color: var(--glacier-light); }
 .workbench .use-sample:hover { background: var(--glacier-light); }
@@ -714,15 +711,15 @@ watch([() => props.initialExample, draftScope], ([showExample, scope]) => {
 
 @media (max-width: 767px) {
   .workbench, .workbench-layout, .workbench-main { gap: 12px; }
-  .workbench .workspace-header { padding: 15px; gap: 10px; }
-  .workbench .workspace-header :deep(.workspace-emblem) { display: none; }
-  .workbench .workspace-header :deep(.workspace-heading h1) { font-size: 21px; line-height: 1.4; }
+
+
+
   .workbench-steps { gap: 3px 4px; font-size: 12px; }
   .workbench-steps li { gap: 0; }
   .workbench-steps .app-icon:not(.step-arrow) { display: none; }
   .workbench-steps .step-arrow { margin-inline-start: 2px; }
-  .workbench-actions { width: 100%; }
-  .workbench-actions > * { flex: 1; font-size: 13px; }
+
+
   .entry-cards { gap: 2px; }
   .entry-card { flex-direction: column; font-size: 12px; gap: 4px; min-height: 58px; padding: 6px 1px; }
   .form-card { padding: 14px; gap: 12px; }

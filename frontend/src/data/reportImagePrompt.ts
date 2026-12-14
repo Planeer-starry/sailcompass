@@ -42,3 +42,16 @@ export function reportImagePrompt(task: Task): { description: string; from: 'lis
   const input = task.info.selling_points?.trim().slice(0, MAX_PROMPT_CHARS) ?? ''
   return { description: input, from: input ? 'input' : null }
 }
+
+export function assistantImageDraft(task: Task, market: string) {
+  const source = reportImagePrompt(task)
+  // Avoid treating a demo insight or an analysis of another market as evidence.
+  const insight = !task.demo && (!market || market === task.info.market)
+    ? plainText(task.sections?.insight || '').replace(/^#+\s*/, '').slice(0, 260) : ''
+  const description = [
+    market && '目标市场：' + market,
+    source.description.slice(0, 650),
+    insight && '市场分析摘录（仅供构图参考）：' + insight,
+  ].filter(Boolean).join('\n')
+  return { ...source, description }
+}

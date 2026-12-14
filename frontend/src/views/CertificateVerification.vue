@@ -1,12 +1,12 @@
 <template>
   <section class="certificate-page tool-workbench">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="certificates" title="证书核验">
-        <p>识别证书编号，查询可用的官方记录，再人工核对持有人、型号、认证范围和有效期。</p>
-      </WorkspaceHeading>
-      <RouterLink v-if="props.project && taskId" class="action-button" :to="{ name: 'ProductProject', params: { taskId } }">返回商品项目</RouterLink>
-      <a v-else-if="taskId" class="action-button" :href="'#/report/' + encodeURIComponent(taskId)"><AppIcon name="report" /> 返回来源报告</a>
-    </header>
+    <PageHeader feature="certificates" title="证书核验">
+      <p>识别证书编号，查询可用的官方记录，再人工核对持有人、型号、认证范围和有效期。</p>
+      <template #actions>
+        <RouterLink v-if="props.project && taskId" class="action-button" :to="{ name: 'ProductProject', params: { taskId } }">返回商品项目</RouterLink>
+        <a v-else-if="taskId" class="action-button" :href="'#/report/' + encodeURIComponent(taskId)"><AppIcon name="report" /> 返回来源报告</a>
+      </template>
+    </PageHeader>
 
     <div v-if="props.project && taskId" class="tool-head tool-panel">
       <strong>当前商品项目{{ projectTitle ? ' · ' + projectTitle : '' }}</strong>
@@ -129,7 +129,7 @@
           </div>
           <p v-else-if="checking" class="hint" role="status">正在查询来源记录并核对资料…</p>
           <p v-else-if="lookupError" class="error" role="alert">{{ lookupError }}</p>
-          <p v-else class="hint">填写证书编号后可在线查询记录和有效期。</p>
+          <p v-else class="hint">先填写证书编号。若官方数据源未接入，请从下方官方入口人工查询。</p>
           <div class="subpanel">
             <h3>官方查询入口</h3>
             <ul v-if="portals.length" class="source-list">
@@ -190,27 +190,76 @@
           </div>
         </section>
     </div>
+    <section v-if="session.user" class="panel tool-panel" aria-label="证书档案">
+      <div class="tool-head">
+        <div>
+          <h2>{{ taskId ? '项目证书档案' : '我的证书档案' }}</h2>
+          <p class="hint">最近 50 次查询及 50 次人工复核。到期提醒按证面日期计算，官方状态以登记记录为准。</p>
+        </div>
+        <button class="action-button" type="button" :disabled="historyLoading" @click="loadHistory">刷新档案</button>
+      </div>
+      <p v-if="historyLoading" role="status">正在读取证书档案…</p>
+      <p v-else-if="historyError" role="alert" class="error">证书档案暂时无法读取，可刷新重试。</p>
+      <template v-else-if="history">
+        <p v-if="!history.reviews.length && !history.lookups.length" class="hint">查询或保存复核后，可在此回看记录。</p>
+        <details v-if="history.reviews.length" class="archive" open>
+          <summary>人工复核 · {{ history.reviews.length }}</summary>
+          <details v-for="item in history.reviews" :key="item.id" class="archive-record">
+            <summary>
+              {{ item.certificate.number || item.certificate.holder }} · {{ manualLabels[item.outcome] }} · {{ formatTime(item.created_at) }}
+              <span v-if="certificateExpiry(item.certificate.expires_on)" class="tool-status" data-tone="warning">
+                {{ certificateExpiry(item.certificate.expires_on) }}
+              </span>
+            </summary>
+            <dl class="details-list">
+              <div v-for="field in displayFields(item.certificate)" :key="field.key"><dt>{{ fieldLabels[field.key] }}</dt><dd>{{ field.display }}</dd></div>
+            </dl>
+            <p v-if="item.note" class="history-note">{{ item.note }}</p>
+            <a v-if="httpsEvidence(item.source_url)" :href="httpsEvidence(item.source_url)" target="_blank" rel="noopener noreferrer">复核依据</a>
+            <p class="hint">复核记录 {{ item.id }}{{ item.lookup_id ? ' · 查询记录 ' + item.lookup_id : '' }}</p>
+          </details>
+        </details>
+        <details v-if="history.lookups.length" class="archive">
+          <summary>查询历史 · {{ history.lookups.length }}</summary>
+          <details v-for="item in history.lookups" :key="item.id" class="archive-record">
+            <summary>{{ item.number }} · {{ lookupLabel(item) }} · {{ formatTime(item.checked_at) }}</summary>
+            <p>{{ item.summary }}</p>
+            <p class="hint">查询记录 {{ item.id }}</p>
+            <ul class="source-list">
+              <li v-for="source in sourcesFor(item)" :key="source.url"><a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a></li>
+            </ul>
+          </details>
+        </details>
+      </template>
+    </section>
   </section>
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import { getTask } from '@/api/endpoints/tasks'
 import { RouterLink } from 'vue-router'
 import {
-  lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
+  listCertificateHistory, lookupCertificate, recognizeCertificate, saveCertificateReview, type CertificateFields, type CertificateLookup, type CertificateReview,
 } from '@/api/endpoints/certificates'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FieldDate from '@/components/common/FieldDate.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import PhotoPicker from '@/components/common/PhotoPicker.vue'
 import { usePhotoRecognition } from '@/composables/usePhotoRecognition'
-import { certificateSchemes, httpsEvidence, matchLabels, officialSources, validityLabels } from '@/data/certificates'
+import { certificateExpiry, certificateSchemes, httpsEvidence, matchLabels, officialSources, validityLabels } from '@/data/certificates'
+import { useDashboardResource } from '@/composables/useDashboardResource'
+import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{ report?: unknown; project?: boolean }>()
 const taskId = computed(() => typeof props.report === 'string' ? props.report.trim() : '')
+const session = useSessionStore()
+const { data: history, loading: historyLoading, error: historyError, load: loadHistory } = useDashboardResource(
+  signal => session.user ? listCertificateHistory(taskId.value, signal) : Promise.resolve(null),
+)
+watch([taskId, () => session.user?.id], loadHistory, { immediate: true })
 const projectTitle = ref('')
 watch([taskId, () => props.project], async ([id, project], _, onCleanup) => {
   projectTitle.value = ''
@@ -242,12 +291,12 @@ type CheckKey = typeof manualChecks[number]['key']
 type CheckState = typeof checkOptions[number]['value']
 const reviewChecks = reactive<Record<CheckKey, CheckState>>({ number: 'pending', holder: 'pending', model: 'pending', scope: 'pending', validity: 'pending' })
 function setReviewCheck(key: CheckKey, value: CheckState) { reviewChecks[key] = value }
-const manualLabels = { consistent: '已查资料一致', inconsistent: '发现不一致', inconclusive: '材料不足，待复核' }
+const manualLabels = { consistent: '人工核对资料一致', inconsistent: '发现不一致', inconclusive: '待进一步复核' }
 const schemeOptions = (Object.keys(certificateSchemes) as CertificateFields['scheme'][])
   .map((value) => ({ value, label: certificateSchemes[value] }))
 const reviewOptions = [
   { value: 'pending', label: '待进一步核验' },
-  { value: 'consistent', label: '核验通过（已查资料一致）' },
+  { value: 'consistent', label: '人工核对资料一致' },
   { value: 'inconsistent', label: '存在差异' },
   { value: 'inconclusive', label: '材料不足' },
 ] as const
@@ -300,10 +349,17 @@ const officialStatus = computed(() => {
   if (!result) return { label: '尚未查询', tone: 'neutral' }
   if (result.demo) return { label: '演示查询结果', tone: 'warning' }
   if (result.match === 'not_found') return { label: '未找到记录', tone: 'warning' }
-  if (result.match === 'unverified') return { label: '需要人工确认', tone: 'warning' }
   if (result.match === 'mismatch') return { label: '记录存在差异', tone: 'danger' }
+  if (!hasRecord(result)) return { label: '需要人工确认', tone: 'warning' }
   return { label: '已获取官方记录', tone: 'success' }
 })
+function hasRecord(item: CertificateLookup) {
+  return !item.demo && item.match === 'matched' && Boolean(item.record?.number?.trim()) && sourcesFor(item).length > 0
+}
+function lookupLabel(item: CertificateLookup) {
+  if (item.demo) return '演示查询'
+  return item.match === 'matched' && !hasRecord(item) ? matchLabels.unverified : matchLabels[item.match]
+}
 const steps = computed(() => [
   { key: 'recognition' as const, label: '证书识别', status: recognitionStatus.value.label },
   { key: 'lookup' as const, label: '信息核验', status: officialStatus.value.label },
@@ -318,7 +374,7 @@ const summaryRisk = computed(() => {
     return validityLabels[lookup.value.validity] + '，请核对证书的适用范围及当前状态。'
   }
   if (printedDate.value && !lookup.value) return printedDate.value + '。仍需核实官方记录与适用范围。'
-  return lookup.value?.match === 'matched'
+  return lookup.value && hasRecord(lookup.value)
     ? '登记记录仅供本次核验，请继续确认商品型号、认证范围及有效状态。'
     : '尚无匹配的官方记录，请凭签发机构材料和可追溯的证据复核。'
 })
@@ -349,17 +405,20 @@ const missingFields = computed(() => (Object.keys(fieldLabels) as (keyof Certifi
   .filter((key) => !recognizedFields.value.some((field) => field.key === key)).map((key) => fieldLabels[key]))
 const registryFields = computed(() => displayFields(lookup.value?.record))
 const portals = computed(() => officialSources[certificate.scheme] ?? [])
-const lookupSources = computed(() => (lookup.value?.sources ?? []).flatMap((source) => {
-  const url = httpsEvidence(source.url)
-  return url ? [{ url, title: source.title || new URL(url).hostname }] : []
-}))
+function sourcesFor(item?: CertificateLookup) {
+  return (item?.sources ?? []).flatMap((source) => {
+    const url = httpsEvidence(source.url)
+    return url ? [{ url, title: source.title || new URL(url).hostname }] : []
+  })
+}
+const lookupSources = computed(() => sourcesFor(lookup.value))
 const printedDate = computed(() => {
   const today = new Date().toLocaleDateString('sv-SE')
   const { issued_on: issued, expires_on: expiry } = certificate
   if (issued && expiry && issued > expiry) return '证面日期顺序异常，请核对'
   if (issued && issued > today) return '按证面日期尚未生效'
   if (!expiry) return ''
-  return expiry < today ? '证面到期日期已过' : expiry === today ? '证面到期日期为今天' : '证面到期日期尚未到达'
+  return certificateExpiry(expiry) || '证面到期日期尚未到达'
 })
 
 function formatTime(value: string): string {
@@ -446,7 +505,10 @@ async function verify(): Promise<void> {
       || !Object.prototype.hasOwnProperty.call(validityLabels, result.validity)) {
       throw new Error('Invalid lookup')
     }
-    lookup.value = result
+    lookup.value = result.match === 'matched' && (!hasRecord(result) || result.record?.number !== certificate.number)
+      ? { ...result, match: 'unverified', validity: 'unknown', summary: '缺少可核对的同编号官方记录或有效来源，请人工确认。' }
+      : result
+    if (result.id) void loadHistory()
     savedReview.value = undefined
     reviewNotice.value = recordText.value = ''
     showReviewText.value = false
@@ -477,8 +539,9 @@ async function recordReview(): Promise<void> {
   }
   const fieldNotes = manualChecks.filter(({ key }) => reviewChecks[key] !== 'pending')
     .map(({ key, label }) => `${label}：${checkOptions.find(({ value }) => value === reviewChecks[key])?.label}`)
-  if (reviewOutcome.value === 'consistent' && Object.values(reviewChecks).includes('different')) {
-    reviewError.value = '复核清单仍有差异，请核对后再选择通过。'
+  if (reviewOutcome.value === 'consistent' && (!Object.values(reviewChecks).every(state => state === 'checked')
+    || lookup.value?.match === 'mismatch' || lookup.value?.demo || recognition.value?.demo)) {
+    reviewError.value = '请核对全部项目。存在差异或使用演示材料时不能记录为资料一致。'
     return
   }
   const outcome = reviewOutcome.value === 'pending' ? 'inconclusive' : reviewOutcome.value
@@ -515,9 +578,11 @@ async function recordReview(): Promise<void> {
       recordText.value = [...lines, `保存时间：${formatTime(saved.created_at)}`, `记录号：${saved.id}`].join('\n')
       savedReview.value = {
         label: outcomeLabel + ' · 已保存',
-        tone: outcome === 'consistent' ? 'success' : outcome === 'inconsistent' ? 'danger' : 'warning',
+        tone: outcome === 'consistent' && lookup.value && hasRecord(lookup.value) && lookup.value.validity === 'active'
+          ? 'success' : outcome === 'inconsistent' ? 'danger' : 'warning',
       }
       reviewNotice.value = '人工复核已保存。'
+      void loadHistory()
     } else if (!request.signal.aborted) throw new Error('Missing review ID')
   } catch (error) {
     if (request.signal.aborted) return
@@ -602,6 +667,11 @@ label small,.certificate-field small { font-weight:400; }
 .checklist { display: grid; gap: 2px; }
 .checklist legend { font-weight: 700; }
 .summary-list { display: grid; gap: 4px; }
+.archive summary { cursor: pointer; font-weight: 650; padding-block: 10px; overflow-wrap: anywhere; }
+.archive-record { border-top: 1px solid var(--tool-line); overflow-wrap: anywhere; padding-inline: 10px; }
+.archive-record > summary { font-weight: 500; }
+.archive-record[open] { padding-bottom: 10px; background: var(--tool-bg); }
+.history-note { white-space: pre-line; }
 @media (max-width: 530px) {
   .certificate-steps button { align-items: flex-start; flex-direction: column; gap: 5px; padding: 8px; }
   .certificate-steps { gap: 5px; }

@@ -1,41 +1,41 @@
 :root {
-  --glacier-primary: #69bde0;
+  --glacier-primary: #55a9e8;
   --glacier-light: #a5dff2;
-  --glacier-deep: #358fbf;
+  --glacier-deep: #286f9c;
   --glacier-ink: #17364a;
-  --glacier-page: #f3f8fb;
+  --glacier-page: #f2f8fc;
   --glacier-card: #ffffff;
-  --glacier-wash: #eaf7fc;
+  --glacier-wash: #eaf6fc;
   --glacier-line: #dceaf1;
+  --glacier-success: #36a987;
+  --glacier-warning: #e7a34b;
+  --glacier-danger: #d85b63;
   --glacier-muted: #647c8c;
   --glacier-readable: color-mix(in srgb, var(--glacier-muted) 84%, var(--glacier-ink));
   --glacier-panel-shadow: 0 2px 9px rgb(23 54 74 / 4%);
   --glacier-interaction: 180ms cubic-bezier(.22, 1, .36, 1);
   /* 颜色 */
-  --c-ink: #2f4e6b;
-  --c-ink-2: #49687f;
-  --c-bg: #eef7ff;
-  --c-card: #f8fbff;
-  --c-primary: #22618d;
+  --c-ink: var(--glacier-ink);
+  --c-ink-2: var(--glacier-readable);
+  --c-bg: var(--glacier-page);
+  --c-card: var(--glacier-card);
+  --c-primary: var(--glacier-deep);
   --c-primary-hover: #184e76;
-  --c-line: #dfeefa;
-  --c-input-line: #768c9f;
+  --c-line: var(--glacier-line);
+  --c-input-line: #7794a7;
   --c-disabled: #eaf3fc;
-  --c-selected: #eaf4fe;
+  --c-selected: var(--glacier-wash);
   --c-selected-line: #c2def4;
   --c-chart-line: #2b86bd;
   --c-on-action: #0b2640;
   --c-action-hover: #3c97d6;
-  --surface-page:
-    radial-gradient(ellipse at 90% 0%, #dcf0fe, transparent 58%),
-    radial-gradient(circle at 0% 100%, #e7f5ff, transparent 55%),
-    linear-gradient(180deg, #eaf6ff, #f2faff 55%, #f7fcff);
-  --surface-workspace: linear-gradient(145deg, var(--c-haze), var(--c-mist) 68%);
+  --surface-page: var(--glacier-page);
+  --surface-workspace: var(--glacier-page);
   --surface-day: linear-gradient(124deg, #f6fbff, #e7f3fe);
-  --surface-glass: linear-gradient(130deg, #f8fbfff2, #edf6ffe0);
-  --surface-feature-card: linear-gradient(145deg, var(--c-white), var(--c-sky) 82%);
-  --surface-emblem: linear-gradient(145deg, var(--c-haze), var(--c-tint-deep));
-  --surface-action: linear-gradient(110deg, #4aa6e0, #5fb4e8);
+  --surface-glass: var(--glacier-card);
+  --surface-feature-card: var(--glacier-card);
+  --surface-emblem: var(--glacier-wash);
+  --surface-action: var(--glacier-primary);
 
   /* 深色浮层与品牌强调 */
   --c-rail: #19466b;
@@ -61,7 +61,7 @@
   --fs-body-m: 15px;  --lh-body-m: 24px;
   /* 间距 / 圆角 / 触控 */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
-  --r-control: 11px; --r-card: 18px;
+  --r-control: 10px; --r-card: 16px;
   --h-control: 44px;         /* 按钮及输入目标高 */
   --focus-ring: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--c-primary); /* 2px 外描边 + 2px 间隔 */
   --font-stack: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
@@ -69,16 +69,16 @@
   --sidebar-w: clamp(156px, 15vw, 197px);
   --topbar-h: 66px;
   --workspace-gutter: clamp(20px, 2.5vw, 36px);
-  --workspace-section-gap: clamp(16px, 1.6vw, 24px);
+  --workspace-section-gap: clamp(14px, 1.2vw, 20px);
   --workspace-header-padding: clamp(16px, 2.1vw, 28px);
   --workspace-reading-width: 56rem;
   --mobile-content-clearance: calc(152px + env(safe-area-inset-bottom));
   --bento-gap: clamp(12px, 1.25vw, 20px);
   --bento-padding: clamp(16px, 1.6vw, 22px);
-  --bento-border: 1px solid #dceaf6;
-  --bento-tint: #eef6ff;
-  --shadow-panel: 0 14px 34px rgb(90 167 214 / 14%);
-  --shadow-card: 0 7px 24px rgb(90 167 214 / 10%);
+  --bento-border: 1px solid var(--glacier-line);
+  --bento-tint: var(--glacier-wash);
+  --shadow-panel: 0 10px 30px rgb(23 54 74 / 10%);
+  --shadow-card: var(--glacier-panel-shadow);
   --ease-arrive: cubic-bezier(.16, 1, .3, 1);
   --ease-leave: cubic-bezier(.4, 0, .84, .6);
   --ease-spring: var(--ease-arrive);

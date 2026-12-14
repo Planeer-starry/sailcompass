@@ -1,25 +1,14 @@
 <template>
   <section class="forecast">
-    <header class="workspace-header page-head">
-      <div class="page-title">
-        <span class="page-icon"><AppIcon :name="workspaceIcons.forecast" /></span>
-        <div>
-          <h1>智能选品与销量预测</h1>
-          <p>先用市场线索筛选商品，再用自己的成交记录估算销量与备货量。</p>
-        </div>
-      </div>
-      <div class="actions">
+    <PageHeader feature="forecast" title="智能选品与销量预测">
+      <p>先用市场线索筛选商品，再用自己的成交记录估算销量与备货量。</p>
+      <template #actions>
         <RouterLink class="action-button" to="/strategies"><AppIcon :name="workspaceIcons.strategies" /> 选品策略</RouterLink>
         <RouterLink class="action-button" to="/warehouse-risk"><AppIcon :name="workspaceIcons.warehouse" /> 仓库补货风险</RouterLink>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
-    <nav class="selection-nav" aria-label="智能选品工作区">
-      <RouterLink v-for="tab in tabs" :key="tab.view" :to="{ name: 'SalesForecast', query: tab.view ? { view: tab.view } : {} }"
-        :aria-current="selectionView === tab.view ? 'page' : undefined">
-        <AppIcon :name="tab.icon" /><span>{{ tab.label }}</span>
-      </RouterLink>
-    </nav>
+    <PageTabs label="智能选品工作区" class="selection-nav" :tabs="tabs" :active="selectionView" />
     <SelectionWorkspace :key="scope ?? 'checking'" v-if="selectionView === 'pool' || selectionView === 'opportunities'" :pool-mode="selectionView === 'pool'" :market="criteria.market"
       :platform="criteria.platform" :category="category" :keyword="keywords[0] ?? keywordDraft" />
     <SelectionCalculators :key="scope ?? 'checking'" v-if="selectionView === 'sku' || selectionView === 'profit'" :profit-mode="selectionView === 'profit'"
@@ -204,6 +193,8 @@
 </template>
 
 <script setup lang="ts">
+import PageTabs from '@/components/common/PageTabs.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
@@ -278,16 +269,18 @@ const catalog = useCatalogStore()
 const prefill = usePrefillStore()
 const router = useRouter()
 const route = useRoute()
-const tabs = [
-  { view: '', label: '分析工作台', icon: 'tools' },
-  { view: 'opportunities', label: 'AI 选品机会', icon: 'bars' },
-  { view: 'sku', label: '单品销量预测', icon: 'forecast' },
-  { view: 'profit', label: '商品利润分析', icon: 'cost' },
-  { view: 'pool', label: '我的选品库', icon: 'draft' },
-] as const
+const tabs = ([
+  { key: '', label: '分析工作台', icon: 'tools' },
+  { key: 'opportunities', label: 'AI 选品机会', icon: 'bars' },
+  { key: 'sku', label: '单品销量预测', icon: 'forecast' },
+  { key: 'profit', label: '商品利润分析', icon: 'cost' },
+  { key: 'pool', label: '我的选品库', icon: 'draft' },
+] as const).map(tab => ({
+  ...tab, to: { name: 'SalesForecast', query: tab.key ? { view: tab.key } : {} },
+}))
 const selectionView = computed(() => {
   const view = route.query.view
-  return tabs.find(tab => tab.view === view)?.view ?? ''
+  return tabs.find(tab => tab.key === view)?.key ?? ''
 })
 const { scope } = useReportDraftScope()
 let request: AbortController | undefined
@@ -578,37 +571,33 @@ onBeforeUnmount(() => { request?.abort(); request = undefined; historyRequest?.a
 
 <style scoped>
 .forecast {
-  --forecast-primary: #55a9e8;
-  --forecast-ink: #173b55;
-  --forecast-deep: #358fbf;
-  --forecast-bg: #f3f8fc;
-  --forecast-border: #dceaf1;
-  --forecast-success: #37a987;
-  --forecast-warning: #e9a94b;
-  --forecast-risk: #df6464;
+  --forecast-primary: var(--glacier-primary);
+  --forecast-ink: var(--glacier-ink);
+  --forecast-deep: var(--glacier-deep);
+  --forecast-bg: var(--glacier-page);
+  --forecast-border: var(--glacier-line);
+  --forecast-success: var(--glacier-success);
+  --forecast-warning: var(--glacier-warning);
+  --forecast-risk: var(--glacier-danger);
   display: grid;
-  gap: clamp(13px, 1.8vw, 21px);
+  gap: var(--workspace-section-gap);
   min-width: 0;
   color: var(--forecast-ink);
 }
-h1, h2, h3, p, ol, ul { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: clamp(23px, 2.5vw, 31px); line-height: 1.22; letter-spacing: -.02em; }
+h2, h3, p, ol, ul { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: clamp(17px, 1.57vw, 20px); line-height: 1.32; }
 h3 { font-size: 15px; }
 p { color: var(--c-ink-2); }
-.page-head, .page-title, .actions, .panel-head, .form-foot, .empty-head {
+.actions, .panel-head, .form-foot, .empty-head {
   display: flex; gap: 8px 12px; align-items: center; min-width: 0;
 }
-.page-head, .panel-head, .form-foot { justify-content: space-between; flex-wrap: wrap; }
-.forecast .page-head { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.page-title { flex: 1 1 420px; }
-.page-title p, .panel-head p { margin-top: 4px; }
+.panel-head, .form-foot { justify-content: space-between; flex-wrap: wrap; }
 .actions { flex-wrap: wrap; gap: 7px; }
-.page-icon, .state-icon {
+.state-icon {
   display: grid; place-items: center; flex: none; width: 44px; height: 44px;
   border-radius: 12px; border: 1px solid var(--forecast-border); background: #eaf6fc; color: #256f9a;
 }
-.page-icon .app-icon, .state-icon .app-icon { width: 22px; height: 22px; }
+.state-icon .app-icon { width: 22px; height: 22px; }
 .panel {
   display: grid; gap: 11px; min-width: 0; padding: clamp(12px, 1.35vw, 18px);
   background: #fff; border: 1px solid var(--forecast-border); border-radius: var(--r-card);
@@ -687,7 +676,6 @@ legend small { margin-inline-start: 5px; color: var(--c-ink-2); font-weight: 400
 .history-status[data-status='failed'] { color: #a63232; }
 @media (min-width: 1150px) { .analysis-body { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 14px; } }
 @media (max-width: 580px) {
-  .page-title { align-items: start; }
   .basic-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .research-fields { grid-template-columns: minmax(0, 1fr); }
   .form-actions { width: 100%; }
@@ -698,25 +686,6 @@ legend small { margin-inline-start: 5px; color: var(--c-ink-2); font-weight: 400
 </style>
 
 <style scoped>
-/* 用同一条分段导航串联市场发现、实销与利润；选中的标签只对应当前 query。 */
-.forecast .page-head {
-  padding: clamp(15px, 1.8vw, 24px); border: 1px solid var(--forecast-border);
-  border-radius: var(--r-card); background: linear-gradient(112deg, #fff, #e9f6fd);
-  box-shadow: var(--glacier-panel-shadow);
-}
-.page-head .page-icon { width: 50px; height: 50px; background: #d9f0fb; color: #155e83; border-color: #c7e5f4; }
-.selection-nav {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 5px;
-  border: 1px solid #d2e6f1; border-radius: 15px; background: #e7f3fa;
-}
-.selection-nav a {
-  display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 5px;
-  text-decoration: none; font-weight: 650; min-width: 0; min-height: 43px; border-radius: 10px;
-  color: #365f77; transition: background var(--glacier-interaction);
-}
-.selection-nav a:hover { background: #f7fcff; }
-.selection-nav a[aria-current="page"] { background: #185e85; color: white; box-shadow: 0 2px 5px rgb(17 70 104 / 10%); }
-.selection-nav a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 .analysis-form { gap: 16px; box-shadow: var(--glacier-panel-shadow); }
 .analysis-form .conditions { align-content: center; gap: 19px; }
 .field-step { display: inline-block; color: #22688d; margin-right: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -731,17 +700,10 @@ legend small { margin-inline-start: 5px; color: var(--c-ink-2); font-weight: 400
 .analysis-form .primary:hover:not(:disabled) { background: #104e71; }
 .form-foot p.mode-hint, .mode-hint { font-size: 13px; color: #75501c; max-width: none; }
 .result-stack .issued { background: #fffafa; }
-@media (max-width: 990px) {
-  .selection-nav a { font-size: 13px; gap: 4px; }
-  .selection-nav .app-icon { display: none; }
-}
 @media (max-width: 620px) {
-  .selection-nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .selection-nav a { white-space: normal; text-align: center; line-height: 1.35; font-size: 13px; padding: 6px 2px; }
   .analysis-form .conditions { gap: 15px; }
-  .analysis-form .panel-head .actions, .page-head .actions { width: 100%; }
-  .analysis-form .panel-head .action-button, .page-head .action-button { flex: 1 1 auto; padding-inline: 8px; }
-  .page-head .page-icon { width: 38px; height: 38px; }
+  .analysis-form .panel-head .actions { width: 100%; }
+  .analysis-form .panel-head .action-button { flex: 1 1 auto; padding-inline: 8px; }
   .analysis-form .form-foot .action-button { padding-inline: 9px; }
 }
 </style>

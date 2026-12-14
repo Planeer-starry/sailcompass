@@ -1,10 +1,8 @@
 <template>
   <section class="translate">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="translate" title="翻译">
-        <p>粘贴、上传或拍摄材料，查看多语译文与中文对照，便于核对型号和认证编号。</p>
-      </WorkspaceHeading>
-    </header>
+    <PageHeader feature="translate" title="多语言翻译">
+      <p>粘贴、上传或拍摄材料，查看多语译文与中文对照，便于核对型号和认证编号。</p>
+    </PageHeader>
 
     <div class="workspace-split">
       <form class="panel bento-card" @submit.prevent="onSubmit">
@@ -146,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'

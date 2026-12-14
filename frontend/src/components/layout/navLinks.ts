@@ -19,10 +19,10 @@ export const navGroups = [
     label: '出海工具',
     links: [
       { to: '/ask', label: '小罗盘', icon: icons.ask },
-      { to: '/compare', label: '竞品对比', icon: icons.compare },
-      { to: '/sales-forecast', label: '销量预测', icon: icons.forecast },
+      { to: '/compare', label: '竞品分析', icon: icons.compare },
+      { to: '/sales-forecast', label: '智能选品与销量预测', icon: icons.forecast },
       { to: '/warehouse-risk', label: '仓库风险', icon: icons.warehouse },
-      { to: '/translate', label: '多语翻译', icon: icons.translate },
+      { to: '/translate', label: '多语言翻译', icon: icons.translate },
       { to: '/image', label: '智能生图', icon: icons.image },
       { to: '/brand-operations', label: '品牌运营', icon: icons.brand },
       { to: '/certificates', label: '证书核验', icon: icons.certificates },

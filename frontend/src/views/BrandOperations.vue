@@ -1,11 +1,11 @@
 <template>
   <section class="brand-page tool-workbench">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="brand" title="品牌运营">
-        <p>从商品卖点和目标市场出发，生成品牌定位、内容栏目和执行计划。</p>
-      </WorkspaceHeading>
-      <button class="control hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
-    </header>
+    <PageHeader feature="brand" title="品牌运营">
+      <p>从商品卖点和目标市场出发，生成品牌定位、内容栏目和执行计划。</p>
+      <template #actions>
+        <button class="action-button hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
+      </template>
+    </PageHeader>
 
     <div class="tool-split">
       <form class="panel tool-panel" @submit.prevent="generate()">
@@ -15,6 +15,11 @@
             <RouterLink class="action-button" :to="{ name: 'ProductProject', params: { taskId: sourceId } }">返回项目</RouterLink>
           </div>
           <p v-if="projectNotice" class="hint" role="status">{{ projectNotice }}</p>
+          <p v-if="projectLoading" class="hint" role="status">正在读取项目方案…</p>
+          <div v-else-if="projectError" class="tool-actions">
+            <p class="error">暂时无法读取项目方案。</p>
+            <button type="button" class="action-button" @click="loadProject">重试</button>
+          </div>
         </section>
         <ReportAutofill :available="!brief.product || !brief.market || !brief.channel || !brief.notes"
           :preferred-id="sourceId" :disabled="pending" :apply="applyReport" />
@@ -78,7 +83,9 @@
           <div v-if="!exampleVisible" class="tool-actions plan-tools">
             <button type="button" class="action-button" @click="regeneratePlan">重新生成</button>
             <button type="button" class="action-button" @click="startEdit">编辑内容</button>
-            <button type="button" class="action-button" :disabled="props.project && (!projectTitle || !completed || !reportMatchesProduct(completed.brief.product, projectTitle))"
+            <button v-if="props.project" type="button" class="action-button" :disabled="!canSaveProject || savingProject"
+              @click="saveProjectPlan">{{ savingProject ? '正在保存…' : '保存到商品项目' }}</button>
+            <button type="button" class="action-button" :disabled="props.project && !canSaveProject"
               @click="savePlan">{{ props.project ? '保存到本机项目' : '保存到此浏览器' }}</button>
           </div>
           <FieldSelect v-model="exportFormat" label="导出格式" :options="exportFormats" :disabled="exporting" />
@@ -111,11 +118,20 @@
             </div>
             <div class="plan-reading" aria-live="polite">
               <template v-if="moduleKey === 'calendar'">
-                <p class="tool-muted">按方案中的周期展示，具体日期、渠道与执行状态以原文为准。</p>
+                <p class="tool-muted">按方案实际排期展示。转为项目任务后可在品牌运营档案中标记完成，不会自动发布。</p>
+                <p v-if="operationNotice" role="status" class="tool-muted">{{ operationNotice }}</p>
                 <ol v-if="calendarEntries.length" class="plan-schedule">
                   <li v-for="(entry, index) in calendarEntries" :key="index">
-                    <strong>{{ entry.period }}</strong>
+                    <div class="tool-head">
+                      <strong>{{ entry.period }}</strong>
+                      <span class="tool-status" :data-tone="entry.operation?.status === 'done' ? 'success' : 'neutral'">
+                        {{ entry.operation?.status === 'done' ? '已完成' : entry.operation ? '待执行' : '计划草案' }}
+                      </span>
+                    </div>
+                    <p class="tool-muted">{{ entry.channel || '渠道待确认' }} · {{ entry.format || '形式见原文' }}</p>
                     <MarkdownView :content="entry.content" />
+                    <button v-if="!entry.operation && !exampleVisible && !visiblePlan.demo && canSaveProject" class="action-button"
+                      type="button" :disabled="savingOperation || projectLoading || projectError" @click="createOperation(entry)">转为运营任务</button>
                   </li>
                 </ol>
                 <p v-else class="tool-muted">方案没有可识别的日期、周次或阶段，可在「执行计划」查看原文。</p>
@@ -144,7 +160,8 @@
               <div><strong>{{ item.label }}</strong><p class="tool-muted">{{ item.description }}</p></div>
             </li>
           </ol>
-          <button v-if="hasLocalPlan" type="button" class="action-button" @click="restorePlan">打开本机方案</button>
+          <button v-if="projectFiles?.brand" type="button" class="action-button" @click="restorePlan(projectFiles.brand)">打开项目方案</button>
+          <button v-if="savedPlan" type="button" class="action-button" @click="restorePlan(savedPlan)">打开本机方案</button>
         </section>
       </section>
     </div>
@@ -152,12 +169,15 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
-import { ApiError } from '@/api/client'
+import { ApiError, newRequestId } from '@/api/client'
 import { BRAND_PLAN_LIMIT, exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
 import type { ExportFormat } from '@/api/endpoints/export'
 import { getTask, type Task } from '@/api/endpoints/tasks'
+import { saveProjectBrand, saveProjectOperation, type ProjectBrand } from '@/api/endpoints/projects'
+import { calendarRequest, marketingCalendar, operationFields, operationFor, type MarketingEntry } from '@/data/brandCalendar'
+import { useToolProject } from '@/composables/useToolProject'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
@@ -259,18 +279,39 @@ const moduleContent = computed(() => moduleKey.value === 'all'
   ? visiblePlan.value?.plan_markdown ?? ''
   : moduleKey.value === 'calendar' ? '' : planSections.value[moduleKey.value].join('').trim())
 
-function scheduleEntry(text: string) {
-  const match = text.trim().match(/^(?:\*\*)?((?:第\s*[0-9一二三四五六七八九十]+\s*(?:天|周|阶段)|\d{4}-\d{1,2}-\d{1,2})(?:[（(][^）)]+[）)])?)\s*[:：]?\s*(?:\*\*)?\s*[:：]?\s*(.+)$/s)
-  return match ? [{ period: match[1], content: match[2] }] : []
+const calendarEntries = computed(() => marketingCalendar(
+  planSections.value.execution.join(''), exampleVisible.value ? '' : completed.value?.brief.channel ?? '',
+).map(entry => ({
+  ...entry,
+  operation: visiblePlan.value?.demo ? undefined : operationFor(entry, projectFiles.value?.operations ?? []),
+})))
+const operationNotice = ref('')
+const savingOperation = ref(false)
+async function createOperation(entry: MarketingEntry) {
+  if (!canSaveProject.value || !projectFiles.value || savingOperation.value || visiblePlan.value?.demo) return
+  if (operationFor(entry, projectFiles.value.operations)) return
+  const fields = operationFields(entry)
+  if (fields.title.length > 500 || fields.day.length > 60 || fields.channel.length > 150) {
+    operationNotice.value = '排期内容太长，请先缩短方案中的该项再创建任务。'
+    return
+  }
+  savingOperation.value = true
+  operationNotice.value = ''
+  const key = projectKey.value
+  try {
+    await saveProjectOperation(sourceId.value, { ...fields, id: newRequestId(), status: 'pending' })
+    if (key !== projectKey.value) return
+    operationNotice.value = '已加入项目运营任务，等待执行。'
+    await loadProject()
+  } catch {
+    if (key === projectKey.value) {
+      operationNotice.value = '创建结果未确认，已重新读取项目任务，请核对后重试。'
+      await loadProject()
+    }
+  } finally {
+    savingOperation.value = false
+  }
 }
-
-const calendarEntries = computed(() => lexer(planSections.value.execution.join('')).flatMap((token) => {
-  if (token.type === 'list') return token.items.flatMap((item: { text: string }) => scheduleEntry(item.text))
-  if (token.type === 'table') return token.rows.flatMap((row: { text: string }[]) =>
-    scheduleEntry(row.map((cell) => cell.text).join(' ')))
-  if (token.type === 'paragraph') return token.text.split('\n').flatMap(scheduleEntry)
-  return []
-}))
 const editing = ref(false)
 const editorText = ref('')
 const locallyEdited = ref(false)
@@ -282,6 +323,14 @@ const storageKey = computed(() => props.project && sourceId.value
   : baseStorageKey.value)
 const projectTitle = ref('')
 const projectNotice = ref('')
+const { data: projectFiles, error: projectError, loading: projectLoading, load: loadProject, key: projectKey } =
+  useToolProject(sourceId, () => Boolean(props.project))
+const savingProject = ref(false)
+const canSaveProject = computed(() => Boolean(projectKey.value && projectTitle.value && completed.value
+  && reportMatchesProduct(completed.value.brief.product, projectTitle.value)))
+watch(projectFiles, files => {
+  if (files?.brand && !brief.brand) brief.brand = files.brand.brief.brand
+})
 watch([sourceId, () => props.project], async ([id, project], _, onCleanup) => {
   projectTitle.value = projectNotice.value = ''
   if (!project || !id) return
@@ -293,13 +342,14 @@ watch([sourceId, () => props.project], async ([id, project], _, onCleanup) => {
     if (request.signal.aborted) return
     if (task?.id !== id || !task.info?.product?.trim()) throw new Error('Invalid project report')
     projectTitle.value = task.info.product.trim()
-    projectNotice.value = applyReport(task) ? '已带入项目资料，请核对。' : '可从报告补齐空白字段。'
+    const filled = applyReport(task)
+    projectNotice.value = filled === 'different-product' ? '当前商品与项目不一致，请核对后再保存。'
+      : filled ? '已带入项目资料，请核对。' : '可从报告补齐空白字段。'
   } catch {
     if (!request.signal.aborted) projectNotice.value = '项目资料暂不可用，可手动填写方案。'
   }
 }, { immediate: true })
 const savedPlan = shallowRef<(NonNullable<typeof completed.value> & { edited?: boolean })>()
-const hasLocalPlan = computed(() => Boolean(savedPlan.value))
 watch(storageKey, (key, previousKey) => {
   if (previousKey && completed.value) {
     completed.value = undefined
@@ -330,12 +380,29 @@ function savePlan(): void {
   }
 }
 
-function restorePlan(): void {
-  if (!savedPlan.value) return
+async function saveProjectPlan() {
+  if (savingProject.value || !canSaveProject.value || !completed.value || exampleVisible.value || editing.value) return
+  const key = projectKey.value
+  const current = completed.value
+  savingProject.value = true
+  saveMessage.value = ''
+  try {
+    await saveProjectBrand(sourceId.value, { ...current, edited: locallyEdited.value })
+    if (key !== projectKey.value) return
+    if (completed.value === current) saveMessage.value = '方案已保存到商品项目。'
+    await loadProject()
+  } catch {
+    if (key === projectKey.value) saveMessage.value = '项目保存失败，可重试或先保存到本机。'
+  } finally {
+    savingProject.value = false
+  }
+}
+
+function restorePlan(snapshot: ProjectBrand): void {
   clearMessages()
   exampleVisible.value = false
-  completed.value = { plan: savedPlan.value.plan, brief: savedPlan.value.brief }
-  locallyEdited.value = Boolean(savedPlan.value.edited)
+  completed.value = { plan: snapshot.plan, brief: snapshot.brief }
+  locallyEdited.value = Boolean(snapshot.edited)
   moduleKey.value = 'all'
   focusPlan()
 }
@@ -368,18 +435,20 @@ onBeforeUnmount(() => {
   exportController.abort()
 })
 
-function applyReport({ info }: Task): ReportFillResult {
+function applyReport({ info, sections, demo }: Task): ReportFillResult {
   const product = info.product.trim().slice(0, 120)
   if (!reportMatchesProduct(brief.product, product)) return 'different-product'
   return fillReportBlanks(brief, {
     product,
     market: info.market?.trim().slice(0, 80),
     channel: info.platform?.trim().slice(0, 100),
-    notes: [info.selling_points, info.params].filter(Boolean).join('\n').trim().slice(0, 800),
+    notes: [info.selling_points, info.params, props.project && !demo && sections?.insight?.trim()
+      ? '市场洞察摘录（供参考）：' + sections.insight.trim().slice(0, 220) : ''].filter(Boolean).join('\n').trim().slice(0, 650),
   })
 }
 
 function clearMessages(): void {
+  operationNotice.value = ''
   error.value = message.value = copyMessage.value = exportError.value = ''
   copyFallback.value = false
   saveMessage.value = ''
@@ -447,8 +516,7 @@ function generate(showCalendar = false): void {
     error.value = '品牌背景与补充资料合计不能超过 800 字符。'
     return
   }
-  const notes = [combinedNotes.value, showCalendar
-    ? '请在按周期行动清单中按周规划未来 30 天内容，给出建议发布渠道、主题和内容形式。以方案排期为准。' : ''].filter(Boolean).join('\n')
+  const notes = [combinedNotes.value, showCalendar ? calendarRequest() : ''].filter(Boolean).join('\n')
   if (notes.length > 800) {
     error.value = '资料较长，请精简补充资料，为营销日历指令保留空间。'
     return
@@ -548,6 +616,8 @@ textarea { resize: vertical; }
 .plan-tools { flex-basis: 100%; padding-bottom: 6px; }
 .plan-schedule { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
 .plan-schedule li { min-width: 0; padding: 12px; background: var(--tool-bg); border: 1px solid var(--tool-line); border-radius: 10px; }
-.plan-schedule li > strong { color: var(--tool-blue); }
+.plan-schedule li strong { color: var(--tool-blue); }
+.plan-schedule li { display: grid; align-content: start; gap: 8px; }
+.plan-schedule li > button { justify-self: start; }
 .plan-timeline :deep(ol), .plan-timeline :deep(ul) { border-left: 2px solid var(--tool-primary); margin-left: 6px; padding-left: 24px; }
 </style>

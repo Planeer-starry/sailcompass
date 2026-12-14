@@ -1,5 +1,8 @@
 """出海罗盘 SailCompass · 应用装配层（中间件 + 静态资源 + 路由挂载）"""
+import asyncio
+import logging
 import time
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
@@ -22,11 +25,34 @@ from .api.v1.errors import (
     validation_exception_handler,
 )
 from .config import FRONTEND_DIR
+from .domain.report_jobs import recover_reports
 from .observability.metrics import MetricsMiddleware
 from .security import AppKeyMiddleware, RateLimitMiddleware, resolve_cors_origins
 from .storage.db import init_db
 
-app = FastAPI(title="出海罗盘 SailCompass")
+@asynccontextmanager
+async def lifespan(_app):
+    async def check():
+        try:
+            await asyncio.to_thread(recover_reports)
+        except Exception:
+            logging.getLogger(__name__).exception("Report lease recovery deferred to next scan")
+
+    async def monitor():
+        while True:
+            await asyncio.sleep(60)
+            await check()
+
+    await check()
+    monitor_task = asyncio.create_task(monitor())
+    try:
+        yield
+    finally:
+        monitor_task.cancel()
+        await asyncio.gather(monitor_task, return_exceptions=True)
+
+
+app = FastAPI(title="出海罗盘 SailCompass", lifespan=lifespan)
 
 # 安全中间件开关均由 env 动态读取（未配置即关闭），响应形状见 app/security.py
 app.add_middleware(GZipMiddleware, minimum_size=1024)

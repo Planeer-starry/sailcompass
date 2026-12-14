@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import * as execution from '@/api/endpoints/reportExecution'
+import ExecutionDetails from '../ExecutionDetails.vue'
+import AgentAuditCenter from '../AgentAuditCenter.vue'
 import type { ReportExecution } from '@/api/endpoints/reportExecution'
 import type { Task } from '@/api/endpoints/tasks'
 import { agentTrace } from '../agentTrace'
@@ -29,6 +32,51 @@ const data: ReportExecution = {
     evidence: [], findings: [], rules_version: 4 },
 }
 const props = { task, data, release: reportRelease({ task, pending: 1, review: data.review }), pending: 1, loading: false, error: '' }
+
+describe('执行中断与修订明细', () => {
+  it('停止生成绑定当前运行，二次确认后才请求，未确认成功不刷新', async () => {
+    const cancel = vi.spyOn(execution, 'cancelReport').mockResolvedValueOnce({ stopped: false }).mockResolvedValue({ stopped: true })
+    const wrapper = mount(ExecutionDetails, { props: {
+      task: { ...task, status: 'running' }, data: { ...data, cancellable_run: 'run1' }, error: '', loading: false,
+    } })
+    try {
+      await wrapper.get('.stop-run button').trigger('click')
+      expect(cancel).not.toHaveBeenCalled()
+      await wrapper.setProps({ data: { ...data, cancellable_run: 'run2' } })
+      expect(wrapper.find('.confirm-stop').exists()).toBe(false)
+      await wrapper.get('.stop-run button').trigger('click')
+      await wrapper.get('.confirm-stop').trigger('click')
+      await flushPromises()
+      expect(cancel).toHaveBeenCalledWith('t', 'run2')
+      expect(wrapper.get('[role="alert"]').text()).toContain('未能确认停止')
+      expect(wrapper.emitted('refresh')).toBeUndefined()
+      await wrapper.get('.stop-run button').trigger('click')
+      await wrapper.get('.confirm-stop').trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('refresh')).toHaveLength(1)
+    } finally {
+      cancel.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('展示实际修订前后和受审段落参考，区分模型输出和报告改稿', () => {
+    const wrapper = mount(AgentAuditCenter, { props: { taskId: 't', taskStatus: 'done', data: {
+      ...data, repairs: [{ attempt: 1, audit_id: 'a', finding_ids: [], sections: ['listing'], state: 'reviewed',
+        changes: [{ section: 'listing', from_version: 1, to_version: 2, before: '700mL', after: '500mL' }] }],
+      audits: [{ audit_id: 'a', audit_version: 1, overall_status: 'NEEDS_REVIEW', summary: '待核实',
+        source_versions: { listing: 1, product: 1, insight: 1 }, reviewed_at: 20, phase: 'initial',
+        agent_results: {}, findings: [], final_recommendation: '核对原文',
+        lineage: [{ version: 1, section: 'listing', submitted_at: 1, recorded_at: 2, data_type: 'AI_INFERENCE',
+          excerpt: '待核对的规格', execution_id: 'r', input_versions: {} }] }],
+    } } })
+    expect(wrapper.get('.repair-change').text()).toContain('700mL')
+    expect(wrapper.get('.repair-change').text()).toContain('500mL')
+    expect(wrapper.text()).toContain('AI 推断')
+    expect(wrapper.text()).toContain('待核对的规格')
+    wrapper.unmount()
+  })
+})
 
 describe('执行证据的数据边界', () => {
   it('按依赖顺序还原实际输入，区分流程输出和后续受审版本', () => {

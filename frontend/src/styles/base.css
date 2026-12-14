@@ -138,10 +138,10 @@ body {
   min-block-size: var(--h-control);
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--c-selected-line);
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background-color: var(--c-card);
   color: var(--c-primary);
-  box-shadow: 0 2px 6px rgb(34 107 204 / 8%);
+  box-shadow: var(--glacier-panel-shadow);
   font: inherit;
   font-weight: 650;
   line-height: 1.4;

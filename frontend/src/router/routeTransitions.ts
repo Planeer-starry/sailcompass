@@ -18,16 +18,17 @@ let pending: PendingTransition | undefined
 let flow: { to: RouteLocationNormalized; motion: GlacierFlow } | undefined
 
 type TransitionRoute = Pick<RouteLocationResolved, 'name' | 'meta'>
-const instantPages = ['AiWorkspace', 'Plans', 'AdminConsole']
+const instantPages = ['Plans', 'AdminConsole']
 
-// A workspace is a destination of its own, not a second homepage or a tool.
+// Only portal crossings use flow. Other workspace links remain instant.
 export function routeEffect(to: TransitionRoute, from: TransitionRoute): 'tool' | 'home' | 'none' | 'hub' | 'page' {
   if (instantPages.some(name => name === to.name || name === from.name)) return 'none'
   const fromHome = from.name === 'Home' || from.name === 'UserHome'
   const toHome = to.name === 'Home' || to.name === 'UserHome'
   if (fromHome && toHome) return 'none'
-  if (fromHome && to.meta.glacierTool === true) return 'tool'
-  if (toHome && from.meta.glacierTool === true) return 'home'
+  if (fromHome && (to.name === 'AiWorkspace' || to.meta.glacierTool === true)) return 'tool'
+  if (toHome && (from.name === 'AiWorkspace' || from.meta.glacierTool === true)) return 'home'
+  if (from.name === 'AiWorkspace' || to.name === 'AiWorkspace') return 'none'
   if (from.meta.glacierTool === true && to.meta.glacierTool === true) {
     // Preserve the existing shared heading when changing sections of the same report view.
     return from.meta.reportHub === true && to.meta.reportHub === true ? 'hub' : 'none'

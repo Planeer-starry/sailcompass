@@ -1,10 +1,10 @@
 .tool-workbench {
-  --tool-primary: #55a9e8;
-  --tool-blue: #286f9c;
-  --tool-ink: #17364a;
-  --tool-bg: #f2f8fc;
-  --tool-line: #dceaf1;
-  --tool-selected: #eaf6fc;
+  --tool-primary: var(--glacier-primary);
+  --tool-blue: var(--glacier-deep);
+  --tool-ink: var(--glacier-ink);
+  --tool-bg: var(--glacier-page);
+  --tool-line: var(--glacier-line);
+  --tool-selected: var(--glacier-wash);
   --tool-success: #207657;
   --tool-warning: #835009;
   --tool-danger: #a33241;
@@ -13,17 +13,6 @@
   min-width: 0;
   color: var(--tool-ink);
 }
-.tool-workbench .workspace-header {
-  padding: 6px 0 12px;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--tool-line);
-  border-radius: 0;
-  box-shadow: none;
-}
-.tool-workbench :deep(.workspace-heading h1) { font-size: clamp(1.45rem, 2.4vw, 1.8rem); }
-.tool-workbench :deep(.workspace-emblem) { width: 44px; border-radius: 12px; background: var(--tool-selected); }
-.tool-workbench :deep(.workspace-heading p) { font-size: .9rem; }
 .tool-workbench .tool-split {
   display: grid;
   grid-template-columns: minmax(0, var(--tool-left, 2fr)) minmax(0, var(--tool-right, 3fr));
@@ -33,9 +22,9 @@
 }
 .tool-workbench .tool-panel {
   border: 1px solid var(--tool-line);
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 5px 16px rgb(32 78 105 / 5%);
+  border-radius: var(--r-card);
+  background: var(--glacier-card);
+  box-shadow: var(--glacier-panel-shadow);
   min-width: 0;
   padding: clamp(14px, 1.6vw, 22px);
 }

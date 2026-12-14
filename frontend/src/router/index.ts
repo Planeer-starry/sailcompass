@@ -32,7 +32,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/ask', name: 'Ask', meta: { glacierTool: true }, component: () => import('@/views/Ask.vue'), props: (route) => ({ initialQuestion: route.query.q }) },
   { path: '/compare', name: 'CompetitorCompare', meta: { glacierTool: true }, component: () => import('@/views/CompetitorCompare.vue') },
   { path: '/translate', name: 'Translate', meta: { glacierTool: true }, component: () => import('@/views/Translate.vue') },
-  { path: '/image', name: 'ImageStudio', meta: { glacierTool: true }, component: () => import('@/views/ImageStudio.vue'), props: (route) => ({ report: route.query.report, mode: route.query.mode, project: route.query.project === '1', gallery: route.query.gallery }) },
+  { path: '/image', name: 'ImageStudio', meta: { glacierTool: true }, component: () => import('@/views/ImageStudio.vue'), props: (route) => ({
+    report: route.query.report, mode: route.query.mode, project: route.query.project === '1', gallery: route.query.gallery,
+    assistant: route.query.assistant, targetMarket: route.query.targetMarket,
+  }) },
   { path: '/help', name: 'Help', component: () => import('@/views/Help.vue') },
   { path: '/about', name: 'About', component: () => import('@/views/About.vue') },
   { path: '/skills', redirect: { name: 'Skills' } },

@@ -38,11 +38,11 @@
   .nav-underline::after { transition: transform 240ms var(--ease-arrive); }
 
   :where(button, .action-button, .action-card, .action-icon, a:is(.hero-action, .button, .btn, .example-button, .plan-link, .task-row, .control), .quick-links > a, .fill-links > a) {
-    --action-scale: 1.03;
-    --action-hover-duration: 300ms;
-    --action-hover-ease: var(--ease-spring);
-    --action-hover-shadow: drop-shadow(0 4px 7px rgb(35 90 156 / 13%));
-    --action-delay: 120ms;
+    --action-scale: 1.01;
+    --action-hover-duration: 180ms;
+    --action-hover-ease: var(--ease-arrive);
+    --action-hover-shadow: drop-shadow(0 2px 4px rgb(23 54 74 / 8%));
+    --action-delay: 0ms;
     transition:
       scale 220ms var(--ease-arrive) var(--action-delay),
       filter 220ms var(--ease-arrive) var(--action-delay),
@@ -51,18 +51,18 @@
   }
 
   :where(.action-button--primary, button:is([type="submit"], .primary, .primary-btn, .primary-button, .btn-primary, .btn--primary, .rule-button--primary, .assistant-launcher), a:is(.hero-action, .button.primary, .control.primary)) {
-    --action-scale: 1.045;
-    --action-hover-shadow: drop-shadow(0 6px 10px rgb(35 90 156 / 23%));
+    --action-scale: 1.012;
+    --action-hover-shadow: drop-shadow(0 3px 6px rgb(40 111 156 / 14%));
   }
 
   :where(button[aria-pressed], button.bottom-link) {
-    --action-scale: 1.025;
-    --action-hover-shadow: drop-shadow(0 3px 5px rgb(35 90 156 / 10%));
+    --action-scale: 1;
+    --action-hover-shadow: none;
   }
 
   :where(.action-card, .entry-card, .task-row, .quick-links > a, .fill-links > a) {
-    --action-scale: 1.014;
-    --action-hover-duration: 240ms;
+    --action-scale: 1.005;
+    --action-hover-duration: 200ms;
     --action-hover-ease: var(--ease-arrive);
   }
 

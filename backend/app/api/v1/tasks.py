@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from ...agents import llm_config
 from ...domain.pipeline import run_demo_pipeline, run_pipeline
+from ...domain.report_jobs import reserve_report, run_reserved
 from ...domain.report_stream import PREVIEW_KEY
 from ...storage import memory as task_manager
 from ._deps import agent_cfg, force_demo
@@ -25,10 +26,13 @@ def generate(req: GenerateRequest, background_tasks: BackgroundTasks, request: R
     info = generate_to_info(req)
     task_id = task_manager.create_task(owner_id=owner_key(request))
     task_manager.update_task(task_id, info=info)  # 导出 Word 需要产品名与创建时间
-    if forced or not llm_config.text_ready(cfg):
-        background_tasks.add_task(run_demo_pipeline, task_id)
+    reservation = reserve_report()
+    demo = forced or not llm_config.text_ready(cfg)
+    task_manager.append_result(task_id, _agent_lease=reservation, demo=demo)
+    if demo:
+        background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)
     else:
-        background_tasks.add_task(run_pipeline, task_id, info, agent_cfg(cfg))
+        background_tasks.add_task(run_reserved, task_id, reservation, run_pipeline, info, agent_cfg(cfg))
     return {"task_id": task_id}
 
 
@@ -42,6 +46,6 @@ def get_task_status(task_id: str, request: Request):
         "status": task["status"],
         "stage": task["stage"],
         "progress": task["progress"],
-        "result": {key: value for key, value in task["result"].items() if key != PREVIEW_KEY},
+        "result": {key: value for key, value in task["result"].items() if key not in (PREVIEW_KEY, "_agent_lease")},
         "error": task["error"],
     }

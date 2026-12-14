@@ -126,6 +126,7 @@
             <ComplianceTable
               v-if="complianceRows.length"
               ref="complianceTable"
+              :task-id="task?.id"
               :rows="complianceRows"
               :pending="store.pendingCount"
               :updating-key="complianceUpdating || (busy ? 'locked' : null)"
@@ -138,7 +139,7 @@
         </div>
         <ExecutionDetails v-if="task && serial" ref="executionPanel" :key="task.id" :task="task"
           :data="execution" :loading="executionLoading" :error="executionError" :busy="store.loading || busy"
-          @retry="reloadExecution" @recover="onRetry()" @recheck="recheckFromSummary" @edit="openAuditEdit" />
+          @retry="reloadExecution" @refresh="refreshTask" @recover="onRetry()" @recheck="recheckFromSummary" @edit="openAuditEdit" />
         <GlossaryPanel v-if="store.ready" title="关键术语" :entries="keyTerms" :groups="termGroups" class="glossary-strip" />
       </div>
 

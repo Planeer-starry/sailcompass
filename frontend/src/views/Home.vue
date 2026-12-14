@@ -1,6 +1,6 @@
 <template>
   <section ref="landing" class="home" :data-intro="phase">
-    <header class="landing-hero">
+    <header v-if="!returning" class="landing-hero">
       <div class="hero-copy">
         <div class="hero-head">
           <div class="hero-kicker"><AppIcon name="sail" /> 跨境电商 · 上架前审阅</div>
@@ -20,6 +20,9 @@
       </button>
     </header>
 
+    <section v-if="session.user" id="home-workspace" aria-label="个人概览">
+      <HomeWorkspace portal @audience="returning = $event" />
+    </section>
     <section class="platform-strip" aria-labelledby="home-platform-title" data-home-reveal="scroll">
       <div><h2 id="home-platform-title">可选平台与渠道</h2><p>按所选平台和目标市场生成本地化内容。</p></div>
       <template v-if="catalogLoading">
@@ -47,7 +50,9 @@
 
     <section id="home-workflow" class="landing-band" aria-labelledby="home-workflow-title">
       <header data-home-reveal="scroll"><h2 id="home-workflow-title">从商品资料到可交付报告</h2><p>四个智能体共用一份商品资料。打开报告的「智能体证据」，查看每一步的输入和执行记录。</p></header>
-      <div class="workflow bento-card">
+      <button v-if="returning" class="action-button guide-button" :aria-expanded="guide" @click="guide = !guide">{{ guide ? '收起流程与演示' : '展开流程与产品演示' }} <AppIcon name="chevron" /></button>
+      <div v-if="!returning || guide" class="workflow bento-card">
+        <HomeProductDemo v-if="returning" />
         <ol class="workflow-steps">
           <li v-for="(stage, index) in REPORT_STAGES" :key="stage" data-home-reveal="scroll"
             :style="{ '--home-reveal-delay': `${(index + 1) * 42}ms` }">
@@ -67,10 +72,7 @@
       </div>
     </section>
 
-    <section v-if="session.user" id="home-workspace" aria-label="个人概览">
-      <HomeWorkspace portal />
-    </section>
-    <section v-else id="home-workspace" class="landing-band" aria-labelledby="home-workspace-title">
+    <section v-if="!session.user" id="home-workspace" class="landing-band" aria-labelledby="home-workspace-title">
       <header class="resume-head" data-home-reveal="scroll">
         <h2 id="home-workspace-title">继续上次工作</h2>
         <RouterLink class="action-button" :to="{ name: 'ReportDrafts' }"><AppIcon name="draft" /> 草稿箱</RouterLink>
@@ -141,6 +143,8 @@ import { useSessionStore } from '@/stores/session'
 
 const router = useRouter()
 const session = useSessionStore()
+const returning = ref(false)
+const guide = ref(false)
 const prefill = usePrefillStore()
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const titleLines = ['做你的第一份', '出海报告']
@@ -226,6 +230,7 @@ onBeforeUnmount(() => {
   gap: clamp(28px, 3vw, 44px);
 }
 .hero-copy, .landing-band, .landing-band header { display: grid; gap: var(--sp-3); min-width: 0; }
+.guide-button { justify-self: start; }
 .landing-hero {
   position: relative;
   display: grid;

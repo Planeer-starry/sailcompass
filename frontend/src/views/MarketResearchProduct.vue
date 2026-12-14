@@ -1,10 +1,11 @@
 <template>
   <main class="selection-workspace">
-    <header class="selection-panel selection-head">
-      <div><h1>{{ detail?.product.product_name || '联网商品详情' }}</h1>
-        <p v-if="detail" class="muted">{{ detail.product.source_name }} · 采集时间 {{ time(detail.product.collected_at) }}</p></div>
-      <RouterLink class="action-button" :to="{ name: 'SalesForecast', query: { view: 'opportunities', research: String(route.params.jobId) } }">返回联网调研</RouterLink>
-    </header>
+    <PageHeader feature="insights" :title="detail?.product.product_name || '联网商品详情'">
+      <p v-if="detail" class="muted">{{ detail.product.source_name }} · 采集时间 {{ time(detail.product.collected_at) }}</p>
+      <template #actions>
+        <RouterLink class="action-button" :to="{ name: 'SalesForecast', query: { view: 'opportunities', research: String(route.params.jobId) } }">返回联网调研</RouterLink>
+      </template>
+    </PageHeader>
     <p v-if="loading" role="status">正在读取商品详情…</p>
     <p v-if="error" class="selection-error" role="alert">{{ error }}</p>
     <template v-if="detail">
@@ -41,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue'
 import { ref, shallowRef, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { readResearchProduct } from '@/api/endpoints/marketResearch'

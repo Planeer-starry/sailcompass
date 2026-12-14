@@ -1,22 +1,16 @@
 <template>
   <div class="compare-page">
-    <header class="compare-heading">
-      <div class="heading-group">
-        <span class="heading-icon"><AppIcon name="compare" /></span>
-        <div>
-          <h1>竞品分析</h1>
-          <p>将自家商品与最多 4 件竞品并排核对，比较标价、规格和主要卖点。</p>
-        </div>
-      </div>
-      <div class="heading-actions">
+    <PageHeader feature="compare" title="竞品分析">
+      <p>将自家商品与最多 4 件竞品并排核对，比较标价、规格和主要卖点。</p>
+      <template #actions>
         <button type="button" class="action-button" :disabled="analysisPending" @click="showExample">
           <AppIcon name="book" /> 查看分析示例
         </button>
         <button type="button" class="action-button" @click="openHistory">
           <AppIcon name="calendar" /> 历史分析
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <nav class="workflow" aria-label="竞品分析流程">
       <ol>
@@ -265,8 +259,10 @@
 </template>
 
 <script setup lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { saveProjectComparison } from '@/api/endpoints/projects'
 import { COMPETITOR_CURRENCIES, type AnalysisResponse, type ComparisonProduct, type ComparisonRequest } from '@/api/endpoints/competitors'
 import { getTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
@@ -724,6 +720,16 @@ function rememberAnalysis(response: AnalysisResponse): void {
   loadWorkspace()
   const entry = { date: Date.now(), products: result.value.products, response, hasDemoSource: result.value.hasDemoSource }
   persistWorkspace({ ...savedWorkspace.value, history: [entry, ...savedWorkspace.value.history].slice(0, 12) }, '分析已保存到历史记录。')
+  const snapshot = result.value
+  if (snapshot.sourceReportId && route.query.project === '1' && snapshot.sourceReportId === route.query.report) {
+    void saveProjectComparison(snapshot.sourceReportId, snapshot.comparison, {
+      ...response, demo: response.demo || snapshot.hasDemoSource,
+    }).then(() => {
+      if (result.value?.id === snapshot.id) saveNotice.value = '对比摘要和来源链接已保存到商品项目。'
+    }).catch(() => {
+      if (result.value?.id === snapshot.id) saveError.value = '对比摘要未同步到商品项目，可以继续查看本次分析。'
+    })
+  }
 }
 
 function openSavedAnalysis(entry: ComparisonHistory): void {
@@ -734,30 +740,25 @@ function openSavedAnalysis(entry: ComparisonHistory): void {
 
 <style scoped>
 .compare-page {
-  --compare-primary: #55a9e8;
-  --compare-deep: #358fbf;
-  --compare-ink: #17364a;
-  --compare-border: #dceaf1;
-  --compare-light: #eaf6fc;
-  --compare-page: #f3f8fb;
+  --compare-primary: var(--glacier-primary);
+  --compare-deep: var(--glacier-deep);
+  --compare-ink: var(--glacier-ink);
+  --compare-border: var(--glacier-line);
+  --compare-light: var(--glacier-wash);
+  --compare-page: var(--glacier-page);
   --compare-bottom: 12px;
   display: grid;
-  gap: clamp(14px, 2vw, 24px);
+  gap: var(--workspace-section-gap);
   min-width: 0;
   color: var(--compare-ink);
 }
-.compare-heading, .heading-group, .heading-actions, .section-label, .rivals-head {
+.section-label, .rivals-head {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
 }
-.compare-heading, .section-label, .rivals-head { justify-content: space-between; flex-wrap: wrap; }
-.heading-actions { gap: 8px; flex-wrap: wrap; }
-.compare-heading {
-  padding: clamp(15px,1.8vw,24px); background: linear-gradient(112deg,#fff,#e9f6fd);
-  border: 1px solid var(--compare-border); border-radius: var(--r-card); box-shadow: var(--glacier-panel-shadow);
-}
+.section-label, .rivals-head { justify-content: space-between; flex-wrap: wrap; }
 .quote-context {
   display: flex; align-items: center; flex-wrap: wrap; gap: 15px; padding: 16px 18px; min-width: 0;
   background: linear-gradient(105deg,#f1faff,#fff); border-radius: var(--r-card); border: 1px solid var(--compare-border);
@@ -770,20 +771,11 @@ function openSavedAnalysis(entry: ComparisonHistory): void {
 .quote-context dt { color: var(--c-ink-2); font-size: 13px; }
 .quote-context dd { font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; }
 @media (max-width: 500px) {
-  .heading-group { align-items: start; }
-  .heading-actions { width: 100%; }
-  .heading-actions .action-button { flex: 1 1 auto; padding-inline: 7px; }
   .quote-context { padding: 12px; }
   .quote-context dl div { padding-inline-start: 6px; }
   .quote-context dt { font-size: 12px; }
 }
-.heading-icon {
-  width: 46px; height: 46px; flex: none; display: grid; place-items: center;
-  background: var(--compare-light); color: #22698c; border: 1px solid var(--compare-border); border-radius: 13px;
-}
-.heading-icon .app-icon { width: 23px; height: 23px; }
-.compare-heading h1 { margin: 0; color: var(--compare-ink); font-size: clamp(23px, 2.3vw, 30px); line-height: 1.2; }
-.compare-heading p, .section-label p { margin: 5px 0 0; color: var(--c-ink-2); overflow-wrap: anywhere; }
+.section-label p { margin: 5px 0 0; color: var(--c-ink-2); overflow-wrap: anywhere; }
 .section-label h2 { margin: 0; font-size: clamp(16px, 1.5vw, 19px); scroll-margin-top: calc(var(--topbar-h) + 16px); }
 .results .section-label h2 { scroll-margin-top: 14px; }
 .workflow { padding: 7px 12px; border-radius: var(--r-card); background: #fff; border: 1px solid var(--compare-border); }

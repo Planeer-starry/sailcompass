@@ -2,7 +2,7 @@ import { workspaceIcons as icons } from './workspaceIcons'
 
 export const reportEntries = [
   { label: '产品分析', icon: icons.product, to: '/products', keywords: '产品 商品 报告 工具' },
-  { label: '市场洞察', icon: icons.insights, to: '/insights', keywords: '分析 趋势 类目' },
+  { label: '市场调研', icon: icons.insights, to: '/insights', keywords: '市场洞察 分析 趋势 类目' },
   { label: 'Listing 优化', icon: icons.listing, to: '/listing', keywords: '上架 商品详情 文案' },
   { label: '合规检测', icon: icons.compliance, to: '/compliance', keywords: '风险 合规 认证' },
   { label: '竞品分析', icon: icons.compare, to: '/compare', keywords: '竞品 对比' },

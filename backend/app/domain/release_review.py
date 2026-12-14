@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from .agent_audit import (
     CAVEAT, GROSS_MARGIN, SOURCES, audit_record, finding, independent_findings, observation_findings, submitted_margin,
+    source_lineage,
 )
 DIMENSIONS = ("legal", "platform", "intellectual_property", "content", "data_reliability", "ai_safety")
 RANK = {"PASS": 0, "WARNING": 1, "NEEDS_REVIEW": 2, "BLOCKED": 3}
@@ -139,5 +140,6 @@ def build_agent_audit(repo, task_id: str, info: dict, checks: dict, rows: list, 
     observations = observation_findings(raw, bodies)
     gate = evaluate_review(checks, rows, bodies, versions, info=info, observations=observations)
     audit = audit_record(task_id, history, gate, rules_version, checks, phase=phase)
+    audit["lineage"] = source_lineage(task, bodies, versions)
     audit["observations"] = observations
     return [*history, audit], audit

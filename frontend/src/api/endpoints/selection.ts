@@ -137,7 +137,8 @@ export type SkuForecast = Omit<NonNullable<WarehouseRecord['forecast']>, 'horizo
     estimated_stockout_on: string | null; order_by: string | null;
   };
 }
-export const forecastSku = (body: Record<string, unknown>, signal?: AbortSignal) => post<SkuForecast>(path + '/forecast', body, { signal })
+export const forecastSku = (body: Record<string, unknown>, signal?: AbortSignal, projectId?: string) =>
+  post<SkuForecast>(path + '/forecast' + (projectId ? '?project_id=' + encodeURIComponent(projectId) : ''), body, { signal })
 export interface ForecastAccuracy {
   id: string; start_on: string; end_on: string; horizon_days: number; units_estimate: number; covered_days: number;
   actual_units: number | null; absolute_error: number | null; within_range: boolean | null;

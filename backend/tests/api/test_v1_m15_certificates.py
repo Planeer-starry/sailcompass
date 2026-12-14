@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from app import auth
 from app.api.v1 import certificates_v1 as cert_mod
 from app.main import app
-from app.storage.repository import get_repository
+from app.storage.db import build_engine
+from app.storage.repository import SqlRepository, get_repository, set_repository
 
 ORIGIN = "http://testserver"
 PNG = base64.b64decode(
@@ -21,6 +22,7 @@ PNG = base64.b64decode(
 RECOGNIZE = "/api/v1/certificates/recognize"
 VERIFY = "/api/v1/certificates/verify"
 REVIEWS = "/api/v1/certificates/reviews"
+HISTORY = "/api/v1/certificates/history"
 
 
 @pytest.fixture
@@ -305,6 +307,47 @@ def test_review_cross_account_lookup_returns_404(env):
             headers={"Origin": ORIGIN},
         )
     assert resp.status_code == 404
+
+
+@pytest.mark.parametrize("sqlite", [False, True])
+def test_history_is_owner_and_project_scoped(env, tmp_path, sqlite):
+    if sqlite:
+        engine = build_engine("sqlite:///" + (tmp_path / "history.db").as_posix())
+        set_repository(SqlRepository(engine))
+    alice = auth.create_user("alice", "pw123", role="user")
+    auth.create_user("bob", "pw456", role="user")
+    repo = get_repository()
+    task_id = repo.create_task(owner_id=alice["id"])
+    another_id = repo.create_task(owner_id=alice["id"])
+    headers = {"Origin": ORIGIN}
+    certificate = _certificate(expires_on="2030-12-01")
+    body = {"certificate": certificate, "context": {"task_id": task_id}}
+    with _client() as client:
+        assert client.get(HISTORY).status_code == 401
+        _login(client, "alice", "pw123")
+        lookup = client.post(VERIFY, json=body, headers=headers).json()
+        review = {**body, "lookup_id": lookup["id"], "note": "核对证面", "outcome": "inconclusive"}
+        wrong = {**review, "context": {"task_id": another_id}}
+        assert client.post(REVIEWS, json=wrong, headers=headers).status_code == 400
+        wrong = {**review, "certificate": _certificate(number="wrong-number")}
+        assert client.post(REVIEWS, json=wrong, headers=headers).status_code == 400
+        saved = client.post(REVIEWS, json=review, headers=headers).json()
+        if sqlite:
+            set_repository(SqlRepository(engine))
+        history = client.get(HISTORY, params={"task_id": task_id}).json()
+        assert len(history["lookups"]) == len(history["reviews"]) == 1
+        assert history["lookups"][0]["match"] == "unverified"
+        assert history["reviews"][0]["id"] == saved["id"]
+        assert history["reviews"][0]["certificate"] == certificate
+        assert history["reviews"][0]["created_at"] == saved["created_at"]
+        assert "user_id" not in history["reviews"][0]
+        assert client.get(HISTORY, params={"task_id": another_id}).json() == {"lookups": [], "reviews": []}
+    with _client() as client:
+        _login(client, "bob", "pw456")
+        assert client.get(HISTORY).json() == {"lookups": [], "reviews": []}
+        assert client.get(HISTORY, params={"task_id": task_id}).status_code == 404
+    if sqlite:
+        engine.dispose()
 
 # ---------------------------------------------------------------------------
 # M19：FCC 探测失败 → 各体系 sources 给官方人工入口，结论仍 unverified/unknown

@@ -1,13 +1,12 @@
 <template>
   <section class="selection-workspace">
-    <header class="selection-panel selection-head detail-heading">
-      <div>
-        <div class="detail-kicker">选品机会 / {{ route.query.saved === '1' ? '收藏快照' : '当前观测' }}</div>
-        <h1>{{ item?.product || '选品机会详情' }}</h1>
-        <p v-if="item" class="muted">{{ item.market }} / {{ item.platform }} · {{ item.category || '未分类' }} · <span class="observation-date">截至 {{ item.observed_at }}</span></p>
-      </div>
-      <RouterLink class="action-button" :to="{ name: 'SalesForecast', query: { view: route.query.saved === '1' ? 'pool' : 'opportunities' } }">返回选品工作台</RouterLink>
-    </header>
+    <PageHeader feature="forecast" :title="item?.product || '选品机会详情'">
+      <template #kicker><div class="detail-kicker">选品机会 / {{ route.query.saved === '1' ? '收藏快照' : '当前观测' }}</div></template>
+      <p v-if="item" class="muted">{{ item.market }} / {{ item.platform }} · {{ item.category || '未分类' }} · <span class="observation-date">截至 {{ item.observed_at }}</span></p>
+      <template #actions>
+        <RouterLink class="action-button" :to="{ name: 'SalesForecast', query: { view: route.query.saved === '1' ? 'pool' : 'opportunities' } }">返回选品工作台</RouterLink>
+      </template>
+    </PageHeader>
     <p v-if="loading" role="status">正在读取选品机会…</p>
     <div v-if="error" class="selection-warning" role="alert">
       <span>{{ error }}</span>
@@ -105,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import PageHeader from '@/components/common/PageHeader.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { exportSelection, getSelectionAdvice, getSelectionPool, queryOpportunities, saveSelection, type Opportunity, type SelectionAdvice, type SelectionExportFormat, type SelectionQuery } from '@/api/endpoints/selection'
@@ -274,8 +274,6 @@ function openReport() {
 
 <style src="../components/dashboard/selection.css" scoped></style>
 <style scoped>
-h1 { font-size: clamp(22px, 2vw, 28px); }
-.detail-heading { display: flex; background: linear-gradient(105deg, #fff, #ebf7fe); }
 .detail-kicker { color: #246084; font-size: 13px; font-weight: 650; margin-bottom: 5px; }
 .score-overview { display: grid; grid-template-columns: minmax(155px,.8fr) minmax(0,3fr); gap: 10px; }
 .score-focus { display: grid; align-content: center; min-width: 0; gap: 7px; padding: 18px; border-radius: var(--r-control); color: #fff; background: linear-gradient(140deg,#174264,#17628c); }

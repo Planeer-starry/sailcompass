@@ -52,6 +52,7 @@ from .models import (
 from .warehouse import MemoryWarehouse, SqlWarehouse
 from .selection import MemorySelection, SqlSelection
 from .manual_processing import MemoryManualProcessing, SqlManualProcessing
+from .report_jobs import guard_memory_write, guard_sql_write, lock_task, stop_metadata
 from .warehouse_planning import MemoryWarehousePlanning, SqlWarehousePlanning
 
 MAX_TASKS = 100
@@ -161,6 +162,10 @@ class TaskRepository(Protocol):
     def delete_task(self, task_id: str, owner_id: Optional[str] = None) -> str: ...
 
     def update_task(self, task_id: str, **kwargs) -> None: ...
+
+    def expired_reports(self, now: float, created_before: float) -> list[tuple[str, dict]]: ...
+
+    def interrupt_report(self, task_id: str, expected: dict, now: float, *, cancelled: bool) -> bool: ...
 
     def claim_report_retry(self, task_id: str, review: dict | None, *, expired_lease: dict | None = None,
                            reservation: dict | None = None, expected_original: tuple[str, str] | None = None) -> bool: ...
@@ -346,6 +351,8 @@ class TaskRepository(Protocol):
     ) -> dict: ...
 
     def get_certificate_lookup(self, user_id: str, lookup_id: str) -> Optional[dict]: ...
+
+    def certificate_history(self, user_id: str, task_id: str = "", limit: int = 50) -> dict: ...
 
     def create_certificate_review(
         self,
@@ -1158,6 +1165,17 @@ class MemoryRepository:
             return None
         return copy.deepcopy(item)
 
+    def certificate_history(self, user_id: str, task_id: str = "", limit: int = 50) -> dict:
+        def recent(records):
+            matching = [
+                item for item in list(records.values())
+                if item["user_id"] == user_id and (not task_id or item["context_task_id"] == task_id)
+            ]
+            matching.sort(key=lambda item: (item["created_at"], item["id"]), reverse=True)
+            return copy.deepcopy(matching[:limit])
+
+        return {"lookups": recent(self._certificate_lookups), "reviews": recent(self._certificate_reviews)}
+
     def create_certificate_review(
         self,
         review_id: str,
@@ -1587,6 +1605,8 @@ class MemoryRepository:
 
     def _append_one(self, task: dict, key: str, value) -> None:
         result = task["result"]
+        if key == "demo":
+            task["demo"] = bool(value)
         if key in SECTION_FIELDS:
             result[key] = value
         elif key == "compliance":
@@ -1600,6 +1620,28 @@ class MemoryRepository:
         else:
             result[key] = value
 
+    def expired_reports(self, now: float, created_before: float) -> list[tuple[str, dict]]:
+        with self._lock:
+            return [
+                (task_id, dict(lease))
+                for task_id, task in self._tasks.items()
+                if task.get("status") == "running" and not task.get("deleted_at") and task["workflow_version"] == 2
+                for lease in [task["result"].get("_agent_lease") or {}]
+                if (lease and lease.get("expires_at", now + 1) <= now) or (not lease and task["created"] <= created_before)
+            ]
+
+    def interrupt_report(self, task_id: str, expected: dict, now: float, *, cancelled: bool) -> bool:
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.get("deleted_at") or task.get("status") != "running" or task["workflow_version"] != 2:
+                return False
+            if (task["result"].get("_agent_lease") or {}) != expected:
+                return False
+            stage, error, meta = stop_metadata(task["result"], task["stage"], now, cancelled)
+            task.update(status="failed", error=error, stage=stage, result=meta)
+            return True
+
+    @guard_memory_write
     def update_task(self, task_id: str, **kwargs) -> None:
         task = self._tasks.get(task_id)
         if task is None:
@@ -1645,6 +1687,7 @@ class MemoryRepository:
                              _report_preview=None, _agent_lease=reservation, **changes)
             return True
 
+    @guard_memory_write
     def append_result(self, task_id: str, **kwargs) -> None:
         task = self._tasks.get(task_id)
         if task is None:
@@ -1652,6 +1695,7 @@ class MemoryRepository:
         for key, value in kwargs.items():
             self._append_one(task, key, value)
 
+    @guard_memory_write
     def add_revision(
         self,
         task_id: str,
@@ -1679,6 +1723,7 @@ class MemoryRepository:
         })
         return int(version)
 
+    @guard_memory_write
     def set_current_version(self, task_id: str, section: str, version: int) -> None:
         task = self._tasks.get(task_id)
         if task is None:
@@ -1693,6 +1738,7 @@ class MemoryRepository:
         history = self.get_revisions(task_id, section)
         return max((item["version"] for item in history), default=0) + 1
 
+    @guard_memory_write
     def set_section_time(self, task_id: str, section: str, time_value: Optional[float] = None) -> None:
         task = self._tasks.get(task_id)
         if task is None:
@@ -1829,6 +1875,7 @@ class MemoryRepository:
         self._rules_version += 1
         return self._rules_version
 
+    @guard_memory_write
     def add_compliance_snapshot(self, task_id: str, section_versions: dict, rows: list,
                                 rules_version: int = 0, checks: dict | None = None) -> int:
         """追加一条快照（只增不改），返回自增 id。M27：checks 为 dict 时随快照保存。"""
@@ -2582,6 +2629,20 @@ class SqlRepository:
                 return None
             return _certificate_lookup_to_dict(row)
 
+    def certificate_history(self, user_id: str, task_id: str = "", limit: int = 50) -> dict:
+        def recent(model, serialize):
+            query = select(model).where(model.user_id == user_id)
+            if task_id:
+                query = query.where(model.context_task_id == task_id)
+            query = query.order_by(model.created_at.desc(), model.id.desc()).limit(limit)
+            return [serialize(row) for row in session.exec(query)]
+
+        with self._session() as session:
+            return {
+                "lookups": recent(CertificateLookup, _certificate_lookup_to_dict),
+                "reviews": recent(CertificateReview, _certificate_review_to_dict),
+            }
+
     def create_certificate_review(
         self,
         review_id: str,
@@ -3007,6 +3068,8 @@ class SqlRepository:
         return row
 
     def _apply_append(self, session: Session, task: Task, key: str, value) -> None:
+        if key == "demo":
+            task.demo = bool(value)
         if key in SECTION_FIELDS:
             self._ensure_section_row(session, task.id, key).content = value
         elif key == "compliance":
@@ -3166,8 +3229,32 @@ class SqlRepository:
         task.meta_result = {}
         session.add(task)
 
+    def expired_reports(self, now: float, created_before: float) -> list[tuple[str, dict]]:
+        lease = Task.meta_result["_agent_lease"]
+        with self._session() as session:
+            return [(key, value or {}) for key, value in session.exec(
+                select(Task.id, lease).where(
+                    Task.status == "running", Task.workflow_version == 2, Task.deleted_at == 0,
+                    or_(lease["expires_at"].as_float() <= now,
+                        and_(lease["id"].as_string().is_(None), Task.created_at <= created_before)),
+                )
+            ).all()]
+
+    def interrupt_report(self, task_id: str, expected: dict, now: float, *, cancelled: bool) -> bool:
+        with self._session() as session:
+            if not lock_task(session, task_id, expected.get("id")):
+                return False
+            task = session.get(Task, task_id)
+            meta = task.meta_result or {}
+            if task.workflow_version != 2 or (meta.get("_agent_lease") or {}) != expected:
+                return False
+            task.stage, task.error, task.meta_result = stop_metadata(meta, task.stage, now, cancelled)
+            task.status = "failed"
+            return True
+
     def update_task(self, task_id: str, **kwargs) -> None:
         with self._session() as session:
+            guard_sql_write(session, task_id)
             task = session.get(Task, task_id)
             if task is None:
                 return
@@ -3232,6 +3319,7 @@ class SqlRepository:
 
     def append_result(self, task_id: str, **kwargs) -> None:
         with self._session() as session:
+            guard_sql_write(session, task_id)
             task = session.get(Task, task_id)
             if task is None:
                 return
@@ -3250,6 +3338,7 @@ class SqlRepository:
         if not content:
             return None
         with self._session() as session:
+            guard_sql_write(session, task_id)
             if session.get(Task, task_id) is None:
                 return None
             existing = session.exec(
@@ -3273,6 +3362,7 @@ class SqlRepository:
 
     def set_current_version(self, task_id: str, section: str, version: int) -> None:
         with self._session() as session:
+            guard_sql_write(session, task_id)
             if session.get(Task, task_id) is None:
                 return
             self._ensure_section_row(session, task_id, section).current_version = max(int(version), 1)
@@ -3295,6 +3385,7 @@ class SqlRepository:
 
     def set_section_time(self, task_id: str, section: str, time_value: Optional[float] = None) -> None:
         with self._session() as session:
+            guard_sql_write(session, task_id)
             if session.get(Task, task_id) is None:
                 return
             self._ensure_section_row(session, task_id, section).updated_at = time_value or time.time()
@@ -3494,6 +3585,7 @@ class SqlRepository:
         """追加一条快照（只增不改），返回自增主键。M27：checks 为 dict 时随快照保存。"""
         snapshot = _build_snapshot(task_id, section_versions, rows, rules_version, checks)
         with self._session() as session:
+            guard_sql_write(session, task_id)
             session.add(snapshot)
             session.flush()
             snapshot_id = int(snapshot.id or 0)
@@ -3616,7 +3708,7 @@ class SqlRepository:
                         "languages": list(task.languages or []),
                     },
                     "error": task.error,
-                    "demo": bool(task.demo),
+                    "demo": bool(task.demo or (task.meta_result or {}).get("demo")),
                     "workflow_version": int(task.workflow_version or 1),
                 }
                 for task in rows
@@ -4017,7 +4109,9 @@ class SqlRepository:
                 .where(User.role == "user", User.status == "active",
                        PlanMembership.status == "active", PlanMembership.expires_at > now)
             ).one()
-            window = [Task.created_at > start, Task.created_at <= now, Task.demo == False]  # noqa: E712
+            # Older reports persisted the demo flag only inside the result JSON.
+            window = [Task.created_at > start, Task.created_at <= now, Task.demo.is_(False),
+                      func.coalesce(Task.meta_result["demo"].as_boolean(), False).is_(False)]
             tasks_24h = session.exec(select(func.count()).select_from(Task).where(*window)).one()
             failed_24h = session.exec(
                 select(func.count()).select_from(Task).where(*window, Task.status == "failed")
@@ -4036,8 +4130,13 @@ class SqlRepository:
         with self._session() as session:
             statement = select(*columns).where(
                 Task.created_at >= boundaries[0], Task.created_at < boundaries[-1], Task.demo.is_(False),
+                func.coalesce(Task.meta_result["demo"].as_boolean(), False).is_(False),
             )
-            return [int(count) for count in session.exec(statement).one()]
+            row = session.exec(statement).one()
+            # days=1 时单列 select 的 .one() 返回标量，days>1 返回 Row / 元组
+            if isinstance(row, (int, float)):
+                row = (row,)
+            return [int(count) for count in row]
 
     def add_image(
         self,

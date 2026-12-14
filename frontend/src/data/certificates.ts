@@ -37,3 +37,15 @@ export function httpsEvidence(value: string): string {
     return ''
   }
 }
+
+/** Reminder based on the date printed on the document, never an official validity verdict. */
+export function certificateExpiry(expiresOn: string, now = new Date()): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) return ''
+  const expiry = Date.parse(expiresOn)
+  if (!Number.isFinite(expiry) || new Date(expiry).toISOString().slice(0, 10) !== expiresOn) return ''
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const days = (expiry - today) / 86_400_000
+  if (days < 0) return '证面到期日期已过'
+  if (days === 0) return '证面日期今天到期'
+  return days <= 30 ? `按证面日期还有 ${days} 天到期` : ''
+}

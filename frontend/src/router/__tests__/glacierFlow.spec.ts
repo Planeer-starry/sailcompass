@@ -13,14 +13,14 @@ describe('Glacier Flow routing with the app’s real route table', () => {
     '/sales-forecast', '/warehouse-risk',
   ]
   const homes = ['/', '/home#home-tools']
-  const excluded = ['/workspace', '/plans', '/admin']
+  const excluded = ['/plans', '/admin']
   const details = [
     '/report/project-1', '/report/project-1/listing', '/projects/project-1',
     '/drafts', '/sales-forecast/opportunity/example', '/settings', '/help', '/account', '/unrecognized',
   ]
   const effect = (from: string, to: string) => routeEffect(router.resolve(to), router.resolve(from))
 
-  it.each(tools)('both home aliases enter and return from %s', tool => {
+  it.each([...tools, '/workspace'])('both home aliases enter and return from %s', tool => {
     for (const home of homes) {
       expect(effect(home, tool)).toBe('tool')
       expect(effect(tool, home)).toBe('home')
@@ -28,9 +28,16 @@ describe('Glacier Flow routing with the app’s real route table', () => {
   })
 
   it.each(excluded)('%s skips the full-page transition in both directions', path => {
-    for (const other of [...homes, ...tools, ...excluded, ...details]) {
+    for (const other of [...homes, ...tools, ...excluded, ...details, '/workspace']) {
       expect(effect(other, path)).toBe('none')
       expect(effect(path, other)).toBe('none')
+    }
+  })
+
+  it('keeps workspace navigation instant outside the portal', () => {
+    for (const other of [...tools, ...details, '/workspace#home-workspace']) {
+      expect(effect('/workspace', other)).toBe('none')
+      expect(effect(other, '/workspace')).toBe('none')
     }
   })
 
@@ -98,7 +105,7 @@ describe('Glacier Flow fail-open behavior', () => {
     const motion = startGlacierFlow('home', finished)!
     expect(document.documentElement.dataset.glacierFlow).toBe('home')
     expect(document.querySelector('.glacier-flow')?.getAttribute('aria-hidden')).toBe('true')
-    if (event === 'deadline') vi.advanceTimersByTime(520)
+    if (event === 'deadline') vi.advanceTimersByTime(800)
     else if (event === 'cancel') motion.cancel()
     else if (event === 'pagehide') window.dispatchEvent(new Event(event))
     else document.dispatchEvent(new Event(event))
@@ -112,7 +119,7 @@ describe('Glacier Flow fail-open behavior', () => {
     expect(document.documentElement.dataset.glacierFlow).toBeUndefined()
   })
 
-  it('bounds a stalled route guard at the 250ms cover budget and cleans up the 270ms reveal', async () => {
+  it('bounds a stalled route guard at the 360ms cover budget and cleans up the 440ms reveal', async () => {
     const cancel = vi.fn()
     const animate = vi.fn((frames: Keyframe[], options: KeyframeAnimationOptions) => ({
       frames, options, finished: new Promise<void>(() => {}), cancel,
@@ -122,7 +129,7 @@ describe('Glacier Flow fail-open behavior', () => {
     const motion = startGlacierFlow('tool', done)!
     const released = vi.fn()
     void motion.covered.then(released)
-    await vi.advanceTimersByTimeAsync(249)
+    await vi.advanceTimersByTimeAsync(359)
     expect(released).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(released).toHaveBeenCalledOnce()
@@ -135,8 +142,8 @@ describe('Glacier Flow fail-open behavior', () => {
     motion.reveal()
     expect(layer.dataset.phase).toBe('revealing')
     expect(animate.mock.calls.map(([, options]) => Number(options.duration) + Number(options.delay)))
-      .toEqual([250, 250, 270, 270])
-    await vi.advanceTimersByTimeAsync(269)
+      .toEqual([360, 360, 440, 440])
+    await vi.advanceTimersByTimeAsync(439)
     expect(done).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(done).toHaveBeenCalledOnce()
@@ -153,7 +160,7 @@ describe('Glacier Flow fail-open behavior', () => {
     })
     const done = vi.fn()
     const first = startGlacierFlow('home', done)!
-    vi.advanceTimersByTime(250)
+    vi.advanceTimersByTime(360)
     await first.covered
     first.reveal()
     await vi.advanceTimersByTimeAsync(1)
@@ -178,7 +185,7 @@ describe('Glacier Flow fail-open behavior', () => {
     const done = vi.fn()
     setAnimate(() => ({ finished: new Promise<void>(() => {}), cancel: vi.fn() }))
     const motion = startGlacierFlow('tool', done)!
-    if (phase !== 'covering') vi.advanceTimersByTime(250)
+    if (phase !== 'covering') vi.advanceTimersByTime(360)
     if (phase === 'revealing') motion.reveal()
     expect(document.querySelector<HTMLElement>('.glacier-flow')?.dataset.phase).toBe(phase)
     media.matches = true

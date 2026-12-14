@@ -35,6 +35,9 @@ export interface AgentAudit {
   overall_status: ReviewStatus
   summary: string
   source_versions: Record<ReviewSource, number>
+  lineage?: { section: ReviewSource; version: number; submitted_at: number | null; recorded_at: number | null;
+    excerpt: string; data_type: 'AI_INFERENCE' | 'REPORT_REVISION'; execution_id: string | null;
+    input_versions: Partial<Record<ReviewSource, number>> | null }[]
   agent_results: Record<string, ReviewStatus>
   findings: AuditFinding[]
   reviewed_at: number
@@ -48,6 +51,7 @@ export interface AgentRepair {
   followup_audit_id?: string
   finding_ids: string[]
   sections: ReviewSource[]
+  changes?: { section: ReviewSource; from_version: number; to_version: number; before: string; after: string }[]
   state: 'running' | 'reviewed' | 'unchanged' | 'failed' | 'interrupted'
 }
 
@@ -84,7 +88,13 @@ export interface ReportExecution {
   repairs?: AgentRepair[]
   repair_limit?: number
   recoverable?: boolean
+  cancellable_run?: string | null
+  stops?: { reason: 'CANCELLED' | 'LEASE_EXPIRED'; at: number; stage: ReviewSource | 'compliance' }[]
   human_actions?: AuditAction[]
+}
+
+export function cancelReport(taskId: string, runId: string): Promise<{ stopped: boolean }> {
+  return post('/api/v1/tasks/' + encodeURIComponent(taskId) + '/cancel', { run_id: runId })
 }
 
 export function saveAuditAction(

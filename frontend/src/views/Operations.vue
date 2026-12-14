@@ -1,11 +1,12 @@
 <template>
   <div class="operations">
-    <header class="workspace-header">
-      <WorkspaceHeading :feature="kind === 'activity' ? 'activity' : 'strategies'"
-        :title="kind === 'activity' ? '近期运营动态' : '选品策略'" />
-      <RouterLink v-if="kind === 'activity'" class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
-      <RouterLink v-else class="action-button action-button--primary" to="/sales-forecast">进行销量预测 <AppIcon name="arrow" /></RouterLink>
-    </header>
+    <PageHeader :feature="kind === 'activity' ? 'activity' : 'strategies'"
+        :title="kind === 'activity' ? '近期运营动态' : '选品策略'">
+      <template #actions>
+        <RouterLink v-if="kind === 'activity'" class="action-button" to="/"><AppIcon name="home" /> 返回首页</RouterLink>
+        <RouterLink v-else class="action-button action-button--primary" to="/sales-forecast">进行销量预测 <AppIcon name="arrow" /></RouterLink>
+      </template>
+    </PageHeader>
     <ActivityFeed v-if="kind === 'activity'" full />
     <template v-else>
       <p v-if="strategyLoading" role="status">正在读取选品策略…</p>
@@ -33,7 +34,7 @@ import { watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { getStrategies } from '@/api/endpoints/dashboard'
 import AppIcon from '@/components/common/AppIcon.vue'
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import ActivityFeed from '@/components/dashboard/ActivityFeed.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 

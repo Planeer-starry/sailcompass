@@ -1,10 +1,10 @@
 @import './glacier-interactions.css';
 
 .glacier-flow {
-  --flow-glacier: #a5dff2;
-  --flow-blue: #69bde0;
-  --flow-ice: #eaf7fc;
-  --flow-paper: #f5fafc;
+  --flow-glacier: var(--glacier-light);
+  --flow-blue: var(--glacier-primary);
+  --flow-ice: var(--glacier-wash);
+  --flow-paper: var(--glacier-page);
   position: fixed;
   z-index: 1000;
   inset: 0;
@@ -16,7 +16,7 @@
 
 /* The two fronts, refraction and crest mirror together on return. */
 html[data-glacier-flow='home'] .glacier-flow { transform: scaleX(-1); }
-.glacier-flow[data-phase='covered'] { background: var(--flow-ice); }
+.glacier-flow[data-phase='covered'] { background: linear-gradient(120deg, var(--flow-ice), var(--flow-glacier)); }
 
 /* Overscan only enough to clear the corners at the crest. No full-app
    opacity layer, animated blur or backdrop readback during navigation. */
@@ -35,7 +35,7 @@ html[data-glacier-flow='home'] .glacier-flow { transform: scaleX(-1); }
   border-radius: 0 63% 46% 0 / 0 54% 46% 0;
   background:
     radial-gradient(ellipse at 85% 40%, var(--flow-paper), transparent 53%),
-    linear-gradient(135deg, var(--flow-ice) 20%, var(--flow-glacier) 74%, var(--flow-blue));
+    linear-gradient(135deg, var(--flow-ice) 20%, var(--flow-glacier) 74%, color-mix(in srgb, var(--flow-blue) 76%, transparent));
 }
 
 .glacier-flow__bank--end {
@@ -44,7 +44,7 @@ html[data-glacier-flow='home'] .glacier-flow { transform: scaleX(-1); }
   border-radius: 47% 0 0 62% / 46% 0 0 54%;
   background:
     radial-gradient(ellipse at 14% 63%, var(--flow-ice), transparent 46%),
-    linear-gradient(148deg, var(--flow-blue), var(--flow-glacier) 40%, var(--flow-paper) 82%);
+    linear-gradient(148deg, color-mix(in srgb, var(--flow-blue) 76%, transparent), var(--flow-glacier) 40%, var(--flow-paper) 82%);
 }
 
 /* A double rim follows the curvature; the light ribbon stays on the

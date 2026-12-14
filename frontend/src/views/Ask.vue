@@ -1,10 +1,8 @@
 <template>
   <section class="ask workspace-readable">
-    <header class="workspace-header">
-      <WorkspaceHeading feature="ask" title="自由问答">
-        <p>问小罗盘关于平台规则、认证、物流和选品的问题，也可以附上资料一起分析。</p>
-      </WorkspaceHeading>
-    </header>
+    <PageHeader feature="ask" title="自由问答">
+      <p>问小罗盘关于平台规则、认证、物流和选品的问题，也可以附上资料一起分析。</p>
+    </PageHeader>
 
     <section class="examples" aria-label="示例问题">
       <p class="examples-title">选择一个示例，或输入你自己的问题。</p>
@@ -76,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { parseIntent } from '@/api/endpoints/intent'
