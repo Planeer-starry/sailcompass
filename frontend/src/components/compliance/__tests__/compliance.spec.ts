@@ -20,6 +20,7 @@ import { useComplianceGate } from '@/composables/useComplianceGate'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
 import ComplianceCard from '@/components/compliance/ComplianceCard.vue'
+import ComplianceStatusSelect from '@/components/compliance/ComplianceStatusSelect.vue'
 import ExportDialog from '@/components/report/ExportDialog.vue'
 
 const mockedUpdate = vi.mocked(updateComplianceStatus)
@@ -187,7 +188,7 @@ describe('ComplianceTable', () => {
 
     expect(wrapper.find('.basis-text').text()).toBe('尚无可核实依据')
 
-    wrapper.getComponent(FieldSelect).vm.$emit('update:modelValue', '已整改')
+    wrapper.getComponent(ComplianceStatusSelect).getComponent(FieldSelect).vm.$emit('update:modelValue', '已整改')
 
     expect(wrapper.emitted('change-status')?.[0]).toEqual([YELLOW_ROW.row_key, '已整改'])
   })

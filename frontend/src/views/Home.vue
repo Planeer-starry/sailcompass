@@ -6,9 +6,9 @@
         <p data-home-reveal="intro" style="--home-reveal-delay: 45ms">为出海工厂和跨境卖家，把商品分析、分市场上架文案和合规核验放进同一份报告。</p>
         <div class="hero-actions" data-home-reveal="intro" style="--home-reveal-delay: 100ms">
           <RouterLink class="action-button action-button--primary" :to="{ name: 'Workbench' }">开始制作报告 <AppIcon name="arrow" /></RouterLink>
-          <RouterLink class="action-button" :to="{ name: 'Home', hash: '#home-tools' }">浏览 AI 工具</RouterLink>
+          <RouterLink class="action-button" :to="{ hash: '#home-tools' }">浏览 AI 工具</RouterLink>
         </div>
-        <WorkspaceSearch :key="session.user?.id ?? 'guest'" hero data-home-reveal="intro" style="--home-reveal-delay: 155ms" />
+        <WorkspaceSearch hero data-home-reveal="intro" style="--home-reveal-delay: 155ms" />
       </div>
       <HomeProductDemo data-home-reveal="intro" style="--home-reveal-delay: 210ms" />
       <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
@@ -63,7 +63,10 @@
       </div>
     </section>
 
-    <section id="home-workspace" class="landing-band" aria-labelledby="home-workspace-title">
+    <section v-if="session.user" id="home-workspace" aria-label="个人概览">
+      <HomeWorkspace portal />
+    </section>
+    <section v-else id="home-workspace" class="landing-band" aria-labelledby="home-workspace-title">
       <header class="resume-head" data-home-reveal="scroll">
         <h2 id="home-workspace-title">继续上次工作</h2>
         <RouterLink class="action-button" :to="{ name: 'ReportDrafts' }"><AppIcon name="draft" /> 草稿箱</RouterLink>
@@ -95,8 +98,8 @@
     <footer class="home-footer">
       <strong>出海罗盘 <span>SailCompass</span></strong>
       <nav aria-label="首页底部导航">
-        <RouterLink :to="{ name: 'Home', hash: '#home-tools' }">AI 工具</RouterLink>
-        <RouterLink :to="{ name: 'Home', hash: '#home-solutions' }">解决方案</RouterLink>
+        <RouterLink :to="{ hash: '#home-tools' }">AI 工具</RouterLink>
+        <RouterLink :to="{ hash: '#home-solutions' }">解决方案</RouterLink>
         <RouterLink :to="{ name: 'Plans' }">专业版</RouterLink>
         <RouterLink :to="{ name: 'Help' }">使用帮助</RouterLink>
         <RouterLink :to="{ name: 'About' }">关于罗盘</RouterLink>
@@ -121,6 +124,7 @@ import HomePricing from '@/components/dashboard/HomePricing.vue'
 import HomeProductDemo from '@/components/dashboard/HomeProductDemo.vue'
 import HomeReportCards from '@/components/dashboard/HomeReportCards.vue'
 import HomeToolCenter from '@/components/dashboard/HomeToolCenter.vue'
+import HomeWorkspace from '@/components/dashboard/HomeWorkspace.vue'
 import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
 import { useDashboardResource } from '@/composables/useDashboardResource'
@@ -177,6 +181,7 @@ const enabled = intro?.enabled
 let revealObserver: IntersectionObserver | undefined
 const revealTimers = new Set<number>()
 onMounted(() => {
+  if (!landing.value) return
   if (document.documentElement.dataset.glacierFlow !== 'home') intro?.play()
   void loadCatalog()
   if (!enabled?.value || typeof IntersectionObserver === 'undefined') return

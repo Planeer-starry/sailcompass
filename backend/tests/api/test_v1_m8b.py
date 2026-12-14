@@ -441,7 +441,7 @@ def test_real_mode_retry_resumes_from_failed_stage(real_client, monkeypatch):
     task = _task(task_id)
     assert task["status"] == "failed"
     assert task["result"]["failed_stage"] == "compliance"
-    assert task["error"] == "compliance 段生成失败"
+    assert task["error"] == "该阶段生成失败，请重试或检查模型配置。"
     assert _snapshot(task_id, "insight") == before_insight
     assert _snapshot(task_id, "listing") == before_listing
 

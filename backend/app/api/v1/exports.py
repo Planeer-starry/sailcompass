@@ -10,6 +10,7 @@ from ...exporters import docx as docx_exporter
 from ...exporters import pdf as pdf_exporter
 from ...storage import memory as task_manager
 from ._access import is_visible
+from .schemas import ExportRequest
 
 router = APIRouter()
 
@@ -52,6 +53,10 @@ def export_docx_route(task_id: str, request: Request, sections: str = ""):
     task = task_manager.get_task(task_id)
     if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
+    if int(task.get("workflow_version", 1)) == 2:
+        from .tasks_v1 import export_task_v1
+
+        return export_task_v1(task_id, ExportRequest(format="docx", sections=sections.split(",")), request)
     result = task.get("result") or {}
     if not result:
         return JSONResponse(status_code=400, content={"error": "还没有生成结果"})
@@ -73,6 +78,13 @@ def export_docx_with_contents(task_id: str, request: Request, payload: dict = Bo
     """
     task = task_manager.get_task(task_id)
     if task is not None and not is_visible(request, task):
+        return JSONResponse(status_code=404, content={"error": "任务不存在"})
+    if task is not None and int(task.get("workflow_version", 1)) == 2:
+        from .tasks_v1 import export_task_v1
+
+        return export_task_v1(task_id, ExportRequest(format="docx", sections=payload.get("sections") or [],
+                                                      contents=payload.get("contents") or {}), request)
+    if task is None and set(payload.get("contents") or {}) - {"translate"}:
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = dict(task.get("result") or {}) if task else {}
     contents = payload.get("contents") or {}
@@ -98,6 +110,10 @@ def export_pdf_get(task_id: str, request: Request, sections: str = ""):
     task = task_manager.get_task(task_id)
     if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
+    if int(task.get("workflow_version", 1)) == 2:
+        from .tasks_v1 import export_task_v1
+
+        return export_task_v1(task_id, ExportRequest(format="pdf", sections=sections.split(",")), request)
     result = task.get("result") or {}
     if not result:
         return JSONResponse(status_code=400, content={"error": "还没有生成结果"})
@@ -116,6 +132,13 @@ def export_pdf_post(task_id: str, request: Request, payload: dict = Body(default
     """多语翻译可能没有生成任务：允许仅凭 contents 导出"""
     task = task_manager.get_task(task_id)
     if task is not None and not is_visible(request, task):
+        return JSONResponse(status_code=404, content={"error": "任务不存在"})
+    if task is not None and int(task.get("workflow_version", 1)) == 2:
+        from .tasks_v1 import export_task_v1
+
+        return export_task_v1(task_id, ExportRequest(format="pdf", sections=payload.get("sections") or [],
+                                                      contents=payload.get("contents") or {}), request)
+    if task is None and set(payload.get("contents") or {}) - {"translate"}:
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
     result = dict(task.get("result") or {}) if task else {}
     contents = payload.get("contents") or {}

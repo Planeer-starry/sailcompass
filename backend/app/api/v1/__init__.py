@@ -25,8 +25,10 @@ from . import (
     images_v1,
     intent,
     intent_v1,
+    market_research_v1,
     photo_intake_v1,
     plan_models,
+    product_selection_v1,
     revisions,
     sales_forecast_v1,
     sections_v1,
@@ -89,6 +91,8 @@ router.include_router(brand_operations_v1.router)
 router.include_router(certificates_v1.router)
 # M15 第3轮：销量预测（演示版）
 router.include_router(sales_forecast_v1.router)
+router.include_router(product_selection_v1.router)
+router.include_router(market_research_v1.router)
 router.include_router(warehouse_v1.router)
 # M36：仓库补货规划（在途 / 库存池 / 促销活动 / 多 SKU 优先级 / 演示入口）
 router.include_router(warehouse_planning_v1.router)

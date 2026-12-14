@@ -216,7 +216,7 @@ describe('Workbench 消费 prefill', () => {
     })
     await flushPromises()
 
-    expect(createTask).toHaveBeenCalledWith(PREFILL_INFO)
+    expect(createTask).toHaveBeenCalledWith(PREFILL_INFO, expect.stringMatching(/^[0-9a-f-]{36}$/))
     expect(prefill.active).toBe(false)
     expect(pushMock).toHaveBeenCalledWith('/report/task-9')
   })

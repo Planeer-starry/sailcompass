@@ -114,6 +114,7 @@ def revise(
     if task is None:
         return {"status": 404, "ok": False, "error": "任务不存在"}
     result = task.get("result", {})
+    serial = task.get("workflow_version") == 2
     current = result.get(section, "")
     if not current:
         return {"status": 400, "ok": False, "error": "这一段还没有生成内容"}
@@ -142,7 +143,7 @@ def revise(
                 with llm_scope(task_id, section):
                     new_content = revise_section(section, current, instruction, task.get("info", {}), cfg=cfg)
             quality = new_content if section == "quality" else old_quality
-            if section in ("insight", "listing") and not demo:
+            if not serial and section in ("insight", "listing") and not demo:
                 insight = new_content if section == "insight" else result.get("insight", "")
                 listing = new_content if section == "listing" else result.get("listing", "")
                 with llm_scope(task_id, "quality"):
@@ -156,7 +157,7 @@ def revise(
             quality = old_quality
             if section == "quality":
                 quality = new_content
-            elif section in ("insight", "listing"):
+            elif not serial and section in ("insight", "listing"):
                 if demo:
                     quality = DEMO_QUALITY
                 else:
@@ -173,9 +174,12 @@ def revise(
             version=new_version,
         )
         task_manager.set_current_version(task_id, section, new_version)
-        task_manager.append_result(task_id, **{section: new_content, "quality": quality})
+        patch = {section: new_content}
+        if not serial:
+            patch["quality"] = quality
+        task_manager.append_result(task_id, **patch)
         task_manager.set_section_time(task_id, section)
-        if section in ("insight", "listing") and (not demo or not instruction):
+        if not serial and section in ("insight", "listing") and (not demo or not instruction):
             task_manager.set_section_time(task_id, "quality")
         _mark_downstream(task_id, section, _stale_review(task, section))
         return {
@@ -254,6 +258,8 @@ def restore_business(task_id: str, section: str, version: int) -> dict:
             version=current_version,
         )
     content = target.get("content", "")
+    if task.get("workflow_version") == 2:
+        task_manager.add_revision(task_id, section, content, f"回退至第 {version} 版", version=current_version + 1)
     task_manager.append_result(task_id, **{section: content})
     task_manager.set_current_version(task_id, section, current_version + 1)
     task_manager.set_section_time(task_id, section)
@@ -265,9 +271,15 @@ def restore_business(task_id: str, section: str, version: int) -> dict:
 
 def delete_revisions_business(task_id: str, section: str, versions: list) -> dict:
     """删除指定历史版本（可多选）；当前版本不在历史里，不受影响。"""
-    if task_manager.get_task(task_id) is None:
+    task = task_manager.get_task(task_id)
+    if task is None:
         return {"status": 404, "ok": False, "error": "任务不存在"}
     if not versions:
         return {"status": 400, "ok": False, "error": "请先勾选要删除的历史版本"}
+    protected = {change.get(key, {}).get(section)
+                 for change in (task.get("result") or {}).get("agent_repairs", [])
+                 for key in ("input_versions", "output_versions")}
+    if any(version in protected for version in versions):
+        return {"status": 409, "ok": False, "error": "定向修订引用的版本需要保留以便追溯"}
     removed = task_manager.delete_revisions(task_id, section, versions)
     return {"removed": removed, "history": task_manager.get_revisions(task_id, section)}

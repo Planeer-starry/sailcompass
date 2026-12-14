@@ -25,13 +25,12 @@
 
     <template v-else>
       <section class="bento-card panel" aria-label="导入仓库表格">
-        <FileDrop :accept="tableFileTypes" :disabled="!!pending" title="拖入仓库表格自动填写"
-          hint="XLSX、CSV 或 TSV。可导入库存与税费，另用「日期、销量」列导入日销量。" :read="readWarehouseFile" />
-        <div v-if="stagedImport" class="actions">
-          <FieldSelect v-model="importRow" label="选择要带入的 SKU" :options="importOptions" :disabled="!!pending" />
-          <button type="button" class="action-button" :disabled="!!pending" @click="applyStagedRow">填入表单</button>
-          <button type="button" class="action-button" @click="stagedImport = undefined">取消导入</button>
-        </div>
+        <FileImportAssistant profile="warehouse" :scope="JSON.stringify([session.user?.id, selected])"
+          :disabled="!!pending" :apply="applyImport">
+          <template #apply-options>
+            <label class="import-overwrite"><input v-model="overwriteImport" type="checkbox" :disabled="!!pending" /> 覆盖已有字段和销量草稿</label>
+          </template>
+        </FileImportAssistant>
       </section>
       <section class="bento-card panel picker" aria-label="仓库商品">
         <FieldSelect v-model="selection" label="选择仓库商品" :options="itemOptions" :disabled="!!pending" />
@@ -168,7 +167,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import type { ForecastDays } from '@/api/endpoints/forecast'
-import { extractFile, tableFileTypes } from '@/api/endpoints/fileIntake'
+import type { ImportPreview, ImportRecord } from '@/api/endpoints/fileIntake'
 import {
   assessWarehouse, createWarehouse, forecastWarehouse, listWarehouse, saveWarehouse,
   type DailySale, type WarehouseAssessment, type WarehouseRecord, type WarehouseStock,
@@ -176,13 +175,14 @@ import {
 import AppIcon from '@/components/common/AppIcon.vue'
 import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import FieldDate from '@/components/common/FieldDate.vue'
-import FileDrop from '@/components/common/FileDrop.vue'
+import FileImportAssistant from '@/components/common/FileImportAssistant.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import WarehouseDemo from '@/components/warehouse/WarehouseDemo.vue'
 import { messageFor } from '@/data/errorMessages'
-import { importedSalesText, warehouseFile } from '@/data/warehouseFile'
+import { importValues } from '@/data/fileImportFields'
+import { importedSalesText, warehouseRows } from '@/data/warehouseFile'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import { useSessionStore } from '@/stores/session'
 import { useToast } from '@/composables/useToast'
@@ -202,13 +202,10 @@ const useAi = ref(false)
 const pending = ref('')
 const error = ref('')
 const toast = useToast()
-const stagedImport = ref<ReturnType<typeof warehouseFile>>()
-const importRow = ref(0)
+const overwriteImport = ref(false)
 const importedSales = ref(false)
-const importOptions = computed(() => (stagedImport.value?.stocks ?? []).map((row, index) => ({
-  value: index,
-  label: [row.warehouse, row.sku, row.product, row.market, row.platform].filter(Boolean).join(' · ') || `第 ${index + 1} 条库存记录`,
-})))
+const editedStockFields = new Set<string>()
+let assigningDraft = false
 let request: AbortController | undefined
 
 const taxOptions = [
@@ -251,8 +248,12 @@ function payload(): WarehouseStock {
 
 function selectDraft(id: string) {
   selected.value = id
+  overwriteImport.value = false
   const row = current.value
+  assigningDraft = true
   draft.value = row ? { ...row.stock, tax: { ...row.stock.tax } } : emptyStock()
+  assigningDraft = false
+  editedStockFields.clear()
   resetSales()
   assessment.value = undefined
   error.value = ''
@@ -271,17 +272,48 @@ function sameStock(left: WarehouseStock, right: WarehouseStock): boolean {
   return fields.every((key) => left[key].trim().toLowerCase() === right[key].trim().toLowerCase())
 }
 
-function applyWarehouseFile(data: ReturnType<typeof warehouseFile>, index: number) {
-  const patch = data.stocks[index]
+function fillMissing<T extends object>(base: T, patch: Partial<T>, protect: (key: keyof T) => boolean): T {
+  const result = { ...base }
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    const value = patch[key]
+    if (value !== undefined && !protect(key)) result[key] = value
+  }
+  return result
+}
+
+function applyImport(preview: ImportPreview, record?: ImportRecord): string {
+  const stocks = preview.sections.filter(section => section.kind === 'stock').flatMap(section => section.records)
+  const salesRows = preview.sections.filter(section => section.kind === 'sales').flatMap(section => section.records)
+  const parsed = warehouseRows(stocks.map(importValues), salesRows.map(importValues))
+  const patch = record ? warehouseRows([importValues(record)], []).stocks[0] : undefined
   const currentDraft = draft.value
   const merged = { ...currentDraft, ...patch, tax: { ...currentDraft.tax, ...patch?.tax } }
-  const canKeepDraft = !patch || sameStock(currentDraft, merged) || !currentDraft.sku
+  const scopeChanged = !!patch && (['warehouse', 'sku', 'market', 'platform'] as const).some(key =>
+    currentDraft[key] && patch[key] && currentDraft[key].trim().toLowerCase() !== patch[key]?.trim().toLowerCase())
+  if (scopeChanged && (dirty.value || !current.value)) {
+    throw new Error('导入资料与当前仓库或 SKU 不一致，请先保存现有草稿，再选择对应商品或新建 SKU。')
+  }
+  const canKeepDraft = !scopeChanged
+  if (scopeChanged && (!patch?.sku || !patch.warehouse)) throw new Error('请先在导入预览补齐仓库与 SKU，再切换目标。')
   const matched = records.value.find((row) => sameStock(row.stock, merged))
   const base = canKeepDraft ? currentDraft : matched?.stock ?? emptyStock()
-  const stock = { ...base, ...patch, tax: { ...base.tax, ...patch?.tax } }
+  const prior = canKeepDraft ? current.value : matched
+  const overwrite = overwriteImport.value
+  const protectedValue = (path: string, value: unknown) => !overwrite && (
+    (canKeepDraft && editedStockFields.has(path) && value !== null && value !== '')
+    || !!prior && value !== null && value !== '' && value !== 'unknown'
+  )
+  const { tax, ...attributes } = patch ?? {}
+  const stock = fillMissing(base, attributes, key => protectedValue(key, base[key]))
+  stock.tax = fillMissing(base.tax, tax ?? {}, key => protectedValue('tax.' + key, base.tax[key]))
   if (stock.reserved > stock.on_hand) throw new Error('预留库存不能大于账面库存，请核对表格后重试。')
-  const sales = importedSalesText(data, stock)
-  if (!patch && !sales) throw new Error('未找到当前仓库 SKU 的销量，请先选定对应商品。')
+  const hasSalesDraft = canKeepDraft ? salesText.value.trim() : prior?.forecast?.sales.length
+  const sales = !hasSalesDraft || overwrite ? importedSalesText(parsed, stock) : ''
+  if (!patch && !sales) throw new Error(hasSalesDraft && !overwrite
+    ? '当前已有销量草稿。勾选覆盖已有字段和销量草稿后可重新填入。' : '未找到当前仓库 SKU 的销量，请先选定对应商品。')
+  if (!scopeChanged && !sales && JSON.stringify(stock) === JSON.stringify(base)) {
+    throw new Error('没有可更新的字段。可调整映射，或确认后勾选覆盖已有字段。')
+  }
   if (!canKeepDraft) selectDraft(matched?.id ?? '')
   if (patch) draft.value = stock
   if (sales) {
@@ -292,36 +324,19 @@ function applyWarehouseFile(data: ReturnType<typeof warehouseFile>, index: numbe
   const status = patch
     ? `已填入库存与税费表单${sales ? '，并带入日销量' : ''}。核对后保存，再运行分析。`
     : '已填入日销量。核对日期后可生成预测。'
-  return status + (data.skipped ? '部分格式无效的值未带入，请核对。' : '')
+  overwriteImport.value = false
+  return status + (parsed.skipped ? '部分格式无效的值未带入，请核对。' : '')
 }
 
-async function readWarehouseFile(file: File, signal: AbortSignal) {
-  const startingSelection = selected.value
-  const extracted = await extractFile(file, signal)
-  if (signal.aborted || !session.user || demoMode.value) return
-  if (pending.value || selected.value !== startingSelection) throw new Error('仓库商品已切换，请确认后重新导入。')
-  const data = warehouseFile(extracted)
-  const first = data.stocks[0]
-  const wouldSwitch = first && draft.value.sku && !sameStock(draft.value, { ...draft.value, ...first, tax: draft.value.tax })
-  if (data.stocks.length > 1 || (wouldSwitch && (dirty.value || !current.value))) {
-    stagedImport.value = data
-    importRow.value = 0
-    return `识别到 ${data.stocks.length} 条库存记录，请确认要填入的 SKU。`
+watch(() => ({ ...draft.value, tax: { ...draft.value.tax } }), (next, prior) => {
+  if (assigningDraft) return
+  for (const key of Object.keys(next) as (keyof WarehouseStock)[]) {
+    if (key !== 'tax' && next[key] !== prior[key]) editedStockFields.add(key)
   }
-  const status = applyWarehouseFile(data, 0)
-  stagedImport.value = undefined
-  return status
-}
-
-function applyStagedRow() {
-  if (!stagedImport.value) return
-  try {
-    toast.success(applyWarehouseFile(stagedImport.value, importRow.value))
-    stagedImport.value = undefined
-  } catch (cause) {
-    toast.error(messageFor(cause, '无法填入库存表。'))
+  for (const key of Object.keys(next.tax) as (keyof WarehouseStock['tax'])[]) {
+    if (next.tax[key] !== prior.tax[key]) editedStockFields.add('tax.' + key)
   }
-}
+}, { flush: 'sync' })
 
 function setRecord(row: WarehouseRecord) {
   records.value = [...records.value.filter(({ id }) => id !== row.id), row].sort((a, b) =>
@@ -356,12 +371,16 @@ function refresh() {
   return run('load', async (signal) => {
     const rows = await listWarehouse(signal)
     return () => {
-      const id = selected.value
+      const id = typeof route.query.item === 'string' ? route.query.item : selected.value
       records.value = rows
       selectDraft(rows.some((row) => row.id === id) ? id : rows[0]?.id ?? '')
     }
   })
 }
+
+watch(() => route.query.item, (id) => {
+  if (typeof id === 'string' && !pending.value && records.value.some((row) => row.id === id)) selectDraft(id)
+})
 
 function persist() {
   const stock = payload()
@@ -419,7 +438,7 @@ watch(() => demoMode.value ? undefined : session.user?.id, (id) => {
   request = undefined
   pending.value = ''
   records.value = []
-  stagedImport.value = undefined
+  overwriteImport.value = false
   useAi.value = false
   selectDraft('')
   if (id) void refresh()
@@ -433,6 +452,8 @@ onBeforeUnmount(() => { request?.abort(); request = undefined })
 .workspace-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--workspace-section-gap); align-items: start; }
 .stack { gap: var(--workspace-section-gap); }
 .panel { padding: clamp(16px, 2.4vw, 24px); justify-items: start; }
+.panel > :deep(.import-assistant) { width: 100%; }
+.import-overwrite { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
 .picker { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
 .picker > :first-child, fieldset, .field, .sales-label, .forecast-result, .risk-metrics, .findings { width: 100%; min-width: 0; }
 h2, p, dl, dd, ul { margin: 0; overflow-wrap: anywhere; }

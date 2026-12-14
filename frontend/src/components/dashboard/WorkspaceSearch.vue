@@ -243,6 +243,10 @@ input:focus-visible, a:focus-visible, summary:focus-visible, .close-search:focus
 }
 @media (max-width: 920px) { summary span { display: none; } summary { justify-content: center; width: var(--h-control); padding: 0; } }
 @media (max-width: 767px) { .search-panel { --search-edge: var(--sp-4); } }
+@media (min-width: 768px) {
+  .workspace-search { position: relative; }
+  .search-panel { --search-edge: 0px; top: 0; width: 480px; }
+}
 .workspace-search--hero { position: relative; width: min(100%, 430px); }
 .workspace-search--hero summary { justify-content: start; width: 100%; padding-inline: var(--sp-3); border-color: var(--c-selected-line); }
 .workspace-search--hero summary span { display: inline; }

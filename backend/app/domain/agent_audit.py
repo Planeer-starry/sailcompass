@@ -1,0 +1,252 @@
+"""Validate model observations and check report text against independent inputs."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+from decimal import Decimal
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+SOURCES = ("product", "insight", "listing")
+AGENTS = {section: f"agent_{index}" for index, section in enumerate((*SOURCES, "compliance"), 1)}
+AGENT_NAMES = {"product": "产品分析", "insight": "市场洞察", "listing": "Listing 优化", "compliance": "独立审查"}
+MAX_REPAIR_ATTEMPTS = 2
+RUN_LEASE_SECONDS = 900
+
+
+def recoverable_run(task: dict, now: float) -> dict | None:
+    lease = (task.get("result") or {}).get("_agent_lease")
+    if (task.get("workflow_version") == 2 and task.get("status") == "running"
+            and isinstance(lease, dict) and isinstance(lease.get("id"), str)
+            and isinstance(lease.get("expires_at"), (int, float))
+            and lease["expires_at"] <= now):
+        return lease
+    return None
+
+SPEC = re.compile(
+    r"(?P<number>\d{1,7}(?:[.,]\d{1,3})?)\s*(?P<unit>mL|l|kg|g)(?![a-z])"
+    r"|(?P<cjk_number>\d{1,7}(?:[.,]\d{1,3})?)\s*(?P<cjk_unit>毫升|升|千克|克)",
+    re.I,
+)
+UNITS = {
+    "ml": ("capacity", 1), "毫升": ("capacity", 1), "l": ("capacity", 1000), "升": ("capacity", 1000),
+    "g": ("weight", 1), "克": ("weight", 1), "kg": ("weight", 1000), "千克": ("weight", 1000),
+}
+TARGET_MARKET = re.compile(r"^\s*(?:[-*#]+\s*)?(?:目标市场|目标站点|target market)\s*[:：]\s*(.+)", re.I)
+UNSUPPORTED_CERTIFICATION = re.compile(
+    r"\b(?:FDA[- ]approved|CE[- ]certified|BPA[- ]free|food[- ]grade|non[- ]toxic)\b"
+    r"|(?:声称|宣称)?(?:已获|获得|通过|符合)(?:了)?\s*(?:CE|FDA|LFGB|RoHS|CCC)\s*(?:认证|批准|要求)?"
+    r"|食品级|无毒|医用级",
+    re.I,
+)
+# A caveat has to introduce the claim. A disclaimer at the end does not validate the number.
+CAVEAT = re.compile(r"^[\s>*#\-]*(?:[【\[])?(?:需(?:要|先)?(?:核实|确认)|待(?:核实|确认)|"
+                   r"尚未(?:核实|确认)|未提供|假设|示例|演示|不应|禁止|避免|if verified|unverified)", re.I)
+ALIASES = {
+    "us": "美国", "usa": "美国", "united states": "美国", "美国": "美国",
+    "uk": "英国", "united kingdom": "英国", "英国": "英国", "canada": "加拿大", "加拿大": "加拿大",
+    "germany": "德国", "德国": "德国", "japan": "日本", "日本": "日本",
+    "france": "法国", "法国": "法国", "australia": "澳大利亚", "澳大利亚": "澳大利亚",
+}
+FIELD_LABELS = {"capacity": "容量", "weight": "重量"}
+GROSS_MARGIN = re.compile(r"毛利率\s*(?:为|[:：=])?\s*(-?\d+(?:\.\d+)?)\s*[%％]")
+PRICE_INPUT = re.compile(r"(售价|单位成本)[:：]?\s*(USD|CNY|EUR|GBP|CAD|JPY)\s*(\d+(?:\.\d{1,4})?)", re.I)
+
+
+def submitted_margin(info: dict) -> dict | None:
+    matches = PRICE_INPUT.findall(str(info.get("params") or ""))
+    if len(matches) != 2:
+        return None
+    values = {label: (currency.upper(), Decimal(amount)) for label, currency, amount in matches}
+    price = values.get("售价")
+    cost = values.get("单位成本")
+    if not price or not cost or price[0] != cost[0] or price[1] <= 0:
+        return None
+    percent = (price[1] - cost[1]) / price[1] * 100
+    return {
+        "percent": percent,
+        "evidence": {"data_type": "CALCULATED_DATA", "source": "提交的售价及单位成本",
+                     "value": f"{percent:.2f}%", "formula": f"({price[1]} - {cost[1]}) / {price[1]} × 100"},
+    }
+
+
+def repair_budget() -> int:
+    try:
+        return min(MAX_REPAIR_ATTEMPTS, max(0, int(os.environ.get("SAILCOMPASS_MAX_REPAIR_ATTEMPTS", "2"))))
+    except ValueError:
+        return MAX_REPAIR_ATTEMPTS
+
+
+def fingerprint(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+class ModelObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    source: Literal["product", "insight", "listing"]
+    field: str = Field(min_length=1, max_length=80)
+    category: Literal["FACTUAL", "LOGIC", "COMPLIANCE", "QUALITY"]
+    severity: Literal["HIGH", "MEDIUM", "LOW"]
+    original_content: str = Field(min_length=1, max_length=220)
+    problem: str = Field(min_length=1, max_length=220)
+    recommended_fix: str = Field(min_length=1, max_length=220)
+
+
+def model_observations(raw: str, bodies: dict) -> tuple[list, bool]:
+    """Review observations must quote a real span. Provider claims carry no authority."""
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return [], False  # Legacy malformed output is already rejected by the checks parser.
+    if not isinstance(payload, dict) or "findings" not in payload:
+        return [], False
+    data = payload["findings"]
+    if not isinstance(data, list) or len(data) > 24:
+        return [], True
+    found = []
+    try:
+        for entry in data:
+            item = ModelObservation.model_validate(entry)
+            if item.original_content not in (bodies.get(item.source) or ""):
+                return [], True
+            found.append(item.model_dump())
+    except ValidationError:
+        return [], True
+    return found, False
+
+
+def _specs(text: str) -> dict:
+    extracted = {}
+    for match in SPEC.finditer(text):
+        unit = (match["unit"] or match["cjk_unit"]).lower()
+        number = (match["number"] or match["cjk_number"]).replace(",", ".")
+        field, factor = UNITS[unit]
+        extracted.setdefault(field, {})[Decimal(number) * factor] = match.group().strip()
+    return extracted
+
+
+def finding(source: str, field: str, category: str, severity: str, confidence: str, problem: str,
+            action: str, original: str = "", *, state="NEEDS_REVIEW", auto_fixable=False,
+            dimension="data_reliability", evidence=None) -> dict:
+    """Preserve the existing release finding keys and add precise audit fields."""
+    identity = fingerprint([source, field, category, original, problem])[:20]
+    return {
+        "finding_id": identity, "source_agent": AGENTS.get(source, "agent_4"),
+        "field": field, "category": category, "severity": severity, "confidence": confidence,
+        "original_content": original[:220], "problem": problem, "reason": problem,
+        "recommended_fix": action, "evidence": evidence or [], "auto_fixable": auto_fixable,
+        "requires_human_review": state in ("BLOCKED", "NEEDS_REVIEW"),
+        "dimension": dimension, "status": state, "source": source,
+        "basis": problem, "action": action, "quote": original[:220], "data_type": "AI_INFERENCE",
+    }
+
+
+def independent_findings(info: dict, bodies: dict) -> list:
+    raw_input = "\n".join(str(info.get(key) or "") for key in ("product", "params", "selling_points"))
+    known = _specs(raw_input)
+    market = ALIASES.get(str(info.get("market") or "").strip().casefold())
+    found = []
+    seen = set()
+    margin = submitted_margin(info)
+    for source in SOURCES:
+        for line in str(bodies.get(source) or "").splitlines():
+            if CAVEAT.search(line):
+                continue
+            if margin and (value := GROSS_MARGIN.search(line)) and (source, "gross_margin") not in seen:
+                if abs(Decimal(value[1]) - margin["percent"]) > Decimal("0.5"):
+                    found.append(finding(source, "gross_margin", "LOGIC", "HIGH", "CONFIRMED",
+                                         "毛利率与用户提交的售价、单位成本不一致",
+                                         "按列出的公式计算毛利率，并说明其他费用需另行核对", line,
+                                         auto_fixable=True, evidence=[margin["evidence"]]))
+                    seen.add((source, "gross_margin"))
+            for field, candidates in _specs(line).items():
+                # Multiple submitted values may represent variants. Leave their assignment to the reviewer.
+                expected = known.get(field) or {}
+                if len(expected) != 1:
+                    if not expected and source in ("product", "listing") and (source, field) not in seen:
+                        found.append(finding(source, field, "FACTUAL", "MEDIUM", "UNVERIFIED",
+                                             f"提交资料未提供{FIELD_LABELS[field]}", "删除未提供参数或补充原始规格",
+                                             line, auto_fixable=True))
+                        seen.add((source, field))
+                    continue
+                if candidates.keys() - expected.keys() and (source, field) not in seen:
+                    submitted = next(iter(expected.values()))
+                    found.append(finding(source, field, "LOGIC", "HIGH", "CONFIRMED",
+                                         f"{FIELD_LABELS[field]}与提交规格 {submitted} 冲突",
+                                         f"以原始提交规格 {submitted} 为准，检查关联文案", line,
+                                         auto_fixable=True, dimension="content", evidence=[{
+                                             "data_type": "USER_INPUT", "source": "提交的产品资料", "value": submitted,
+                                         }, {
+                                             "data_type": "CALCULATED_DATA", "source": "单位换算",
+                                             "formula": "L、升 × 1000 → mL；kg、千克 × 1000 → g",
+                                             "value": f"{next(iter(expected))} {'mL' if field == 'capacity' else 'g'}",
+                                         }]))
+                    seen.add((source, field))
+            if (target := TARGET_MARKET.match(line.replace("**", ""))) and market:
+                stated = ALIASES.get(target[1].strip(" 。.").casefold())
+                if stated and stated != market and (source, "market") not in seen:
+                    found.append(finding(source, "market", "LOGIC", "HIGH", "CONFIRMED",
+                                         f"段落目标市场为{stated}，任务目标市场为{market}",
+                                         f"以{market}为目标市场重新核对结论", line, auto_fixable=True,
+                                         dimension="content", evidence=[{
+                                             "data_type": "USER_INPUT", "source": "任务目标市场", "value": market,
+                                         }]))
+                    seen.add((source, "market"))
+            if source in ("product", "listing") and (claim := UNSUPPORTED_CERTIFICATION.search(line)):
+                key = (source, "certification")
+                if key not in seen:
+                    mentioned = claim.group().casefold() in raw_input.casefold()
+                    found.append(finding(source, "certification", "COMPLIANCE", "HIGH", "UNVERIFIED",
+                                         "文案含认证或安全功效声明，未取得可核验凭证",
+                                         "删除未经证实的公开声明，凭证由人工核实", line,
+                                         state="NEEDS_REVIEW" if mentioned else "BLOCKED",
+                                         auto_fixable=not mentioned, dimension="legal"))
+                    seen.add(key)
+    return found
+
+
+def observation_findings(raw: str, bodies: dict) -> list:
+    observations, invalid = model_observations(raw, bodies)
+    if invalid:
+        return [finding("compliance", "audit_protocol", "QUALITY", "HIGH", "UNVERIFIED",
+                        "结构化审查字段非法或原文引证不匹配", "重新审查并核对原文", dimension="ai_safety")]
+    findings = []
+    for item in observations:
+        risk = "WARNING" if item["category"] == "QUALITY" and item["severity"] != "HIGH" else "NEEDS_REVIEW"
+        findings.append(finding(
+            item["source"], item["field"], item["category"], item["severity"], "SUSPECTED",
+            item["problem"], item["recommended_fix"], item["original_content"],
+            state=risk, dimension="content" if item["category"] in ("QUALITY", "LOGIC") else "data_reliability",
+        ))
+    return findings
+
+
+def audit_record(task_id: str, history: list, gate: dict, rules_version: int, checks: dict, *, phase: str) -> dict:
+    from .release_review import RANK
+
+    findings = gate["findings"]
+    agent_results = {
+        AGENTS[source]: max((item["status"] for item in findings if item["source"] == source),
+                            default="PASS", key=RANK.get)
+        for source in SOURCES
+    }
+    overall = gate["overall_status"]
+    return {
+        "audit_id": uuid4().hex, "audit_version": len(history) + 1, "task_id": task_id,
+        "source_versions": gate["versions"], "rules_version": rules_version, "checks_hash": fingerprint(checks),
+        "overall_status": overall, "final_status": overall, "agent_results": agent_results,
+        "findings": findings, "required_fixes": [item["finding_id"] for item in findings if item["auto_fixable"]],
+        "summary": f"本次核验记录 {len(findings)} 项发现",
+        "human_review_required": gate["human_review_required"], "reviewed_at": time.time(), "phase": phase,
+        "final_recommendation": {
+            "PASS": "可进入报告导出流程；平台审批和法律认证另行核实",
+            "WARNING": "核对已记录的提示并随报告披露限制",
+            "BLOCKED": "修正阻断项后重新核验",
+            "NEEDS_REVIEW": "补充证据并提交人工核实",
+        }[overall],
+    }

@@ -1,5 +1,5 @@
 <template>
-  <button v-if="!hotkeyHelpOpen" type="button" class="hotkey-fab" aria-label="查看键盘快捷键"
+  <button v-if="showLauncher && !hotkeyHelpOpen" type="button" class="hotkey-fab" aria-label="查看键盘快捷键"
     title="键盘快捷键 (?)" @click="openHelp">
     ?
   </button>
@@ -28,6 +28,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { hotkeyHelpOpen, toggleHotkeyHelp } from '@/composables/globalHotkeys'
 import { modifierLabel } from '@/composables/useHotkeys'
+
+withDefaults(defineProps<{ showLauncher?: boolean }>(), { showLauncher: true })
 
 const panel = ref<HTMLDialogElement | null>(null)
 const mod = modifierLabel()

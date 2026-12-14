@@ -12,7 +12,10 @@
           <span v-if="index < items.length - 1" class="progress-line" :class="{ 'progress-line--done': item.done }"></span>
         </li>
       </ol>
-      <div class="tab-row" role="tablist">
+      <div ref="tabRow" class="tab-row" :class="{ 'has-indicator': indicator, 'is-switching': animatingIndicator }" role="tablist">
+        <span v-if="indicator" class="tab-indicator-track" aria-hidden="true">
+          <span class="tab-indicator" :style="indicator" />
+        </span>
         <button
           v-for="item in items"
           :key="item.section"
@@ -38,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { TaskSection, TaskSections } from '@/api/endpoints/tasks'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import type { SectionState } from '@/composables/useTaskStream'
@@ -57,6 +60,33 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'change', section: TaskSection): void }>()
 
 const LISTING_LABEL = '上架文案（商品详情页内容）'
+const tabRow = ref<HTMLElement>()
+const indicator = ref<{ transform: string; width: string; height: string }>()
+const animatingIndicator = ref(false)
+
+function syncIndicator(animate = false): void {
+  const tab = tabRow.value?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!tab?.offsetWidth) {
+    indicator.value = undefined
+    return
+  }
+  animatingIndicator.value = animate && Boolean(indicator.value)
+  indicator.value = {
+    transform: `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`,
+    width: `${tab.offsetWidth}px`,
+    height: `${tab.offsetHeight}px`,
+  }
+}
+
+watch(() => props.activeSection, () => syncIndicator(true), { flush: 'post' })
+watch(tabRow, (row, _, onCleanup) => {
+  if (!row) return
+  syncIndicator()
+  if (typeof ResizeObserver === 'undefined') return
+  const resize = new ResizeObserver(() => syncIndicator())
+  resize.observe(row)
+  onCleanup(() => resize.disconnect())
+}, { flush: 'post' })
 
 const items = computed(() => {
   const serial = isSerialWorkflow(props.workflowVersion)
@@ -158,19 +188,39 @@ function stepClass(item: { section: TaskSection; done: boolean }): string {
 }
 
 .tab-row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
 
+.tab-indicator-track {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.tab-indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  border: 1px solid var(--c-primary);
+  border-radius: var(--r-control);
+  background: var(--c-selected);
+  pointer-events: none;
+}
+
 .tab {
+  position: relative;
+  z-index: 1;
   flex: 1 1 160px;
   min-width: 0;
   min-height: var(--h-control);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--c-line);
   border-radius: var(--r-control);
-  background: var(--c-card);
+  background: transparent;
   color: var(--c-ink);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
@@ -199,6 +249,25 @@ function stepClass(item: { section: TaskSection; done: boolean }): string {
 
 .tab--active.tab--done {
   border-color: var(--c-primary);
+}
+
+.has-indicator .tab--active {
+  border-color: transparent;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-switching .tab-indicator {
+    transition: transform 340ms var(--ease-spring), width 240ms var(--ease-arrive), height 240ms var(--ease-arrive);
+  }
+
+  .tab, .progress-dot {
+    transition: color var(--motion-fast), border-color var(--motion-fast), background-color var(--motion-fast);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator, .tab, .progress-dot { transition-property: none; }
 }
 
 .tab-review {

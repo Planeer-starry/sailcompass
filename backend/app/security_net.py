@@ -238,6 +238,7 @@ def safe_fetch_page(
     max_bytes: int = PAGE_MAX_BYTES,
     timeout: int = PAGE_TIMEOUT,
     allow_http: bool = False,
+    max_redirects: int = PAGE_REDIRECT_LIMIT,
 ) -> tuple[str, str]:
     """抓取竞品页面，返回 (最终 URL, HTML 文本)；任何不合规或失败都 raise UnsafePageError。
 
@@ -245,10 +246,10 @@ def safe_fetch_page(
     """
     allowed = _page_allowlist(allowlist)
     current = str(url or "")
-    for _ in range(PAGE_REDIRECT_LIMIT + 1):
+    for _ in range(max_redirects + 1):
         _validate_page_target(current, allowed, allow_http)
         kind, payload = _fetch_page_once(current, max_bytes, timeout)
         if kind != "redirect":
             return current, payload
         current = urljoin(current, payload)
-    raise UnsafePageError(f"重定向超过 {PAGE_REDIRECT_LIMIT} 次", kind="policy")
+    raise UnsafePageError(f"重定向超过 {max_redirects} 次", kind="policy")

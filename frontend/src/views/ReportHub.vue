@@ -1,11 +1,14 @@
 <template>
-  <section class="hub">
+  <section class="hub" :class="{ 'product-hub': section === 'product' }">
     <header class="workspace-header">
       <WorkspaceHeading :feature="page.feature" :title="page.title"><p>{{ page.description }}</p></WorkspaceHeading>
       <RouterLink class="button primary" :to="workbenchTarget"><AppIcon name="plus" /> {{ page.action }}</RouterLink>
     </header>
 
-    <FileDrop :accept="intakeTypes" title="拖入资料开始分析" hint="支持表格、文档和 JPG / PNG 商品资料图。" :read="importReportFile" />
+    <FileDrop :accept="intakeTypes" :prominent="section === 'product'"
+      :title="section === 'product' ? '上传产品资料' : '拖入资料开始分析'"
+      :hint="section === 'product' ? '拖放或选择表格、文档、JPG 或 PNG，单个文件最大 8 MB。' : '支持表格、文档和 JPG / PNG 商品资料图。'"
+      :button-label="section === 'product' ? '上传文件' : undefined" :read="importReportFile" />
 
     <section v-if="showRating" class="panel bento-card" aria-labelledby="hub-rating">
       <h2 id="hub-rating"><AppIcon name="star" /> 平均机会评分</h2>
@@ -19,34 +22,22 @@
     </section>
 
     <template v-if="section === 'product'">
-      <dl class="product-metrics" aria-label="近期报告数据">
-        <div v-for="metric in metrics" :key="metric.label" class="panel bento-card">
+      <ul class="product-metrics" aria-label="近期报告数据">
+        <li v-for="metric in metrics" :key="metric.label" class="panel bento-card">
           <span class="metric-emblem"><AppIcon :name="metric.icon" /></span>
-          <div><dt>{{ metric.label }}</dt><dd>{{ taskData ? metric.value : '—' }}</dd></div>
-        </div>
-      </dl>
-      <div class="insight-grid">
-        <section class="panel bento-card" aria-labelledby="product-trends">
-          <h2 id="product-trends"><AppIcon name="bars" /> 近 7 天报告创建趋势</h2>
-          <p v-if="!tasks.length" class="empty bento-inset">{{ tasksLoading ? '正在读取报告…' : tasksError ? '暂时无法读取报告。' : '生成报告后即可查看创建趋势。' }}</p>
-          <template v-else>
-            <p>按最近 {{ tasks.length }} 份报告中的创建日期统计。</p>
-            <ol class="week-bars">
-              <li v-for="(day, index) in reportWeek" :key="day.date" :data-selected="selectedReportDay === index"
-                @pointerenter="selectReportDay($event, index)" @click="selectedReportDay = index">
-                <span class="bar-track"><span :style="{ height: day.height + '%' }"></span><strong>{{ day.count }}</strong></span>
-                <time :datetime="day.date">{{ day.label }}</time>
-              </li>
-            </ol>
-            <TrendDateSlider v-model="selectedReportDay" :max="reportWeek.length - 1" :value-text="reportDayLabel" />
-          </template>
-        </section>
+          <dl><dt>{{ metric.label }}</dt><dd><Skeleton v-if="tasksLoading" width="52px" height="25px" />{{ tasksLoading ? '' : taskData ? metric.value : '—' }}</dd></dl>
+        </li>
+      </ul>
+      <div class="insight-grid product-insights">
+        <ReportCreationTrend :reports="allTasks" :loading="tasksLoading" :error="tasksError" :retry="loadTasks" />
         <section class="panel product-status bento-card" aria-labelledby="product-status-title">
-          <h2 id="product-status-title"><AppIcon name="report" /> 报告完成情况</h2>
-          <div v-if="tasks.length" class="completion" :style="{ '--completion': completion + '%' }">
-            <span><strong>{{ completion }}%</strong><small>已完成</small></span>
+          <h2 id="product-status-title">报告完成情况</h2>
+          <Skeleton v-if="tasksLoading" class="completion-placeholder" width="136px" height="136px" rounded="50%" />
+          <div v-else class="completion" :style="{ '--completion': completion + '%' }">
+            <span><strong>{{ tasks.length ? completion + '%' : '—' }}</strong><small>完成率</small></span>
           </div>
-          <p>{{ tasks.length ? `${completed} / ${tasks.length} 份近期报告已完成` : '暂无可统计的报告。' }}</p>
+          <dl v-if="taskData" class="completion-counts"><div><dt>已完成</dt><dd>{{ completed }}</dd></div><div><dt>近期报告</dt><dd>{{ tasks.length }}</dd></div></dl>
+          <p v-else-if="tasksError" role="status">暂时无法读取报告。</p>
         </section>
       </div>
     </template>
@@ -88,8 +79,8 @@
       <section class="panel task-panel bento-card" aria-labelledby="hub-reports">
         <header class="panel-head">
           <h2 id="hub-reports"><AppIcon :name="workspaceIcons[page.feature]" /> {{ page.list }}</h2>
-          <div v-if="section === 'compliance'" class="filters" role="group" aria-label="按报告状态筛选">
-            <button v-for="item in statusFilters" :key="item.value" type="button" :aria-pressed="filter === item.value" @click="filter = item.value">{{ item.label }}</button>
+          <div v-if="section === 'compliance' || section === 'product'" class="filters" role="group" aria-label="按报告状态筛选">
+            <button v-for="item in availableFilters" :key="item.value" type="button" :aria-pressed="filter === item.value" @click="filter = item.value">{{ item.label }}</button>
           </div>
         </header>
         <template v-if="tasksLoading">
@@ -107,8 +98,10 @@
           <li v-for="item in visibleTasks" :key="item.id" :class="{ 'task-with-preview': section === 'listing' }">
             <RouterLink class="task-row" :to="reportTarget(item.id)"
               :data-route-report="item.id" :data-route-report-title="item.info.product || '未命名报告'">
+              <span v-if="section === 'product'" class="row-icon"><AppIcon name="box" /></span>
               <span class="task-title"><strong data-route-title-source>{{ item.info.product || '未命名报告' }}</strong><small>{{ taskMeta(item) }}</small></span>
-              <span class="tag" :data-state="item.status">{{ statusLabel(item.status) }}</span><AppIcon name="chevron" />
+              <span class="tag" :data-state="item.status">{{ statusLabel(item.status) }}</span>
+              <span class="row-open"><span v-if="section === 'product'">查看报告</span><AppIcon name="chevron" /></span>
             </RouterLink>
             <button v-if="section === 'listing'" class="task-preview" type="button"
               :aria-label="`预览${item.info.product || '未命名报告'}的上架文案`"
@@ -117,6 +110,8 @@
             </button>
           </li>
         </ul>
+        <button v-if="section === 'product' && matchingTasks.length > listPageSize" type="button" class="button list-toggle"
+          :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? '收起列表' : '查看全部（' + matchingTasks.length + '）' }}</button>
       </section>
 
       <section v-if="section === 'listing'" class="panel listing-preview bento-card" aria-labelledby="hub-preview">
@@ -175,7 +170,7 @@ import ErrorBanner from '@/components/common/ErrorBanner.vue'
 import GenerationPrompt from '@/components/common/GenerationPrompt.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import TrendChart from '@/components/dashboard/TrendChart.vue'
-import TrendDateSlider from '@/components/dashboard/TrendDateSlider.vue'
+import ReportCreationTrend from '@/components/dashboard/ReportCreationTrend.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useMarketTrend } from '@/composables/useMarketTrend'
@@ -183,15 +178,17 @@ import { displayTime } from '@/data/dashboard'
 import { readProductAttachment } from '@/data/productAttachment'
 import { emptyReportInfo } from '@/data/reportDrafts'
 import { usePrefillStore } from '@/stores/prefill'
+import { useToast } from '@/composables/useToast'
 
 const props = defineProps<{ section: 'product' | 'insight' | 'listing' | 'compliance' }>()
 const route = useRoute()
 const router = useRouter()
 const prefill = usePrefillStore()
+const toast = useToast()
 const intakeTypes = documentFileTypes + ',' + imageFileTypes
 const showRating = computed(() => props.section === 'insight' && route.query.metric === 'rating')
 const pages = {
-  product: { title: '产品分析', description: '追踪产品报告进度，或从新产品资料开始分析。', action: '新建产品分析', list: '近期产品报告', feature: 'product' },
+  product: { title: '产品分析', description: '追踪产品报告进度，发现产品机会。', action: '新建产品分析', list: '近期产品报告', feature: 'product' },
   insight: { title: '市场洞察', description: '查看市场趋势与已分析的产品类目。', action: '新建市场分析', list: '近期市场报告', feature: 'insights' },
   listing: { title: 'Listing 优化', description: '查阅已有报告中的上架文案，继续改写与审阅。', action: '生成上架文案', list: '产品报告', feature: 'listing' },
   compliance: { title: '合规检测', description: '生成报告后核验产品分析、市场洞察与 Listing 优化，并跟进风险项。', action: '新建报告并检测', list: '检测报告', feature: 'compliance' },
@@ -204,22 +201,38 @@ async function importReportFile(file: File, signal: AbortSignal) {
   if (signal.aborted) return
   if (!fields.product?.trim()) throw new Error('请在资料中注明商品名称。')
   prefill.set({ ...emptyReportInfo(), ...fields }, false)
-  await router.push(workbenchTarget.value)
+  if (await router.push(workbenchTarget.value)) {
+    prefill.clear()
+    throw new Error('未能打开报告工作台，请重试。')
+  }
+  if (props.section === 'product') toast.success('产品资料已导入，可在工作台核对。')
 }
 const ranges: TrendDays[] = [7, 30, 90]
 const period = ref<TrendDays>(30)
-const statusFilters = [{ value: 'all', label: '全部' }, { value: 'running', label: '进行中' }, { value: 'done', label: '已完成' }] as const
+const statusFilters = [
+  { value: 'all', label: '全部' }, { value: 'running', label: '进行中' }, { value: 'done', label: '已完成' },
+  { value: 'failed', label: '生成失败' }, { value: 'pending', label: '待处理' },
+] as const
+const availableFilters = computed(() => props.section === 'product' ? statusFilters : statusFilters.slice(0, 3))
 const filter = ref<(typeof statusFilters)[number]['value']>('all')
+const showAll = ref(false)
+const listPageSize = 6
 const selectedId = ref('')
-const { data: taskData, loading: tasksLoading, error: tasksError, load: loadTasks } = useDashboardResource((signal) => listTasks(12, signal))
+const { data: taskData, loading: tasksLoading, error: tasksError, load: loadTasks } = useDashboardResource(
+  (signal) => listTasks(props.section === 'product' ? 100 : 12, signal),
+)
 const { overview, status: trendStatus, loading: trendLoading, error: trendError, load: loadOverview } = useMarketTrend(period)
 const { data: taskDetail, loading: detailLoading, error: detailError, load: loadDetail } = useDashboardResource((signal) => getTask(activeId.value, signal))
 
-const tasks = computed(() => taskData.value?.tasks ?? [])
-const visibleTasks = computed(() => {
+const allTasks = computed(() => taskData.value?.tasks ?? [])
+const tasks = computed(() => allTasks.value.slice(0, 12))
+const matchingTasks = computed(() => {
+  if (props.section === 'product') return allTasks.value.filter(({ status }) => filter.value === 'all' || reportState(status) === filter.value)
   if (props.section !== 'compliance' || filter.value === 'all') return tasks.value
   return tasks.value.filter(({ status }) => filter.value === 'done' ? status === 'done' : status !== 'done' && status !== 'failed')
 })
+const visibleTasks = computed(() => props.section === 'product' && !showAll.value ? matchingTasks.value.slice(0, listPageSize) : matchingTasks.value)
+watch(filter, () => { showAll.value = false })
 const activeTask = computed(() => visibleTasks.value.find(({ id }) => id === selectedId.value) ?? visibleTasks.value[0])
 const activeId = computed(() => activeTask.value?.id ?? '')
 const detail = computed(() => taskDetail.value?.task?.id === activeId.value ? taskDetail.value?.task : undefined)
@@ -242,34 +255,12 @@ const metrics = computed(() => [
   { label: '进行中', value: tasks.value.filter(({ status }) => status !== 'done' && status !== 'failed').length, icon: 'bars' },
   { label: '覆盖类目', value: new Set(tasks.value.map(({ info }) => info.category?.trim()).filter(Boolean)).size, icon: 'box' },
 ] as const)
-const dateKey = (date: Date) => date.toLocaleDateString('sv-SE')
-const REPORT_WEEK_LENGTH = 7
-const selectedReportDay = ref(REPORT_WEEK_LENGTH - 1)
-const reportWeek = computed(() => {
-  const totals = new Map<string, number>()
-  for (const task of tasks.value) {
-    const date = dateKey(taskDate(task))
-    totals.set(date, (totals.get(date) ?? 0) + 1)
-  }
-  const points = Array.from({ length: REPORT_WEEK_LENGTH }, (_, index) => {
-    const date = new Date()
-    date.setDate(date.getDate() - 6 + index)
-    const key = dateKey(date)
-    return { date: key, label: (date.getMonth() + 1) + '/' + date.getDate(), count: totals.get(key) ?? 0 }
-  })
-  const max = Math.max(1, ...points.map(({ count }) => count))
-  return points.map((point) => ({ ...point, height: point.count / max * 76 }))
-})
-const reportDayLabel = computed(() => {
-  const day = reportWeek.value[selectedReportDay.value]
-  return day ? `${day.date} · ${day.count} 份报告` : ''
-})
-
-function selectReportDay(event: PointerEvent, index: number): void {
-  if (event.pointerType !== 'touch') selectedReportDay.value = index
-}
-
 onMounted(loadTasks)
+watch(() => props.section, () => {
+  filter.value = 'all'
+  showAll.value = false
+  void loadTasks()
+})
 watch([() => props.section, period], ([section]) => {
   if (section === 'insight') void loadOverview()
 }, { immediate: true })
@@ -287,8 +278,13 @@ function selectPeriod(days: TrendDays): void {
 }
 
 function statusLabel(status: string): string {
-  if (status === 'done') return '已完成'
-  return status === 'failed' ? '生成失败' : '进行中'
+  if (props.section !== 'product' && reportState(status) === 'pending') return '进行中'
+  return statusFilters.find(item => item.value === reportState(status))?.label ?? status
+}
+
+function reportState(status: string): 'done' | 'failed' | 'pending' | 'running' {
+  if (status === 'done' || status === 'failed') return status
+  return ['queued', 'pending', 'created'].includes(status) ? 'pending' : 'running'
 }
 
 function taskMeta(task: TaskLite): string {
@@ -315,24 +311,40 @@ p, small { color: var(--c-ink-2); }
 .records--listing { grid-template-columns: minmax(185px, .95fr) minmax(0, 1.7fr) minmax(165px, .86fr); }
 .records--compliance { grid-template-columns: minmax(0, 2.35fr) minmax(220px, 1fr); }
 .panel { display: grid; min-width: 0; gap: var(--sp-3); padding: var(--sp-4); --bento-surface: var(--surface-glass); }
-.product-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--bento-gap); }
+.product-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--bento-gap); padding: 0; list-style: none; }
 .product-metrics .panel { display: flex; align-items: center; }
 .product-metrics dt { color: var(--c-ink-2); }
 .product-metrics dd { font-size: 25px; font-weight: 750; }
 .metric-emblem { display: grid; flex: none; place-items: center; width: 37px; height: 37px; border-radius: 50%; background: linear-gradient(140deg,#e2f3ff,#c4dfff); color: var(--c-primary); }
-.week-bars { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: var(--sp-2); padding: var(--sp-3) 2px 0; list-style: none; }
-.week-bars li { display: grid; justify-items: center; min-width: 0; gap: var(--sp-1); border-radius: var(--r-control); cursor: crosshair; }
-.week-bars li[data-selected="true"] { background: var(--bento-tint); }
-.week-bars li[data-selected="true"] .bar-track { border-bottom-color: var(--c-primary); }
-.week-bars li[data-selected="true"] time { color: var(--c-primary); font-weight: 750; }
-.week-bars time { color: var(--c-ink-2); font-size: 12px; white-space: nowrap; }
-.bar-track { position: relative; display: flex; align-items: end; justify-content: center; width: min(100%,28px); height: 135px; border-bottom: 1px solid #c5ddf5; }
-.bar-track span { position: absolute; inset-inline: 0; bottom: 0; border-radius: 5px 5px 0 0; background: linear-gradient(#408fee,#b4ddfc); }
-.bar-track strong { z-index: 1; align-self: start; color: var(--c-primary); font-size: 12px; }
-.product-status { justify-items: center; text-align: center; }
-.completion { display: grid; place-items: center; width: min(136px,100%); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(#4b92e8 0 var(--completion), #d8e9fb var(--completion) 100%); }
-.completion > span { display: grid; align-content: center; width: 77%; aspect-ratio: 1; border-radius: 50%; background: var(--c-card); }
-.completion strong { color: var(--c-primary); font-size: 28px; line-height: 1.15; }
+.product-hub > .workspace-header { border: 0; padding: 1px 0 4px; background: transparent; box-shadow: none; }
+.product-hub > .workspace-header :deep(.workspace-emblem) { display: none; }
+.product-hub > .workspace-header :deep(h1) { font-size: clamp(27px, 2.5vw, 36px); line-height: 1.15; }
+.product-hub > .workspace-header .button { border-radius: 9px; }
+.product-hub :deep(.file-intake--prominent) { border-color: #9bc2d2; background: var(--glacier-card); }
+.product-hub :deep(.file-intake--active) { background: var(--glacier-wash); border-color: var(--glacier-deep); }
+.product-hub :deep(.file-intake--prominent .file-intake-row > .app-icon) { border: 0; background: var(--glacier-wash); }
+.product-hub :deep(.file-intake--prominent .action-button) { border-radius: 9px; }
+.product-hub .product-metrics .panel { min-height: 90px; padding: var(--bento-padding); }
+.product-metrics dd { min-height: 36px; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.product-metrics dd :deep(.skeleton) { padding-top: 5px; }
+.metric-emblem, .row-icon { border-radius: 10px; background: var(--glacier-wash); }
+.product-insights { grid-template-columns: minmax(0, 2.4fr) minmax(220px, 1fr); align-items: stretch; }
+.product-status { justify-items: center; align-content: space-between; text-align: center; padding: var(--bento-padding); }
+.product-status h2 { justify-self: start; font-size: 17px; }
+.completion { display: grid; place-items: center; width: min(144px,100%); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(var(--glacier-deep) 0 var(--completion), var(--glacier-wash) var(--completion) 100%); }
+.completion > span { display: grid; align-content: center; width: 85%; aspect-ratio: 1; border-radius: 50%; background: var(--glacier-card); }
+.completion strong { color: var(--glacier-ink); font-size: 32px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.completion-counts { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding-top: 12px; border-top: 1px solid var(--glacier-line); }
+.completion-counts div + div { border-inline-start: 1px solid var(--glacier-line); }
+.completion-counts dt { color: var(--c-ink-2); font-size: 12px; }
+.completion-counts dd { font-size: 19px; font-weight: 750; }
+.row-icon { display: grid; width: 36px; height: 36px; place-items: center; color: var(--c-primary); }
+.row-open { display: inline-flex; align-items: center; gap: 4px; color: var(--c-primary); font-size: 12px; }
+.records--product .task-list { gap: 0; }
+.records--product .task-list > li + li { border-top: 1px solid var(--glacier-line); }
+.records--product .task-row { grid-template-columns: auto minmax(0, 1fr) auto auto; border: 0; padding: 10px 6px; background: var(--glacier-card); }
+.records--product .task-row:hover { background: var(--glacier-page); }
+.records--product .list-toggle { min-height: 38px; border-radius: 9px; }
 .button, .filters button { display: inline-flex; align-items: center; justify-content: center; justify-self: start; gap: var(--sp-2); min-height: var(--h-control); padding: 0 var(--sp-3); border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-card); color: var(--c-primary); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
 .button:hover, .filters button:hover { background: var(--c-selected); }
 .button.primary { border-color: transparent; background: var(--surface-action); color: var(--c-on-action); }
@@ -371,5 +383,27 @@ p, small { color: var(--c-ink-2); }
   .insight-grid, .records { grid-template-columns: minmax(0, 1fr); }
   .product-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .filters button { min-height: var(--h-control); }
+  .product-status { gap: 18px; }
+}
+@media (max-width: 450px) {
+  .product-hub .product-metrics .panel { padding: 12px; gap: 8px; }
+  .metric-emblem, .row-icon { width: 29px; height: 29px; }
+  .records--product .row-open > span { display: none; }
+  .records--product .filters button { min-height: 36px; }
+}
+@media (min-width: 768px) {
+  .product-hub :deep(.file-intake--prominent) { min-height: 104px; }
+  .product-hub :deep(.file-intake--prominent .file-intake-row) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    justify-items: start;
+    gap: 16px;
+    text-align: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .product-hub :is(.button, .task-row, .product-metrics .bento-card) {
+    transition: background-color var(--glacier-interaction), border-color var(--glacier-interaction), box-shadow var(--glacier-interaction);
+  }
+  .product-metrics .bento-card:hover { border-color: #afcfdd; box-shadow: 0 5px 15px rgb(23 54 74 / 7%); }
 }
 </style>

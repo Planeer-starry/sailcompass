@@ -1,11 +1,14 @@
-"""M23/M25 管理端路由：全局用量统计 + 管理后台 6 接口（仅启用中的管理员）。"""
+"""管理端路由（仅启用中的管理员）。"""
 import time
+from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Query, Request, Response
 
 from ... import auth
 from ...domain import admin_console
 from ...domain import admin_usage
+from ...domain import dashboard
 from ...storage.repository import AdminOpError, get_repository
 from .errors import ApiError
 from .schemas import AdminMembershipActionRequest, AdminUserStatusRequest
@@ -67,6 +70,35 @@ def admin_overview_v1(request: Request, response: Response):
         raise ApiError("SERVICE_UNAVAILABLE", "统计服务暂时不可用", 503) from exc
 
 
+@router.get("/api/v1/admin/task-activity")
+def admin_task_activity_v1(request: Request, response: Response, days: int = 7):
+    """按北京时间返回全平台真实报告的每日创建数，只返回聚合值。"""
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    try:
+        window = admin_usage.resolve_range(days, None, None)
+    except admin_usage.RangeValidationError as exc:
+        raise ApiError("VALIDATION_ERROR", exc.message, 400, {"field": exc.field}) from exc
+    counts = get_repository().admin_task_activity(window["from_ts"], window["days"])
+    first = date.fromisoformat(window["from"])
+    return {"points": [
+        {"date": (first + timedelta(days=index)).isoformat(), "count": count}
+        for index, count in enumerate(counts)
+    ]}
+
+
+@router.get("/api/v1/admin/plans")
+def admin_plans_v1(request: Request, response: Response):
+    """读取已发布的套餐目录，不返回账号升级申请或支付标识。"""
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    catalog = dashboard.build_plans(None, get_repository())["plans"]
+    return {"plans": [
+        {field: plan[field] for field in ("id", "name", "description", "price_label", "features")}
+        for plan in catalog
+    ]}
+
+
 @router.get("/api/v1/admin/users")
 def admin_users_v1(request: Request, response: Response, q: str = "",
                    limit: int = 20, cursor: str | None = Query(default=None)):
@@ -75,6 +107,21 @@ def admin_users_v1(request: Request, response: Response, q: str = "",
     _apply_common_headers(response, request)
     try:
         return admin_console.build_admin_lists(get_repository(), "users", q, limit, cursor, time.time())
+    except admin_console.AdminConsoleError as exc:
+        raise _console_error(exc) from exc
+
+
+@router.get("/api/v1/admin/account-directory")
+def admin_account_directory_v1(
+    request: Request, response: Response, q: str = "", limit: int = 20,
+    cursor: str | None = None, status: Literal["", "active", "disabled"] = "",
+    plan: Literal["", "basic", "pro"] = "",
+):
+    """账号与当前套餐的联合查询，在分页前执行筛选。"""
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    try:
+        return admin_console.build_account_directory(get_repository(), q, limit, cursor, time.time(), status, plan)
     except admin_console.AdminConsoleError as exc:
         raise _console_error(exc) from exc
 
@@ -186,6 +233,21 @@ def admin_audit_v1(request: Request, response: Response, q: str = "",
         raise _console_error(exc) from exc
 
 
+@router.get("/api/v1/admin/audit-records")
+def admin_audit_records_v1(
+    request: Request, response: Response, q: str = "", limit: int = 20, cursor: str | None = None,
+    actor: str = Query(default="", max_length=100), action: str = Query(default="", max_length=100),
+    from_: str | None = Query(default=None, alias="from"), to: str | None = None,
+):
+    """查询完整审计记录，按北京时间筛选，并保持原有字段白名单。"""
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    try:
+        return admin_console.build_audit_records(get_repository(), q, limit, cursor, actor, action, from_, to)
+    except admin_console.AdminConsoleError as exc:
+        raise _console_error(exc) from exc
+
+
 @router.get("/api/v1/admin/usage")
 def admin_usage_v1(
     request: Request,
@@ -207,6 +269,28 @@ def admin_usage_v1(
     try:
         return admin_usage.build_admin_usage(
             get_repository(), days=days, from_str=from_, to_str=to, force_demo=force_demo,
+        )
+    except admin_usage.RangeValidationError as exc:
+        raise ApiError("VALIDATION_ERROR", exc.message, 400, {"field": exc.field}) from exc
+
+
+@router.get("/api/v1/admin/usage-breakdown")
+def admin_usage_breakdown_v1(
+    request: Request,
+    response: Response,
+    days: int = 7,
+    from_: str | None = Query(default=None, alias="from"),
+    to: str | None = Query(default=None),
+    model: str | None = Query(default=None, max_length=256),
+    tool: str | None = Query(default=None, max_length=128),
+):
+    """按已记录的模型与业务阶段筛选用量，并返回可按币种排序的聚合行。"""
+    _require_admin(request)
+    _apply_common_headers(response, request)
+    force_demo = (request.headers.get("X-Force-Mode") or "").strip().lower() == "demo"
+    try:
+        return admin_usage.build_admin_usage(
+            get_repository(), days, from_, to, force_demo, breakdown=True, model=model, tool=tool,
         )
     except admin_usage.RangeValidationError as exc:
         raise ApiError("VALIDATION_ERROR", exc.message, 400, {"field": exc.field}) from exc

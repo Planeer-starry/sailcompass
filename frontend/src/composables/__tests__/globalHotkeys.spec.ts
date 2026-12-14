@@ -108,7 +108,7 @@ describe('globalHotkeys', () => {
   it('G + H / G + W 序列键：回首页 / 去工作台，非序列键后失效', () => {
     fireKey({ key: 'g' })
     fireKey({ key: 'h' })
-    expect(routerStub.push).toHaveBeenCalledWith({ name: 'Home' })
+    expect(routerStub.push).toHaveBeenCalledWith({ name: 'UserHome' })
     fireKey({ key: 'g' })
     fireKey({ key: 'w' })
     expect(routerStub.push).toHaveBeenCalledWith({ name: 'Workbench' })

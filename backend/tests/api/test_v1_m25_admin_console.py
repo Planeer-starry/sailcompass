@@ -95,6 +95,96 @@ def test_user_role_returns_403(env):
         assert resp.json()["error"]["code"] == "FORBIDDEN"
 
 
+@pytest.mark.parametrize("path", ["task-activity", "plans", "usage-breakdown", "account-directory", "audit-records"])
+def test_console_additions_require_active_admin_and_disable_cache(env, path):
+    url = f"/api/v1/admin/{path}"
+    with _client() as visitor, _user_client() as user, _admin_client() as admin:
+        assert visitor.get(url).status_code == 401
+        assert user.get(url).status_code == 403
+        response = admin.get(url)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_task_activity_excludes_demos_and_buckets_by_beijing_date(env):
+    repo = get_repository()
+    beijing = timezone(timedelta(hours=8))
+    midnight = datetime.now(beijing).replace(hour=0, minute=0, second=0, microsecond=0)
+    repo._tasks.update({
+        "today": {"demo": False, "created": midnight.timestamp()},
+        "yesterday": {"demo": False, "created": midnight.timestamp() - 1},
+        "sample": {"demo": True, "created": midnight.timestamp()},
+        "older": {"demo": False, "created": (midnight - timedelta(days=15)).timestamp()},
+    })
+    with _admin_client() as admin:
+        for days, total in ((7, 2), (30, 3), (90, 3)):
+            points = admin.get(f"/api/v1/admin/task-activity?days={days}").json()["points"]
+            assert len(points) == days
+            assert sum(item["count"] for item in points) == total
+            assert points[-1] == {"date": midnight.date().isoformat(), "count": 1}
+            assert points[-2]["count"] == 1
+        assert admin.get("/api/v1/admin/task-activity?days=8").status_code == 400
+
+
+def test_admin_catalog_uses_existing_published_plans(env):
+    with _admin_client() as admin:
+        plans = admin.get("/api/v1/admin/plans").json()["plans"]
+    assert {plan["id"] for plan in plans} == {"basic", "pro"}
+    assert all(set(plan) == {"id", "name", "description", "price_label", "features"} for plan in plans)
+
+
+def test_account_directory_filters_and_binds_cursor(env):
+    repo = get_repository()
+    [first, _] = _create_users(repo, 2)
+    with _admin_client() as admin:
+        url = "/api/v1/admin/account-directory"
+        listed = admin.get(url, params={"plan": "basic", "limit": 1}).json()
+        assert listed["items"][0]["plan"] == "basic"
+        assert admin.get(url, params={"plan": "pro", "cursor": listed["next_cursor"]}).status_code == 400
+        repo._users[first]["status"] = "disabled"
+        selected = admin.get(url, params={"status": "disabled", "plan": "basic"}).json()["items"]
+        assert [item["id"] for item in selected] == [first]
+        assert "password_hash" not in selected[0]
+
+
+def test_audit_filters_before_pagination_with_beijing_date(env):
+    repo = get_repository()
+    for index, occurred_at in enumerate(("2026-12-01T16:00:00Z", "2026-12-02T03:00:00Z", "2026-12-02T16:00:00Z")):
+        repo.admin_write_audit_event({
+            "id": str(index), "occurred_at": occurred_at, "actor_username": "operator",
+            "action": "user.disable", "target_id": str(index), "outcome": "success", "request_id": str(index),
+            "reason": "protected",
+        })
+    filters = {"actor": "Operator", "action": "user.disable", "from": "2026-12-02", "to": "2026-12-02", "limit": 1}
+    with _admin_client() as admin:
+        url = "/api/v1/admin/audit-records"
+        page = admin.get(url, params=filters).json()
+        assert [item["target_id"] for item in page["items"]] == ["1"]
+        assert "reason" not in page["items"][0]
+        second = admin.get(url, params={**filters, "cursor": page["next_cursor"]}).json()
+        assert [item["target_id"] for item in second["items"]] == ["0"]
+        assert second["next_cursor"] is None
+        assert admin.get(url, params={**filters, "actor": "someone", "cursor": page["next_cursor"]}).status_code == 400
+
+
+def test_usage_breakdown_filters_real_calls_without_exposing_raw_trace(env):
+    repo = get_repository()
+    repo.record_llm_call(model="text-model", provider="provider", section="market", tokens_in=5, tokens_out=4,
+                         usage_details={"currency": "USD", "amount_micros": 110000})
+    repo.record_llm_call(model="image-model", provider="provider", section="images", capability="image",
+                         usage_details={"currency": "CNY", "amount_micros": 220000})
+    with _admin_client() as admin:
+        url = "/api/v1/admin/usage-breakdown"
+        aggregate = admin.get(url).json()
+        assert aggregate["totals"]["calls"] == 2
+        assert {row["key"] for row in aggregate["by_model"]} == {"text-model", "image-model"}
+        filtered = admin.get(url, params={"model": "text-model", "tool": "market"}).json()
+        assert filtered["totals"]["costs"] == [{"currency": "USD", "amount_micros": 110000}]
+        assert filtered["by_tool"][0]["key"] == "market"
+        assert admin.get(url, params={"model": "text-model", "tool": "images"}).json()["demo"]
+        assert "by_model" not in admin.get("/api/v1/admin/usage").json()
+
+
 def test_machine_app_key_returns_403(monkeypatch):
     monkeypatch.setenv("SAILCOMPASS_ADMIN_USERNAME", "admin")
     monkeypatch.setenv("SAILCOMPASS_ADMIN_PASSWORD", "admin-pass-123")

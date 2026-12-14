@@ -1,5 +1,5 @@
 <template>
-  <section class="brand-page">
+  <section class="brand-page tool-workbench">
     <header class="workspace-header">
       <WorkspaceHeading feature="brand" title="品牌运营">
         <p>从商品卖点和目标市场出发，生成品牌定位、内容栏目和执行计划。</p>
@@ -7,15 +7,22 @@
       <button class="control hero-action" type="button" :disabled="pending" @click="showExample">{{ exampleVisible ? '关闭示例' : '查看示例' }}</button>
     </header>
 
-    <div class="workspace-split">
-      <form class="panel bento-card" @submit.prevent="generate">
-        <h2>填写运营资料</h2>
+    <div class="tool-split">
+      <form class="panel tool-panel" @submit.prevent="generate()">
+        <div class="tool-head"><h2>品牌资料与策略</h2></div>
+        <section v-if="props.project && sourceId" class="tool-section" aria-label="当前商品项目">
+          <div class="tool-head"><strong>{{ projectTitle || '当前商品项目' }}</strong>
+            <RouterLink class="action-button" :to="{ name: 'ProductProject', params: { taskId: sourceId } }">返回项目</RouterLink>
+          </div>
+          <p v-if="projectNotice" class="hint" role="status">{{ projectNotice }}</p>
+        </section>
         <ReportAutofill :available="!brief.product || !brief.market || !brief.channel || !brief.notes"
           :preferred-id="sourceId" :disabled="pending" :apply="applyReport" />
         <FileDrop :accept="documentFileTypes" title="拖入品牌或商品资料"
           hint="支持表格、文档和纯文本，带入空白商品字段和运营资料。" :disabled="pending" :read="importBrandFile" />
         <fieldset :disabled="pending">
-          <label>商品名称 <span class="required">必填</span>
+          <div class="tool-section"><h3>商品与渠道</h3></div>
+          <label><span>商品名称 <small class="required">必填</small></span>
             <input id="brand-product" v-model.trim="brief.product" required maxlength="120" placeholder="例如 500 mL 通勤保温杯" />
           </label>
           <label>品牌名称
@@ -37,30 +44,49 @@
               <FieldSelect v-model="brief.days" input-id="brand-days" label="计划周期" :options="periodOptions" :disabled="pending" />
             </div>
           </div>
+          <details class="tool-section strategy-details">
+            <summary>补充品牌背景（选填）</summary>
+            <div class="field-grid">
+              <label v-for="field in strategyFields" :key="field.key">{{ field.label }}
+                <input v-model.trim="strategy[field.key]" maxlength="100" :placeholder="field.placeholder" />
+              </label>
+            </div>
+            <p class="tool-muted">这些字段会并入 Agent 的补充资料，共 {{ combinedNotes.length }} / 800 字符。</p>
+          </details>
           <label>补充资料
             <textarea v-model.trim="brief.notes" maxlength="800" rows="4" placeholder="商品卖点、预算、内容产能、可用素材等" />
           </label>
         </fieldset>
         <div class="actions">
-          <button class="control primary" type="submit" :disabled="pending">{{ pending ? '正在生成…' : '生成运营方案' }}</button>
+          <button class="tool-cta" type="submit" :disabled="pending || !brief.product.trim()">{{ pending ? '正在生成…' : '生成运营方案' }}</button>
           <button v-if="pending" class="control" type="button" @click="stop">停止接收</button>
+          <button v-else class="action-button" type="button" :disabled="!brief.product.trim()" @click="generateCalendar">生成 30 天营销计划</button>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="message" class="hint" role="status">{{ message }}</p>
       </form>
 
-      <section class="panel plan-panel bento-card" aria-labelledby="brand-plan-title">
+      <section class="panel plan-panel tool-panel" aria-labelledby="brand-plan-title">
         <header class="plan-head">
-          <h2 id="brand-plan-title" ref="planHeading" tabindex="-1">运营方案</h2>
-          <span v-if="visiblePlan?.demo" class="demo">示例方案</span>
-          <button v-if="visiblePlan && !pending" class="control" type="button" @click="copyPlan">复制 Markdown</button>
+          <h2 id="brand-plan-title" ref="planHeading" tabindex="-1">品牌运营方案</h2>
+          <span v-if="pending" class="tool-status" role="status">正在生成</span>
+          <span v-else-if="visiblePlan?.demo" class="tool-status" data-tone="warning">{{ exampleVisible ? '示例方案' : '演示生成' }}</span>
+          <span v-else-if="visiblePlan" class="tool-status" data-tone="success">{{ locallyEdited ? '已手动编辑' : '方案已生成' }}</span>
+          <button v-if="visiblePlan && !pending && !editing" class="control" type="button" @click="copyPlan">复制 Markdown</button>
         </header>
-        <div v-if="visiblePlan && !pending" class="plan-export">
+        <div v-if="visiblePlan && !pending && !editing" class="plan-export">
+          <div v-if="!exampleVisible" class="tool-actions plan-tools">
+            <button type="button" class="action-button" @click="regeneratePlan">重新生成</button>
+            <button type="button" class="action-button" @click="startEdit">编辑内容</button>
+            <button type="button" class="action-button" :disabled="props.project && (!projectTitle || !completed || !reportMatchesProduct(completed.brief.product, projectTitle))"
+              @click="savePlan">{{ props.project ? '保存到本机项目' : '保存到此浏览器' }}</button>
+          </div>
           <FieldSelect v-model="exportFormat" label="导出格式" :options="exportFormats" :disabled="exporting" />
           <button class="action-button action-button--primary" type="button" :disabled="exporting" @click="exportPlan">
             <AppIcon name="download" /> {{ exporting ? '正在导出…' : '导出方案' }}
           </button>
         </div>
+        <p v-if="saveMessage" class="tool-muted" role="status">{{ saveMessage }}</p>
         <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
         <p v-if="copyMessage" class="hint" role="status">{{ copyMessage }}</p>
         <div v-if="pending" class="preview-pane">
@@ -69,19 +95,57 @@
         </div>
         <template v-else-if="visiblePlan">
           <button v-if="exampleVisible" class="control" type="button" :disabled="pending" @click="fillExample">填入示例资料</button>
-          <MarkdownView :content="visiblePlan.plan_markdown" />
+          <form v-if="editing && !exampleVisible" class="revision" @submit.prevent="applyEdit">
+            <label>编辑 Markdown
+              <textarea v-model="editorText" :maxlength="BRAND_PLAN_LIMIT" rows="13" required />
+            </label>
+            <div class="tool-actions">
+              <button type="submit" class="tool-cta" :disabled="!editorText.trim()">应用修改</button>
+              <button type="button" class="action-button" @click="editing = false">取消编辑</button>
+            </div>
+          </form>
+          <template v-else>
+            <div class="tool-filters plan-tabs" role="group" aria-label="方案模块">
+              <button v-for="item in planModules" :key="item.key" type="button" class="tool-filter"
+                :aria-pressed="moduleKey === item.key" @click="moduleKey = item.key">{{ item.label }}</button>
+            </div>
+            <div class="plan-reading" aria-live="polite">
+              <template v-if="moduleKey === 'calendar'">
+                <p class="tool-muted">按方案中的周期展示，具体日期、渠道与执行状态以原文为准。</p>
+                <ol v-if="calendarEntries.length" class="plan-schedule">
+                  <li v-for="(entry, index) in calendarEntries" :key="index">
+                    <strong>{{ entry.period }}</strong>
+                    <MarkdownView :content="entry.content" />
+                  </li>
+                </ol>
+                <p v-else class="tool-muted">方案没有可识别的日期、周次或阶段，可在「执行计划」查看原文。</p>
+              </template>
+              <div v-else-if="moduleKey === 'execution' && moduleContent" class="plan-timeline"><MarkdownView :content="moduleContent" /></div>
+              <MarkdownView v-else-if="moduleContent" :content="moduleContent" />
+              <p v-else class="tool-muted">本方案没有独立的{{ planModules.find((item) => item.key === moduleKey)?.label }}段落，可查看「完整方案」。</p>
+            </div>
+          </template>
           <details v-if="copyFallback" open>
             <summary>查看 Markdown 原文</summary>
             <textarea aria-label="方案 Markdown 原文" :value="visiblePlan.plan_markdown" rows="8" readonly />
           </details>
-          <form v-if="!exampleVisible && completed" class="revision" @submit.prevent="revise">
+          <form v-if="!exampleVisible && completed && !editing" class="revision" @submit.prevent="revise">
             <label>继续调整这份方案
               <textarea v-model.trim="instruction" maxlength="300" rows="2" placeholder="例如 每周只能拍一条短视频，请调整节奏" />
             </label>
             <button class="control" type="submit" :disabled="pending || !instruction">生成调整版</button>
           </form>
         </template>
-        <p v-else-if="!error" class="hint">生成后可在这里查看品牌定位和执行计划。</p>
+        <section v-else class="tool-empty plan-outline" aria-label="方案结构预览">
+          <div><h3>从定位到执行的运营方案</h3><p class="tool-muted">填写商品资料后生成，方案按以下模块查看。</p></div>
+          <ol>
+            <li v-for="(item, index) in outline" :key="item.key">
+              <span>{{ String(index + 1).padStart(2, '0') }}</span>
+              <div><strong>{{ item.label }}</strong><p class="tool-muted">{{ item.description }}</p></div>
+            </li>
+          </ol>
+          <button v-if="hasLocalPlan" type="button" class="action-button" @click="restorePlan">打开本机方案</button>
+        </section>
       </section>
     </div>
   </section>
@@ -89,11 +153,12 @@
 
 <script setup lang="ts">
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError } from '@/api/client'
-import { exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
+import { BRAND_PLAN_LIMIT, exportBrandPlan, generateBrandPlan, type BrandBrief, type BrandPlan, type BrandPlanRequest } from '@/api/endpoints/brandOperations'
 import type { ExportFormat } from '@/api/endpoints/export'
-import type { Task } from '@/api/endpoints/tasks'
+import { getTask, type Task } from '@/api/endpoints/tasks'
+import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FileDrop from '@/components/common/FileDrop.vue'
 import { documentFileTypes, extractFile } from '@/api/endpoints/fileIntake'
@@ -101,6 +166,8 @@ import { fileRows, productFileFields } from '@/data/fileFields'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import StreamText from '@/components/common/StreamText.vue'
 import MarkdownView from '@/components/report/MarkdownView.vue'
+import { lexer } from 'marked'
+import { useSessionStore } from '@/stores/session'
 import ReportAutofill from '@/components/report/ReportAutofill.vue'
 
 async function importBrandFile(file: File, signal: AbortSignal) {
@@ -126,7 +193,7 @@ import { brandExampleBrief, brandExamplePlan, brandGoals } from '@/data/brandOpe
 import { fillReportBlanks, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { downloadBlob } from '@/utils/downloadBlob'
 
-const props = defineProps<{ report?: unknown }>()
+const props = defineProps<{ report?: unknown; project?: boolean }>()
 const sourceId = computed(() => typeof props.report === 'string' ? props.report : '')
 const periodOptions = ([7, 30, 90] as const).map((value) => ({ value, label: `${value} 天` }))
 const exportFormats: readonly { label: string; value: ExportFormat }[] = [
@@ -148,6 +215,151 @@ const copyFallback = ref(false)
 const exportFormat = ref<ExportFormat>('md')
 const exportError = ref('')
 const exporting = ref(false)
+const strategyFields = [
+  { key: 'position', label: '品牌定位', placeholder: '例如 日常通勤装备' },
+  { key: 'audience', label: '目标消费者', placeholder: '例如 城市通勤者' },
+  { key: 'tone', label: '品牌调性', placeholder: '例如 务实、克制' },
+  { key: 'advantages', label: '核心竞争优势', placeholder: '可验证的产品优势' },
+  { key: 'competitors', label: '竞品品牌', placeholder: '目标市场里的同类品牌' },
+  { key: 'story', label: '品牌故事', placeholder: '品牌起源或研发背景' },
+] as const
+const strategy = reactive({ position: '', audience: '', tone: '', advantages: '', competitors: '', story: '' })
+const combinedNotes = computed(() => [
+  brief.notes,
+  ...strategyFields.flatMap(({ key, label }) => strategy[key] ? [`${label}：${strategy[key]}`] : []),
+].filter(Boolean).join('\n'))
+const outline = [
+  { key: 'position', label: '品牌定位', description: '品牌主张与目标消费者' },
+  { key: 'market', label: '市场策略', description: '市场切入点与差异化主张' },
+  { key: 'content', label: '内容策略', description: '渠道栏目与内容方向' },
+  { key: 'calendar', label: '内容日历', description: '按方案给出的周期整理排期' },
+  { key: 'execution', label: '执行计划', description: '阶段行动与衡量指标' },
+] as const
+const planModules = [...outline, { key: 'all', label: '完整方案' }] as const
+const moduleKey = ref<typeof planModules[number]['key']>('position')
+type PlanModule = Exclude<typeof moduleKey.value, 'all' | 'calendar'>
+const sectionHeadings: Record<PlanModule, RegExp> = {
+  position: /^(品牌定位|目标受众|品牌理念|品牌调性)/,
+  market: /^(市场策略|目标市场|市场机会|可验证的差异化主张|竞品差异)/,
+  content: /^(内容策略|渠道内容栏目|内容栏目|营销关键词)/,
+  execution: /^(按周期行动清单|衡量|执行计划|待补资料|内容日历|\d+\s*天行动计划)/,
+}
+const planSections = computed(() => {
+  const byModule: Record<PlanModule, string[]> = { position: [], market: [], content: [], execution: [] }
+  let activeModule: PlanModule | undefined
+  for (const token of lexer(visiblePlan.value?.plan_markdown ?? '')) {
+    if (token.type === 'heading' && token.depth <= 2) {
+      activeModule = (Object.keys(sectionHeadings) as PlanModule[]).find((key) => sectionHeadings[key].test(token.text.trim()))
+    }
+    if (activeModule) byModule[activeModule].push(token.raw)
+  }
+  return byModule
+})
+const moduleContent = computed(() => moduleKey.value === 'all'
+  ? visiblePlan.value?.plan_markdown ?? ''
+  : moduleKey.value === 'calendar' ? '' : planSections.value[moduleKey.value].join('').trim())
+
+function scheduleEntry(text: string) {
+  const match = text.trim().match(/^(?:\*\*)?((?:第\s*[0-9一二三四五六七八九十]+\s*(?:天|周|阶段)|\d{4}-\d{1,2}-\d{1,2})(?:[（(][^）)]+[）)])?)\s*[:：]?\s*(?:\*\*)?\s*[:：]?\s*(.+)$/s)
+  return match ? [{ period: match[1], content: match[2] }] : []
+}
+
+const calendarEntries = computed(() => lexer(planSections.value.execution.join('')).flatMap((token) => {
+  if (token.type === 'list') return token.items.flatMap((item: { text: string }) => scheduleEntry(item.text))
+  if (token.type === 'table') return token.rows.flatMap((row: { text: string }[]) =>
+    scheduleEntry(row.map((cell) => cell.text).join(' ')))
+  if (token.type === 'paragraph') return token.text.split('\n').flatMap(scheduleEntry)
+  return []
+}))
+const editing = ref(false)
+const editorText = ref('')
+const locallyEdited = ref(false)
+const saveMessage = ref('')
+const session = useSessionStore()
+const baseStorageKey = computed(() => `sailcompass:brand-plan:${session.user?.id ?? 'guest'}`)
+const storageKey = computed(() => props.project && sourceId.value
+  ? baseStorageKey.value + ':project:' + encodeURIComponent(sourceId.value)
+  : baseStorageKey.value)
+const projectTitle = ref('')
+const projectNotice = ref('')
+watch([sourceId, () => props.project], async ([id, project], _, onCleanup) => {
+  projectTitle.value = projectNotice.value = ''
+  if (!project || !id) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  projectNotice.value = '正在读取项目资料…'
+  try {
+    const { task } = await getTask(id, request.signal)
+    if (request.signal.aborted) return
+    if (task?.id !== id || !task.info?.product?.trim()) throw new Error('Invalid project report')
+    projectTitle.value = task.info.product.trim()
+    projectNotice.value = applyReport(task) ? '已带入项目资料，请核对。' : '可从报告补齐空白字段。'
+  } catch {
+    if (!request.signal.aborted) projectNotice.value = '项目资料暂不可用，可手动填写方案。'
+  }
+}, { immediate: true })
+const savedPlan = shallowRef<(NonNullable<typeof completed.value> & { edited?: boolean })>()
+const hasLocalPlan = computed(() => Boolean(savedPlan.value))
+watch(storageKey, (key, previousKey) => {
+  if (previousKey && completed.value) {
+    completed.value = undefined
+    editing.value = false
+    editorText.value = saveMessage.value = ''
+  }
+  savedPlan.value = undefined
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null')
+    if (typeof saved?.plan?.plan_markdown === 'string' && saved.plan.plan_markdown.trim()
+      && saved.plan.plan_markdown.length <= BRAND_PLAN_LIMIT && typeof saved.plan.demo === 'boolean'
+      && typeof saved?.brief?.product === 'string'
+      && ['brand', 'market', 'channel', 'notes'].every((field) => typeof saved.brief[field] === 'string')
+      && brandGoals.some(({ value }) => value === saved.brief.goal) && [7, 30, 90].includes(saved.brief.days)) savedPlan.value = saved
+  } catch { /* An unavailable local cache does not prevent generation. */ }
+}, { immediate: true })
+
+function savePlan(): void {
+  if (!completed.value || exampleVisible.value || editing.value) return
+  if (props.project && (!projectTitle.value || !reportMatchesProduct(completed.value.brief.product, projectTitle.value))) return
+  const snapshot = { ...completed.value, edited: locallyEdited.value }
+  try {
+    localStorage.setItem(storageKey.value, JSON.stringify(snapshot))
+    savedPlan.value = snapshot
+    saveMessage.value = props.project ? '方案已保存到此浏览器的商品项目。' : '方案已保存到此浏览器。'
+  } catch {
+    saveMessage.value = '浏览器无法保存方案，可下载 Word、PDF 或 Markdown。'
+  }
+}
+
+function restorePlan(): void {
+  if (!savedPlan.value) return
+  clearMessages()
+  exampleVisible.value = false
+  completed.value = { plan: savedPlan.value.plan, brief: savedPlan.value.brief }
+  locallyEdited.value = Boolean(savedPlan.value.edited)
+  moduleKey.value = 'all'
+  focusPlan()
+}
+
+function startEdit(): void {
+  if (!completed.value) return
+  editorText.value = completed.value.plan.plan_markdown
+  editing.value = true
+  saveMessage.value = ''
+}
+
+function applyEdit(): void {
+  const draft = editorText.value.trim()
+  if (!completed.value || !draft || draft.length > BRAND_PLAN_LIMIT) return
+  completed.value = { ...completed.value, plan: { ...completed.value.plan, plan_markdown: draft } }
+  editing.value = false
+  locallyEdited.value = true
+  moduleKey.value = 'all'
+}
+
+function regeneratePlan(): void {
+  if (completed.value) void run({ brief: { ...completed.value.brief } })
+}
+
 const exportController = new AbortController()
 const planHeading = ref<HTMLElement>()
 let active: AbortController | undefined
@@ -170,6 +382,7 @@ function applyReport({ info }: Task): ReportFillResult {
 function clearMessages(): void {
   error.value = message.value = copyMessage.value = exportError.value = ''
   copyFallback.value = false
+  saveMessage.value = ''
 }
 
 function focusPlan(): void {
@@ -179,6 +392,8 @@ function focusPlan(): void {
 function showExample(): void {
   if (pending.value) return
   clearMessages()
+  editing.value = false
+  moduleKey.value = 'all'
   exampleVisible.value = !exampleVisible.value
   if (exampleVisible.value) focusPlan()
 }
@@ -188,11 +403,13 @@ function fillExample(): void {
   message.value = '已用示例补齐空白资料。'
 }
 
-async function run(body: BrandPlanRequest): Promise<void> {
+async function run(body: BrandPlanRequest, showCalendar = false): Promise<void> {
   if (pending.value) return
   clearMessages()
   exampleVisible.value = false
+  editing.value = false
   const request = new AbortController()
+  const owner = storageKey.value
   active = request
   pending.value = true
   streamText.value = ''
@@ -200,8 +417,10 @@ async function run(body: BrandPlanRequest): Promise<void> {
     const plan = await generateBrandPlan(body, request.signal, (text) => {
       if (active === request) streamText.value = text
     })
-    if (active !== request) return
+    if (active !== request || storageKey.value !== owner) return
     completed.value = { plan, brief: body.brief }
+    locallyEdited.value = false
+    moduleKey.value = showCalendar ? 'calendar' : planSections.value.position.length ? 'position' : 'all'
     instruction.value = ''
     focusPlan()
   } catch (cause) {
@@ -218,8 +437,23 @@ async function run(body: BrandPlanRequest): Promise<void> {
   }
 }
 
-function generate(): void {
-  if (brief.product.trim()) void run({ brief: { ...brief } })
+function generateCalendar(): void {
+  generate(true)
+}
+
+function generate(showCalendar = false): void {
+  if (!brief.product.trim()) return
+  if (combinedNotes.value.length > 800) {
+    error.value = '品牌背景与补充资料合计不能超过 800 字符。'
+    return
+  }
+  const notes = [combinedNotes.value, showCalendar
+    ? '请在按周期行动清单中按周规划未来 30 天内容，给出建议发布渠道、主题和内容形式。以方案排期为准。' : ''].filter(Boolean).join('\n')
+  if (notes.length > 800) {
+    error.value = '资料较长，请精简补充资料，为营销日历指令保留空间。'
+    return
+  }
+  void run({ brief: { ...brief, days: showCalendar ? 30 : brief.days, notes } }, showCalendar)
 }
 
 function revise(): void {
@@ -276,6 +510,7 @@ async function exportPlan(): Promise<void> {
 }
 </script>
 
+<style scoped src="./toolWorkbench.css"></style>
 <style scoped>
 h2,p { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
@@ -284,24 +519,35 @@ h2 { font-size: var(--fs-section); line-height: var(--lh-section); }
 fieldset { margin: 0; padding: 0; border: 0; }
 .field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sp-2); }
 label { display: grid; min-width: 0; gap: var(--sp-1); font-weight: 650; }
-label:first-child .required { color: var(--c-ink-2); font-size: 12px; font-weight: 500; }
+label .required { color: var(--c-ink-2); font-size: 12px; font-weight: 500; }
 .choice-field { display: grid; gap: var(--sp-1); min-width: 0; }
 :is(input,textarea) { width: 100%; min-width: 0; min-height: var(--h-control); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-input-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-ink); font: inherit; }
 textarea { resize: vertical; }
 .actions,.plan-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .plan-head h2 { flex: 1 1 110px; }
-.plan-export { display: grid; grid-template-columns: minmax(0, 12rem) auto; gap: var(--sp-2); justify-content: start; }
-.preview-pane { padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
-.preview-pane { display: grid; gap: var(--sp-2); }
+.preview-pane { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-control); background: var(--c-bg); }
 .control { justify-self: start; min-height: var(--h-control); padding-inline: var(--sp-3); border: 1px solid var(--c-line); border-radius: var(--r-control); background: var(--c-card); color: var(--c-primary); font: inherit; cursor: pointer; }
-.primary { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-card); font-weight: 650; }
 .control:hover:not(:disabled) { border-color: var(--c-primary); }
-.primary:hover:not(:disabled) { background: var(--c-primary-hover); }
 .control:disabled { color: var(--c-ink-2); background: var(--c-disabled); border-color: var(--c-line); cursor: default; }
 .error { color: var(--c-red); }
 .hint { color: var(--c-ink-2); }
-.demo { padding-inline: var(--sp-2); border-radius: var(--r-control); color: var(--c-yellow); background: var(--c-yellow-bg); }
 .revision { padding-top: var(--sp-3); border-top: 1px solid var(--c-line); }
 :is(input,textarea,button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
 @media (max-width: 360px) { .field-grid { grid-template-columns: minmax(0,1fr); } }
+
+.brand-page { --tool-left: 42fr; --tool-right: 58fr; }
+.strategy-details summary { cursor: pointer; font-weight: 650; }
+.strategy-details[open] .field-grid { margin-block: 10px; }
+.plan-outline ol, .plan-schedule { list-style: none; margin: 0; padding: 0; }
+.plan-outline li { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--tool-line); }
+.plan-outline li > span { color: var(--tool-blue); font-weight: 750; font-variant-numeric: tabular-nums; }
+.plan-outline .action-button { justify-self: start; }
+.plan-tabs { border-bottom: 1px solid var(--tool-line); padding-block: 4px 10px; }
+.plan-reading { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.plan-export { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.plan-tools { flex-basis: 100%; padding-bottom: 6px; }
+.plan-schedule { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.plan-schedule li { min-width: 0; padding: 12px; background: var(--tool-bg); border: 1px solid var(--tool-line); border-radius: 10px; }
+.plan-schedule li > strong { color: var(--tool-blue); }
+.plan-timeline :deep(ol), .plan-timeline :deep(ul) { border-left: 2px solid var(--tool-primary); margin-left: 6px; padding-left: 24px; }
 </style>

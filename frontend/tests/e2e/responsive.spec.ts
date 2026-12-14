@@ -78,6 +78,7 @@ for (const width of [1280, 375]) {
       return route.fulfill({ json: { answer: '优先说明使用场景。' } })
     })
     await page.goto('/#/report/chat-regression/listing')
+    if (width === 375) await page.getByRole('button', { name: '展开操作' }).click()
 
     const input = page.getByRole('textbox', { name: '追问本段' })
     await input.fill('可以突出什么卖点？')

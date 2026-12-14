@@ -5,9 +5,10 @@
         v-for="link in primaryLinks"
         :key="link.to"
         class="bottom-link nav-underlined"
-        :class="{ 'bottom-link--active': isReportDetail(link.to, route?.path) }"
+        :class="{ 'bottom-link--active': link.to === homeLink.to && route?.path === '/' }"
         :to="link.to"
         :aria-haspopup="link.to === '/ask' ? 'dialog' : undefined"
+        :data-assistant-entry="link.to === '/ask' || undefined"
         @click.capture="opensAssistant($event, link.to) && emit('open-assistant')"
       >
         <AppIcon :name="link.icon" />
@@ -45,6 +46,14 @@
                     <span class="nav-underline">{{ link.label }}</span>
                   </RouterLink>
                 </li>
+                <template v-if="group.label === '账号与帮助'">
+                  <li><button type="button" class="tool-link" aria-haspopup="dialog" @click="openSuggestion">
+                    <span class="tool-icon"><AppIcon name="chat" /></span>提建议
+                  </button></li>
+                  <li><button type="button" class="tool-link" aria-haspopup="dialog" @click="openKeyboardHelp">
+                    <span class="tool-icon"><AppIcon :name="workspaceIcons.help" /></span>键盘快捷键
+                  </button></li>
+                </template>
               </ul>
             </section>
           </nav>
@@ -52,37 +61,54 @@
       </div>
     </Transition>
   </div>
+  <ProductSuggestion ref="suggestion" :show-launcher="false" />
 </template>
 
 <script setup lang="ts">
-import { inject, ref, watch } from 'vue'
+import { inject, nextTick, ref, watch } from 'vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
+import { hotkeyHelpOpen } from '@/composables/globalHotkeys'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
-import { isReportDetail, navGroups, opensAssistant, plansLink } from './navLinks'
+import { aiWorkspaceLink, homeLink, navGroups, opensAssistant, plansLink, reportWorkbenchLink } from './navLinks'
 
 const emit = defineEmits<{ 'open-assistant': [] }>()
 
 const primaryLinks = [
-  { ...navGroups[0].links[0], short: '首页' },
-  { ...navGroups[0].links[1], short: '工作台' },
+  { ...homeLink, short: '首页' },
+  { ...aiWorkspaceLink, short: 'AI 工作台' },
   { ...navGroups[1].links[0], short: '小罗盘' },
 ]
 const toolGroups = [
-  { label: '报告审阅', links: [reportEntries[0], ...reportHubLinks] },
+  { label: '报告审阅', links: [reportWorkbenchLink, reportEntries[0], ...reportHubLinks] },
   { label: '出海工具', links: navGroups[1].links.slice(1) },
   { label: '账号与帮助', links: [plansLink, ...navGroups[2].links] },
 ]
 const route = inject(routeLocationKey, null)
 const open = ref(false)
 const drawer = ref<HTMLElement | null>(null)
+const suggestion = ref<InstanceType<typeof ProductSuggestion>>()
 
 useFocusTrap(drawer, open, close)
 watch(() => route?.fullPath, close)
 
 function close(): void {
   open.value = false
+}
+
+async function openSuggestion(): Promise<void> {
+  close()
+  await nextTick()
+  suggestion.value?.show()
+}
+
+async function openKeyboardHelp(): Promise<void> {
+  close()
+  await nextTick()
+  hotkeyHelpOpen.value = true
 }
 </script>
 
@@ -217,6 +243,7 @@ function close(): void {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
+button.tool-link { width: 100%; text-align: start; font: inherit; cursor: pointer; }
 
 .tool-link:hover,
 .close-button:hover {

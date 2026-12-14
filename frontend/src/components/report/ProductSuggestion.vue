@@ -1,9 +1,10 @@
 <template>
-  <button type="button" class="action-button" aria-haspopup="dialog" @click="show">
+  <slot v-if="showLauncher" name="trigger" :show="show"><button type="button" class="action-button" aria-haspopup="dialog" @click="show">
     <AppIcon name="chat" />
     提建议
-  </button>
-  <dialog ref="dialog" class="suggestion-dialog" :aria-labelledby="titleId" @cancel.prevent="close">
+  </button></slot>
+  <Teleport to="body">
+  <dialog ref="dialog" class="suggestion-dialog" :aria-labelledby="titleId" @cancel.prevent="close" @close="emit('close')">
     <header class="suggestion-header">
       <span class="suggestion-icon"><AppIcon name="chat" /></span>
       <h2 :id="titleId">给出海罗盘提建议</h2>
@@ -51,6 +52,7 @@
       </footer>
     </form>
   </dialog>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -60,6 +62,8 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import { useFeedbackSubmission } from '@/composables/useFeedbackSubmission'
 
 const suggestionLimit = 800
+withDefaults(defineProps<{ showLauncher?: boolean }>(), { showLauncher: true })
+const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const contentId = useId()
 const counterId = useId()
@@ -78,6 +82,7 @@ function show() {
   }
   dialog.value.showModal()
 }
+defineExpose({ show })
 
 function close() {
   if (!pending.value) dialog.value?.close()

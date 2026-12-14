@@ -37,6 +37,15 @@
       </a>
     </section>
 
+    <section v-if="session.user" class="mode bento-card entry-preference" aria-labelledby="entry-preference-title">
+      <div>
+        <h2 id="entry-preference-title" class="section-title">默认登录页面</h2>
+        <p class="section-hint">偏好保存在当前浏览器，仅对这个账号生效。</p>
+      </div>
+      <FieldSelect :model-value="entryPage" :options="entryOptions" label="默认登录页面" @update:model-value="updateEntry" />
+      <p v-if="entryNotice" class="mode-notice" role="status">{{ entryNotice }}</p>
+    </section>
+
     <section v-if="!legacySettings" class="mode bento-card" aria-labelledby="account-mode-title">
       <h2 id="account-mode-title" class="section-title">账号与 AI</h2>
       <p class="section-hint">
@@ -197,9 +206,11 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import AccountDrawerTrigger from '@/components/layout/AccountDrawerTrigger.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
+import FieldSelect from '@/components/common/FieldSelect.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SuccessState from '@/components/common/SuccessState.vue'
 import { skillsLink } from '@/components/layout/navLinks'
+import { entryOptions, readEntryPreference, saveEntryPreference } from '@/router/loginDestination'
 import type { ProviderKey } from '@/api/endpoints/settings'
 import { useSessionStore } from '@/stores/session'
 import { useSettingsStore, type SettingsMode } from '@/stores/settings'
@@ -233,6 +244,20 @@ const legacySettings = computed(() => session.status === 'idle' || session.statu
 
 const bootstrapping = ref(true)
 const modeNotice = ref('')
+const entryPage = ref<ReturnType<typeof readEntryPreference>>('home')
+const entryNotice = ref('')
+watch(() => session.user?.id, owner => {
+  entryPage.value = owner ? readEntryPreference(owner) : 'home'
+  entryNotice.value = ''
+}, { immediate: true })
+
+function updateEntry(value: typeof entryPage.value) {
+  if (value === entryPage.value || !session.user) return
+  if (saveEntryPreference(session.user.id, value)) {
+    entryPage.value = value
+    entryNotice.value = '已保存登录偏好。'
+  } else entryNotice.value = '浏览器未能保存登录偏好。'
+}
 
 function emptyForms(): Record<ProviderKey, { baseUrl: string; model: string }> {
   return {
@@ -297,6 +322,10 @@ watch(legacySettings, (legacy) => { if (legacy) void load() }, { immediate: true
 </script>
 
 <style scoped>
+.mode.entry-preference { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+.entry-preference .mode-notice { grid-column: 1 / -1; }
+@media (max-width: 600px) { .mode.entry-preference { grid-template-columns: minmax(0, 1fr); } }
+
 .settings-action {
   align-self: flex-start;
 }

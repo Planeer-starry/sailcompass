@@ -1,5 +1,6 @@
 import { get, post, patch } from '@/api/client'
 import type { UsageTotals } from './taskUsage'
+import type { Plan } from './dashboard'
 
 export interface AdminOverview {
   accounts: number
@@ -46,6 +47,7 @@ export interface AdminAuditEvent {
 }
 
 interface Page<T> { items: T[]; next_cursor: string | null }
+type AccountDirectoryRow = AdminUser & { plan: 'basic' | 'pro' | null }
 interface Rows { users: AdminUser; memberships: AdminMembership; models: AdminModel; audit: AdminAuditEvent }
 export type AdminList = keyof Rows
 
@@ -61,16 +63,47 @@ export interface AdminUsage {
   by_user: (UsageRow & { user_id: string; username: string | null })[]
   by_capability: (Omit<UsageRow, 'costs'> & { capability: UsageCapability })[]
 }
+export type AdminCostRow = UsageRow & { key: string }
+export interface AdminUsageBreakdown extends AdminUsage {
+  by_model: AdminCostRow[]
+  by_tool: AdminCostRow[]
+}
 
 const root = '/api/v1/admin'
 export const getAdminOverview = (signal: AbortSignal) => get<AdminOverview>(root + '/overview', { signal })
-export const getAdminUsage = (days: AdminUsageDays, signal: AbortSignal) => get<AdminUsage>(root + '/usage?days=' + days, { signal })
+export const getAdminTaskActivity = (days: AdminUsageDays, signal: AbortSignal) =>
+  get<{ points: { date: string; count: number }[] }>(root + '/task-activity?days=' + days, { signal })
+export const getAdminPlans = (signal: AbortSignal) =>
+  get<{ plans: Pick<Plan, 'id' | 'name' | 'description' | 'price_label' | 'features'>[] }>(root + '/plans', { signal })
+export function getAdminUsage(days: AdminUsageDays, signal: AbortSignal, range?: { from: string; to: string }): Promise<AdminUsage> {
+  const params = new URLSearchParams({ days: String(days), ...range })
+  return get<AdminUsage>(root + '/usage?' + params, { signal })
+}
+export function getAdminUsageBreakdown(days: AdminUsageDays, signal: AbortSignal,
+  range?: { from: string; to: string }, model?: string, tool?: string): Promise<AdminUsageBreakdown> {
+  const params = new URLSearchParams({ days: String(days), ...range })
+  if (model !== undefined) params.set('model', model)
+  if (tool !== undefined) params.set('tool', tool)
+  return get(root + '/usage-breakdown?' + params, { signal })
+}
 
 export function listAdmin<K extends AdminList>(kind: K, query: string, cursor: string | null, signal: AbortSignal): Promise<Page<Rows[K]>> {
   const params = new URLSearchParams({ limit: '20' })
   if (query) params.set('q', query)
   if (cursor) params.set('cursor', cursor)
   return get<Page<Rows[K]>>(root + '/' + kind + '?' + params, { signal })
+}
+export function listAccountDirectory(query: string, cursor: string | null, signal: AbortSignal,
+  status: string, plan: string): Promise<Page<AccountDirectoryRow>> {
+  const params = new URLSearchParams({ limit: '20', q: query, status, plan })
+  if (cursor) params.set('cursor', cursor)
+  return get(root + '/account-directory?' + params, { signal })
+}
+export function listAuditRecords(query: string, cursor: string | null, signal: AbortSignal,
+  filters: { actor: string; action: string; from: string; to: string }): Promise<Page<AdminAuditEvent>> {
+  const params = new URLSearchParams({ limit: '20', q: query, ...filters })
+  if (cursor) params.set('cursor', cursor)
+  return get(root + '/audit-records?' + params, { signal })
 }
 
 export const setAdminUserStatus = (id: string, body: { status: AdminUser['status']; reason: string; expected_version: number }, signal: AbortSignal) =>

@@ -1,5 +1,5 @@
 <template>
-  <div ref="dockArea" class="assistant-area">
+  <div ref="dockArea" class="assistant-area" :class="{ 'assistant-area--workspace': workspace }">
     <div
       ref="dock"
       class="assistant-dock"
@@ -32,12 +32,32 @@
           class="assistant-shortcuts"
           aria-label="小罗盘快捷入口"
           :inert="!showShortcuts"
+          :style="shortcutRoom ? { '--shortcut-room': shortcutRoom + 'px' } : undefined"
         >
           <ul>
             <li v-for="link in shortcuts" :key="link.to">
               <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="openPanel(link.to)">
                 <span>{{ link.label }}</span>
                 <span class="shortcut-icon"><AppIcon :name="link.icon" /></span>
+              </button>
+            </li>
+            <li>
+              <RouterLink class="shortcut-link" to="/translate" @click="dismissShortcuts">
+                <span>多语翻译</span><span class="shortcut-icon"><AppIcon :name="workspaceIcons.translate" /></span>
+              </RouterLink>
+            </li>
+            <li>
+              <ProductSuggestion @close="shortcutsButton?.focus()">
+                <template #trigger="{ show }">
+                  <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="dismissShortcuts(); show()">
+                    <span>提建议</span><span class="shortcut-icon"><AppIcon name="chat" /></span>
+                  </button>
+                </template>
+              </ProductSuggestion>
+            </li>
+            <li>
+              <button type="button" class="shortcut-link" aria-haspopup="dialog" @click="openKeyboardHelp">
+                <span>键盘快捷键</span><span class="shortcut-icon"><AppIcon :name="workspaceIcons.help" /></span>
               </button>
             </li>
           </ul>
@@ -188,6 +208,9 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
+import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
+import { hotkeyHelpOpen } from '@/composables/globalHotkeys'
+import { workspaceIcons } from '@/data/workspaceIcons'
 import FileDrop from '@/components/common/FileDrop.vue'
 import { documentFileTypes } from '@/api/endpoints/fileIntake'
 import ModeIndicator from '@/components/common/ModeIndicator.vue'
@@ -195,6 +218,7 @@ import { ASK_EXAMPLES, ASK_QUESTION_LIMIT, useAskConversation } from '@/composab
 import { navGroups } from './navLinks'
 
 const MarkdownView = defineAsyncComponent(() => import('@/components/report/MarkdownView.vue'))
+const props = defineProps<{ workspace?: boolean }>()
 const shortcuts = navGroups[2].links.filter((link) => link.to === '/help' || link.to === '/about')
 type ShortcutRoute = (typeof shortcuts)[number]['to']
 type DockPosition = { x: number; y: number }
@@ -223,7 +247,8 @@ const dockOffset = computed(() => ({
 const dockStyle = computed(() => position.value ? {
   left: `${dockOffset.value.x}px`, top: `${dockOffset.value.y}px`, right: 'auto', bottom: 'auto',
 } : undefined)
-const shortcutsBelow = computed(() => Boolean(position.value && dockOffset.value.y < 116))
+const shortcutsBelow = computed(() => dockOffset.value.y < 266 && dockOffset.value.y < room.value.height / 2)
+const shortcutRoom = computed(() => Math.max(0, (shortcutsBelow.value ? room.value.height - dockOffset.value.y : dockOffset.value.y) - (props.workspace ? 62 : 12)))
 const dockSide = computed(() => (position.value?.x ?? 1) < .5 ? 'left' : 'right')
 const shortcutsNav = ref<HTMLElement | null>(null)
 const shortcutsButton = ref<HTMLButtonElement | null>(null)
@@ -419,6 +444,12 @@ function dismissShortcuts(): void {
   shortcutMode.value = 'closed'
 }
 
+function openKeyboardHelp(): void {
+  shortcutsButton.value?.focus()
+  dismissShortcuts()
+  hotkeyHelpOpen.value = true
+}
+
 function onOutsidePointer(event: PointerEvent): void {
   const target = event.target
   if (!(target instanceof Node) || dock.value?.contains(target) || dialog.value?.contains(target)) return
@@ -479,12 +510,18 @@ function placePanel(element: HTMLDialogElement, orb: DOMRect): void {
   element.style.top = `${clamp(y, top, bottom - height)}px`
 }
 
+function panelAnchor(): DOMRect | undefined {
+  const launcher = launcherOrb.value?.getBoundingClientRect()
+  if (launcher?.width) return launcher
+  return document.querySelector('[data-assistant-entry]')?.getBoundingClientRect()
+}
+
 function schedulePanelPosition(): void {
   if (!dialog.value?.open || panelFrame) return
   panelFrame = requestAnimationFrame(() => {
     panelFrame = 0
     const element = dialog.value
-    const orb = launcherOrb.value?.getBoundingClientRect()
+    const orb = panelAnchor()
     if (!element?.open || !orb) return
     placePanel(element, orb)
     if (snapMotion?.playState === 'running') schedulePanelPosition()
@@ -513,7 +550,7 @@ async function openPanel(panel: 'chat' | ShortcutRoute): Promise<void> {
   await nextTick()
   if (dialog.value !== element || element.open) return
   element.show()
-  const orb = launcherOrb.value?.getBoundingClientRect()
+  const orb = panelAnchor()
   if (orb) {
     placePanel(element, orb)
     if (canAnimate(element)) {
@@ -532,7 +569,7 @@ async function openPanel(panel: 'chat' | ShortcutRoute): Promise<void> {
 function close(): void {
   const element = dialog.value
   if (!element?.open || closing.value) return
-  const orb = launcherOrb.value?.getBoundingClientRect()
+  const orb = panelAnchor()
   if (!orb || !canAnimate(element)) {
     element.close()
     return
@@ -727,6 +764,24 @@ defineExpose({ open })
   margin: 0;
   padding: 0;
   list-style: none;
+  max-height: var(--shortcut-room, 280px);
+  overflow: auto;
+  padding: 4px;
+}
+
+@media (min-width: 1024px) {
+  .assistant-area--workspace { right: max(12px, env(safe-area-inset-right)); }
+  .assistant-area--workspace .assistant-dock .shortcuts-toggle {
+    inset: auto 5px calc(100% + 4px) auto;
+    margin: 0;
+  }
+  .assistant-area--workspace .assistant-dock[data-shortcuts-below] .shortcuts-toggle { inset: calc(100% + 4px) 5px auto auto; }
+  .assistant-area--workspace .assistant-dock .shortcuts-toggle::after {
+    inset: -5px 0;
+    width: auto;
+  }
+  .assistant-area--workspace .assistant-shortcuts { bottom: calc(100% + 48px); }
+  .assistant-area--workspace .assistant-dock[data-shortcuts-below] .assistant-shortcuts { top: calc(100% + 48px); bottom: auto; }
 }
 
 .shortcut-link {
@@ -743,6 +798,7 @@ defineExpose({ open })
   box-shadow: 0 6px 20px rgb(16 38 48 / 13%);
   font-weight: 650;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .shortcut-link:hover {
@@ -1180,6 +1236,7 @@ defineExpose({ open })
   }
 
   :global(body.chat-input-active .assistant-dock) { visibility: hidden; }
+  .assistant-area--workspace { display: none; }
 }
 
 @media (max-width: 550px) {

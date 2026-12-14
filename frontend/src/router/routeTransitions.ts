@@ -17,8 +17,10 @@ let pending: PendingTransition | undefined
 let flow: { to: RouteLocationNormalized; motion: GlacierFlow } | undefined
 
 function flowDirection(to: RouteLocationNormalized, from: RouteLocationNormalized): 'tool' | 'home' | undefined {
-  if (from.name === 'Home' && to.meta.glacierTool === true) return 'tool'
-  if (to.name === 'Home' && from.meta.glacierTool === true) return 'home'
+  const fromHome = from.name === 'Home' || from.name === 'UserHome'
+  const toHome = to.name === 'Home' || to.name === 'UserHome'
+  if ((fromHome && to.name === 'AiWorkspace') || ((fromHome || from.name === 'AiWorkspace') && to.meta.glacierTool === true)) return 'tool'
+  if ((toHome && from.name === 'AiWorkspace') || ((toHome || to.name === 'AiWorkspace') && from.meta.glacierTool === true)) return 'home'
 }
 
 function reportSource(id: unknown): HTMLElement | undefined {
@@ -133,7 +135,8 @@ export function installRouteTransitions(router: Router): void {
 
 export const scrollWithRouteTransition: RouterScrollBehavior = (to, from, savedPosition) => {
   const currentFlow = flow?.to === to ? flow : undefined
-  const anchor = to.name === 'Home' && to.hash.startsWith('#home-')
+  const anchor = ((['Home', 'UserHome', 'AiWorkspace'].some(name => to.name === name) && to.hash.startsWith('#home-'))
+    || (to.name === 'SalesForecast' && to.hash === '#market-research'))
     ? document.getElementById(to.hash.slice(1))
     : null
   if (anchor && !savedPosition && pending?.to !== to && !currentFlow) {

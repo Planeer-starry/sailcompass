@@ -6,6 +6,8 @@ import { installRouteTransitions, scrollWithRouteTransition } from './routeTrans
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'Home', component: Home },
+  { path: '/home', name: 'UserHome', component: Home },
+  { path: '/workspace', name: 'AiWorkspace', component: () => import('@/views/UserWorkspace.vue') },
   {
     path: '/report',
     name: 'Workbench',
@@ -16,6 +18,7 @@ const routes: RouteRecordRaw[] = [
       initialDraft: route.query.draft, initialExample: route.query.example === '1',
     }),
   },
+  { path: '/projects/:taskId', name: 'ProductProject', component: () => import('@/views/ProductProject.vue'), props: true },
   { path: '/drafts', name: 'ReportDrafts', component: () => import('@/views/ReportDrafts.vue') },
   { path: '/report/:taskId', name: 'Report', component: () => import('@/views/Report.vue') },
   { path: '/report/:taskId/:section', name: 'ReportSection', component: () => import('@/views/Report.vue') },
@@ -26,7 +29,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/ask', name: 'Ask', meta: { glacierTool: true }, component: () => import('@/views/Ask.vue'), props: (route) => ({ initialQuestion: route.query.q }) },
   { path: '/compare', name: 'CompetitorCompare', meta: { glacierTool: true }, component: () => import('@/views/CompetitorCompare.vue') },
   { path: '/translate', name: 'Translate', meta: { glacierTool: true }, component: () => import('@/views/Translate.vue') },
-  { path: '/image', name: 'ImageStudio', meta: { glacierTool: true }, component: () => import('@/views/ImageStudio.vue'), props: (route) => ({ report: route.query.report }) },
+  { path: '/image', name: 'ImageStudio', meta: { glacierTool: true }, component: () => import('@/views/ImageStudio.vue'), props: (route) => ({ report: route.query.report, mode: route.query.mode, project: route.query.project === '1', gallery: route.query.gallery }) },
   { path: '/help', name: 'Help', component: () => import('@/views/Help.vue') },
   { path: '/about', name: 'About', component: () => import('@/views/About.vue') },
   { path: '/skills', redirect: { name: 'Skills' } },
@@ -35,11 +38,13 @@ const routes: RouteRecordRaw[] = [
   { path: '/activity', name: 'Activity', component: () => import('@/views/Operations.vue'), props: { kind: 'activity' } },
   { path: '/strategies', name: 'Strategies', component: () => import('@/views/Operations.vue'), props: { kind: 'strategies' } },
   { path: '/sales-forecast', name: 'SalesForecast', meta: { glacierTool: true }, component: () => import('@/views/SalesForecast.vue') },
+  { path: '/sales-forecast/opportunity/:opportunityId', name: 'SelectionOpportunity', component: () => import('@/views/SelectionOpportunity.vue') },
+  { path: '/sales-forecast/research/:jobId/product/:productId', name: 'MarketResearchProduct', component: () => import('@/views/MarketResearchProduct.vue') },
   { path: '/warehouse-risk', name: 'WarehouseRisk', meta: { glacierTool: true }, component: () => import('@/views/WarehouseRisk.vue') },
   {
     path: '/brand-operations', name: 'BrandOperations', component: () => import('@/views/BrandOperations.vue'),
     meta: { glacierTool: true },
-    props: (route) => ({ report: route.query.report }),
+    props: (route) => ({ report: route.query.report, project: route.query.project === '1' }),
   },
   { path: '/plans', name: 'Plans', component: () => import('@/views/Plans.vue') },
   { path: '/settings', name: 'Settings', component: () => import('@/views/Settings.vue') },
@@ -47,7 +52,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/settings/skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
   { path: '/settings/compliance-rules', name: 'ComplianceRules', component: () => import('@/views/ComplianceRules.vue') },
   { path: '/settings/compliance-watch', name: 'ComplianceWatch', component: () => import('@/views/ComplianceWatch.vue') },
-  { path: '/certificates', name: 'CertificateVerification', meta: { glacierTool: true }, component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report }) },
+  { path: '/certificates', name: 'CertificateVerification', meta: { glacierTool: true }, component: () => import('@/views/CertificateVerification.vue'), props: (route) => ({ report: route.query.report, project: route.query.project === '1' }) },
   { path: '/:pathMatch(.*)*', name: 'NotFound', component: Home },
 ]
 

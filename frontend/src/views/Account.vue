@@ -72,7 +72,7 @@
               </li>
             </ul>
             <a v-if="!session.isAdmin" href="#/settings/personal-api" class="control" @click="onNavigate">配置个人 API <AppIcon name="settings" /></a>
-            <a v-if="session.hasLiveAI" href="#/" class="control primary" @click="onNavigate">返回首页使用 AI <AppIcon name="arrow" /></a>
+            <a v-if="session.hasLiveAI" href="#/home" class="control primary" @click="onNavigate">返回首页使用 AI <AppIcon name="arrow" /></a>
           </section>
           <section class="account-card bento-card" aria-labelledby="account-data-title">
             <h2 id="account-data-title">报告数据</h2>
@@ -103,6 +103,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { AI_CAPABILITIES, downloadMyReports } from '@/api/endpoints/account'
 import AppIcon from '@/components/common/AppIcon.vue'
+import { loginDestination } from '@/router/loginDestination'
 import { useSessionStore } from '@/stores/session'
 import { downloadBlob } from '@/utils/downloadBlob'
 
@@ -190,14 +191,18 @@ async function submitAccount(): Promise<void> {
   try {
     if (signup) await session.register(username.value, password.value)
     else await session.login(username.value, password.value)
-    if (!props.drawer && session.user && route.name === 'Account') {
-      if (route.query.from === 'plans') await router.replace({ name: 'Plans' })
-      if (route.query.from === 'personal-api') await router.replace({ name: 'PersonalApi' })
-      if (route.query.from === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
-      if (route.query.from === 'admin') await router.replace({ name: 'AdminConsole' })
-      if (!route.query.from && route.query.mode === 'register') {
-        await router.replace({ name: 'Account', query: { ...route.query, mode: undefined } })
-      }
+    if (!session.user) return
+    const context = !props.drawer && route.name === 'Account' ? route.query.from : undefined
+    if (context === 'plans') await router.replace({ name: 'Plans' })
+    else if (context === 'personal-api') await router.replace({ name: 'PersonalApi' })
+    else if (context === 'skills') await router.replace({ name: 'Skills', query: { import: '1' } })
+    else if (context === 'admin') await router.replace({ name: 'AdminConsole' })
+    else {
+      const destination = signup ? { name: 'UserHome' } : loginDestination(session.user.id, router)
+      if (props.drawer) {
+        emit('navigate')
+        await router.push(destination)
+      } else await router.replace(destination)
     }
   } catch (cause) {
     const status = cause instanceof ApiError ? cause.status : 0

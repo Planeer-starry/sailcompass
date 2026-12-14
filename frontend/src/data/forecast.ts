@@ -10,7 +10,7 @@ export const forecastExample: ForecastResponse = {
   scope: { market: forecastExampleInput.market, platform: forecastExampleInput.platform },
   window: { from: '', to: '' },
   summary: '下面的虚构样例展示如何从候选商品中选出值得小批测试的一款。',
-  limitations: ['此示例未使用网络数据，商品和数字仅用于展示。'],
+  limitations: ['此示例用于展示选品分析结构。'],
   sources: [],
   candidates: [
     {
@@ -22,7 +22,7 @@ export const forecastExample: ForecastResponse = {
       risk: '尺寸公差和防滑稳定性会影响退货。',
       next_step: '先验证三种常见抽屉尺寸，核算包装和退货成本。',
       source_ids: [],
-      estimate: { low: 25, high: 50, basis: 'calibrated_comparables', confidence: 'low', assumptions: '假设单店新上架、全期有货，售价与相似商品持平。' },
+      estimate: null,
     },
     {
       id: 'bottle-example',
@@ -36,4 +36,28 @@ export const forecastExample: ForecastResponse = {
       estimate: null,
     },
   ],
+}
+
+export interface MarketForecast {
+  input: ForecastRequest
+  data: ForecastResponse
+}
+
+export interface ForecastIssue {
+  query: string
+  message: string
+}
+
+export interface ForecastRun {
+  id: string
+  date: number
+  input: ForecastRequest
+  label: string
+  reports: MarketForecast[]
+  issues: ForecastIssue[]
+  status: 'complete' | 'partial' | 'failed' | 'cancelled'
+}
+
+export function forecastHistoryKey(scope: string): string {
+  return 'sailcompass:market-forecast:v1:' + scope
 }

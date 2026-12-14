@@ -17,11 +17,11 @@
     </div>
   </div>
   <MobileMenu @open-assistant="assistant?.open()" />
-  <FloatingAssistant :key="sessionScope" ref="assistant" />
+  <FloatingAssistant :key="sessionScope" ref="assistant" :workspace="!landing" />
   <AccountDrawer v-model="accountDrawerOpen" />
   <StatusToastStack />
   <Toast />
-  <HotkeyHelp />
+  <HotkeyHelp :show-launcher="false" />
 </template>
 
 <script setup lang="ts">
@@ -45,15 +45,17 @@ import { usePrefillStore } from '@/stores/prefill'
 import { useSessionStore } from '@/stores/session'
 import { useTaskStore } from '@/stores/task'
 import { reportHeadingPreview, routeTransitionActive } from '@/router/routeTransitions'
+import { rememberWorkspacePage } from '@/router/loginDestination'
 
-installGlobalHotkeys(useRouter())
+const router = useRouter()
+installGlobalHotkeys(router)
 
 const assistant = ref<InstanceType<typeof FloatingAssistant> | null>(null)
 const session = useSessionStore()
 const sessionScope = ref(0)
 const accountDrawerOpen = ref(false)
 const route = useRoute()
-const landing = computed(() => route.name === 'Home')
+const landing = computed(() => route.name === 'Home' || route.name === 'UserHome')
 const reportDetail = computed(() => route.name === 'Report' || route.name === 'ReportSection')
 const { onWheel, stop: stopScroll } = useSmoothPageScroll()
 const scrollListeners = { wheel: onWheel }
@@ -61,6 +63,9 @@ provide(accountDrawerKey, accountDrawerOpen)
 watch(() => route.fullPath, () => {
   stopScroll()
   accountDrawerOpen.value = false
+  if (!session.user) return
+  if (route.name === 'Home') void openLegacyHome()
+  else rememberWorkspacePage(session.user.id, route)
 })
 const tasks = useTaskStore()
 const prefill = usePrefillStore()
@@ -85,7 +90,16 @@ watch(() => session.user?.id, (value, previous) => {
   prefill.$reset()
   sessionScope.value += 1
 })
-void session.restore()
+function openLegacyHome() {
+  return router.replace({ name: 'UserHome', hash: route.hash, query: route.query })
+}
+
+void session.restore().then(async () => {
+  await router.isReady()
+  if (!session.user) return
+  if (route.name === 'Home') await openLegacyHome()
+  else rememberWorkspacePage(session.user.id, route)
+})
 </script>
 
 <style scoped>
@@ -113,6 +127,27 @@ void session.restore()
 }
 
 .page-surface { position: relative; min-width: 0; }
+
+.shell:not(.shell--landing) {
+  --c-ink: var(--glacier-ink);
+  --c-ink-2: var(--glacier-readable);
+  --c-bg: var(--glacier-page);
+  --c-card: var(--glacier-card);
+  --c-line: var(--glacier-line);
+  --c-sky: var(--glacier-wash);
+  --c-selected: var(--glacier-wash);
+  --surface-feature-card: var(--glacier-card);
+  --surface-glass: var(--glacier-card);
+  --surface-emblem: var(--glacier-wash);
+  --surface-workspace: var(--glacier-page);
+  --surface-action: var(--glacier-primary);
+  --c-action-hover: var(--glacier-light);
+  --bento-tint: var(--glacier-wash);
+  --bento-border: 1px solid var(--glacier-line);
+  --shadow-card: var(--glacier-panel-shadow);
+  --r-card: 15px;
+  --mobile-content-clearance: calc(90px + env(safe-area-inset-bottom));
+}
 
 .page-enter-active:not(.home, .report) { animation: page-arrival var(--motion-enter); }
 
@@ -216,4 +251,19 @@ void session.restore()
 }
 .shell--landing .main { --main-top-padding: clamp(24px, 4.2vw, 64px); }
 .shell--landing .page-surface { max-width: 1200px; margin-inline: auto; }
+
+@media (min-width: 1024px) {
+  .shell:not(.shell--landing) {
+    --workspace-edge: var(--glacier-page);
+    background: var(--glacier-card);
+    border-color: var(--glacier-line);
+    border-radius: 19px;
+    box-shadow: 0 6px 24px rgb(23 54 74 / 5%);
+  }
+  .shell:not(.shell--landing) .workspace {
+    border-radius: 0 18px 18px 0;
+    background: var(--glacier-page);
+    box-shadow: none;
+  }
+}
 </style>

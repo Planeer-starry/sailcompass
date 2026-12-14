@@ -1,7 +1,7 @@
 """API 请求模型与任务响应模型（M24a 起新增任务响应模型）。"""
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class GenerateRequest(BaseModel):
@@ -82,14 +82,6 @@ class LoginRequest(BaseModel):
     """登录请求：用户名去首尾空白，密码原样校验（长度在路由层校验）。"""
     username: str = ""
     password: str = ""
-
-
-class RegisterRequest(BaseModel):
-    """注册请求只接收用户名与密码。"""
-
-    model_config = ConfigDict(extra="forbid")
-    username: str
-    password: str
 
 
 class GenerateImageRequest(BaseModel):

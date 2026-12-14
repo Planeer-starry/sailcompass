@@ -1,0 +1,1 @@
+"""Providers for market research."""

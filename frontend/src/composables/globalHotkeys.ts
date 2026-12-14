@@ -127,7 +127,7 @@ export function installGlobalHotkeys(router: Router): void {
       sequence.armed = false
       if (key === 'h' && !event.shiftKey) {
         event.preventDefault()
-        void router.push({ name: 'Home' })
+        void router.push({ name: 'UserHome' })
         return
       }
       if (key === 'w' && !event.shiftKey) {

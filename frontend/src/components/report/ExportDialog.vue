@@ -4,7 +4,7 @@
       <div class="export-copy">
         <p class="export-hint">导出完整报告：Word / PDF / Markdown，可勾选要包含的段落。</p>
         <p v-if="!canExport" class="export-gate-hint" role="status" aria-live="polite">
-          {{ complianceBlock || `${gate.reason.value}，处理后才能导出。` }}
+          {{ complianceBlock || releaseBlock || `${gate.reason.value}，处理后才能导出。` }}
         </p>
         <button v-if="locatePending" type="button" class="export-locate" @click="emit('locate-pending')">
           查看待处理项 <AppIcon name="arrow" />
@@ -89,6 +89,7 @@ const props = defineProps<{
   sections: TaskSections
   workflowVersion?: number
   complianceBlock?: string
+  releaseBlock?: string
   locatePending?: boolean
   /** 「导出本版」预选内容：键为段落，值为待导出正文。 */
   presetContents?: Record<string, string>
@@ -139,11 +140,12 @@ const blockReason = computed(() => {
   if (selected.value.length === 0) return '请至少选择一个段落'
   if (selectedVersions.value) return ''
   if (props.complianceBlock) return props.complianceBlock
+  if (props.releaseBlock) return props.releaseBlock
   if (!gate.canExport.value) return gate.reason.value
   return ''
 })
 
-const canExport = computed(() => !props.complianceBlock && gate.canExport.value)
+const canExport = computed(() => !props.complianceBlock && !props.releaseBlock && gate.canExport.value)
 const canSubmit = computed(() => !blockReason.value)
 watch(stages, (order) => { selected.value = [...order] })
 
@@ -163,6 +165,8 @@ const contents = computed<Record<string, string>>(() => {
 })
 
 function openDialog(): void {
+  localPreset.value = null
+  selected.value = [...stages.value]
   open.value = true
 }
 
@@ -178,7 +182,7 @@ function close(): void {
   emit('close')
 }
 
-defineExpose({ openWithPreset })
+defineExpose({ openDialog, openWithPreset })
 
 useFocusTrap(dialogEl, open, close)
 
@@ -217,9 +221,9 @@ async function doExport(): Promise<void> {
     const sections = stages.value.filter((section) => selected.value.includes(section))
     const versions = selectedVersions.value
     // 选择历史版本时按 versions 导出（服务端据此核对合规快照）；否则沿用当前正文 contents。
-    const { blob, filename } = await exportTask(props.taskId, versions
-      ? { format: format.value, sections, versions }
-      : { format: format.value, sections, contents: contents.value })
+    const { blob, filename } = await exportTask(props.taskId, {
+      format: format.value, sections, ...(versions ? { versions } : serial.value ? {} : { contents: contents.value }),
+    })
     downloadBlob(blob, filename)
     close()
     showToast(`已导出 ${filename}`)

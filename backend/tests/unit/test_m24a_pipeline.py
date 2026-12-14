@@ -304,8 +304,10 @@ def test_run_pipeline_v2_retry_from_insight_reuses_product(monkeypatch):
     task_id = task_manager.create_task()
     task_manager.append_result(task_id, product="已有产品正文", insight="已有洞察正文")
     task_manager.set_section_time(task_id, "product")
+    task_manager.add_revision(task_id, "product", "已有产品正文", version=1)
     task_manager.set_current_version(task_id, "product", 1)
     task_manager.set_section_time(task_id, "insight")
+    task_manager.add_revision(task_id, "insight", "已有洞察正文", version=1)
     task_manager.set_current_version(task_id, "insight", 1)
 
     pipeline.run_pipeline(task_id, dict(INFO), from_stage="insight")

@@ -2,13 +2,16 @@
 
 业务全部复用 domain.revision，api 层只做请求校验、响应组装与错误模型转换。
 """
+import time
+from collections.abc import Callable
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...agents import llm_config
+from ...domain.agent_audit import RUN_LEASE_SECONDS
 from ...domain.revision import (
     delete_revisions_business,
     recheck_quality_business,
@@ -62,8 +65,24 @@ def raise_domain_error(payload: dict) -> None:
     message = str(payload.get("error") or "请求失败")
     if status == 400 and "个版本" in message:
         raise ApiError("REVISION_LIMIT", message, 409)
-    code = {400: "VALIDATION_ERROR", 404: "NOT_FOUND"}.get(status, "INTERNAL_ERROR")
+    code = {400: "VALIDATION_ERROR", 404: "NOT_FOUND", 409: "AUDIT_VERSION_PROTECTED"}.get(status, "INTERNAL_ERROR")
     raise ApiError(code, message, status)
+
+
+def _write_section(task_id: str, task: dict, write: Callable[[], dict]) -> dict:
+    if task.get("workflow_version") != 2:
+        return write()
+    repo = get_repository()
+    reservation = {"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS}
+    if not repo.claim_report_retry(task_id, task.get("compliance_review") or {}, reservation=reservation):
+        raise ApiError("REPORT_EXECUTION_IN_PROGRESS", "工作流执行结束后可以编辑或回退段落", 409)
+    try:
+        return write()
+    finally:
+        latest = repo.get_task(task_id) or {}
+        if (latest.get("result") or {}).get("_agent_lease") == reservation:
+            repo.update_task(task_id, status=task["status"], stage=task["stage"], error=task["error"],
+                             failed_stage=(task.get("result") or {}).get("failed_stage", ""))
 
 
 def _reject_quality_for_v2(task: dict) -> None:
@@ -86,12 +105,14 @@ def patch_section_v1(task_id: str, section: str, req: SectionPatchRequest, reque
     content = req.content if req.content and str(req.content).strip() else None
     if not instruction and content is None:
         raise ApiError("VALIDATION_ERROR", "请先写一句要怎么改", 400)
-    require_task(request, task_id)
+    task = require_task(request, task_id)
     cfg = llm_config.resolve_llm_config(request)
     demo = force_demo(request) or not llm_config.text_ready(cfg)
-    payload = revise_business(
+    if task.get("workflow_version") == 2 and instruction and (task.get("result") or {}).get("demo") is False and demo:
+        raise ApiError("MODEL_UNAVAILABLE", "真实报告需要可用的模型执行改写，也可直接编辑正文", 503)
+    payload = _write_section(task_id, task, lambda: revise_business(
         task_id, section, instruction, demo=demo, cfg=agent_cfg(cfg), content=content,
-    )
+    ))
     if payload.get("status"):
         raise_domain_error(payload)
     body = {field: payload.get(field) for field in REVISION_FIELDS}
@@ -121,7 +142,7 @@ def restore_revision_v1(task_id: str, section: str, version: int, request: Reque
     task = require_task(request, task_id)
     if section == "quality":
         _reject_quality_for_v2(task)
-    payload = restore_business(task_id, section, version)
+    payload = _write_section(task_id, task, lambda: restore_business(task_id, section, version))
     if payload.get("status"):
         raise_domain_error(payload)
     return {"section": payload.get("section", section), "content": payload.get("content", "")}
@@ -133,7 +154,7 @@ def delete_revisions_v1(task_id: str, section: str, req: RevisionVersionsRequest
     task = require_task(request, task_id)
     if section == "quality":
         _reject_quality_for_v2(task)
-    payload = delete_revisions_business(task_id, section, req.versions)
+    payload = _write_section(task_id, task, lambda: delete_revisions_business(task_id, section, req.versions))
     if payload.get("status"):
         raise_domain_error(payload)
     return {"removed": payload["removed"], "history": payload["history"]}

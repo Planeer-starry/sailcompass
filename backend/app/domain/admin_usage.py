@@ -172,6 +172,10 @@ def build_admin_usage(
     from_str: str | None = None,
     to_str: str | None = None,
     force_demo: bool = False,
+    *,
+    breakdown: bool = False,
+    model: str | None = None,
+    tool: str | None = None,
 ) -> dict:
     """admin 全局用量统计：仓储范围聚合 + 响应组装。
 
@@ -179,16 +183,29 @@ def build_admin_usage(
     demo=true 空结构；否则逐组聚合并经 get_user_by_id 补 username（≤20 个 owner）。
     """
     range_info = resolve_range(days, from_str, to_str)
-    aggregate = repo.admin_usage_aggregate(range_info["from_ts"], range_info["to_ts"])
+    aggregate = (
+        repo.admin_usage_aggregate(range_info["from_ts"], range_info["to_ts"],
+                                   breakdown=True, model=model, tool=tool) if breakdown
+        else repo.admin_usage_aggregate(range_info["from_ts"], range_info["to_ts"])
+    )
     if force_demo or not any(group["calls"] for group in aggregate.get("totals") or []):
-        return demo_admin_usage(range_info)
+        usage = demo_admin_usage(range_info)
+        return dict(usage, by_model=[], by_tool=[]) if breakdown else usage
     owners = {group["bucket"] for group in aggregate.get("by_user") or [] if group["bucket"]}
     user_lookup = {}
     for owner in owners:
         user = repo.get_user_by_id(owner) or {}
         user_lookup[owner] = user.get("username")
-    return {
+    usage = {
         "demo": False,
         "range": _public_range(range_info),
         **summarize_admin_usage(aggregate, user_lookup),
     }
+    if breakdown:
+        for dimension in ("by_model", "by_tool"):
+            groups = _merge_groups(aggregate[dimension])
+            usage[dimension] = [
+                {"key": key, **_usage_block(row), "costs": _cost_list(row["costs"])}
+                for key, row in sorted(groups.items(), key=lambda item: (-item[1]["calls"], item[0]))
+            ]
+    return usage

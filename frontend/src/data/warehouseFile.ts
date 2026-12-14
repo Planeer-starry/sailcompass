@@ -43,14 +43,24 @@ function normalizedDate(value: string): string | undefined {
 }
 
 function integer(value: string, maximum: number, minimum = 0): number | undefined {
-  const normalized = value.replace(/[,，]/g, '')
-  if (!/^\d+$/.test(normalized)) return
+  const normalized = numberText(value)
+  if (!normalized || !/^\d+$/.test(normalized)) return
   const parsed = Number(normalized)
   if (parsed >= minimum && parsed <= maximum) return parsed
 }
 
+function numberText(value: string): string | undefined {
+  if (!/^(?:\d+|\d{1,3}(?:[,，]\d{3})+)(?:\.\d+)?$/.test(value)) return
+  return value.replace(/[,，]/g, '')
+}
 export function warehouseFile(source: ExtractedFile) {
-  const rows = fileRows(source, stockFields, (keys) => keys.some((key) => !['sku', 'warehouse', 'stock_as_of'].includes(key)))
+  return warehouseRows(
+    fileRows(source, stockFields, (keys) => keys.some((key) => !['sku', 'warehouse', 'stock_as_of'].includes(key))),
+    fileRows(source, saleFields, (keys) => keys.includes('day') && keys.includes('units')),
+  )
+}
+
+export function warehouseRows(rows: Record<string, string | undefined>[], salesRows: Record<string, string | undefined>[]) {
   let skipped = false
   const stocks = rows.map((row): StockPatch => {
     const stock: StockPatch = { tax: {} }
@@ -82,7 +92,7 @@ export function warehouseFile(source: ExtractedFile) {
     }
     if (row.reference) stock.tax.reference = row.reference.slice(0, 300)
     if (row.amount || row.currency) {
-      const amount = row.amount?.replace(/[,，]/g, '') ?? ''
+      const amount = numberText(row.amount ?? '') ?? ''
       const currency = row.currency?.toUpperCase() ?? ''
       if (/^\d{1,12}(?:\.\d{1,4})?$/.test(amount) && /^[A-Z]{3}$/.test(currency)) {
         stock.tax.amount = amount
@@ -91,7 +101,7 @@ export function warehouseFile(source: ExtractedFile) {
     }
     return stock
   }).filter((row) => Object.keys(row).length > 1 || Object.keys(row.tax).length > 0)
-  const sales = fileRows(source, saleFields, (keys) => keys.includes('day') && keys.includes('units'))
+  const sales = salesRows
     .flatMap((row) => {
       const day = normalizedDate(row.day ?? '')
       const units = integer(row.units ?? '', 10_000_000)
@@ -99,7 +109,7 @@ export function warehouseFile(source: ExtractedFile) {
         skipped = true
         return []
       }
-      return [{ day, units, sku: row.sku, warehouse: row.warehouse }]
+      return [{ day, units, sku: row.sku, warehouse: row.warehouse, market: row.market, platform: row.platform }]
     })
   if (!stocks.length && !sales.length) throw new Error('未找到仓库字段或日销量。库存表可用「仓库、SKU、商品名称、账面库存」等列，销量表用「日期、销量」。')
   return { stocks, sales, skipped }
@@ -111,7 +121,9 @@ export function importedSalesText(data: ReturnType<typeof warehouseFile>, stock:
   // A sale without a SKU can only be assigned when there is one unambiguous inventory row.
   const sales = data.sales.filter((row) =>
     (row.sku ? same(row.sku, stock.sku) : data.stocks.length <= 1)
-    && (row.warehouse ? same(row.warehouse, stock.warehouse) : data.stocks.length <= 1 || !!row.sku && uniqueSku),
+    && (row.warehouse ? same(row.warehouse, stock.warehouse) : data.stocks.length <= 1 || !!row.sku && uniqueSku)
+    && (!row.market || same(row.market, stock.market))
+    && (!row.platform || same(row.platform, stock.platform)),
   ).sort((a, b) => a.day.localeCompare(b.day))
   if (sales.length > 90) throw new Error('销量表超过 90 天，请保留最近 14 至 90 天后再导入。')
   if (new Set(sales.map((row) => row.day)).size !== sales.length) throw new Error('同一仓库和 SKU 有重复的销量日期，请核对后重新导入。')

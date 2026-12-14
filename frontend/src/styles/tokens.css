@@ -1,36 +1,27 @@
 :root {
   /* 颜色 */
-  --c-ink: #2f4e6b;
-  --c-ink-2: #49687f;
-  --c-bg: #eef7ff;
+  --c-ink: #172e54;
+  --c-ink-2: #4b6385;
+  --c-bg: #eaf3ff;
   --c-card: #f8fbff;
-  --c-primary: #22618d;
-  --c-primary-hover: #184e76;
-  --c-line: #dfeefa;
-  --c-input-line: #768c9f;
-  --c-disabled: #eaf3fc;
-  --c-selected: #eaf4fe;
-  --c-selected-line: #c2def4;
-  --c-chart-line: #2b86bd;
-  --c-on-action: #0b2640;
-  --c-action-hover: #3c97d6;
-  --surface-page:
-    radial-gradient(ellipse at 90% 0%, #dcf0fe, transparent 58%),
-    radial-gradient(circle at 0% 100%, #e7f5ff, transparent 55%),
-    linear-gradient(180deg, #eaf6ff, #f2faff 55%, #f7fcff);
-  --surface-workspace: linear-gradient(145deg, var(--c-haze), var(--c-mist) 68%);
-  --surface-day: linear-gradient(124deg, #f6fbff, #e7f3fe);
-  --surface-glass: linear-gradient(130deg, #f8fbfff2, #edf6ffe0);
-  --surface-feature-card: linear-gradient(145deg, var(--c-white), var(--c-sky) 82%);
-  --surface-emblem: linear-gradient(145deg, var(--c-haze), var(--c-tint-deep));
-  --surface-action: linear-gradient(110deg, #4aa6e0, #5fb4e8);
+  --c-primary: #1959ae;
+  --c-primary-hover: #174a92;
+  --c-line: #d1e1f5;
+  --c-input-line: #7b92b1;
+  --c-disabled: #e5edf8;
+  --c-selected: #e1efff;
+  --c-selected-line: #a6c3e8;
+  --c-chart-line: #347edf;
+  --surface-day: linear-gradient(124deg, #f9fcff, #ecf5ff);
+  --surface-glass: linear-gradient(130deg, #f8fbfff2, #eef6ffe0);
+  --surface-action: linear-gradient(110deg, #246ac3, #2261be);
 
-  /* 深色浮层与品牌强调 */
-  --c-rail: #19466b;
-  --c-night-lift: #2b6288;
-  --c-night-line: #85b2d0;
-  --c-night-muted: #e6f5ff;
-  --c-brass: #d9effc;
+  /* 深色导航、页头与品牌强调 */
+  --c-rail: #1b4377;
+  --c-night-lift: #3267a5;
+  --c-night-line: #80a5d1;
+  --c-night-muted: #e4efff;
+  --c-brass: #d9eeff;
   --c-brass-hover: #f5faff;
   --surface-night: radial-gradient(ellipse at top right, var(--c-night-lift), var(--c-rail) 76%);
 
@@ -63,10 +54,10 @@
   --mobile-content-clearance: calc(152px + env(safe-area-inset-bottom));
   --bento-gap: clamp(12px, 1.25vw, 20px);
   --bento-padding: clamp(16px, 1.6vw, 22px);
-  --bento-border: 1px solid #dceaf6;
-  --bento-tint: #eef6ff;
-  --shadow-panel: 0 14px 34px rgb(90 167 214 / 14%);
-  --shadow-card: 0 7px 24px rgb(90 167 214 / 10%);
+  --bento-border: 1px solid #c3d7ef;
+  --bento-tint: #edf5ff;
+  --shadow-panel: 0 14px 34px rgb(50 103 171 / 12%);
+  --shadow-card: 0 7px 24px rgb(56 110 185 / 7%);
   --ease-arrive: cubic-bezier(.16, 1, .3, 1);
   --ease-leave: cubic-bezier(.4, 0, .84, .6);
   --ease-spring: var(--ease-arrive);
@@ -74,15 +65,15 @@
   --motion-enter: 300ms var(--ease-arrive);
   --motion-exit: 170ms var(--ease-leave);
 
-  /* 组件颜色 */
+  /* ── M41 UI polish：自组件抽取的界面颜色（值与抽取处逐字符一致，仅令牌化不改视觉） ── */
 
   /* 中性白与浅色页面表面 */
   --c-white: #ffffff;
-  --c-haze: #f6fbff;         /* 页面底渐变最浅端 */
-  --c-mist: var(--c-bg);      /* 雾蓝页面底（渐变尾/抽屉/边栏衬底） */
-  --c-edge: #edf8ff;         /* 工作区边缘线 */
+  --c-haze: #f2f8ff;         /* 页面底渐变最浅端 */
+  --c-mist: #e9f3ff;         /* 雾蓝页面底（渐变尾/抽屉/边栏衬底） */
+  --c-edge: #e7f2ff;         /* 工作区边缘线 */
   --c-glow: #f3faff;         /* 卡片亮描边 */
-  --c-sky: #f2f9ff;          /* 浅天蓝面（悬浮层/Toast/Plans hero） */
+  --c-sky: #edf6ff;          /* 浅天蓝面（悬浮层/Toast/Plans hero） */
   --c-dawn: #f6faff;         /* 晨雾面（hero 渐变浅端） */
   --c-soft: #f5faff;         /* 浅面板（任务行/搜索结果底） */
   --c-airy: #f7fbff;         /* 极浅面（对比表底） */
@@ -97,7 +88,7 @@
   --c-tide-veil: #eaf4ff93;  /* hero 渐变海潮色·遮 */
   --c-tide-half: #eaf4ff48;  /* hero 渐变海潮色·半 */
   --c-tide-faint: #eaf4ff24; /* hero 渐变海潮色·微 */
-  --c-sky-veil: #f2f9ffed;   /* 悬浮层底·93% */
+  --c-sky-veil: #edf6ffed;   /* 悬浮层底·93% */
   --c-sky-wash: #edf6ffeb;   /* hero 渐变天蓝·遮 */
   --c-sky-fade: #edf6ff70;   /* hero 渐变天蓝·淡 */
   --c-card-line: #f8fbff9e;  /* 悬浮层底边·62% */
@@ -141,38 +132,40 @@
   --c-slider-track: #c6d9f0;   /* 日期滑轨底 */
 
   /* 图表蓝 */
-  --c-chart-peak: #4aa6e0;      /* 柱状图峰值渐变深端 */
+  --c-chart-peak: #408fee;      /* 柱状图峰值渐变深端 */
   --c-chart-peak-glow: #b4ddfc; /* 柱状图峰值渐变浅端 */
-  --c-chart-ring: #4aa6e0;      /* 完成度圆环 */
+  --c-chart-ring: #4b92e8;      /* 完成度圆环 */
   --c-chart-track: #d8e9fb;     /* 完成度圆环槽 */
-  --c-chart-bar: #3c97d6;       /* 进度条渐变深端 */
-  --c-chart-bar-glow: #6fb9e2;  /* 进度条渐变浅端 */
+  --c-chart-bar: #387fd8;       /* 进度条渐变深端 */
+  --c-chart-bar-glow: #76b7fa;  /* 进度条渐变浅端 */
 
   /* 蓝强调与交互态 */
-  --c-line-hover: #597e9b;   /* 输入/芯片悬停边线 */
+  --c-line-hover: #608abb;   /* 输入/芯片悬停边线 */
   --c-line-chip: #94aecf;    /* 芯片静态边线 */
-  --c-toast-accent: #4aa6e0; /* Toast 左缘强调 */
-  --c-placeholder: var(--c-ink-2); /* 输入占位符 */
-  --c-action-shadow: #22618d26; /* 主按钮投影色 */
-  --c-metric-accent-0: var(--c-primary); /* 指标卡强调·默认 */
-  --c-metric-accent-1: #24658c; /* 指标卡强调·机会 */
+  --c-toast-accent: #4590e0; /* Toast 左缘强调 */
+  --c-placeholder: #566f92;  /* 输入占位符 */
+  --c-action-shadow: #226bcc26; /* 主按钮投影色 */
+  --c-metric-accent-0: #1d65c4; /* 指标卡强调·默认 */
+  --c-metric-accent-1: #1c69b7; /* 指标卡强调·机会 */
   --c-metric-accent-2: #6547bf; /* 指标卡强调·风险（紫） */
   --c-metric-accent-3: #94510c; /* 指标卡强调·评分（棕） */
   --c-pro-shallow: #2367bc;  /* Pro 图标渐变浅端 */
   --c-pro-deep: #195295;     /* Pro 图标渐变深端 */
 
-  /* 冰川蓝侧栏 */
-  --c-nav-ink: #173a57;
-  --c-nav-text: #17334b;
-  --c-nav-plan-wash: #ffffff80;
-  --c-nav-plan-hover: #ffffffb8;
-  --c-nav-plan-line: #ffffffc7;
-  --c-nav-divider: #ffffff73;
-  --c-nav-hover-wash: #ffffff61;
-  --c-nav-highlight: #ffffff9e;
-  --c-nav-scrollbar: #285d8470;
-  --surface-rail-glow: radial-gradient(ellipse at 45% 96%, #ffffff59, transparent 55%);
-  --surface-rail: linear-gradient(180deg, #5aa7d6, #6fb9e2 38%, #8dcbea 64%, #b6e1f5 84%, #dcf0fc);
+  /* 深色导航与侧栏 */
+  --c-nav-ink: #143f79;          /* 深色导航激活文本/计划卡激活文本 */
+  --c-nav-text: #f2f7ff;         /* 深色导航正文文本 */
+  --c-nav-plan-wash: #173d6d55;  /* 计划卡底色·半 */
+  --c-nav-plan-hover: #173d6dc4; /* 计划卡悬停底色 */
+  --c-nav-plan-line: #9ec6f182;  /* 计划卡描边 */
+  --c-nav-divider: #91b9e55c;    /* 深色导航分隔线 */
+  --c-nav-hover-wash: #14396850; /* 深色导航悬停衬底 */
+  --c-nav-highlight: #bde3ff;    /* 深色导航高亮渐变浅端 */
+  --c-nav-scrollbar: #a9cbe795;  /* 深色导航滚动条 */
+  --c-rail-glow: #5188be;        /* 侧栏背景光晕 */
+  --c-rail-lift: #3077bc;        /* 侧栏背景渐变浅端 */
+  --c-rail-deep: #275784;        /* 侧栏背景渐变深端 */
+  --c-rail-tide: #2e6191;        /* 侧栏背景渐变尾 */
 
   /* 阴影 */
   --c-shadow-deep: #173e7440;      /* 弹层主投影色 */

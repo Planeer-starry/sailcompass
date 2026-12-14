@@ -1,9 +1,12 @@
 """M25 仓储层单元：双实现聚合对齐 + 迁移幂等 + 审计同事务回滚（Sql 真实路径）。"""
+import time
+
 import pytest
 
 from app.storage.db import build_engine, init_db
-from app.storage.models import AuditEvent, PlanMembership, User
+from app.storage.models import AuditEvent, PlanMembership, Task, User
 from app.storage.repository import MemoryRepository, SqlRepository
+from app.domain.admin_usage import build_admin_usage
 from sqlmodel import Session, select
 
 
@@ -11,6 +14,20 @@ def _sql_repo(tmp_path, name="m25.db") -> SqlRepository:
     engine = build_engine(f"sqlite:///{tmp_path.as_posix()}/{name}")
     init_db(engine)
     return SqlRepository(engine=engine)
+
+
+def test_sql_task_activity_buckets_are_half_open(tmp_path):
+    repo = _sql_repo(tmp_path)
+    start = 1700000000
+    with Session(repo._engine) as session:
+        session.add_all([
+            Task(id="first", created_at=start),
+            Task(id="boundary", created_at=start + 86400),
+            Task(id="outside", created_at=start + 3 * 86400),
+            Task(id="demo", created_at=start, demo=True),
+        ])
+        session.commit()
+    assert repo.admin_task_activity(start, 3) == [1, 1, 0]
 
 
 def test_sql_and_memory_admin_lists_align(tmp_path):
@@ -44,6 +61,30 @@ def test_sql_and_memory_admin_lists_align(tmp_path):
     audit_sql = [(e["action"], e["outcome"]) for e in sql_repo.admin_list_audit("", None, 50, None)["rows"]]
     audit_mem = [(e["action"], e["outcome"]) for e in memory.admin_list_audit("", None, 50, None)["rows"]]
     assert audit_sql == audit_mem
+
+
+def test_filtered_usage_aggregate_matches_memory_and_sql(tmp_path):
+    for repo in (MemoryRepository(), _sql_repo(tmp_path)):
+        for model, section, amount in (("one", "market", 123), ("two", "listing", 500), ("two", "market", 800)):
+            repo.record_llm_call(model=model, section=section, usage_details={"currency": "USD", "amount_micros": amount})
+        result = build_admin_usage(repo, breakdown=True, model="two", tool="listing")
+        assert result["by_model"][0]["calls"] == 1
+        assert result["by_tool"][0]["key"] == "listing"
+        assert result["totals"]["costs"][0]["amount_micros"] == 500
+        current = time.time()
+        assert repo.admin_usage_aggregate(current + 10, current + 20, breakdown=True)["by_model"] == []
+
+
+def test_account_directory_plans_align_in_memory_and_sql(tmp_path):
+    current = time.time()
+    for repo in (MemoryRepository(), _sql_repo(tmp_path)):
+        repo.create_user("admin", "h", role="admin")
+        alice = repo.create_user("alice", "h", role="user")
+        repo.create_user("bob", "h", role="user")
+        repo.admin_membership_action(alice["id"], "grant", 30, 0, {"id": "a", "username": "admin"}, "p1", "开通", current)
+        assert [row["username"] for row in repo.admin_list_users("", 20, None, now=current, plan="pro")["rows"]] == ["alice"]
+        assert [row["username"] for row in repo.admin_list_users("", 20, None, now=current, plan="basic")["rows"]] == ["bob"]
+        assert repo.admin_list_users("", 20, None, now=current, status="disabled")["rows"] == []
 
 
 def test_migration_backfills_status_and_version(tmp_path):

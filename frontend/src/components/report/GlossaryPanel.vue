@@ -1,14 +1,17 @@
 <template>
   <ReportInfoCard :title="title" icon="book">
     <template #subtitle><p class="glossary-hint">点选术语查看释义。</p></template>
-    <ul class="glossary-list">
-      <li v-for="entry in entries" :key="entry.term">
-        <button type="button" class="glossary-term action-button" :aria-controls="definitionId"
-          :aria-expanded="open && selected?.term === entry.term" @click="select(entry)">
-          {{ entry.term }}
-        </button>
-      </li>
-    </ul>
+    <div v-for="group in displayedGroups" :key="group.label" class="term-group">
+      <h3 v-if="group.label">{{ group.label }}</h3>
+      <ul class="glossary-list">
+        <li v-for="entry in group.entries" :key="entry.term">
+          <button type="button" class="glossary-term action-button" :aria-controls="definitionId"
+            :aria-expanded="open && selected?.term === entry.term" @click="select(entry)">
+            {{ entry.term }}
+          </button>
+        </li>
+      </ul>
+    </div>
     <ReportDisclosure :id="definitionId" :open="open">
       <div v-if="selected" class="glossary-definition bento-inset" aria-live="polite">
         <h3>{{ selected.term }}</h3>
@@ -19,12 +22,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, useId } from 'vue'
+import { computed, ref, shallowRef, useId } from 'vue'
 import type { GlossaryEntry } from '@/data/glossary'
 import ReportDisclosure from './ReportDisclosure.vue'
 import ReportInfoCard from './ReportInfoCard.vue'
 
-defineProps<{ title: string; entries: readonly GlossaryEntry[] }>()
+const props = defineProps<{ title: string; entries: readonly GlossaryEntry[];
+  groups?: { label: string; entries: readonly GlossaryEntry[] }[] }>()
+const displayedGroups = computed(() => props.groups ?? [{ label: '', entries: props.entries }])
 const definitionId = useId()
 const selected = shallowRef<GlossaryEntry>()
 const open = ref(false)
@@ -62,4 +67,5 @@ function select(entry: GlossaryEntry): void {
 }
 .glossary-definition h3 { margin: 0 0 var(--sp-1); color: var(--c-primary); font-size: var(--fs-body); }
 .glossary-tip-text { margin: 0; color: var(--c-ink-2); }
+.term-group h3 { margin: 12px 0 -5px; font-size: 13px; color: var(--c-ink-2); }
 </style>

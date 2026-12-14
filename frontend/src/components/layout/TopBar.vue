@@ -1,24 +1,33 @@
 <template>
   <header class="topbar" :class="{ 'topbar--landing': landing }">
-    <a class="brand" href="#/" aria-label="出海罗盘 SailCompass 首页">
+    <RouterLink class="brand" :to="homeLink.to" aria-label="出海罗盘 SailCompass 首页">
       <BrandMark />
       <span class="brand-name"><RevealText text="出海罗盘" variant="wordmark" /> <RevealText class="brand-en" text="SailCompass" variant="wordmark" /></span>
-    </a>
+    </RouterLink>
     <template v-if="landing">
       <nav class="landing-navigation" aria-label="首页导航">
         <RouterLink v-for="link in landingLinks" :key="link.hash" class="nav-underlined"
-          :to="{ name: 'Home', hash: link.hash }"><span class="nav-underline">{{ link.label }}</span></RouterLink>
+          :to="{ hash: link.hash }"><span class="nav-underline">{{ link.label }}</span></RouterLink>
       </nav>
       <details ref="menu" class="landing-menu" @keydown.esc="closeMenu">
         <summary aria-label="打开首页导航"><AppIcon name="menu" /></summary>
         <nav aria-label="手机首页导航">
           <RouterLink v-for="link in landingLinks" :key="link.hash"
-            :to="{ name: 'Home', hash: link.hash }" @click="closeMenu">{{ link.label }}</RouterLink>
+            :to="{ hash: link.hash }" @click="closeMenu">{{ link.label }}</RouterLink>
           <RouterLink v-if="registrationEnabled && !user" :to="{ name: 'Account', query: { mode: 'register' } }" @click="closeMenu">注册</RouterLink>
         </nav>
       </details>
     </template>
-    <WorkspaceSearch v-else :key="'search-' + (user?.id ?? 'guest')" />
+    <template v-else>
+      <nav v-if="route" class="breadcrumbs" aria-label="当前位置">
+        <template v-if="!portalPage">
+          <RouterLink :to="aiWorkspaceLink.to">工作区</RouterLink>
+          <AppIcon v-if="currentPage" name="chevron" />
+        </template>
+        <span v-if="currentPage" aria-current="page">{{ currentPage }}</span>
+      </nav>
+      <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
+    </template>
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
@@ -30,14 +39,15 @@
       </AccountDrawerTrigger>
       <RouterLink v-if="registrationEnabled && !user" class="registration-link action-button action-button--primary"
         :to="{ name: 'Account', query: { mode: 'register' } }">注册</RouterLink>
-      <RouterLink v-else-if="landing" class="registration-link action-button action-button--primary" :to="{ name: 'Workbench' }">开始使用</RouterLink>
+      <RouterLink v-else-if="landing" class="registration-link action-button action-button--primary"
+        :to="{ name: user ? 'AiWorkspace' : 'Workbench' }">开始使用</RouterLink>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, inject, ref } from 'vue'
+import { RouterLink, routeLocationKey } from 'vue-router'
 import AppIcon from '@/components/common/AppIcon.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
 import RevealText from '@/components/common/RevealText.vue'
@@ -46,8 +56,26 @@ import NotificationBell from '@/components/dashboard/NotificationBell.vue'
 import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import ModeBadge from './ModeBadge.vue'
 import AccountDrawerTrigger from './AccountDrawerTrigger.vue'
+import { reportEntries, reportHubLinks } from '@/data/dashboard'
+import { aiWorkspaceLink, homeLink, navGroups, plansLink, settingsLink } from './navLinks'
 
 defineProps<{ user?: AccountUser | null; accountPolicy?: boolean; liveAi?: boolean; registrationEnabled?: boolean; landing?: boolean }>()
+
+const route = inject(routeLocationKey, null)
+const portalPage = computed(() => route?.path === homeLink.to || route?.path === aiWorkspaceLink.to)
+const destinations: readonly { to: string; label: string }[] = [
+  ...reportEntries, ...reportHubLinks, ...navGroups[0].links, ...navGroups[1].links, ...navGroups[2].links,
+  plansLink, settingsLink,
+]
+const currentPage = computed(() => {
+  const path = route?.path
+  if (path?.startsWith('/report/')) return '报告详情'
+  if (path?.startsWith('/settings/')) return '设置'
+  if (path === '/admin') return '后台管理'
+  if (path === '/account') return '账号'
+  if (path === '/drafts') return '草稿箱'
+  return destinations.find(link => link.to === path)?.label
+})
 
 const landingLinks = [
   { hash: '#home-tools', label: 'AI 工具' },
@@ -180,6 +208,23 @@ function closeMenu() {
   border-bottom-color: var(--c-line);
 }
 .topbar--landing .brand { display: inline-flex; flex: none; }
+.topbar:not(.topbar--landing) {
+  background: var(--glacier-card);
+  backdrop-filter: none;
+  border-bottom-color: var(--glacier-line);
+}
+.breadcrumbs { display: none; align-items: center; flex: 1 0 auto; gap: var(--sp-2); color: var(--glacier-ink); white-space: nowrap; }
+.breadcrumbs a { color: var(--glacier-readable); text-decoration: none; }
+.breadcrumbs a:hover { color: var(--c-primary); text-decoration: underline; }
+.breadcrumbs .app-icon { color: var(--glacier-muted); width: 13px; }
+.breadcrumbs [aria-current] { font-weight: 650; }
+.topbar:not(.topbar--landing) :deep(.workspace-search > summary) { background: var(--glacier-page); }
+.topbar:not(.topbar--landing) .mode { order: -1; }
+@media (min-width: 1024px) {
+  .breadcrumbs { display: flex; }
+  .topbar:not(.topbar--landing) { border-radius: 0 18px 0 0; }
+  .topbar:not(.topbar--landing) .account-tools { flex: 1 0 auto; justify-content: flex-end; }
+}
 .topbar--landing .account-tools { margin-inline-start: 0; }
 .landing-navigation { display: flex; align-items: center; gap: clamp(8px, 1.5vw, 24px); }
 .landing-navigation a, .landing-menu a { display: inline-flex; align-items: center; min-height: 44px; color: var(--c-ink); text-decoration: none; white-space: nowrap; }

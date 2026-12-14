@@ -4,8 +4,7 @@ import { test, expect } from '@playwright/test'
 // 后端以 REPOSITORY_BACKEND=memory 启动、服务 frontend/dist，baseURL=http://127.0.0.1:8010。
 
 const RISKY_SELECT =
-  'tr.row-red button[data-row-key]:visible, tr.row-yellow button[data-row-key]:visible, ' +
-  '.compliance-card.level-red button[data-row-key]:visible, .compliance-card.level-yellow button[data-row-key]:visible'
+  'tr.row-red button[data-row-key]:visible, tr.row-yellow button[data-row-key]:visible'
 
 test('1280 主场景：填写→生成→合规归零→导出 md/docx/pdf', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -23,7 +22,9 @@ test('1280 主场景：填写→生成→合规归零→导出 md/docx/pdf', asy
   await page.getByRole('button', { name: '生成出海报告' }).click()
   await page.waitForURL(/#\/report\/[0-9a-f]{16,}/, { timeout: 30000 })
 
-  // 生成完成、合规区出现
+  // 生成完成，进入合规风险明细。
+  await page.getByRole('region', { name: '报告状态摘要' })
+    .getByRole('button', { name: /处理 .* 项红黄风险/ }).click({ timeout: 30000 })
   await page.locator('.pending-bar').waitFor({ timeout: 30000 })
   const pendingText = await page.locator('.pending-bar .pending-text').innerText()
   expect(pendingText).toMatch(/还有\s*\d+\s*项红黄风险待处理/)
@@ -81,12 +82,12 @@ test('375 窄屏：合规卡片、无横向滚动', async ({ page, request }) =>
   expect(status).toBe('done')
 
   await page.setViewportSize({ width: 375, height: 800 })
-  await page.goto(`/#/report/${taskId}`)
+  await page.goto(`/#/report/${taskId}/compliance`)
   await page.locator('.compliance').waitFor({ timeout: 20000 })
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 
-  await expect(page.locator('.cards .compliance-card').first()).toBeVisible()
+  await expect(page.locator('.compliance .risk-row').first()).toBeVisible()
   await page.screenshot({ path: '../docs/screenshots/M3/375-report.png', fullPage: true })
 })

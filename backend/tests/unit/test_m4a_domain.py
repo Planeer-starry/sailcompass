@@ -23,10 +23,10 @@ COMPLIANCE_ROW = {
 }
 
 
-def _make_task(sections: dict, needs_review=None) -> str:
+def _make_task(sections: dict, needs_review=None, workflow_version=1) -> str:
     """建带结果的任务，并为已生成段设置当前版本 1。"""
     task_id = task_manager.create_task()
-    task_manager.update_task(task_id, info={"product": "保温杯"}, result=dict(sections))
+    task_manager.update_task(task_id, info={"product": "保温杯"}, result=dict(sections), workflow_version=workflow_version)
     for section in ("insight", "listing", "quality"):
         if sections.get(section):
             task_manager.set_current_version(task_id, section, 1)
@@ -126,6 +126,7 @@ def test_recheck_quality_business_clears_needs_review() -> None:
     task_id = _make_task(
         {"insight": "洞察", "listing": "文案", "quality": "旧质检"},
         needs_review=["quality", "compliance"],
+        workflow_version=2,
     )
     # M28（C-TEST-ADAPT@1）：quality 重算是 v1 语义，种子显式降级保持旧行为断言
     task_manager.update_task(task_id, workflow_version=1)
@@ -211,6 +212,7 @@ def test_recheck_compliance_preserves_row_key_status_and_clears_flag() -> None:
             "action_status": "待处理",
         }]},
         needs_review=["quality", "compliance"],
+        workflow_version=2,
     )
     old_key = get_repository().get_compliance_rows(task_id)[0]["row_key"]
     get_repository().set_compliance_status(task_id, old_key, "已确认")
@@ -235,7 +237,7 @@ def test_recheck_compliance_preserves_row_key_status_and_clears_flag() -> None:
 
 def test_recheck_compliance_business_requires_first_three_sections() -> None:
     # M27（C-REVIEW-RECHECK@1）：v2 recheck 前置语义从「前两段」演进为「前三段」（product 也必须生成）
-    task_id = _make_task({"quality": "旧质检"})
+    task_id = _make_task({"quality": "旧质检"}, workflow_version=2)
 
     payload = recheck_compliance_business(task_id, demo=True)
 

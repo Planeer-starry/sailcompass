@@ -69,14 +69,15 @@ describe('ModeBadge', () => {
 describe('TopBar', () => {
   it('渲染品牌名与右侧模式徽标', async () => {
     mockedGetHealth.mockResolvedValue(makeHealth(true))
-    const wrapper = mount(TopBar)
+    const wrapper = mount(TopBar, routerStub)
     await flushPromises()
     expect(wrapper.text()).toContain('出海罗盘 SailCompass')
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/home')
     expect(wrapper.find('.mode-badge').exists()).toBe(true)
   })
 
   it('账号服务在线时模式徽标跟随账号的 AI 权限', async () => {
-    const wrapper = mount(TopBar, { props: { accountPolicy: true, liveAi: true } })
+    const wrapper = mount(TopBar, { ...routerStub, props: { accountPolicy: true, liveAi: true } })
     expect(wrapper.get('.mode-badge').text()).toBe('真实模型')
     await wrapper.setProps({ liveAi: false })
     expect(wrapper.get('.mode-badge').text()).toBe('演示模式')
@@ -88,12 +89,12 @@ describe('SideNav', () => {
   it('渲染主导航，桌面侧栏不重复显示小罗盘', () => {
     const wrapper = mount(SideNav, routerStub)
     const text = wrapper.text()
-    expect(wrapper.get('.rail-brand').text()).toContain('返回首页')
-    expect(wrapper.get('.nav-list > li:first-child').text()).toBe('产品分析')
+    expect(wrapper.get('.rail-brand').attributes('aria-label')).toBe('SailCompass 返回首页')
+    expect(wrapper.findAll('.nav-list > li').slice(0, 3).map(item => item.text())).toEqual(['首页', 'AI 工作台', '产品分析'])
     expect(text).toContain('产品分析')
     expect(text).toContain('设置')
     expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
-      '/', '/products', '/insights', '/listing', '/compliance', '/compare', '/sales-forecast', '/warehouse-risk', '/translate', '/image', '/brand-operations', '/certificates', '/plans', '/settings',
+      '/home', '/home', '/workspace', '/products', '/insights', '/listing', '/compliance', '/compare', '/sales-forecast', '/warehouse-risk', '/translate', '/image', '/brand-operations', '/certificates', '/plans', '/settings',
     ])
     expect(wrapper.get('.settings-link').text()).toBe('设置')
   })
@@ -108,6 +109,6 @@ describe('MobileMenu', () => {
     await wrapper.find('.hamburger').trigger('click')
     expect(wrapper.find('.drawer').exists()).toBe(true)
     expect(wrapper.text()).toContain('首页')
-    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toContain('/compare')
+    expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual(expect.arrayContaining(['/home', '/workspace', '/report', '/compare']))
   })
 })

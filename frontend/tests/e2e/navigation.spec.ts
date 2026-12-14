@@ -15,13 +15,13 @@ test('页尾滚轮不会触发切页，竞品分析可以重复进入', async ({
   await expect(page).toHaveURL(/#\/$/)
 
   await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).click()
-  await expect(page.getByRole('heading', { name: '竞品对比', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '竞品分析', exact: true })).toBeVisible()
   const rail = page.getByRole('navigation', { name: '主导航' })
   const compare = rail.getByRole('link', { name: '竞品分析' })
   await rail.getByRole('link', { name: '产品分析' }).click()
   await expect(page.getByRole('heading', { name: '产品分析', exact: true })).toBeVisible()
   await compare.click()
-  await expect(page.getByRole('heading', { name: '竞品对比', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '竞品分析', exact: true })).toBeVisible()
   await expect(compare).toHaveAttribute('aria-current', 'page')
   await expect.poll(() => rail.evaluate((nav) => {
     const highlight = nav.querySelector('.rail-highlight')

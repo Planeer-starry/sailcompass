@@ -82,8 +82,9 @@ export function generateImages(body: GenerateImagesBody): Promise<GenerateImages
 }
 
 /** GET /api/v1/images?limit= → 读取已生成图集，按创建时间倒序。 */
-export function listImages(limit = 60): Promise<ListImagesResult> {
-  return get<ListImagesResult>(`/api/v1/images?limit=${limit}`)
+export function listImages(limit = 60, signal?: AbortSignal): Promise<ListImagesResult> {
+  const path = `/api/v1/images?limit=${limit}`
+  return signal ? get<ListImagesResult>(path, { signal }) : get<ListImagesResult>(path)
 }
 
 export function deleteImages(ids: number[], signal?: AbortSignal): Promise<{ deleted_ids: number[] }> {

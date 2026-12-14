@@ -14,6 +14,7 @@
         <slot name="actions" :locked="locked" />
       </div>
     </div>
+    <progress v-if="prominent && loading" class="file-intake-progress" aria-label="正在上传并读取附件"></progress>
     <p v-if="feedback" class="file-intake-status" :class="{ 'file-intake-error': failed }"
       :role="failed ? 'alert' : 'status'">{{ feedback }}</p>
     <slot name="details" />
@@ -136,6 +137,7 @@ defineExpose({ focus: () => button.value?.focus(), clearFeedback })
 .file-intake-copy small, .file-intake-status { color: var(--c-ink-2); overflow-wrap: anywhere; }
 .file-intake-status { margin: 0; }
 .file-intake-error { color: var(--c-red); }
+.file-intake-progress { width: 100%; height: 7px; accent-color: var(--glacier-deep); }
 .file-intake--prominent { align-content: center; min-height: 132px; gap: var(--sp-2); padding: var(--sp-4); border-radius: calc(var(--r-card) - 4px); }
 .file-intake--prominent .file-intake-row { display: grid; justify-items: center; gap: var(--sp-2); text-align: center; }
 .file-intake--prominent .file-intake-row > .app-icon { box-sizing: content-box; padding: var(--sp-2); border: 1px solid var(--c-white); border-radius: var(--r-control); background: var(--surface-emblem); font-size: 23px; }

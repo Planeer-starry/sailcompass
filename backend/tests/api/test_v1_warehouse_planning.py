@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from app import auth
 from app.api.v1 import warehouse_planning_v1 as planning_api
+from app.api.v1 import warehouse_v1 as warehouse_api
 from app.domain import warehouse_planning as domain
 from app.main import app
 from app.storage.db import build_engine
@@ -35,6 +36,7 @@ FORECAST = "/api/v1/sales-forecasts/warehouse/"
 def _frozen_today(monkeypatch):
     """冻结业务「今天」为 2026-12-05（与 handoff 固定样例快照日一致）。"""
     monkeypatch.setattr(planning_api, "_today", lambda: TODAY)
+    monkeypatch.setattr(warehouse_api, "_today", lambda: TODAY)
 
 
 @pytest.fixture(autouse=True)

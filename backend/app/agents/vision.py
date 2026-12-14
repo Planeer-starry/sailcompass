@@ -173,6 +173,10 @@ def _call_vision_json(image_bytes: bytes, mime: str, prompt_name: str, instructi
     return _parse_image_json(raw)
 
 
+def transcribe_import(image_bytes: bytes, cfg=None) -> dict | None:
+    return _call_vision_json(image_bytes, "image/jpeg", "file_import_ocr", "转录附件的文字和原生表格，只返回 JSON。", cfg)
+
+
 def recognize_document_text(image_bytes: bytes, mime: str, cfg=None) -> dict:
     """文档 OCR 入口：成功返回 {"text","warnings"}，失败返回 {"error"}。"""
     if not _vision_ready(cfg):

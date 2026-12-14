@@ -87,8 +87,9 @@ export interface TaskCreateBody {
 }
 
 /** POST /api/v1/tasks → 立即返回任务快照，生成在后台执行。 */
-export function createTask(body: TaskCreateBody): Promise<{ task: Task }> {
-  return post<{ task: Task }>('/api/v1/tasks', body)
+export function createTask(body: TaskCreateBody, submissionId?: string): Promise<{ task: Task }> {
+  return post<{ task: Task }>('/api/v1/tasks', body, submissionId
+    ? { headers: { 'Idempotency-Key': submissionId } } : undefined)
 }
 
 /** GET /api/v1/tasks/{id} → 任务详情超集。 */

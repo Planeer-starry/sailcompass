@@ -295,7 +295,7 @@ def test_run_pipeline_records_failed_stage_and_keeps_previous_results(monkeypatc
     task = task_manager.get_task(task_id)
     assert task["status"] == "failed"
     assert task["result"]["failed_stage"] == "quality"
-    assert task["error"] == "quality 段生成失败"
+    assert task["error"] == "该阶段生成失败，请重试或检查模型配置。"
     for section, snapshot in before.items():
         assert _snapshot(task_id, section) == snapshot
     assert not task["result"].get("quality")

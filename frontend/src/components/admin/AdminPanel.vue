@@ -6,37 +6,79 @@
         <AppIcon name="refresh" /> 刷新
       </button>
     </header>
-    <form v-if="searchable && (loaded || searching)" class="admin-search" @submit.prevent="search">
-      <label for="admin-query">{{ section === 'audit' ? '搜索操作记录' : '搜索账号' }}</label>
+    <div v-if="section === 'memberships'" class="membership-summary">
+      <span class="admin-mark"><AppIcon name="star" /></span>
+      <div><strong>专业版</strong><p>为普通账号开通和续期，可选 30 天或 90 天。</p></div>
+      <div v-if="counts"><small>生效会员</small><strong class="summary-number">{{ counts.active_pro.toLocaleString('zh-CN') }}</strong></div>
+    </div>
+    <details v-if="section === 'memberships'" class="admin-catalog">
+      <summary>查看已发布的套餐</summary>
+      <Skeleton v-if="plansLoading" height="60px" />
+      <ErrorState v-else-if="plansError" message="无法读取已发布的套餐。" @retry="loadPlans" />
+      <div v-else-if="planCatalog?.plans.length" class="plan-grid">
+        <article v-for="plan in planCatalog.plans" :key="plan.id" class="bento-inset">
+          <header class="panel-heading"><h3>{{ plan.name }}</h3><strong v-if="plan.price_label">{{ plan.price_label }}</strong></header>
+          <p>{{ plan.description }}</p>
+          <ul><li v-for="feature in plan.features" :key="feature">{{ feature }}</li></ul>
+        </article>
+      </div>
+      <p v-else>暂无已发布的套餐。</p>
+    </details>
+    <p v-if="section === 'users' && counts" class="account-count">平台账号总数 <strong>{{ counts.accounts.toLocaleString('zh-CN') }}</strong></p>
+    <form v-if="section !== 'audit' && (loaded || searching)" class="admin-search" @submit.prevent="search">
+      <label for="admin-query">{{ section === 'models' ? '搜索模型' : '搜索账号' }}</label>
       <input id="admin-query" v-model="query" class="field-control" type="search" maxlength="100"
-        :placeholder="section === 'audit' ? '操作者、操作类型或目标编号' : '用户名或账号编号'" />
+        :placeholder="section === 'models' ? '模型名称或服务商' : '用户名或账号编号'" />
       <button class="action-button action-button--primary" type="submit" :disabled="loading"><AppIcon name="search" /> 搜索</button>
     </form>
+    <div v-if="loaded && section !== 'audit'" class="local-filters">
+      <template v-if="section === 'users'">
+        <label><span>账号状态</span><select v-model="accountStatus" class="field-control" @change="load(null, [])">
+          <option value="">全部</option><option value="active">启用</option><option value="disabled">停用</option>
+        </select></label>
+        <label><span>会员套餐</span><select v-model="accountPlan" class="field-control" @change="load(null, [])">
+          <option value="">全部</option><option value="basic">基础版</option><option value="pro">专业版</option>
+        </select></label>
+      </template>
+      <label v-else><span>{{ section === 'models' ? '模型能力' : '权益状态' }}</span>
+        <select v-model="facet" class="field-control"><option value="">全部</option><option v-for="option in facetOptions" :key="option">{{ option }}</option></select>
+      </label>
+      <small v-if="section === 'memberships'">筛选当前页 · {{ visibleRows.length }} 条</small>
+    </div>
+    <form v-if="section === 'audit' && loaded" class="local-filters" @submit.prevent="search">
+      <label><span>搜索操作记录</span><input v-model="query" class="field-control" type="search" maxlength="100"
+        placeholder="操作者、动作或目标编号" /></label>
+      <label><span>管理员</span><input v-model.trim="actor" class="field-control" placeholder="输入完整账号名" maxlength="100" /></label>
+      <label><span>操作类型</span><select v-model="actionType" class="field-control"><option value="">全部</option>
+        <option v-for="[key, label] in adminActionOptions" :key="key" :value="key">{{ label }}</option></select>
+      </label>
+      <label><span>起始日期</span><input v-model="since" class="field-control" type="date" /></label>
+      <label><span>截止日期</span><input v-model="until" class="field-control" :min="since || undefined" type="date" /></label>
+      <button type="submit" class="action-button action-button--primary" :disabled="loading"><AppIcon name="search" /> 搜索</button>
+    </form>
     <p v-if="notice" class="panel-notice" role="status">{{ notice }}</p>
-    <LoadingState v-if="loading" text="正在读取管理数据…" />
+    <div v-if="loading" class="table-skeleton" role="status" aria-label="正在读取管理数据">
+      <Skeleton height="32px" /><Skeleton :count="4" height="48px" />
+    </div>
     <ErrorState v-else-if="error" :message="error" @retry="retry" />
-    <template v-else-if="overview">
-      <dl class="admin-metrics">
-        <div v-for="card in metrics" :key="card.key" class="bento-inset">
-          <dt>{{ card.label }}</dt><dd>{{ overview[card.key].toLocaleString('zh-CN') }}</dd>
-        </div>
-      </dl>
-      <p>更新于 {{ formatTime(overview.updated_at) }}</p>
-    </template>
-    <template v-else-if="loaded && section !== 'overview'">
-      <EmptyState v-if="!rows.length" title="暂无记录" :desc="appliedQuery ? '可以更换搜索关键词。' : undefined" />
+    <template v-else-if="loaded">
+      <EmptyState v-if="!visibleRows.length" title="未找到匹配的记录" :desc="facet || actor || actionType || since || until || accountStatus || accountPlan ? '可以调整筛选条件。' : appliedQuery ? '可以更换搜索关键词。' : '有记录后会显示在这里。'" />
       <div v-else class="table-container" tabindex="0" role="region" :aria-label="sectionInfo[section].title + '列表'">
         <table>
           <thead><tr><th v-for="heading in columns[section]" :key="heading" scope="col">{{ heading }}</th>
-            <th v-if="editable" scope="col">操作</th></tr></thead>
+            <th scope="col">操作</th></tr></thead>
           <tbody>
-            <tr v-for="row in rows" :key="row.id">
+            <tr v-for="row in visibleRows" :key="row.id">
               <th scope="row">{{ row.cells[0] }}</th>
-              <td v-for="(cell, index) in row.cells.slice(1)" :key="index">{{ cell }}</td>
-              <td v-if="editable" class="row-actions">
+              <td v-for="(cell, index) in row.cells.slice(1)" :key="index">
+                <span v-if="index === 2" class="admin-badge" :data-tone="statusTone(cell)">{{ cell }}</span>
+                <template v-else>{{ cell }}</template>
+              </td>
+              <td><div class="row-actions">
+                <button type="button" class="action-button" :aria-label="'查看详情 ' + row.cells[0]" @click="inspected = row">详情</button>
                 <button v-for="action in row.actions" :key="action.kind" type="button" class="action-button"
                   :aria-label="action.label + ' ' + row.cells[0]" @click="confirm(row, action)">{{ action.label }}</button>
-                <span v-if="!row.actions?.length">—</span>
+              </div>
               </td>
             </tr>
           </tbody>
@@ -78,45 +120,56 @@
           </section>
         </div>
       </Transition>
+      <Transition name="dialog-layer">
+        <div v-if="inspected" class="admin-dialog-layer" @click.self="inspected = undefined">
+          <section ref="detailDialog" class="admin-dialog bento-card dialog-layer-panel" role="dialog" aria-modal="true" aria-labelledby="admin-detail-title">
+            <header class="panel-heading"><h2 id="admin-detail-title">{{ sectionInfo[section].title }}详情</h2>
+              <button type="button" class="action-button" aria-label="关闭详情" @click="inspected = undefined"><AppIcon name="close" /></button>
+            </header>
+            <dl class="details-list">
+              <div v-for="(cell, index) in inspected.cells" :key="columns[section][index]"><dt>{{ columns[section][index] }}</dt><dd>{{ cell }}</dd></div>
+            </dl>
+            <RouterLink v-if="section === 'users' && inspected.cells[2] === '普通账号'" class="action-button"
+              :to="{ name: 'AdminConsole', query: { section: 'memberships', q: inspected.id } }">查看该账号的专业版权益 <AppIcon name="arrow" /></RouterLink>
+          </section>
+        </div>
+      </Transition>
     </Teleport>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api/client'
 import {
-  changeAdminMembership, getAdminOverview, listAdmin, setAdminUserStatus,
-  type AdminList, type AdminOverview, type MembershipAction,
+  changeAdminMembership, getAdminOverview, getAdminPlans, listAccountDirectory, listAdmin, listAuditRecords, setAdminUserStatus,
+  type AdminList, type MembershipAction,
 } from '@/api/endpoints/admin'
 import AppIcon from '@/components/common/AppIcon.vue'
 import FieldSelect from '@/components/common/FieldSelect.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import Skeleton from '@/components/common/Skeleton.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { useDashboardResource } from '@/composables/useDashboardResource'
+import { adminActionLabel, adminActionOptions, adminTime as formatTime } from './adminDisplay'
 
-type Section = AdminList | 'overview'
 type Action = { kind: 'active' | 'disabled' | MembershipAction; label: string }
 type Row = { id: string; cells: string[]; version?: number; actions?: Action[] }
-const props = defineProps<{ section: Section }>()
+const props = defineProps<{ section: AdminList; initialQuery?: string }>()
 const sectionInfo = {
-  overview: { title: '运营概览', description: '查看平台规模与最近 24 小时任务状态。' },
   users: { title: '账号管理', description: '查询账号，并启用或停用普通账号。' },
   memberships: { title: '专业版权益', description: '查看有效期，手动开通、续期或撤销普通账号权益。' },
-  models: { title: '平台模型', description: '查看平台提供的模型能力和可用状态。' },
+  models: { title: '平台模型', description: '查看部署配置中的服务商、模型能力与可用配置。' },
   audit: { title: '审计日志', description: '查看管理员操作、目标与请求编号。' },
 }
 const columns = {
-  users: ['用户名', '账号编号', '角色', '状态', '创建时间'],
+  users: ['用户名', '账号编号', '角色', '状态', '会员套餐', '注册时间'],
   memberships: ['用户名', '账号编号', '账号状态', '权益状态', '到期时间'],
   models: ['模型', '服务商', '能力', '状态'],
   audit: ['操作者', '操作', '目标编号', '结果', '时间', '请求编号'],
 }
-const metrics = [
-  { key: 'accounts', label: '账号总数' }, { key: 'active_pro', label: '有效专业版' },
-  { key: 'tasks_24h', label: '近 24 小时任务' }, { key: 'failed_tasks_24h', label: '近 24 小时失败任务' },
-] as const
 const memberLabels = { none: '未开通', active: '生效中', expired: '已到期', revoked: '已撤销' }
 const modelLabels = { available: '可用', unavailable: '不可用', unknown: '待确认' }
 const capabilities = { text: '文本', vision: '识图', image: '生图' }
@@ -127,39 +180,44 @@ const actionEffects = {
   extend: '在当前到期时间之后追加有效期。',
   revoke: '立即停止该账号使用专业版权益。',
 }
-const auditLabels: Record<string, string> = {
-  'user.enable': '启用账号',
-  'user.disable': '停用账号',
-  'membership.grant': '开通专业版',
-  'membership.extend': '续期专业版',
-  'membership.revoke': '撤销专业版',
-  'compliance_rule.create': '新建合规规则',
-  'compliance_rule.update': '更新合规规则',
-}
-const timeFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai' })
-
-const query = ref('')
+const query = ref(props.initialQuery ?? '')
 const panelTitle = ref<HTMLElement>()
-const appliedQuery = ref('')
+const appliedQuery = ref(query.value.trim())
 const searching = ref(false)
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
 const notice = ref('')
-const overview = ref<AdminOverview>()
 const rows = ref<Row[]>([])
+const { data: counts, load: loadCounts } = useDashboardResource(signal => getAdminOverview(signal))
+const { data: planCatalog, loading: plansLoading, error: plansError, load: loadPlans } = useDashboardResource(signal => getAdminPlans(signal))
 const cursor = ref<string | null>(null)
 const nextCursor = ref<string | null>(null)
 const history = ref<(string | null)[]>([])
 let request: AbortController | undefined
 let mutation: AbortController | undefined
 let attemptedPage = { cursor: null as string | null, history: [] as (string | null)[] }
-const searchable = computed(() => ['users', 'memberships', 'audit'].includes(props.section))
-const editable = computed(() => props.section === 'users' || props.section === 'memberships')
+const facetColumn = computed(() => ({ users: 3, memberships: 3, models: 2, audit: 1 })[props.section])
+const facet = ref('')
+const accountStatus = ref('')
+const accountPlan = ref('')
+const actor = ref('')
+const actionType = ref('')
+const since = ref('')
+const until = ref('')
+const appliedAuditFilters = ref({ actor: '', action: '', from: '', to: '' })
+const facetOptions = computed(() => [...new Set(rows.value.map(row => row.cells[facetColumn.value]))])
+const visibleRows = computed(() => rows.value.filter(row => {
+  if (facet.value && row.cells[facetColumn.value] !== facet.value) return false
+  if (props.section === 'models' && appliedQuery.value) {
+    return row.cells.slice(0, 2).some(cell => cell.toLowerCase().includes(appliedQuery.value.toLowerCase()))
+  }
+  return true
+}))
 
-function formatTime(value: string | null): string {
-  const time = Date.parse(value ?? '')
-  return Number.isFinite(time) ? timeFormat.format(time) : '—'
+function statusTone(label: string): string {
+  if (['启用', '生效中', '可用', '成功'].includes(label)) return 'positive'
+  return ['停用', '不可用', '已拒绝', '已撤销'].includes(label) ? 'warning' : 'neutral'
 }
 
 function message(cause: unknown, writing = false): string {
@@ -191,10 +249,11 @@ async function readRows(section: AdminList, target: string | null, signal: Abort
   const q = appliedQuery.value
   switch (section) {
     case 'users':
-      return page(await listAdmin(section, q, target, signal), (item) => ({
+      return page(await listAccountDirectory(q, target, signal, accountStatus.value, accountPlan.value), (item) => ({
         id: item.id, version: item.version,
         cells: [item.username, item.id, item.role === 'admin' ? '管理员' : '普通账号',
-          item.status === 'active' ? '启用' : '停用', formatTime(item.created_at)],
+          item.status === 'active' ? '启用' : '停用', item.plan === 'pro' ? '专业版' : item.plan === 'basic' ? '基础版' : '—',
+          formatTime(item.created_at)],
         actions: item.role !== 'user' ? [] : item.status === 'active'
           ? [{ kind: 'disabled', label: '停用' }] : [{ kind: 'active', label: '启用' }],
       }))
@@ -212,8 +271,9 @@ async function readRows(section: AdminList, target: string | null, signal: Abort
         id: item.id, cells: [item.label, item.provider_label, capabilities[item.capability], modelLabels[item.status]],
       }))
     case 'audit':
-      return page(await listAdmin(section, q, target, signal), (item) => ({
-        id: item.id, cells: [item.actor, auditLabels[item.action] ?? item.action, item.target_id, item.outcome === 'success' ? '成功' : '已拒绝',
+      return page(await listAuditRecords(q, target, signal, appliedAuditFilters.value), (item) => ({
+        id: item.id,
+        cells: [item.actor, adminActionLabel(item.action), item.target_id, item.outcome === 'success' ? '成功' : '已拒绝',
           formatTime(item.occurred_at), item.request_id],
       }))
   }
@@ -227,17 +287,11 @@ async function load(target: string | null = null, path = history.value): Promise
   loading.value = true
   error.value = ''
   try {
-    if (props.section === 'overview') {
-      const result = await getAdminOverview(current.signal)
-      if (!metrics.every(({ key }) => Number.isSafeInteger(result?.[key]) && result[key] >= 0)) throw new Error('Invalid admin overview')
-      if (!current.signal.aborted) overview.value = result
-    } else {
-      const result = await readRows(props.section, target, current.signal)
-      if (current.signal.aborted) return
-      rows.value = result.rows
-      nextCursor.value = result.next
-    }
+    const result = await readRows(props.section, target, current.signal)
     if (current.signal.aborted) return
+    rows.value = result.rows
+    nextCursor.value = result.next
+    if (facet.value && !facetOptions.value.includes(facet.value)) facet.value = ''
     cursor.value = target
     history.value = path
     loaded.value = true
@@ -256,6 +310,9 @@ function search(): void {
   appliedQuery.value = query.value.trim()
   cursor.value = null
   history.value = []
+  facet.value = ''
+  if (props.section === 'audit') appliedAuditFilters.value = { actor: actor.value, action: actionType.value, from: since.value, to: until.value }
+  if (props.section === 'models') return
   void load()
 }
 function nextPage(): void { if (nextCursor.value) void load(nextCursor.value, [...history.value, cursor.value]) }
@@ -264,6 +321,9 @@ function previousPage(): void {
 }
 
 const selected = ref<{ row: Row; action: Action }>()
+const inspected = ref<Row>()
+const detailDialog = ref<HTMLElement | null>(null)
+useFocusTrap(detailDialog, computed(() => Boolean(inspected.value)), () => { inspected.value = undefined })
 const dialog = ref<HTMLElement | null>(null)
 const saving = ref(false)
 const reason = ref('')
@@ -330,6 +390,7 @@ async function save(): Promise<void> {
     selected.value = undefined
     notice.value = item.action.label + '操作已完成。'
     await load(null, [])
+    if (props.section === 'memberships') void loadCounts()
     await nextTick()
     panelTitle.value?.focus({ preventScroll: true })
   } catch (cause) {
@@ -342,12 +403,16 @@ async function save(): Promise<void> {
   }
 }
 
-onMounted(() => { void load() })
+onMounted(() => {
+  void load()
+  if (props.section === 'users' || props.section === 'memberships') void loadCounts()
+  if (props.section === 'memberships') void loadPlans()
+})
 onBeforeUnmount(() => { request?.abort(); mutation?.abort() })
 </script>
 
 <style scoped>
-.admin-panel, .admin-dialog, .action-form { display: grid; gap: var(--sp-4); min-width: 0; padding: var(--bento-padding); }
+.admin-panel, .admin-dialog, .action-form { display: grid; gap: var(--sp-4); min-width: 0; padding: var(--admin-panel-padding, 22px); }
 .action-form { padding: 0; }
 h2, p, dl, dd { margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: var(--fs-section); }
@@ -356,20 +421,42 @@ p, dt { color: var(--c-ink-2); }
 .panel-heading { justify-content: space-between; align-items: start; }
 .admin-search { display: grid; grid-template-columns: minmax(0, 22rem) auto; gap: var(--sp-2); justify-content: start; }
 .admin-search label { grid-column: 1 / -1; }
-.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--sp-3); }
-.admin-metrics div { padding: var(--sp-3); }
-.admin-metrics dd { font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
-.table-container { overflow-x: auto; }
+.table-container { min-width: 0; overflow-x: auto; border: 1px solid var(--glacier-line); border-radius: 11px; }
 table { width: 100%; min-width: 32rem; border-collapse: collapse; text-align: start; }
-th, td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--c-line); text-align: start; overflow-wrap: anywhere; }
-thead { background: var(--c-selected); color: var(--c-ink); }
+th, td { padding: 9px 13px; border-bottom: 1px solid var(--glacier-line); text-align: start; overflow-wrap: anywhere; }
+tbody tr:last-child :is(th, td) { border-bottom: 0; }
+tbody tr:hover { background: var(--glacier-page); }
+thead { background: var(--glacier-page); color: var(--glacier-ink); font-size: 13px; }
+.row-actions { flex-wrap: nowrap; }
+.admin-panel .action-button, .admin-dialog .action-button { border-radius: 8px; }
+.row-actions .action-button { min-height: 36px; padding-inline: 9px; white-space: nowrap; }
+.local-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.local-filters label { display: grid; min-width: 0; gap: 3px; font-size: 13px; }
+.local-filters .field-control { min-width: 0; max-width: 100%; }
+.local-filters small { color: var(--glacier-readable); padding-block: 8px; }
+.table-skeleton, .details-list { display: grid; gap: 8px; }
+.details-list div { display: grid; gap: 6px; grid-template-columns: minmax(5rem, .65fr) minmax(0, 1.35fr); padding: 8px 0; border-bottom: 1px solid var(--glacier-line); }
+.details-list dd { overflow-wrap: anywhere; }
+.admin-badge { display: inline-block; white-space: nowrap; padding: 2px 7px; border-radius: 5px; background: var(--glacier-wash); color: var(--glacier-ink); font-size: 12px; }
+.admin-badge[data-tone=positive] { background: var(--c-green-bg); color: var(--c-green); }
+.admin-badge[data-tone=warning] { background: var(--c-red-bg); color: var(--c-red); }
+.membership-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px; border: 1px solid var(--glacier-line); border-radius: 10px; background: var(--glacier-page); }
+.membership-summary > div:last-child:not(:nth-child(2)) { margin-inline-start: auto; display: grid; }
+.summary-number { font-size: 23px; }
+.admin-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--glacier-wash); color: var(--c-primary); }
+.admin-catalog > summary { cursor: pointer; font-weight: 650; color: var(--c-primary); }
+.admin-catalog[open] > :not(summary) { margin-top: 10px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.plan-grid article { padding: 12px; }
+.plan-grid h3 { margin: 0; }
+.plan-grid ul { margin-bottom: 0; padding-inline-start: 17px; }
 .panel-notice { color: var(--c-green); }
 .panel-error { color: var(--c-red); }
 .admin-dialog-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--sp-4); background: #142f5e66; }
-.admin-dialog { width: min(100%, 30rem); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.admin-dialog { width: min(100%, 30rem); max-height: calc(100dvh - 32px); overflow-y: auto; --bento-surface: var(--glacier-card); color: var(--glacier-ink); }
 .admin-dialog label, .duration-field, .reason-field { display: grid; gap: var(--sp-1); }
 .reason-hint { font-size: 13px; }
-.admin-dialog textarea { width: 100%; padding: var(--sp-2); }
+.admin-dialog textarea { width: 100%; padding: var(--sp-2); border: 1px solid var(--c-input-line); border-radius: 8px; font: inherit; resize: vertical; }
 .admin-dialog .admin-pagination { justify-content: flex-end; }
 @media (prefers-reduced-motion: no-preference) { .admin-panel { animation: panel-arrival var(--motion-enter); } }
 </style>

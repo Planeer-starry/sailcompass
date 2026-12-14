@@ -327,12 +327,12 @@ function confirmClear(): void {
   gap: var(--sp-2);
   border: 1px solid var(--c-primary);
   background: var(--surface-action);
-  color: var(--c-on-action);
+  color: var(--c-card);
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--c-action-hover);
+  background: var(--c-primary-hover);
 }
 
 .btn-primary:disabled {

@@ -10,9 +10,11 @@ import base64
 import json
 import logging
 import time
+from datetime import datetime
 from typing import Optional
 
 from .admin_audit import REQUEST_ID_RE, new_audit_event, utc_iso
+from .admin_usage import RangeValidationError, resolve_range
 from .plan_models import platform_model_options
 from ..agents import llm_config
 
@@ -264,3 +266,44 @@ def build_admin_lists(repo, kind: str, q: str, limit: int, cursor: str, now: flo
         else:
             next_cursor = encode_cursor(kind, normalized_q, (0.0, last["id"]))
     return {"items": items, "next_cursor": next_cursor}
+
+
+def build_account_directory(repo, q: str, limit: int, cursor: str | None, now: float,
+                            status: str, plan: str) -> dict:
+    normalized_q = normalize_q(q)
+    fingerprint = json.dumps([normalized_q, status, plan], ensure_ascii=False)
+    kind = "account_directory"
+    after_key = decode_cursor(cursor, kind, fingerprint)
+    result = repo.admin_list_users(normalized_q, clamp_limit(limit), after_key, now=now, status=status, plan=plan)
+    rows = result["rows"]
+    next_cursor = None
+    if result["has_more"] and rows:
+        last = rows[-1]
+        next_cursor = encode_cursor(kind, fingerprint, (last.get("created_at") or 0.0, last["id"]))
+    return {"items": [dict(admin_user_view(row), plan=row["plan"]) for row in rows], "next_cursor": next_cursor}
+
+
+def build_audit_records(repo, q: str, limit: int, cursor: str | None, actor: str, action: str,
+                        from_date: str | None, to_date: str | None) -> dict:
+    normalized_q = normalize_q(q)
+    actor = actor.strip().lower()
+    try:
+        window = resolve_range(None, from_date, to_date)
+    except (RangeValidationError, OverflowError) as exc:
+        raise AdminConsoleError("VALIDATION_ERROR", "请选择有效的审计查询日期", 400) from exc
+    since = utc_iso(window["from_ts"]) if from_date else ""
+    before = utc_iso(window["to_ts"]) if to_date else ""
+    kind = "audit_records"
+    fingerprint = json.dumps([normalized_q, actor, action, since, before], ensure_ascii=False)
+    position = decode_cursor(cursor, kind, fingerprint)
+    after_key = (utc_iso(position[0]), position[1]) if position else None
+    result = repo.admin_list_audit(
+        normalized_q, actions_matching_query(normalized_q), clamp_limit(limit), after_key,
+        actor=actor, action=action, since=since, before=before,
+    )
+    rows = result["rows"]
+    next_cursor = None
+    if result["has_more"] and rows:
+        last = rows[-1]
+        next_cursor = encode_cursor(kind, fingerprint, (datetime.fromisoformat(last["occurred_at"]).timestamp(), last["id"]))
+    return {"items": [admin_audit_view(row) for row in rows], "next_cursor": next_cursor}

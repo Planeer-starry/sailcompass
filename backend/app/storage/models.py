@@ -17,6 +17,15 @@ class WarehouseItem(SQLModel, table=True):
     forecast: Optional[dict] = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
+class SelectionRecord(SQLModel, table=True):
+    __tablename__ = "selection_record"
+
+    owner_id: str = Field(primary_key=True)
+    kind: str = Field(primary_key=True)
+    id: str = Field(primary_key=True)
+    payload: dict = Field(sa_column=Column(JSON, nullable=False))
+
+
 class Task(SQLModel, table=True):
     """任务主表：状态、请求信息、非 section 的结果元数据。"""
 

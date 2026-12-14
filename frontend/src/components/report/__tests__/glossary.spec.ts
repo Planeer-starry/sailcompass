@@ -223,7 +223,7 @@ describe('Report 合规重跑提示', () => {
     expect(mockedRecheck).toHaveBeenCalledWith('task-1')
     // before=2（红/黄待处理），after=3（k1/k4/k5）
     expect(wrapper.find('.recheck-notice').text()).toBe('合规重跑完成，新增 1 项需处理')
-    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
+    expect(wrapper.findAll('tbody .risk-row')).toHaveLength(4)
   })
 
   it('待处理数未增加时提示无新增待处理项', async () => {

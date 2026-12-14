@@ -2,7 +2,6 @@
   <nav ref="rail" class="sidenav" aria-label="主导航" :data-highlight-ready="highlight ? '' : undefined">
     <Transition name="rail-highlight">
       <span v-if="highlight" class="rail-highlight" aria-hidden="true"
-        :data-joined="highlight.joined"
         :style="{
           '--rail-highlight-x': `${highlight.left}px`,
           '--rail-highlight-y': `${highlight.top}px`,
@@ -13,13 +12,10 @@
     </Transition>
     <RouterLink class="rail-brand nav-underlined" :to="homeLink.to" aria-label="SailCompass 返回首页">
       <BrandMark />
-      <span class="rail-brand-copy">
-        <RevealText text="SailCompass" variant="wordmark" />
-        <span class="rail-home-label"><AppIcon :name="homeLink.icon" /><span class="nav-underline">返回首页</span></span>
-      </span>
+      <RevealText text="SailCompass" variant="wordmark" />
     </RouterLink>
     <ul class="nav-list">
-      <li v-for="link in primaryLinks" :key="link.to">
+      <li v-for="link in primaryLinks" :key="link.to" :class="{ 'portal-divider': link === aiWorkspaceLink }">
         <RouterLink
           class="nav-link nav-underlined"
           :data-rail-active="activePage === link.to ? '' : undefined"
@@ -64,17 +60,17 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import BrandMark from '@/components/common/BrandMark.vue'
 import RevealText from '@/components/common/RevealText.vue'
 import { reportEntries, reportHubLinks } from '@/data/dashboard'
-import { isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
+import { aiWorkspaceLink, homeLink, isReportDetail, navGroups, plansLink, settingsLink } from './navLinks'
 
 const route = inject(routeLocationKey, null)
-const homeLink = navGroups[0].links[0]
-const primaryLinks = [reportEntries[0], ...reportHubLinks, reportEntries[4]]
+const primaryLinks = [homeLink, aiWorkspaceLink, reportEntries[0], ...reportHubLinks, reportEntries[4]]
 const toolLinks = navGroups[1].links.filter((link) => link.to !== '/ask' && link.to !== '/compare')
 const rail = ref<HTMLElement | null>(null)
 const toolsMenu = ref<HTMLDetailsElement | null>(null)
-const highlight = ref<{ top: number; left: number; width: number; height: number; joined: boolean }>()
+const highlight = ref<{ top: number; left: number; width: number; height: number }>()
 const activePage = computed(() => {
   const path = route?.path
+  if (path === '/') return homeLink.to
   if (path?.startsWith('/settings/')) return settingsLink.to
   return [...primaryLinks, ...toolLinks, plansLink, settingsLink].find(({ to }) =>
     to === path || isReportDetail(to, path, route?.params.section),
@@ -93,7 +89,6 @@ function measureHighlight(): void {
     left: link.offsetLeft,
     width: link.offsetWidth,
     height: link.offsetHeight,
-    joined: activePage.value !== settingsLink.to && activePage.value !== plansLink.to,
   }
 }
 
@@ -130,6 +125,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .sidenav {
   display: none;
+  --c-nav-text: #506a7b;
+  --c-nav-ink: var(--glacier-ink);
+  --c-nav-plan-wash: var(--glacier-wash);
+  --c-nav-plan-hover: var(--glacier-line);
+  --c-nav-plan-line: var(--glacier-line);
+  --c-nav-divider: var(--glacier-line);
+  --c-nav-hover-wash: var(--glacier-page);
+  --c-nav-highlight: var(--glacier-wash);
 }
 
 @media (min-width: 1024px) {
@@ -150,6 +153,9 @@ onBeforeUnmount(() => {
     scrollbar-width: thin;
     scrollbar-color: var(--c-nav-scrollbar) transparent;
     color: var(--c-nav-text);
+    border-inline-end: 1px solid var(--glacier-line);
+    background: var(--glacier-card);
+    border-radius: 18px 0 0 18px;
   }
 }
 
@@ -172,9 +178,7 @@ onBeforeUnmount(() => {
 }
 
 .rail-brand:hover, .rail-brand:focus-visible { background: var(--c-nav-hover-wash); }
-.rail-brand-copy { display: grid; gap: var(--sp-1); }
-.rail-home-label { display: flex; align-items: center; gap: var(--sp-1); font-size: 12px; font-weight: 600; }
-.rail-home-label .app-icon { width: 14px; height: 14px; }
+.portal-divider { padding-bottom: var(--sp-1); border-bottom: 1px solid var(--c-nav-divider); }
 
 .nav-list {
   display: grid;
@@ -218,9 +222,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-link[data-rail-active] {
-  inline-size: calc(100% + var(--sp-3));
-  margin-inline-end: calc(-1 * var(--sp-3));
-  border-radius: 13px 0 0 13px;
+  inline-size: 100%;
   background: transparent;
   color: var(--c-nav-ink);
   font-weight: 700;
@@ -237,36 +239,11 @@ onBeforeUnmount(() => {
   z-index: 0;
   inset: 0 auto auto 0;
   border-radius: 13px;
-  background: linear-gradient(90deg, var(--c-nav-highlight), var(--workspace-edge));
+  background: var(--c-nav-highlight);
   transform: translate3d(var(--rail-highlight-x), var(--rail-highlight-y), 0);
   pointer-events: none;
 }
 
-.rail-highlight[data-joined="true"] { border-start-end-radius: 0; border-end-end-radius: 0; }
-
-.rail-highlight::before,
-.rail-highlight::after {
-  position: absolute;
-  inset-inline-end: 0;
-  width: 8px;
-  height: 8px;
-  pointer-events: none;
-  opacity: 0;
-  content: '';
-}
-
-.rail-highlight[data-joined="true"]::before,
-.rail-highlight[data-joined="true"]::after { opacity: 1; }
-
-.rail-highlight::before {
-  bottom: 100%;
-  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--workspace-edge) 8px);
-}
-
-.rail-highlight::after {
-  top: 100%;
-  background: radial-gradient(circle at 0 100%, transparent 7.5px, var(--workspace-edge) 8px);
-}
 
 .more-tools { flex: none; border-top: 1px solid var(--c-nav-divider); padding-top: var(--sp-1); }
 .more-tools summary { list-style: none; }
@@ -281,7 +258,7 @@ onBeforeUnmount(() => {
 .plan-arrow { margin-inline-start: auto; }
 .plan-link:hover { background: var(--c-nav-plan-hover); }
 .plan-link[data-rail-active] { border-color: transparent; background: transparent; color: var(--c-nav-ink); }
-.sidenav:not([data-highlight-ready]) [data-rail-active] { background: linear-gradient(90deg, var(--c-nav-highlight), var(--workspace-edge)); }
+.sidenav:not([data-highlight-ready]) [data-rail-active] { background: var(--c-nav-highlight); }
 
 .rail-brand:focus-visible,
 .nav-link:focus-visible,
@@ -304,7 +281,6 @@ onBeforeUnmount(() => {
       block-size 260ms var(--ease-arrive), border-radius 260ms var(--ease-arrive), opacity 150ms ease;
   }
 
-  .rail-highlight::before, .rail-highlight::after { transition: opacity 240ms var(--ease-arrive); }
   .rail-highlight-enter-from, .rail-highlight-leave-to { opacity: 0; }
 }
 

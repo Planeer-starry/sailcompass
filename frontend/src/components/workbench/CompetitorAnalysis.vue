@@ -67,12 +67,13 @@ import {
   type CompetitorAnalysis,
 } from '@/api/endpoints/competitors'
 
-const props = defineProps<{ comparison: ComparisonRequest; example: boolean; sourceReportId?: string }>()
+const props = defineProps<{ comparison: ComparisonRequest; example: boolean; sourceReportId?: string; initial?: AnalysisResponse }>()
+const emit = defineEmits<{ pending: [value: boolean]; complete: [response: AnalysisResponse] }>()
 const analysis = ref<CompetitorAnalysis | null>(null)
 const error = ref('')
 const pending = ref(false)
 const demo = ref(false)
-const includeReport = ref(false)
+const includeReport = defineModel<boolean>('includeReport', { default: false })
 const summaryDraft = ref('')
 const stopped = ref(false)
 let controller: AbortController | undefined
@@ -190,6 +191,7 @@ async function analyze(): Promise<void> {
     summaryDraft.value = ''
     analysis.value = report
     demo.value = response.demo === true
+    emit('complete', { analysis: report, demo: demo.value })
   } catch (cause) {
     if (controller === request) error.value = competitorRequestError(cause, 'AI 分析', '可以继续查看对比表，或稍后重试。')
   } finally {
@@ -200,11 +202,14 @@ async function analyze(): Promise<void> {
   }
 }
 
-watch([() => props.comparison, () => props.sourceReportId], () => {
-  includeReport.value = false
+watch([() => props.comparison, () => props.sourceReportId, () => props.initial], () => {
   reset()
-}, { flush: 'sync' })
+  analysis.value = props.initial?.analysis ?? null
+  demo.value = props.initial?.demo ?? false
+}, { immediate: true })
+watch(pending, (value) => emit('pending', value))
 onUnmounted(reset)
+defineExpose({ analyze })
 </script>
 
 <style scoped>

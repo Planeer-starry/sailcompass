@@ -3,12 +3,16 @@ import { workspaceIcons as icons } from '@/data/workspaceIcons'
 export const settingsLink = { to: '/settings', label: '设置', icon: icons.settings } as const
 export const plansLink = { to: '/plans', label: '专业版', icon: icons.plans } as const
 export const skillsLink = { to: '/settings/skills', label: '项目 Skill', icon: icons.skills } as const
+export const homeLink = { to: '/home', label: '首页', icon: icons.home } as const
+export const aiWorkspaceLink = { to: '/workspace', label: 'AI 工作台', icon: 'tools' } as const
+export const reportWorkbenchLink = { to: '/report', label: '报告工作台', icon: icons.report } as const
 
 export const navGroups = [
   {
     links: [
-      { to: '/', label: '首页', icon: icons.home },
-      { to: '/report', label: '报告工作台', icon: icons.report },
+      homeLink,
+      aiWorkspaceLink,
+      reportWorkbenchLink,
     ],
   },
   {

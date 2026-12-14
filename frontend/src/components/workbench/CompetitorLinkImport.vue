@@ -1,7 +1,8 @@
 <template>
-  <section class="link-import bento-inset" :aria-labelledby="`${fieldId}-heading`">
-    <h3 :id="`${fieldId}-heading`"><AppIcon name="link" /> 从链接导入</h3>
-    <p class="import-hint">粘贴公开商品页链接，导入后可核对{{ workbench ? '名称、规格与卖点' : '名称、报价、规格与卖点' }}。</p>
+  <section class="link-import" :class="flat ? 'link-import--flat' : 'bento-inset'" :aria-labelledby="`${fieldId}-heading`">
+    <h3 :id="`${fieldId}-heading`" :class="{ 'visually-hidden': flat }"><AppIcon name="link" /> 从链接导入</h3>
+    <label v-if="flat" :for="fieldId" class="flat-source-label">公开商品链接</label>
+    <p v-else class="import-hint">粘贴公开商品页链接，导入后可核对{{ workbench ? '名称、规格与卖点' : '名称、报价、规格与卖点' }}。</p>
     <div class="import-controls">
       <input
         class="field-control"
@@ -24,6 +25,7 @@
     <p v-if="pending" role="status" class="import-state">正在读取商品链接…</p>
     <p v-else-if="error" role="alert" class="import-error">{{ error }}</p>
     <p v-else-if="notice" role="status" class="import-state">{{ notice }}</p>
+    <p v-else-if="flat && !preview" class="import-state">等待导入</p>
 
     <fieldset v-if="preview" class="import-preview bento-inset">
       <legend class="visually-hidden">核对导入资料</legend>
@@ -57,10 +59,10 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import { competitorRequestError, importCompetitor } from '@/api/endpoints/competitors'
 import { formatPrice, priceInMinorUnits, quoteToDraft, sourceUrl, type ImportPatch, type ProductDraft } from '@/data/competitorProducts'
 
-const props = defineProps<{ product: Omit<ProductDraft, 'id'>; own?: boolean; workbench?: boolean; sourceError?: string }>()
+const props = defineProps<{ product: Omit<ProductDraft, 'id'>; own?: boolean; workbench?: boolean; flat?: boolean; sourceError?: string }>()
 const emit = defineEmits<{
   updateSource: [value: string]
-  apply: [patch: ImportPatch]
+  apply: [patch: ImportPatch, demo: boolean]
 }>()
 
 const fieldId = useId()
@@ -186,7 +188,7 @@ function apply(): void {
     patch.price = record.price
     patch.currency = record.currency
   }
-  emit('apply', patch)
+  emit('apply', patch, demo.value)
   const appliedDemo = demo.value
   const needsPrice = !props.workbench && !record.price && !props.product.price.trim()
   discardPreview()
@@ -206,6 +208,9 @@ onUnmounted(cancelRequest)
   min-width: 0;
   padding: var(--sp-3);
 }
+.link-import--flat { padding: 0; gap: 4px; }
+.flat-source-label { font-weight: 650; }
+.link-import--flat .import-preview { background: var(--c-bg); }
 
 .link-import h3 {
   display: flex;

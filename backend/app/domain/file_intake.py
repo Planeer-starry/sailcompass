@@ -43,9 +43,12 @@ def _decode(raw: bytes) -> str:
     return value
 
 
-def _rows(source) -> list[list[str]]:
+def _rows(source, locations: list[int] | None = None, line_number=None) -> list[list[str]]:
     result = []
-    for cells in source:
+    last_line = 0
+    for position, cells in enumerate(source, 1):
+        if line_number is not None:
+            position, last_line = last_line + 1, line_number()
         row = [str(cell).strip() if cell is not None else "" for cell in cells]
         while row and not row[-1]:
             row.pop()
@@ -56,6 +59,8 @@ def _rows(source) -> list[list[str]]:
         if any(len(cell) > MAX_TEXT for cell in row):
             raise FileIntakeError("表格单元格文字过长，请拆分后再导入。")
         result.append(row)
+        if locations is not None:
+            locations.append(position)
     return result
 
 
@@ -70,7 +75,7 @@ def _xlsx_cell(cell):
     return value
 
 
-def _sheets(data: bytes) -> list[dict]:
+def _sheets(data: bytes, locate: bool = False) -> list[dict]:
     _checked_package(data, "xl/workbook.xml")
     workbook = load_workbook(BytesIO(data), read_only=True, data_only=True, keep_links=False)
     try:
@@ -81,50 +86,58 @@ def _sheets(data: bytes) -> list[dict]:
             # Bound malformed sheet dimensions before openpyxl materializes rows.
             if (sheet.max_row or 0) > MAX_ROWS or (sheet.max_column or 0) > MAX_COLUMNS:
                 raise FileIntakeError("每张表最多支持 1000 行、64 列，请拆分后再导入。")
-            rows = _rows(
+            positions = [] if locate else None
+            rows = _rows((
                 [_xlsx_cell(cell) for cell in row]
                 for row in sheet.iter_rows(max_row=sheet.max_row or MAX_ROWS + 1,
                                             max_col=sheet.max_column or MAX_COLUMNS + 1)
-            )
+            ), positions)
             if rows:
-                result.append({"name": sheet.title, "rows": rows})
+                table = {"name": sheet.title, "rows": rows}
+                if positions is not None:
+                    table["positions"] = positions
+                result.append(table)
         return result
     finally:
         workbook.close()
 
 
-def _word(data: bytes) -> tuple[str, list[dict]]:
+def _word(data: bytes, locate: bool = False) -> tuple[str, list[dict]]:
     _checked_package(data, "word/document.xml")
     parts, tables = [], []
     for block in Document(BytesIO(data)).iter_inner_content():
         if isinstance(block, Table):
             if len(tables) == MAX_SHEETS:
                 raise FileIntakeError("最多支持 8 张表，请拆分后再导入。")
-            rows = _rows([cell.text for cell in row.cells] for row in block.rows)
+            positions = [] if locate else None
+            rows = _rows(([cell.text for cell in row.cells] for row in block.rows), positions)
             if rows:
-                tables.append({"name": f"表格 {len(tables) + 1}", "rows": rows})
+                table = {"name": f"表格 {len(tables) + 1}", "rows": rows}
+                if positions is not None:
+                    table["positions"] = positions
+                tables.append(table)
                 parts.extend("\t".join(row) for row in rows)
         elif block.text.strip():
             parts.append(block.text.strip())
     return "\n".join(parts), tables
 
 
-def _pdf(data: bytes) -> str:
+def open_pdf(data: bytes):
     if not data.startswith(b"%PDF-"):
         raise FileIntakeError("文件内容与 PDF 扩展名不符。")
-    with fitz.open(stream=data, filetype="pdf") as document:
-        if document.needs_pass:
-            raise FileIntakeError("PDF 已加密，请解密后再导入。")
-        if document.page_count > 40:
-            raise FileIntakeError("PDF 最多支持 40 页，请拆分后再导入。")
-        return "\n".join(page.get_text() for page in document)
+    document = fitz.open(stream=data, filetype="pdf")
+    if document.needs_pass or document.page_count > 40:
+        message = "PDF 已加密，请解密后再导入。" if document.needs_pass else "PDF 最多支持 40 页，请拆分后再导入。"
+        document.close()
+        raise FileIntakeError(message)
+    return document
 
 
-def extract_file(data: bytes, suffix: str) -> dict:
+def extract_file(data: bytes, suffix: str, *, locate: bool = False) -> dict:
     tables: list[dict] = []
     text = ""
     if suffix == ".xlsx":
-        tables = _sheets(data)
+        tables = _sheets(data, locate)
     elif suffix in {".csv", ".tsv"}:
         source = _decode(data)
         delimiter = "\t" if suffix == ".tsv" else ","
@@ -134,12 +147,18 @@ def extract_file(data: bytes, suffix: str) -> dict:
             except csv.Error:
                 pass
         cells = csv.reader(StringIO(source), delimiter=delimiter, strict=True)
-        rows = _rows(cells)
-        tables = [{"name": "表格", "rows": rows}] if rows else []
+        positions = [] if locate else None
+        rows = _rows(cells, positions, (lambda: cells.line_num) if locate else None)
+        if rows:
+            table = {"name": "表格", "rows": rows}
+            if positions is not None:
+                table["positions"] = positions
+            tables = [table]
     elif suffix == ".docx":
-        text, tables = _word(data)
+        text, tables = _word(data, locate)
     elif suffix == ".pdf":
-        text = _pdf(data)
+        with open_pdf(data) as document:
+            text = "\n".join(page.get_text() for page in document)
         if not text.strip():
             raise FileIntakeError("PDF 没有可提取的文字，扫描件可转成图片后使用拍照识别。")
     else:

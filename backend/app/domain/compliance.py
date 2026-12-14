@@ -1,10 +1,13 @@
 """合规结果格式化：把风险清单转成 Markdown 表格（直出存档与历史查看共用）。"""
 import hashlib
+import time
+from uuid import uuid4
 
 from ..agents import compliance_check
 from ..demo.builder import build_demo_result, demo_compliance_review
 from ..storage.repository import get_repository
 from . import tools
+from .release_review import build_agent_audit, registry_evidence
 from .rules import active_ruleset
 
 SECTION_NAMES: tuple[str, ...] = ("insight", "listing", "compliance", "quality")
@@ -83,7 +86,7 @@ def _carry_row_statuses(rows: list, old_status_map: dict) -> tuple[list, list]:
     return final_rows, preserved
 
 
-def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
+def recheck_compliance_business(task_id: str, demo: bool, cfg=None, lease_id: str | None = None) -> dict:
     """重跑合规体检：按 row_key 保留旧处理状态，新增/变化的行回「待处理」并清 needs_review。"""
     # M28：函数内导入避免模块级循环依赖（pipeline 顶部 import 本模块）
     from .pipeline import snapshot_sections_for
@@ -100,10 +103,15 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
         info = task.get("info") or {}
         sections = ("product", "insight", "listing")
         v_before = {section: repo.get_current_version(task_id, section) for section in sections}
+        stored = {section: repo.get_section_content_by_version(task_id, section, version)
+                  for section, version in v_before.items()}
+        if any(stored[section] is not None and stored[section] != result.get(section) for section in sections):
+            return {"status": 409, "ok": False, "error": "正文版本已变化，请刷新后重新核验"}
         old_status_map = {
             row["row_key"]: row.get("action_status") or "待处理"
             for row in repo.get_compliance_rows(task_id)
         }
+        manual_run = None
         try:
             # 先取出本次重算使用的规则集，词库查询与快照版本都取自这次读取
             ruleset = active_ruleset()
@@ -114,16 +122,35 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
                 rows = data.get("compliance") or []
                 raw = data.get("compliance_raw", "")
             else:
+                identity = uuid4().hex
+                manual_run = {"run_id": identity, "execution_id": identity, "task_id": task_id,
+                              "agent_id": "agent_4", "agent_name": "独立审查", "section": "compliance",
+                              "input_versions": v_before, "started_at": time.time(), "state": "running",
+                              "finished_at": None, "phase": "human-recheck", "demo": False}
+                repo.append_result(task_id, agent_runs=[*(result.get("agent_runs") or []), manual_run])
                 word_result = tools.check_text(result.get("listing", ""), info.get("platform", ""), ruleset)
+                latest_audit = next(iter(reversed(result.get("agent_audits") or [])), None)
+                evidence = [{"finding_id": entry["finding_id"], "note": entry["note"]}
+                            for entry in (result.get("audit_actions") or [])
+                            if latest_audit and entry["audit_id"] == latest_audit["audit_id"]
+                            and entry["action"] == "provide_evidence"][-8:]
+                context = {"product": result.get("product", ""), "insight": result.get("insight", "")}
+                if evidence:
+                    context["human_evidence"] = evidence
                 rows, raw, checks = compliance_check(
                     info,
                     result.get("listing", ""),
                     cfg=cfg,
                     word_result=word_result,
-                    review_context={"product": result.get("product", ""), "insight": result.get("insight", "")},
+                    review_context=context,
                 )
-        except Exception as e:
-            return {"status": 500, "ok": False, "error": f"重算合规失败：{e}"}
+        except Exception:
+            if manual_run:
+                saved = (repo.get_task(task_id) or {}).get("result") or {}
+                if not lease_id or (saved.get("_agent_lease") or {}).get("id") == lease_id:
+                    manual_run.update(state="failed", error_code="AUDIT_FAILED", finished_at=time.time())
+                    repo.append_result(task_id, agent_runs=[*(result.get("agent_runs") or []), manual_run])
+            return {"status": 500, "ok": False, "error": "重算合规失败，请检查模型状态后重试。"}
         # 核验期间前三段任一版本变化：零写入返回 409，review 保持原 state
         v_after = {section: repo.get_current_version(task_id, section) for section in sections}
         if v_after != v_before:
@@ -145,9 +172,25 @@ def recheck_compliance_business(task_id: str, demo: bool, cfg=None) -> dict:
             section: repo.get_current_version(task_id, section)
             for section in snapshot_sections_for(int(task.get("workflow_version", 1)))
         }
-        repo.commit_compliance_recheck(
-            task_id, final_rows, raw, checks, ruleset["version"], review, section_versions
-        )
+        metadata = None
+        if not demo:
+            history, _ = build_agent_audit(
+                repo, task_id, info, checks, final_rows, {name: result[name] for name in sections},
+                v_after, raw, ruleset["version"], "human-recheck",
+            )
+            finished = time.time()
+            manual_run.update(state="completed", finished_at=finished, duration=finished - manual_run["started_at"],
+                              output_version=section_versions.get("compliance"))
+            metadata = {"agent_runs": [*(result.get("agent_runs") or []), manual_run],
+                        "agent_audits": history, "review_sources": {
+                "rules_version": ruleset["version"], "versions": v_after,
+                "items": registry_evidence(ruleset.get("rules", []), info, word_result),
+            }}
+        if not repo.commit_compliance_recheck(
+            task_id, final_rows, raw, checks, ruleset["version"], review, section_versions,
+            metadata=metadata, lease_id=lease_id,
+        ):
+            return {"status": 409, "ok": False, "error": "正文版本或执行状态已变化，请重新核验"}
         return {"rows": repo.get_compliance_rows(task_id), "preserved": preserved}
     if not result.get("insight") or not result.get("listing"):
         return {"status": 400, "ok": False, "error": "前两段还没有生成，无法重算合规"}

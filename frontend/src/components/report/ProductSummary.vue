@@ -64,6 +64,7 @@ const summaryMeta = computed(() => [props.info.category, props.info.platform, pr
   filter: none;
 }
 .summary-toggle .app-icon { rotate: 90deg; }
+.summary-toggle[aria-expanded="true"] { background: var(--c-selected); border-color: var(--c-primary); }
 .summary-toggle[aria-expanded="true"] .app-icon { rotate: -90deg; }
 
 .summary-fields {
@@ -80,6 +81,9 @@ const summaryMeta = computed(() => [props.info.category, props.info.platform, pr
 .summary-fields dd { margin: var(--sp-1) 0 0; color: var(--c-ink); white-space: pre-wrap; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .summary-toggle .app-icon { transition: rotate 220ms var(--ease-arrive); }
+  .summary-toggle.action-button {
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  }
+  .summary-toggle .app-icon { transition: rotate 255ms var(--ease-arrive); }
 }
 </style>

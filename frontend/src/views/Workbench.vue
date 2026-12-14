@@ -48,7 +48,7 @@
 
         <IntentFill v-if="mode === 'intent'" :model-value="info" :catalog="catalog.data" @apply="onIntentApply" />
         <PhotoFill v-if="mode === 'photo'" :model-value="info" initial-source="table"
-          :disabled="submitting || checkingDraftScope" :read-document="importProduct" @apply="onPhotoApply" />
+          :disabled="submitting || checkingDraftScope" :read-document="importPhotoDocument" @apply="onPhotoApply" />
         <CompetitorLinkImport v-if="mode === 'link'" :key="draftScope ?? undefined" workbench :product="linkedProduct"
           @update-source="productUrl = $event" @apply="applyProductLink" />
 
@@ -63,8 +63,8 @@
           <ReportAutofill :key="typeof initialDraft === 'string' ? initialDraft : ''"
             :available="!productReady || optionalFilled < 6"
             :disabled="submitting || checkingDraftScope" :apply="applyReport" />
-          <FileDrop v-if="mode !== 'photo'" :accept="intakeTypes" title="拖入资料自动填表" hint="支持表格、文档和 JPG / PNG 商品资料图。"
-            :disabled="submitting || checkingDraftScope" :read="importProduct" />
+          <FileImportAssistant v-if="mode !== 'photo'" profile="product"
+            :scope="JSON.stringify([draftScope, initialDraft])" :disabled="submitting || checkingDraftScope" :apply="importProduct" />
           <div v-if="aiFieldLabels.length" class="ai-banner" role="status">
             <span v-for="label in aiFieldLabels" :key="label" class="ai-chip">
               {{ label }} · AI 推测，请确认
@@ -117,10 +117,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { createTask, type Task, type TaskInfo } from '@/api/endpoints/tasks'
-import { documentFileTypes, imageFileTypes } from '@/api/endpoints/fileIntake'
+import { newRequestId } from '@/api/client'
+import type { ImportPreview, ImportRecord } from '@/api/endpoints/fileIntake'
 import AppIcon from '@/components/common/AppIcon.vue'
 import WorkspaceHeading from '@/components/common/WorkspaceHeading.vue'
-import FileDrop from '@/components/common/FileDrop.vue'
+import FileImportAssistant from '@/components/common/FileImportAssistant.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import IntentFill from '@/components/fill/IntentFill.vue'
 import PhotoFill from '@/components/fill/PhotoFill.vue'
@@ -133,6 +134,7 @@ import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { useToast } from '@/composables/useToast'
 import { fillReportBlanks, reportCatalogValue, reportLanguages, reportMatchesProduct, type ReportFillResult } from '@/data/reportAutofill'
 import { messageFor } from '@/data/errorMessages'
+import { importValues } from '@/data/fileImportFields'
 import { readProductAttachment } from '@/data/productAttachment'
 import type { ImportPatch } from '@/data/competitorProducts'
 import { REPORT_STAGES, reportSection, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
@@ -197,7 +199,6 @@ const optionalFilled = computed(() => {
   return [selling_points, params, category, platform, market].filter((value) => value.trim()).length
     + Number(languages.length > 0)
 })
-const intakeTypes = documentFileTypes + ',' + imageFileTypes
 
 function applyProductLink(patch: ImportPatch): void {
   const fields: Partial<TaskInfo> = {}
@@ -207,17 +208,24 @@ function applyProductLink(patch: ImportPatch): void {
   markAi(fields, Object.keys(fields) as FillField[])
 }
 
-async function importProduct(file: File, signal: AbortSignal) {
-  const previous = { ...info.value, languages: [...info.value.languages] }
-  const source = await readProductAttachment(file, signal)
-  if (signal.aborted || submitting.value) return
+function importProduct(_preview: ImportPreview, record?: ImportRecord): string {
+  const { languages, ...source } = importValues(record)
+  return applyProductFields({ ...source, languages: languages?.split(/[,，、;；]/).map(value => value.trim()) })
+}
+
+async function importPhotoDocument(file: File, signal: AbortSignal) {
+  const fields = await readProductAttachment(file, signal)
+  if (!signal.aborted && !submitting.value) return applyProductFields(fields)
+}
+
+function applyProductFields(source: Partial<TaskInfo>): string {
   const latest = info.value
-  if (!reportMatchesProduct(latest.product, source.product || previous.product)) {
+  if (!reportMatchesProduct(latest.product, source.product || latest.product)) {
     throw new Error('附件商品与当前草稿不同，请新建报告或清空草稿后再导入。')
   }
   const next = { ...latest }
   const filled = fillReportBlanks(next, {
-    product: source.product, selling_points: source.selling_points, params: source.params,
+    product: source.product?.slice(0, 120), selling_points: source.selling_points?.slice(0, 500), params: source.params?.slice(0, 500),
     category: reportCatalogValue(source.category, catalog.categories),
     market: reportCatalogValue(source.market, catalog.markets.flatMap(({ items }) => items)),
     platform: reportCatalogValue(source.platform, catalog.platforms.flatMap(({ items }) => items)),
@@ -401,6 +409,8 @@ function onPhotoApply(fields: Partial<TaskInfo>, aiFields: FillField[]): void {
   markAi(fields, aiFields)
 }
 
+let pendingSubmission: { scope: string | null; signature: string; key: string } | undefined
+
 async function onSubmit(values: TaskInfo): Promise<void> {
   if (submitting.value) return
 
@@ -410,7 +420,7 @@ async function onSubmit(values: TaskInfo): Promise<void> {
   const submittedDraft = savedContent === submittedContent ? currentDraft : null
   const submittedScope = activeScope
   try {
-    const { task } = await createTask({
+    const body = {
       product: values.product.trim(),
       selling_points: values.selling_points.trim() || undefined,
       params: values.params.trim() || undefined,
@@ -418,8 +428,14 @@ async function onSubmit(values: TaskInfo): Promise<void> {
       platform: values.platform || undefined,
       market: values.market || undefined,
       languages: values.languages.length ? values.languages : undefined,
-    })
+    }
+    const signature = JSON.stringify(body)
+    if (pendingSubmission?.signature !== signature || pendingSubmission.scope !== submittedScope) {
+      pendingSubmission = { scope: submittedScope, signature, key: newRequestId() }
+    }
+    const { task } = await createTask(body, pendingSubmission.key)
     if (!task?.id) throw new Error('Missing report task ID')
+    pendingSubmission = undefined
     if (submittedDraft && submittedScope) {
       try {
         removeReportDraft(submittedScope, submittedDraft)

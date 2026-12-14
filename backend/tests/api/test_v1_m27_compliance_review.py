@@ -353,8 +353,8 @@ def test_restore_marks_stale_keeps_checks(client):
     assert review["checks"] == original_checks
 
 
-def test_retry_from_listing_marks_stale(client):
-    # 场景：重试重算 from_stage=listing → 任务完成后 review 置 stale（checks 保留，重试不重新核验）
+def test_retry_from_listing_rechecks_new_revision(client):
+    # 重试重新写入 Listing 版本，末段重新核验实际正文。
     task_id = _seed_demo_done()
     original_checks = _detail(client, task_id)["compliance_review"]["checks"]
 
@@ -364,8 +364,9 @@ def test_retry_from_listing_marks_stale(client):
     task = _detail(client, task_id)
     assert task["status"] == "done"
     review = task["compliance_review"]
-    assert review["state"] == "stale"
-    assert review["checks"] == original_checks
+    assert review["state"] == "current"
+    assert review["checks"]["listing"]["version"] > original_checks["listing"]["version"]
+    assert review["checks"]["product"] == original_checks["product"]
 
 
 def test_pending_task_revise_keeps_pending(client):

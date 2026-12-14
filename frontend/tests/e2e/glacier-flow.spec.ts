@@ -112,5 +112,5 @@ test('动画引擎异常或连续选择时仍完成导航并清除遮罩', async
   await page.locator('#home-tools').getByRole('link', { name: /竞品对比/ }).dispatchEvent('click')
   await expect(page).toHaveURL(/#\/compare$/)
   await expect(page.locator('.glacier-flow')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: '竞品对比', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '竞品分析', exact: true })).toBeVisible()
 })

@@ -6,14 +6,18 @@
 import re
 import threading
 import time
+from typing import Literal
 from urllib.parse import quote
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from ... import auth
 from ...agents import llm_config
 
+from ...domain.agent_audit import RUN_LEASE_SECONDS, fingerprint, recoverable_run, repair_budget
 from ...domain.compliance import compliance_markdown
 from ...domain.pipeline import (
     MissingPrerequisiteError,
@@ -24,6 +28,7 @@ from ...domain.pipeline import (
     stages_for,
 )
 from ...domain.report_stream import PREVIEW_KEY
+from ...domain.release_review import SOURCES, evaluate_review
 from ...domain.usage import summarize_usage
 from ...exporters import docx as docx_exporter
 from ...exporters import markdown as markdown_exporter
@@ -128,9 +133,51 @@ def _pending_from_rows(rows: list) -> int:
     )
 
 
+def _release_review(repo, task_id: str, task: dict, versions: dict | None = None):
+    effective = {section: (versions or {}).get(section) or repo.get_current_version(task_id, section)
+                 for section in snapshot_sections_for(2)}
+    snapshot = repo.get_compliance_snapshot(task_id, effective)
+    demo = bool((task.get("result") or {}).get("demo"))
+    bodies = {section: repo.get_section_content_by_version(task_id, section, effective[section]) for section in SOURCES}
+    if versions is None:
+        result = task.get("result") or {}
+        if any(bodies[section] != result.get(section) for section in SOURCES):
+            snapshot = None
+    rows = (snapshot or {}).get("rows") or []
+    if snapshot and snapshot["rules_version"] != repo.get_rules_version() and not demo:
+        snapshot = None
+    checks = (snapshot or {}).get("checks")
+    history = (task.get("result") or {}).get("agent_audits") or []
+    audit = next((record for record in reversed(history)
+                  if snapshot and record["source_versions"] == {key: effective[key] for key in SOURCES}
+                  and record["rules_version"] == snapshot["rules_version"]
+                  and record["checks_hash"] == fingerprint(checks)), None)
+    gate = evaluate_review(checks, rows, bodies, effective, demo=demo, info=task.get("info") or {},
+                           observations=audit["observations"] if audit else None)
+    if audit:
+        gate["audit_id"] = audit["audit_id"]
+    gate["rules_version"] = snapshot["rules_version"] if snapshot else None
+    sources = (task.get("result") or {}).get("review_sources") or {}
+    gate["evidence"] = list(sources.get("items") or []) if (
+        snapshot is not None and sources.get("rules_version") == gate["rules_version"]
+        and sources.get("versions") == gate["versions"]
+    ) else []
+    return gate, bodies, rows, checks
+
+
+def _require_release(gate: dict) -> None:
+    status = gate["overall_status"]
+    if status in {"BLOCKED", "NEEDS_REVIEW"}:
+        raise ApiError("COMPLIANCE_RELEASE_" + status,
+                       "仍有重大风险，请修订正文后重新核验。" if status == "BLOCKED"
+                       else "核验证据不足或已失效，请核对正文与来源后重新核验。",
+                       422, {"overall_status": status, "findings": gate["findings"][:12]})
+
+
 def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
     """复用生成逻辑：强制/无文本配置走示例流水线，否则跑真实四段流水线。"""
 
+    repo.append_result(task_id, _agent_lease={"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS})
     if forced or not llm_config.text_ready(cfg):
         background_tasks.add_task(run_demo_pipeline, task_id)
     else:
@@ -148,9 +195,24 @@ def create_task_v1(
     cfg = llm_config.resolve_llm_config(request)
     info = generate_to_info(req)
     repo = get_repository()
-    viewer(request)
-    task_id = repo.create_task(owner_id=owner_key(request))
-    repo.update_task(task_id, info=info)
+    identity = viewer(request)
+    owner_id = owner_key(request)
+    request_key = request.headers.get("Idempotency-Key")
+    if request_key is None:
+        task_id = repo.create_task(owner_id=owner_id)
+        repo.update_task(task_id, info=info)
+    else:
+        try:
+            key = str(UUID(request_key))
+        except ValueError as exc:
+            raise ApiError("VALIDATION_ERROR", "Idempotency-Key 必须为 UUID", 400) from exc
+        task_id = fingerprint(["report-create", owner_id or identity, key])[:32]
+        request_hash = fingerprint([info, forced])
+        if not repo.create_task_once(task_id, owner_id, info, request_hash):
+            existing = require_task(request, task_id)
+            if (existing.get("result") or {}).get("_request_hash") != request_hash:
+                raise ApiError("IDEMPOTENCY_CONFLICT", "提交标识已用于另一份报告", 409)
+            return {"task": _task_brief(task_id, existing)}
     _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
     return {"task": _task_brief(task_id, repo.get_task(task_id))}
 
@@ -278,6 +340,66 @@ def get_task_trace_v1(task_id: str, request: Request):
     }
 
 
+@router.get("/api/v1/tasks/{task_id}/execution")
+def task_execution_v1(task_id: str, request: Request, response: Response):
+    repo = get_repository()
+    task = require_task(request, task_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    result = task.get("result") or {}
+    runs = result.get("agent_runs") or []
+    gate = None
+    if int(task.get("workflow_version", 1)) == 2 and task.get("status") == "done":
+        gate = _release_review(repo, task_id, task)[0]
+        gate["pending_count"] = repo.pending_compliance_count(task_id)
+        if (task.get("compliance_review") or {}).get("state") != "current":
+            gate["overall_status"] = "NEEDS_REVIEW"
+            gate["human_review_required"] = True
+    calls = repo.list_llm_calls(task_id)
+    return {
+        "status": task.get("status"),
+        "runs": runs,
+        "calls": [{key: row.get(key) for key in ("section", "capability", "latency_ms", "status", "created_at")}
+                  for row in calls],
+        "word_check": (result.get("tool_trace") or {}).get("word_check"),
+        "review": gate,
+        "audits": [{key: value for key, value in audit.items() if key not in ("checks_hash", "observations")}
+                   for audit in (result.get("agent_audits") or [])],
+        "repairs": result.get("agent_repairs") or [],
+        "repair_limit": repair_budget(),
+        "recoverable": recoverable_run(task, time.time()) is not None,
+        "human_actions": result.get("audit_actions") or [],
+    }
+
+
+class AuditActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    submission_id: UUID
+    finding_id: str = Field(min_length=20, max_length=20, pattern="^[0-9a-f]+$")
+    action: Literal["acknowledge", "provide_evidence", "escalate"]
+    note: str = Field(min_length=1, max_length=1800)
+
+
+@router.post("/api/v1/tasks/{task_id}/audits/{audit_id}/actions")
+def add_audit_action(task_id: str, audit_id: str, req: AuditActionRequest, request: Request, response: Response):
+    task = require_task(request, task_id)
+    principal = viewer(request)
+    if principal == "visitor":
+        raise ApiError("UNAUTHORIZED", "登录后可提交人工核实记录", 401)
+    if task.get("workflow_version") != 2:
+        raise ApiError("VALIDATION_ERROR", "此报告没有独立审查记录", 400)
+    event = {
+        "submission_id": str(req.submission_id), "audit_id": audit_id, "finding_id": req.finding_id,
+        "action": req.action, "note": req.note, "actor": owner_key(request) or principal, "created_at": time.time(),
+        "verification_status": "unverified" if req.action == "provide_evidence" else None,
+    }
+    stored = get_repository().append_audit_action(task_id, audit_id, event)
+    if stored is None:
+        raise ApiError("AUDIT_ACTION_CONFLICT", "审查版本或请求已变化，请刷新后再提交", 409)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"action": stored}
+
+
 @router.get("/api/v1/tasks/{task_id}/usage", response_model=TaskUsageResponse)
 def get_task_usage_v1(task_id: str, request: Request):
     """Return only report-linked aggregate billing data."""
@@ -313,9 +435,15 @@ def retry_task_v1(
             {"field": "from_stage"},
         )
 
+    result = task.get("result") or {}
+    expired_lease = recoverable_run(task, time.time())
+    checkpoint = str(result.get("_audit_resume_stage") or "").strip()
+    if checkpoint in stages and requested and stages.index(requested) > stages.index(checkpoint):
+        raise ApiError("REPAIR_DEPENDENCY_PENDING", "请先恢复修订中断的段落", 409, {"stage": checkpoint})
     start = (
         requested
-        or str((task.get("result") or {}).get("failed_stage") or "").strip()
+        or checkpoint
+        or str(result.get("failed_stage") or "").strip()
         or str(task.get("stage") or "").strip()
         or stages[0]
     )
@@ -324,7 +452,6 @@ def retry_task_v1(
 
     if not try_begin_retry(task_id):
         raise ApiError("RETRY_IN_PROGRESS", "该任务正在重跑，请稍后再试", 409)
-
     try:
         check_prerequisites(task, start, workflow_version=workflow_version)
     except MissingPrerequisiteError as exc:
@@ -335,10 +462,27 @@ def retry_task_v1(
             409,
             {"stage": exc.stage, "missing": list(exc.missing)},
         )
+    if workflow_version == 2 and task.get("status") == "running" and not expired_lease:
+        end_retry(task_id)
+        raise ApiError("RETRY_IN_PROGRESS", "该任务正在生成，请等待当前执行结束", 409)
 
-    repo.update_task(task_id, status="running", error="", failed_stage="", **{PREVIEW_KEY: None})
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
+    if workflow_version == 2:
+        mode = (task.get("result") or {}).get("demo")
+        if mode is False and (forced or not llm_config.text_ready(cfg)):
+            end_retry(task_id)
+            raise ApiError("MODEL_UNAVAILABLE", "真实报告需要可用的模型续跑", 503)
+        if mode is True:
+            forced = True
+        review = task.get("compliance_review") or {}
+        reservation = {"id": uuid4().hex, "expires_at": time.time() + RUN_LEASE_SECONDS}
+        if not repo.claim_report_retry(task_id, {"state": "stale", "checks": review.get("checks") or {}},
+                                       expired_lease=expired_lease, reservation=reservation):
+            end_retry(task_id)
+            raise ApiError("RETRY_IN_PROGRESS", "任务状态已经变化，请刷新后再试", 409)
+    else:
+        repo.update_task(task_id, status="running", error="", failed_stage="", **{PREVIEW_KEY: None})
     info = task.get("info") or {}
     background_tasks.add_task(_run_retry, task_id, info, start, forced, cfg, agent_cfg(cfg))
     return {"task": _task_brief(task_id, repo.get_task(task_id)), "from_stage": start}
@@ -445,6 +589,11 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
 
         result = dict(task.get("result") or {})
         result.update(historic)
+        if workflow_version == 2:
+            gate, bodies, rows, checks = _release_review(repo, task_id, task, versions=effective)
+            _require_release(gate)
+            result.update(bodies)
+            result["compliance"] = rows
     else:
         # M27：v2 当前版导出先校验 compliance_review 状态（先于红黄待处理门槛）；
         # pending/stale 拦截、current 放行；v1 任务 review 为 None，不加新门槛。
@@ -474,13 +623,43 @@ def export_task_v1(task_id: str, req: ExportRequest, request: Request):
             )
 
         result = dict(task.get("result") or {})
-        for key, value in (req.contents or {}).items():
-            if key in ALLOWED_SECTIONS and value:
-                result[key] = value
+        if workflow_version == 2:
+            if task.get("status") != "done":
+                raise ApiError("COMPLIANCE_REVIEW_PENDING", "等待工作流完成核验后导出", 422, {"state": "pending"})
+            saved = _task_detail(repo, task_id, task)["sections"]
+            if any(value and value != saved.get(key) for key, value in (req.contents or {}).items()):
+                raise ApiError("COMPLIANCE_CONTENT_NOT_REVIEWED", "请先保存并重新核验修改后的正文", 422)
+            gate, bodies, _, checks = _release_review(repo, task_id, task)
+            _require_release(gate)
+            result.update(bodies)
+        else:
+            for key, value in (req.contents or {}).items():
+                if key in ALLOWED_SECTIONS and value:
+                    result[key] = value
     picked = [x for x in (req.sections or []) if x in ALLOWED_SECTIONS]
+    if workflow_version == 2:
+        allowed = {*SOURCES, "compliance"}
+        if any(section not in allowed for section in picked):
+            raise ApiError("VALIDATION_ERROR", "报告导出仅包含本次核验覆盖的章节", 400)
+        result = {section: value for section, value in result.items() if section in allowed}
 
     info = dict(task.get("info") or {})
     info["created"] = task.get("created") or time.time()
+    if workflow_version == 2 and gate["overall_status"] == "WARNING":
+        notice = ("演示资料，仅供流程展示" if gate["demo"] else "含风险提示，请结合来源与合规记录人工复核")
+        if not gate["demo"]:
+            explanations = list(dict.fromkeys(
+                " ".join(item["basis"].split())[:120]
+                for item in gate["findings"] if item["status"] == "WARNING"
+            ))
+            if explanations:
+                notice += "。" + "；".join(explanations[:5])
+        for section in SOURCES:
+            result[section] = "> " + notice + "\n\n" + (result.get(section) or "")
+        if picked == ["compliance"]:
+            result["compliance"] = [*result["compliance"], {
+                "item": "交付限制", "risk_level": "黄", "basis": notice, "action": "核对审查记录", "need_verify": "是",
+            }]
     try:
         if req.format == "docx":
             data = docx_exporter.build_report_docx(result, info, picked or None)
