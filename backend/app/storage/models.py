@@ -130,6 +130,23 @@ class ComplianceRow(SQLModel, table=True):
     need_verify: str = ""
     status: str = "待处理"
     source_ok: bool = True
+    # M47：合规风险闭环——业务 risk_id（默认取 row_key）与 7 状态 processing_status
+    risk_id: str = ""
+    processing_status: str = "pending"
+
+
+class ManualProcessingVersion(SQLModel, table=True):
+    """Append-only decisions attached to the stable compliance row key."""
+
+    __tablename__ = "manual_processing_version"
+    __table_args__ = (UniqueConstraint("task_id", "row_key", "request_id"),)
+
+    task_id: str = Field(primary_key=True)
+    row_key: str = Field(primary_key=True)
+    revision: int = Field(primary_key=True)
+    request_id: str
+    request_hash: str
+    snapshot: dict = Field(sa_column=Column(JSON, nullable=False))
 
 
 class ComplianceSnapshot(SQLModel, table=True):
@@ -563,3 +580,109 @@ class WarehousePromotionEvent(SQLModel, table=True):
     scenario: str = "promotion"
     updated_at: str = ""
     revision: int = 1
+
+
+# ---------------------------------------------------------------------------
+# M47 合规风险闭环：证据 / 整改 / 人工复核 / 时间线
+# 与既有 compliance_row（风险行）通过 risk_id 关联；owner_id 做账号隔离。
+# ---------------------------------------------------------------------------
+
+
+class RiskEvidence(SQLModel, table=True):
+    """风险证据（M47）：一条风险可关联多条证据；区分用户/外部/AI/人工四类来源。"""
+
+    __tablename__ = "risk_evidence"
+
+    evidence_id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    project_id: str = ""
+    task_id: str = Field(index=True)
+    risk_id: str = Field(index=True)
+    evidence_type: str = "user_material"
+    evidence_name: str = ""
+    evidence_content: str = ""
+    source_url: str = ""
+    source_type: str = "user"  # user / external / ai / manual
+    source_agent: str = ""
+    source_file_id: str = ""
+    captured_at: str = ""
+    source_version: str = ""
+    verification_status: str = "unverified"
+    created_at: str = ""
+
+
+class RiskRemediation(SQLModel, table=True):
+    """风险整改（M47）：一个风险可有多条整改记录，不覆盖历史。"""
+
+    __tablename__ = "risk_remediation"
+
+    remediation_id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    risk_id: str = Field(index=True)
+    project_id: str = ""
+    task_id: str = Field(index=True)
+    handler_id: str = ""
+    remediation_action: str = ""
+    remediation_notes: str = ""
+    attachment_ids: list = Field(default_factory=list, sa_column=Column(JSON))
+    remediation_status: str = "draft"  # draft / submitted
+    submitted_at: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+    revision: int = 1
+
+
+class RiskReview(SQLModel, table=True):
+    """人工复核（M47）：每次复核独立留痕，支持通过/不通过/补充材料。"""
+
+    __tablename__ = "risk_review"
+
+    review_id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    risk_id: str = Field(index=True)
+    remediation_id: str = ""
+    task_id: str = Field(index=True)
+    reviewer_id: str = ""
+    review_result: str = ""  # approved / rejected / additional_material
+    review_comment: str = ""
+    review_evidence_ids: list = Field(default_factory=list, sa_column=Column(JSON))
+    reviewed_at: str = ""
+    created_at: str = ""
+
+
+class RiskTimeline(SQLModel, table=True):
+    """风险处理时间线（M47）：append-only 操作审计，不可删改。"""
+
+    __tablename__ = "risk_timeline"
+
+    log_id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    project_id: str = ""
+    risk_id: str = Field(index=True)
+    task_id: str = Field(index=True)
+    operator_id: str = ""
+    operator_type: str = "user"  # user / agent / system
+    action_type: str = ""
+    old_value: str = ""
+    new_value: str = ""
+    description: str = ""
+    created_at: str = ""
+
+
+class ComplianceReport(SQLModel, table=True):
+    """合规报告（M47）：完整审查/整改/复核三类，持久化 + 版本 + 下载。"""
+
+    __tablename__ = "compliance_report"
+
+    report_id: str = Field(primary_key=True)
+    report_type: str = "full"  # full / remediation / review
+    project_id: str = ""
+    task_id: str = Field(index=True)
+    owner_id: str = Field(index=True)
+    generated_by: str = ""
+    generated_at: str = ""
+    report_status: str = "draft"  # passed / blocked
+    blocked_reasons: list = Field(default_factory=list, sa_column=Column(JSON))
+    file_path: str = ""
+    report_version: int = 1
+    summary: dict = Field(default_factory=dict, sa_column=Column(JSON))

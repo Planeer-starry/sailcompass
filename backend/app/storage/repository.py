@@ -51,6 +51,7 @@ from .models import (
 )
 from .warehouse import MemoryWarehouse, SqlWarehouse
 from .selection import MemorySelection, SqlSelection
+from .manual_processing import MemoryManualProcessing, SqlManualProcessing
 from .warehouse_planning import MemoryWarehousePlanning, SqlWarehousePlanning
 
 MAX_TASKS = 100
@@ -976,6 +977,7 @@ class MemoryRepository:
         self.planning = MemoryWarehousePlanning()
         # M21：任务级互斥锁，保证「归属校验 + 状态校验 + 写 deleted_at」原子完成
         self._lock = threading.RLock()
+        self.manual_processing = MemoryManualProcessing(self._lock, self.get_task, self.get_compliance_rows)
         self._tasks: dict[str, dict] = {}
         self._report_feedback: dict[str, tuple[str, str, str, str]] = {}
         self._product_suggestions: dict[str, tuple[str, str, str]] = {}
@@ -1937,8 +1939,11 @@ class MemoryRepository:
     def cleanup(self) -> None:
         if len(self._tasks) <= MAX_TASKS:
             return
-        overflow = len(self._tasks) - MAX_TASKS
-        oldest = sorted(self._tasks.items(), key=lambda item: item[1]["created"])[:overflow]
+        # Anonymous history has a retention limit. A visitor must never evict a signed-in project.
+        ephemeral = [(key, task) for key, task in self._tasks.items()
+                     if task.get("owner_id", "") in ("", "visitor")]
+        overflow = max(0, len(ephemeral) - MAX_TASKS)
+        oldest = sorted(ephemeral, key=lambda item: item[1]["created"])[:overflow]
         for task_id, _ in oldest:
             del self._tasks[task_id]
 
@@ -2312,6 +2317,7 @@ class SqlRepository:
         init_db(self._engine)
         self.warehouse = SqlWarehouse(self._engine)
         self.selection = SqlSelection(self._engine)
+        self.manual_processing = SqlManualProcessing(self._engine)
         self.planning = SqlWarehousePlanning(self._engine)
 
     @contextmanager
@@ -3618,7 +3624,7 @@ class SqlRepository:
 
     def cleanup(self) -> None:
         with self._session() as session:
-            tasks = session.exec(select(Task).order_by(Task.created_at)).all()
+            tasks = session.exec(select(Task).where(Task.owner_id.in_(["", "visitor"])).order_by(Task.created_at)).all()
             if len(tasks) <= MAX_TASKS:
                 return
             overflow = len(tasks) - MAX_TASKS

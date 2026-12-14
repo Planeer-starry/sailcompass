@@ -16,6 +16,9 @@ from . import (
     compliance_rules_v1,
     compliance_v1,
     compliance_watch_v1,
+    compliance_extras_v1,
+    compliance_report_v1,
+    compliance_workflow_v1,
     competitors,
     dashboard,
     exports,
@@ -26,10 +29,12 @@ from . import (
     intent,
     intent_v1,
     listing_claims_v1,
+    manual_processing_v1,
     market_research_v1,
     photo_intake_v1,
     plan_models,
     product_selection_v1,
+    projects_v1,
     revisions,
     sales_forecast_v1,
     sections_v1,
@@ -74,6 +79,7 @@ router.include_router(sections_v1.router)
 router.include_router(suggestions.router)
 router.include_router(chat_v1.router)
 router.include_router(compliance_v1.router)
+router.include_router(manual_processing_v1.router)
 # M5a：翻译 / 设置（images generate+list 已并入 images_v1）
 router.include_router(translate_v1.router)
 router.include_router(settings_v1.router)
@@ -94,6 +100,7 @@ router.include_router(certificates_v1.router)
 # M15 第3轮：销量预测（演示版）
 router.include_router(sales_forecast_v1.router)
 router.include_router(product_selection_v1.router)
+router.include_router(projects_v1.router)
 router.include_router(market_research_v1.router)
 router.include_router(warehouse_v1.router)
 # M36：仓库补货规划（在途 / 库存池 / 促销活动 / 多 SKU 优先级 / 演示入口）
@@ -107,6 +114,9 @@ router.include_router(plan_models.router)
 router.include_router(admin_v1.router)
 # M24c：合规变化检查（仅管理员）+ Skill 生命周期（管理员/导入所有者）
 router.include_router(compliance_watch_v1.router)
+router.include_router(compliance_extras_v1.router)
+router.include_router(compliance_workflow_v1.router)
+router.include_router(compliance_report_v1.router)
 router.include_router(skill_lifecycle.router)
 
 __all__ = ["router"]

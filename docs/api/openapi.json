@@ -1125,6 +1125,99 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/execution": {
+      "get": {
+        "summary": "Task Execution V1",
+        "operationId": "task_execution_v1_api_v1_tasks__task_id__execution_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/audits/{audit_id}/actions": {
+      "post": {
+        "summary": "Add Audit Action",
+        "operationId": "add_audit_action_api_v1_tasks__task_id__audits__audit_id__actions_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "audit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Audit Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/usage": {
       "get": {
         "summary": "Get Task Usage V1",
@@ -1314,6 +1407,128 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/listing-claims": {
+      "get": {
+        "summary": "Listing Claims",
+        "operationId": "listing_claims_api_v1_tasks__task_id__listing_claims_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingClaims"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/listing-claims/locate": {
+      "post": {
+        "summary": "Locate Listing Claims",
+        "operationId": "locate_listing_claims_api_v1_tasks__task_id__listing_claims_locate_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "csv",
+                "tsv",
+                "xlsx",
+                "pdf"
+              ],
+              "type": "string",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "listing_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Listing Version"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileCandidates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
               }
             }
           }
@@ -1898,6 +2113,70 @@
         }
       }
     },
+    "/api/v1/tasks/{task_id}/sections/{section}/impact": {
+      "post": {
+        "summary": "Preview Revision Impact",
+        "description": "只读比对当前报告和草稿，不写版本、不调用模型，也不替代保存后的合规核验。",
+        "operationId": "preview_revision_impact_api_v1_tasks__task_id__sections__section__impact_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "product",
+                "insight",
+                "listing"
+              ],
+              "type": "string",
+              "title": "Section"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionImpactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionImpactResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{task_id}/sections/{section}/feedback": {
       "post": {
         "summary": "Submit Feedback",
@@ -2315,6 +2594,237 @@
         "summary": "Recheck Compliance V1",
         "description": "重跑合规体检：新增/变化的行回「待处理」，命中的旧状态保留。",
         "operationId": "recheck_compliance_v1_api_v1_tasks__task_id__compliance_recheck_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/compliance/{row_key}/manual-processing": {
+      "get": {
+        "tags": [
+          "manual-processing"
+        ],
+        "summary": "Current",
+        "operationId": "current_api_v1_tasks__task_id__compliance__row_key__manual_processing_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "row_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Row Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "manual-processing"
+        ],
+        "summary": "Save Record",
+        "operationId": "save_record_api_v1_tasks__task_id__compliance__row_key__manual_processing_put",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "row_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Row Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/compliance/{row_key}/manual-processing/history": {
+      "get": {
+        "tags": [
+          "manual-processing"
+        ],
+        "summary": "History",
+        "operationId": "history_api_v1_tasks__task_id__compliance__row_key__manual_processing_history_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "row_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Row Key"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/manual-processing/reports": {
+      "get": {
+        "tags": [
+          "manual-processing"
+        ],
+        "summary": "Recent Reports",
+        "operationId": "recent_reports_api_v1_admin_manual_processing_reports_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/manual-processing/reports/{task_id}": {
+      "get": {
+        "tags": [
+          "manual-processing"
+        ],
+        "summary": "Report Risks",
+        "operationId": "report_risks_api_v1_admin_manual_processing_reports__task_id__get",
         "parameters": [
           {
             "name": "task_id",
@@ -2807,6 +3317,58 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/import-preview": {
+      "post": {
+        "summary": "Import Preview",
+        "operationId": "import_preview_api_v1_files_import_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_preview_api_v1_files_import_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/import-resolve": {
+      "post": {
+        "summary": "Import Resolve",
+        "operationId": "import_resolve_api_v1_files_import_resolve_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -3446,6 +4008,51 @@
         }
       }
     },
+    "/api/v1/certificates/history": {
+      "get": {
+        "summary": "Certificate History",
+        "description": "按账号或来源报告读取最近 50 条查询及 50 条人工复核，不合并两种结论。",
+        "operationId": "certificate_history_api_v1_certificates_history_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales-forecasts/analyze": {
       "post": {
         "summary": "Analyze Sales Forecast",
@@ -3461,6 +4068,1232 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/opportunities/query": {
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "List Opportunities",
+        "operationId": "list_opportunities_api_v1_selection_opportunities_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpportunityQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/datasets": {
+      "get": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "List Datasets",
+        "operationId": "list_datasets_api_v1_selection_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Save Dataset",
+        "operationId": "save_dataset_api_v1_selection_datasets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dataset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/datasets/{dataset_id}": {
+      "delete": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Delete Dataset",
+        "operationId": "delete_dataset_api_v1_selection_datasets__dataset_id__delete",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dataset Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/pool": {
+      "get": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "List Pool",
+        "operationId": "list_pool_api_v1_selection_pool_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Save To Pool",
+        "operationId": "save_to_pool_api_v1_selection_pool_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/pool/monitor": {
+      "get": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Monitor Pool",
+        "operationId": "monitor_pool_api_v1_selection_pool_monitor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/pool/{opportunity_id}": {
+      "patch": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Edit Pool",
+        "operationId": "edit_pool_api_v1_selection_pool__opportunity_id__patch",
+        "parameters": [
+          {
+            "name": "opportunity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Opportunity Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Delete Pool",
+        "operationId": "delete_pool_api_v1_selection_pool__opportunity_id__delete",
+        "parameters": [
+          {
+            "name": "opportunity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Opportunity Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/forecast": {
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Forecast Sales",
+        "operationId": "forecast_sales_api_v1_selection_forecast_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/forecast/history": {
+      "get": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Forecast History",
+        "operationId": "forecast_history_api_v1_selection_forecast_history_get",
+        "parameters": [
+          {
+            "name": "warehouse_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Warehouse Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/profit": {
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Calculate Profit",
+        "operationId": "calculate_profit_api_v1_selection_profit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/advice": {
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Advise Selection",
+        "operationId": "advise_selection_api_v1_selection_advice_post",
+        "parameters": [
+          {
+            "name": "saved",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Saved"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/export/{filetype}": {
+      "post": {
+        "tags": [
+          "selection"
+        ],
+        "summary": "Export Selection",
+        "operationId": "export_selection_api_v1_selection_export__filetype__post",
+        "parameters": [
+          {
+            "name": "filetype",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pdf",
+                "docx",
+                "xlsx"
+              ],
+              "type": "string",
+              "title": "Filetype"
+            }
+          },
+          {
+            "name": "saved",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Saved"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/overview": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_projects_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Project Files",
+        "operationId": "project_files_api_v1_projects__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/images": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Link Images",
+        "operationId": "link_images_api_v1_projects__task_id__images_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Images"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/brand": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save Plan",
+        "operationId": "save_plan_api_v1_projects__task_id__brand_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Snapshot"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/operations": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save Operation",
+        "operationId": "save_operation_api_v1_projects__task_id__operations_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Operation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/reports": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Link Report",
+        "operationId": "link_report_api_v1_projects__task_id__reports_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/research": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Link Research",
+        "operationId": "link_research_api_v1_projects__task_id__research_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/comparisons": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save Comparison",
+        "operationId": "save_comparison_api_v1_projects__task_id__comparisons_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Comparison"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{task_id}/documents": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Attach Document",
+        "operationId": "attach_document_api_v1_projects__task_id__documents_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_attach_document_api_v1_projects__task_id__documents_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs": {
+      "get": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "History",
+        "operationId": "history_api_v1_selection_research_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Start",
+        "operationId": "start_api_v1_selection_research_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}": {
+      "get": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Get Job",
+        "operationId": "get_job_api_v1_selection_research_jobs__identifier__get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}/products/{product_id}": {
+      "get": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Get Product",
+        "operationId": "get_product_api_v1_selection_research_jobs__identifier__products__product_id__get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}/cancel": {
+      "post": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Stop",
+        "operationId": "stop_api_v1_selection_research_jobs__identifier__cancel_post",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}/retry": {
+      "post": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Retry",
+        "operationId": "retry_api_v1_selection_research_jobs__identifier__retry_post",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}/events": {
+      "get": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Events",
+        "operationId": "events_api_v1_selection_research_jobs__identifier__events_get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/selection/research/jobs/{identifier}/export/{filetype}": {
+      "get": {
+        "tags": [
+          "market-research"
+        ],
+        "summary": "Export",
+        "operationId": "export_api_v1_selection_research_jobs__identifier__export__filetype__get",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          },
+          {
+            "name": "filetype",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pdf",
+                "docx"
+              ],
+              "type": "string",
+              "title": "Filetype"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4416,6 +6249,62 @@
         }
       }
     },
+    "/api/v1/admin/task-activity": {
+      "get": {
+        "summary": "Admin Task Activity V1",
+        "description": "按北京时间返回全平台真实报告的每日创建数，只返回聚合值。",
+        "operationId": "admin_task_activity_v1_api_v1_admin_task_activity_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plans": {
+      "get": {
+        "summary": "Admin Plans V1",
+        "description": "读取已发布的套餐目录，不返回账号升级申请或支付标识。",
+        "operationId": "admin_plans_v1_api_v1_admin_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "summary": "Admin Users V1",
@@ -4456,6 +6345,101 @@
                 }
               ],
               "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/account-directory": {
+      "get": {
+        "summary": "Admin Account Directory V1",
+        "description": "账号与当前套餐的联合查询，在分页前执行筛选。",
+        "operationId": "admin_account_directory_v1_api_v1_admin_account_directory_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "active",
+                "disabled"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "basic",
+                "pro"
+              ],
+              "type": "string",
+              "default": "",
+              "title": "Plan"
             }
           }
         ],
@@ -4772,6 +6756,125 @@
         }
       }
     },
+    "/api/v1/admin/audit-records": {
+      "get": {
+        "summary": "Admin Audit Records V1",
+        "description": "查询完整审计记录，按北京时间筛选，并保持原有字段白名单。",
+        "operationId": "admin_audit_records_v1_api_v1_admin_audit_records_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Actor"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Action"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/usage": {
       "get": {
         "summary": "Admin Usage V1",
@@ -4818,6 +6921,111 @@
                 }
               ],
               "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/usage-breakdown": {
+      "get": {
+        "summary": "Admin Usage Breakdown V1",
+        "description": "按已记录的模型与业务阶段筛选用量，并返回可按币种排序的聚合行。",
+        "operationId": "admin_usage_breakdown_v1_api_v1_admin_usage_breakdown_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tool"
             }
           }
         ],
@@ -4982,6 +7190,1129 @@
         }
       }
     },
+    "/api/v1/compliance/risks/batch-assign": {
+      "post": {
+        "summary": "Batch Assign V1",
+        "description": "批量分配处理人（逐项结果，支持部分成功）。",
+        "operationId": "batch_assign_v1_api_v1_compliance_risks_batch_assign_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/batch-submit": {
+      "post": {
+        "summary": "Batch Submit V1",
+        "description": "批量提交整改（逐项走同一校验；不跳过附件/证据要求）。",
+        "operationId": "batch_submit_v1_api_v1_compliance_risks_batch_submit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/batch-status": {
+      "post": {
+        "summary": "Batch Status V1",
+        "description": "批量查询处理状态。",
+        "operationId": "batch_status_v1_api_v1_compliance_risks_batch_status_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/export": {
+      "get": {
+        "summary": "Export Risks V1",
+        "description": "批量导出风险清单（CSV）。",
+        "operationId": "export_risks_v1_api_v1_compliance_risks_export_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/suggest-remediation": {
+      "post": {
+        "summary": "Suggest Remediation V1",
+        "description": "生成整改建议（AI 优先，模型不可用时回退规则；不改变风险状态）。",
+        "operationId": "suggest_remediation_v1_api_v1_compliance_risks__risk_id__suggest_remediation_post",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/tasks/{task_id}/agents": {
+      "get": {
+        "summary": "Task Agents V1",
+        "description": "四 Agent 执行记录：各段版本/时间 + agent_audits 摘要。",
+        "operationId": "task_agents_v1_api_v1_compliance_tasks__task_id__agents_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/tasks/{task_id}/audit": {
+      "get": {
+        "summary": "Task Audit V1",
+        "description": "Agent 4 独立审查记录 + 逐段核验 + 任务时间线摘要。",
+        "operationId": "task_audit_v1_api_v1_compliance_tasks__task_id__audit_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/tasks/{task_id}/recheck": {
+      "post": {
+        "summary": "Task Recheck V1",
+        "description": "合规复核重跑（与既有 /tasks/{id}/compliance/recheck 同一条业务逻辑）。",
+        "operationId": "task_recheck_v1_api_v1_compliance_tasks__task_id__recheck_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/statistics": {
+      "get": {
+        "summary": "Risk Statistics V1",
+        "description": "风险统计（实时计算；处理率与复核通过率分别计算）。",
+        "operationId": "risk_statistics_v1_api_v1_compliance_risks_statistics_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "risk_level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Risk Level"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks": {
+      "get": {
+        "summary": "List Risks V1",
+        "description": "风险清单（分页；支持按任务/等级/状态筛选）。",
+        "operationId": "list_risks_v1_api_v1_compliance_risks_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "risk_level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Risk Level"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}": {
+      "get": {
+        "summary": "Get Risk V1",
+        "description": "风险详情（含 7 状态 + 统计信息）。",
+        "operationId": "get_risk_v1_api_v1_compliance_risks__risk_id__get",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/assign": {
+      "patch": {
+        "summary": "Assign Risk V1",
+        "description": "分配处理人（校验用户存在 + 记录时间线）。",
+        "operationId": "assign_risk_v1_api_v1_compliance_risks__risk_id__assign_patch",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/evidence": {
+      "get": {
+        "summary": "List Evidence V1",
+        "operationId": "list_evidence_v1_api_v1_compliance_risks__risk_id__evidence_get",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add Evidence V1",
+        "operationId": "add_evidence_v1_api_v1_compliance_risks__risk_id__evidence_post",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/remediations": {
+      "post": {
+        "summary": "Create Remediation V1",
+        "operationId": "create_remediation_v1_api_v1_compliance_risks__risk_id__remediations_post",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Remediations V1",
+        "operationId": "list_remediations_v1_api_v1_compliance_risks__risk_id__remediations_get",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/remediations/{remediation_id}/submit": {
+      "post": {
+        "summary": "Submit Remediation V1",
+        "operationId": "submit_remediation_v1_api_v1_compliance_remediations__remediation_id__submit_post",
+        "parameters": [
+          {
+            "name": "remediation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Remediation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/remediations/{remediation_id}/review": {
+      "post": {
+        "summary": "Review Remediation V1",
+        "operationId": "review_remediation_v1_api_v1_compliance_remediations__remediation_id__review_post",
+        "parameters": [
+          {
+            "name": "remediation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Remediation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/reviews": {
+      "get": {
+        "summary": "List Reviews V1",
+        "operationId": "list_reviews_v1_api_v1_compliance_risks__risk_id__reviews_get",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/risks/{risk_id}/timeline": {
+      "get": {
+        "summary": "List Timeline V1",
+        "operationId": "list_timeline_v1_api_v1_compliance_risks__risk_id__timeline_get",
+        "parameters": [
+          {
+            "name": "risk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Risk Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/reports/generate": {
+      "post": {
+        "summary": "Generate Compliance Report V1",
+        "description": "生成合规报告（full / remediation / review），真实数据落盘 PDF。",
+        "operationId": "generate_compliance_report_v1_api_v1_compliance_reports_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/reports": {
+      "get": {
+        "summary": "List Compliance Reports V1",
+        "operationId": "list_compliance_reports_v1_api_v1_compliance_reports_get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "report_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Report Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/reports/{report_id}": {
+      "get": {
+        "summary": "Get Compliance Report V1",
+        "operationId": "get_compliance_report_v1_api_v1_compliance_reports__report_id__get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/reports/{report_id}/download": {
+      "get": {
+        "summary": "Download Compliance Report V1",
+        "operationId": "download_compliance_report_v1_api_v1_compliance_reports__report_id__download_get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Report Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/skills/project/{skill_id}/lifecycle": {
       "patch": {
         "summary": "Patch Project Skill Lifecycle",
@@ -5115,192 +8446,6 @@
           }
         }
       }
-    },
-    "/api/v1/tasks/{task_id}/listing-claims": {
-      "get": {
-        "summary": "Listing Claims",
-        "operationId": "listing_claims_api_v1_tasks__task_id__listing_claims_get",
-        "parameters": [
-          {
-            "name": "task_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Task Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListingClaims"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tasks/{task_id}/listing-claims/locate": {
-      "post": {
-        "summary": "Locate Listing Claims",
-        "operationId": "locate_listing_claims_api_v1_tasks__task_id__listing_claims_locate_post",
-        "parameters": [
-          {
-            "name": "task_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Task Id"
-            }
-          },
-          {
-            "name": "format",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "enum": [
-                "csv",
-                "tsv",
-                "xlsx",
-                "pdf"
-              ],
-              "type": "string",
-              "title": "Format"
-            }
-          },
-          {
-            "name": "listing_version",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Listing Version"
-            }
-          },
-          {
-            "name": "if-match",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "If-Match"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FileCandidates"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string",
-                "format": "binary"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tasks/{task_id}/sections/{section}/impact": {
-      "post": {
-        "summary": "Preview Revision Impact",
-        "description": "只读比对当前报告和草稿，不写版本、不调用模型，也不替代保存后的合规核验。",
-        "operationId": "preview_revision_impact_api_v1_tasks__task_id__sections__section__impact_post",
-        "parameters": [
-          {
-            "name": "task_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Task Id"
-            }
-          },
-          {
-            "name": "section",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "product",
-                "insight",
-                "listing"
-              ],
-              "type": "string",
-              "title": "Section"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevisionImpactRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RevisionImpactResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -5394,6 +8539,46 @@
         "title": "AskRequest",
         "description": "首页自由问答请求：问题 + 前端维护的最近对话历史"
       },
+      "AuditActionRequest": {
+        "properties": {
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Submission Id"
+          },
+          "finding_id": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 20,
+            "pattern": "^[0-9a-f]+$",
+            "title": "Finding Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "acknowledge",
+              "provide_evidence",
+              "escalate"
+            ],
+            "title": "Action"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1800,
+            "minLength": 1,
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "submission_id",
+          "finding_id",
+          "action",
+          "note"
+        ],
+        "title": "AuditActionRequest"
+      },
       "BatchDeleteImagesRequest": {
         "properties": {
           "ids": {
@@ -5458,6 +8643,20 @@
         "type": "object",
         "title": "Body_analyze_table_v1_api_v1_images_analyze_table_post"
       },
+      "Body_attach_document_api_v1_projects__task_id__documents_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_attach_document_api_v1_projects__task_id__documents_post"
+      },
       "Body_create_skill_import_api_v1_skills_imports_post": {
         "properties": {
           "file": {
@@ -5471,6 +8670,39 @@
           "file"
         ],
         "title": "Body_create_skill_import_api_v1_skills_imports_post"
+      },
+      "Body_import_preview_api_v1_files_import_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "product",
+              "warehouse"
+            ],
+            "title": "Profile"
+          },
+          "allow_ocr": {
+            "type": "boolean",
+            "title": "Allow Ocr",
+            "default": false
+          },
+          "ai_assist": {
+            "type": "boolean",
+            "title": "Ai Assist",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "profile"
+        ],
+        "title": "Body_import_preview_api_v1_files_import_preview_post"
       },
       "Body_read_attachment_api_v1_files_extract_post": {
         "properties": {
@@ -5761,6 +8993,44 @@
         "title": "CertificateVerifyRequest",
         "description": "M15 证书联网查询请求。"
       },
+      "ChangedField": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "type": "string",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "title": "After"
+          },
+          "submitted": {
+            "type": "string",
+            "title": "Submitted"
+          },
+          "conflict": {
+            "type": "boolean",
+            "title": "Conflict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "label",
+          "before",
+          "after",
+          "submitted",
+          "conflict"
+        ],
+        "title": "ChangedField"
+      },
       "ChatRequest": {
         "properties": {
           "task_id": {
@@ -5815,6 +9085,53 @@
         "type": "object",
         "title": "ChatV1Request",
         "description": "M4a v1 追问请求：section 缺省 insight；M26 起支持 product（工作流 v2 的产品分析段）"
+      },
+      "Comparison": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Product"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Names"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Sources"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product",
+          "names",
+          "sources",
+          "summary",
+          "demo"
+        ],
+        "title": "Comparison"
       },
       "ComparisonProductModel": {
         "properties": {
@@ -5953,6 +9270,68 @@
         ],
         "title": "CostAmount"
       },
+      "Dataset": {
+        "properties": {
+          "market": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Market"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "search_interest",
+              "market_signal"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Source"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Method"
+          },
+          "source_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Source Url",
+            "default": ""
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "market",
+          "platform",
+          "kind",
+          "source",
+          "method",
+          "rows"
+        ],
+        "title": "Dataset"
+      },
       "ExportRequest": {
         "properties": {
           "format": {
@@ -6036,6 +9415,182 @@
           "rows"
         ],
         "title": "ExtractedTable"
+      },
+      "FileCandidates": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "listing_version": {
+            "type": "integer",
+            "title": "Listing Version"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/FileMatch"
+            },
+            "type": "array",
+            "title": "Matches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "listing_version",
+          "content_sha256",
+          "truncated",
+          "matches"
+        ],
+        "title": "FileCandidates"
+      },
+      "FileMatch": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "capacity",
+              "steel",
+              "weight",
+              "thermal_hot",
+              "thermal_cold"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "location",
+          "quote"
+        ],
+        "title": "FileMatch"
+      },
+      "ForecastInput": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Product"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Category",
+            "default": ""
+          },
+          "market": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Market"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source"
+          },
+          "horizon": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              60,
+              90
+            ],
+            "title": "Horizon"
+          },
+          "sale_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Price"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY",
+                  "CAD",
+                  "AUD",
+                  "CNY",
+                  "HKD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "warehouse_id": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Warehouse Id",
+            "default": ""
+          },
+          "sales": {
+            "items": {
+              "$ref": "#/components/schemas/Sale"
+            },
+            "type": "array",
+            "maxItems": 90,
+            "title": "Sales"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product",
+          "market",
+          "platform",
+          "source",
+          "horizon",
+          "sales"
+        ],
+        "title": "ForecastInput"
       },
       "GenerateImageRequest": {
         "properties": {
@@ -6184,6 +9739,142 @@
         ],
         "title": "HistoryForecastPreviewRequest"
       },
+      "Images": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "Images"
+      },
+      "Link": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "Link"
+      },
+      "ListingClaim": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "capacity",
+              "steel",
+              "weight",
+              "thermal_hot",
+              "thermal_cold"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "self_reported",
+              "missing",
+              "ambiguous",
+              "conflict"
+            ],
+            "title": "Status"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SubmittedSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "gap": {
+            "type": "string",
+            "title": "Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "label",
+          "quote",
+          "line_no",
+          "status",
+          "sources",
+          "gap"
+        ],
+        "title": "ListingClaim"
+      },
+      "ListingClaims": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "listing_version": {
+            "type": "integer",
+            "title": "Listing Version"
+          },
+          "content_sha256": {
+            "type": "string",
+            "title": "Content Sha256"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ListingClaim"
+            },
+            "type": "array",
+            "title": "Claims"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "listing_version",
+          "content_sha256",
+          "truncated",
+          "claims"
+        ],
+        "title": "ListingClaims"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -6222,6 +9913,253 @@
         ],
         "title": "MoneyValue",
         "description": "十进制金额 + ISO 币种代码（handoff：金额使用十进制字符串和 ISO 币种代码）。"
+      },
+      "Observation": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Product"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Category",
+            "default": ""
+          },
+          "keyword": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Keyword",
+            "default": ""
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "competitors": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competitors"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY",
+                  "CAD",
+                  "AUD",
+                  "CNY",
+                  "HKD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "sale_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Price"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product",
+          "day"
+        ],
+        "title": "Observation"
+      },
+      "Operation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "day": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Day"
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 150,
+            "title": "Channel"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "day",
+          "channel",
+          "status"
+        ],
+        "title": "Operation"
+      },
+      "OpportunityQuery": {
+        "properties": {
+          "market": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Market"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              90,
+              365
+            ],
+            "title": "Days",
+            "default": 30
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Query",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Category",
+            "default": ""
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "integer",
+              "maximum": 100.0,
+              "minimum": 0.0
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Id",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "market",
+          "platform"
+        ],
+        "title": "OpportunityQuery"
       },
       "ParseIntentRequest": {
         "properties": {
@@ -6262,6 +10200,27 @@
         "type": "object",
         "title": "PersonalModelPutRequest",
         "description": "M15 个人模型配置写入：api_key 只写不读，可省略表示沿用已存密钥。"
+      },
+      "Plan": {
+        "properties": {
+          "plan_markdown": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1,
+            "title": "Plan Markdown"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_markdown",
+          "demo"
+        ],
+        "title": "Plan"
       },
       "PlanModelSelectionRequest": {
         "properties": {
@@ -6354,6 +10313,180 @@
         "title": "PlanningPreviewRequest",
         "description": "POST /api/v1/warehouse/planning/preview 请求（handoff「预留接口」）。\n\npromotion_event_ids 为 None 表示使用该 SKU 全部适用活动；显式空列表表示\n不应用任何活动（promotion 情景下即无倍率）。"
       },
+      "PoolEdit": {
+        "properties": {
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Notes",
+            "default": ""
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Folder",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PoolEdit"
+      },
+      "PoolRequest": {
+        "properties": {
+          "market": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Market"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              90,
+              365
+            ],
+            "title": "Days",
+            "default": 30
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Query",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Category",
+            "default": ""
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "integer",
+              "maximum": 100.0,
+              "minimum": 0.0
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Notes",
+            "default": ""
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Folder",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "market",
+          "platform",
+          "id"
+        ],
+        "title": "PoolRequest"
+      },
+      "ProcessingInput": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "handler_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handler Id"
+          },
+          "handler_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Handler Name"
+          },
+          "processing_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "待处理",
+              "处理中",
+              "已处理",
+              "需进一步复核"
+            ],
+            "title": "Status"
+          },
+          "conclusion": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Conclusion",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Notes",
+            "default": ""
+          },
+          "change_reason": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Change Reason",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "operation_id",
+          "handler_name",
+          "status"
+        ],
+        "title": "ProcessingInput"
+      },
       "ProductSuggestionRequest": {
         "properties": {
           "submission_id": {
@@ -6385,6 +10518,220 @@
           "content"
         ],
         "title": "ProductSuggestionRequest"
+      },
+      "ProfitInput": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EUR",
+              "GBP",
+              "JPY",
+              "CAD",
+              "AUD",
+              "CNY",
+              "HKD"
+            ],
+            "title": "Currency"
+          },
+          "cost_currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EUR",
+              "GBP",
+              "JPY",
+              "CAD",
+              "AUD",
+              "CNY",
+              "HKD"
+            ],
+            "title": "Cost Currency"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "purchase": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Purchase"
+          },
+          "inland": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Inland",
+            "default": "0"
+          },
+          "international": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "International",
+            "default": "0"
+          },
+          "advertising": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Advertising",
+            "default": "0"
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Storage",
+            "default": "0"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Other",
+            "default": "0"
+          },
+          "fixed": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fixed",
+            "default": "0"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fee"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tax"
+          },
+          "fx": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Units"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Scenarios"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "currency",
+          "cost_currency",
+          "price",
+          "purchase",
+          "fee",
+          "tax",
+          "source",
+          "as_of",
+          "units"
+        ],
+        "title": "ProfitInput"
       },
       "PromotionEventUpsert": {
         "properties": {
@@ -6539,6 +10886,67 @@
         ],
         "title": "ReportFeedbackRequest"
       },
+      "ResearchInput": {
+        "properties": {
+          "market": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Market"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Platform"
+          },
+          "days": {
+            "type": "integer",
+            "enum": [
+              7,
+              30,
+              90,
+              365
+            ],
+            "title": "Days",
+            "default": 30
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Query",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Category",
+            "default": ""
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "integer",
+              "maximum": 100.0,
+              "minimum": 0.0
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 0,
+            "title": "Id",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "market",
+          "platform"
+        ],
+        "title": "ResearchInput"
+      },
       "RetryRequest": {
         "properties": {
           "from_stage": {
@@ -6593,6 +11001,118 @@
         },
         "type": "object",
         "title": "RevisionDeleteRequest"
+      },
+      "RevisionImpactRequest": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "RevisionImpactRequest"
+      },
+      "RevisionImpactResponse": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "product",
+              "insight",
+              "listing"
+            ],
+            "title": "Section"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "formatting",
+              "facts_changed",
+              "uncertain"
+            ],
+            "title": "Kind"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedField"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "reused": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "product",
+                "insight",
+                "listing"
+              ]
+            },
+            "type": "array",
+            "title": "Reused"
+          },
+          "needs_review": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "product",
+                "insight",
+                "listing",
+                "compliance"
+              ]
+            },
+            "type": "array",
+            "title": "Needs Review"
+          },
+          "requires_recheck": {
+            "type": "boolean",
+            "title": "Requires Recheck"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "next_step": {
+            "type": "string",
+            "title": "Next Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "current_version",
+          "kind",
+          "changes",
+          "reused",
+          "needs_review",
+          "requires_recheck",
+          "reason",
+          "next_step"
+        ],
+        "title": "RevisionImpactResponse"
       },
       "RevisionVersionsRequest": {
         "properties": {
@@ -6693,6 +11213,28 @@
         "title": "RuleWriteRequest",
         "description": "M10 规则库写入请求：字段宽松，业务校验与归一交给 domain.rules"
       },
+      "Sale": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Units"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day",
+          "units"
+        ],
+        "title": "Sale"
+      },
       "SalesForecastRequest": {
         "properties": {
           "market": {
@@ -6719,6 +11261,45 @@
         "type": "object",
         "title": "SalesForecastRequest",
         "description": "M15 销量预测请求：市场/渠道必填，周期 30/60/90，关键词可空。"
+      },
+      "Scenario": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "conservative",
+              "base",
+              "optimistic"
+            ],
+            "title": "Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Units"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "price",
+          "units"
+        ],
+        "title": "Scenario"
       },
       "SectionPatchRequest": {
         "properties": {
@@ -6929,6 +11510,56 @@
         ],
         "title": "ShipmentLineUpsert",
         "description": "在途货件行 upsert 载荷（业务标识在路径上；revision 为乐观锁）。\n\n重复同步按业务字段幂等：内容一致且版本匹配时结果不变、不叠加数量（handoff\n「来源、同步和人工确认」：相同货件重传可以更新 ETA，但不会叠加数量）。"
+      },
+      "Snapshot": {
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/BrandBriefModel"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brief",
+          "plan"
+        ],
+        "title": "Snapshot"
+      },
+      "SubmittedSource": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "params",
+              "selling_points",
+              "product"
+            ],
+            "title": "Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "quote"
+        ],
+        "title": "SubmittedSource"
       },
       "TaskBriefOut": {
         "properties": {
@@ -8202,355 +12833,6 @@
           "revision"
         ],
         "title": "WarehouseUpdate"
-      },
-      "RevisionImpactResponse": {
-        "properties": {
-          "section": {
-            "type": "string",
-            "enum": [
-              "product",
-              "insight",
-              "listing"
-            ],
-            "title": "Section"
-          },
-          "current_version": {
-            "type": "integer",
-            "title": "Current Version"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "unchanged",
-              "formatting",
-              "facts_changed",
-              "uncertain"
-            ],
-            "title": "Kind"
-          },
-          "changes": {
-            "items": {
-              "$ref": "#/components/schemas/ChangedField"
-            },
-            "type": "array",
-            "title": "Changes"
-          },
-          "reused": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "product",
-                "insight",
-                "listing"
-              ]
-            },
-            "type": "array",
-            "title": "Reused"
-          },
-          "needs_review": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "product",
-                "insight",
-                "listing",
-                "compliance"
-              ]
-            },
-            "type": "array",
-            "title": "Needs Review"
-          },
-          "requires_recheck": {
-            "type": "boolean",
-            "title": "Requires Recheck"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
-          },
-          "next_step": {
-            "type": "string",
-            "title": "Next Step"
-          }
-        },
-        "type": "object",
-        "required": [
-          "section",
-          "current_version",
-          "kind",
-          "changes",
-          "reused",
-          "needs_review",
-          "requires_recheck",
-          "reason",
-          "next_step"
-        ],
-        "title": "RevisionImpactResponse"
-      },
-      "ChangedField": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "title": "Field"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "before": {
-            "type": "string",
-            "title": "Before"
-          },
-          "after": {
-            "type": "string",
-            "title": "After"
-          },
-          "submitted": {
-            "type": "string",
-            "title": "Submitted"
-          },
-          "conflict": {
-            "type": "boolean",
-            "title": "Conflict"
-          }
-        },
-        "type": "object",
-        "required": [
-          "field",
-          "label",
-          "before",
-          "after",
-          "submitted",
-          "conflict"
-        ],
-        "title": "ChangedField"
-      },
-      "RevisionImpactRequest": {
-        "properties": {
-          "content": {
-            "type": "string",
-            "maxLength": 100000,
-            "minLength": 1,
-            "title": "Content"
-          },
-          "original": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Original"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "content"
-        ],
-        "title": "RevisionImpactRequest"
-      },
-      "FileCandidates": {
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "title": "Task Id"
-          },
-          "listing_version": {
-            "type": "integer",
-            "title": "Listing Version"
-          },
-          "content_sha256": {
-            "type": "string",
-            "title": "Content Sha256"
-          },
-          "truncated": {
-            "type": "boolean",
-            "title": "Truncated"
-          },
-          "matches": {
-            "items": {
-              "$ref": "#/components/schemas/FileMatch"
-            },
-            "type": "array",
-            "title": "Matches"
-          }
-        },
-        "type": "object",
-        "required": [
-          "task_id",
-          "listing_version",
-          "content_sha256",
-          "truncated",
-          "matches"
-        ],
-        "title": "FileCandidates"
-      },
-      "FileMatch": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "capacity",
-              "steel",
-              "weight",
-              "thermal_hot",
-              "thermal_cold"
-            ],
-            "title": "Kind"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          },
-          "location": {
-            "type": "string",
-            "title": "Location"
-          },
-          "quote": {
-            "type": "string",
-            "title": "Quote"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "value",
-          "location",
-          "quote"
-        ],
-        "title": "FileMatch"
-      },
-      "ListingClaims": {
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "title": "Task Id"
-          },
-          "listing_version": {
-            "type": "integer",
-            "title": "Listing Version"
-          },
-          "content_sha256": {
-            "type": "string",
-            "title": "Content Sha256"
-          },
-          "truncated": {
-            "type": "boolean",
-            "title": "Truncated"
-          },
-          "claims": {
-            "items": {
-              "$ref": "#/components/schemas/ListingClaim"
-            },
-            "type": "array",
-            "title": "Claims"
-          }
-        },
-        "type": "object",
-        "required": [
-          "task_id",
-          "listing_version",
-          "content_sha256",
-          "truncated",
-          "claims"
-        ],
-        "title": "ListingClaims"
-      },
-      "ListingClaim": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "capacity",
-              "steel",
-              "weight",
-              "thermal_hot",
-              "thermal_cold"
-            ],
-            "title": "Kind"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "quote": {
-            "type": "string",
-            "title": "Quote"
-          },
-          "line_no": {
-            "type": "integer",
-            "title": "Line No"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "self_reported",
-              "missing",
-              "ambiguous",
-              "conflict"
-            ],
-            "title": "Status"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/SubmittedSource"
-            },
-            "type": "array",
-            "title": "Sources"
-          },
-          "gap": {
-            "type": "string",
-            "title": "Gap"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "value",
-          "label",
-          "quote",
-          "line_no",
-          "status",
-          "sources",
-          "gap"
-        ],
-        "title": "ListingClaim"
-      },
-      "SubmittedSource": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": [
-              "params",
-              "selling_points",
-              "product"
-            ],
-            "title": "Field"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          },
-          "quote": {
-            "type": "string",
-            "title": "Quote"
-          }
-        },
-        "type": "object",
-        "required": [
-          "field",
-          "value",
-          "quote"
-        ],
-        "title": "SubmittedSource"
       }
     }
   }

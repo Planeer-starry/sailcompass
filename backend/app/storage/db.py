@@ -153,6 +153,18 @@ def init_db(engine: Optional[Engine] = None) -> None:
         if "checks_json" not in snapshot_columns:
             optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
             connection.exec_driver_sql(f"ALTER TABLE compliance_snapshot ADD COLUMN {optional}checks_json TEXT")
+        # M47：合规风险闭环——compliance_row 补业务 risk_id 与 7 状态 processing_status（幂等）
+        row_columns = {column["name"] for column in inspect(connection).get_columns("compliance_row")}
+        if "risk_id" not in row_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(
+                f"ALTER TABLE compliance_row ADD COLUMN {optional}risk_id VARCHAR DEFAULT ''"
+            )
+        if "processing_status" not in row_columns:
+            optional = "IF NOT EXISTS " if engine.dialect.name == "postgresql" else ""
+            connection.exec_driver_sql(
+                f"ALTER TABLE compliance_row ADD COLUMN {optional}processing_status VARCHAR DEFAULT 'pending'"
+            )
 
 
 def get_session() -> Session:
