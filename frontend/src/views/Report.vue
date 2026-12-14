@@ -66,7 +66,7 @@
         <div :id="panelId" ref="sectionContent" class="section-content" role="tabpanel" :aria-label="sectionTitle" tabindex="0">
           <ProductSummary v-if="serial && store.ready && task?.info" :key="task.id" :info="task.info" compact />
           <ComplianceReview v-if="serial && activeSection === 'compliance'" tabindex="-1" :review="task?.compliance_review"
-            :running="sectionStates.compliance === 'running' || recheckingCompliance" @inspect="inspectSource" />
+            :running="sectionStates.compliance === 'running'" @inspect="inspectSource" />
 
           <section v-if="preview || streamText || activeSection !== 'compliance' || !complianceRows.length"
             class="section-body bento-card" :aria-label="sectionTitle">
@@ -106,34 +106,10 @@
 
           <div v-if="complianceVisible || (task && mountedComplianceTask === task.id)" v-show="complianceVisible"
             id="compliance-region" class="region-slot compliance-region" data-slot="compliance">
-            <div v-if="store.ready" class="compliance-actions">
-              <button
-                type="button"
-                class="btn recheck-btn"
-                :disabled="busy"
-                @click="onRecheckCompliance"
-              >
-                <AppIcon name="refresh" />
-                {{ serial ? recheckingCompliance ? '核验中…' : '重新核验前三步' : recheckingCompliance ? '体检中…' : '重新体检' }}
-              </button>
-              <a class="compliance-link" href="#/settings/compliance-rules"><AppIcon name="book" /> 合规规则库</a>
-              <a v-if="task" class="compliance-link" :href="'#/certificates?report=' + encodeURIComponent(task.id)">
-                <AppIcon :name="workspaceIcons.certificates" /> 证书核验
-              </a>
-              <p v-if="complianceNotice" class="recheck-notice" role="status">{{ complianceNotice }}</p>
-            </div>
-            <p v-if="complianceError" class="compliance-error" role="alert">{{ complianceError }}</p>
-            <ComplianceTable
-              v-if="complianceRows.length"
-              ref="complianceTable"
-              :task-id="task?.id"
-              :rows="complianceRows"
-              :pending="store.pendingCount"
-              :updating-key="complianceUpdating || (busy ? 'locked' : null)"
-              :platform="task?.info?.platform"
-              :findings="releaseReview?.findings"
-              :sources="releaseReview?.evidence"
-              @change-status="onComplianceChange"
+            <ComplianceWorkbench
+              v-if="task"
+              ref="complianceWorkbench"
+              :task="task"
             />
           </div>
         </div>
@@ -268,7 +244,7 @@ import RevisionHistory from '@/components/report/RevisionHistory.vue'
 import ChatPanel from '@/components/report/ChatPanel.vue'
 import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
 import { findGlossaryTerm, REPORT_KEY_TERMS } from '@/data/glossary'
-import ComplianceTable from '@/components/compliance/ComplianceTable.vue'
+import ComplianceWorkbench from '@/components/compliance/workbench/ComplianceWorkbench.vue'
 import ComplianceReview from '@/components/compliance/ComplianceReview.vue'
 import ExecutionDetails from '@/components/report/ExecutionDetails.vue'
 import AgentTracePanel from '@/components/report/AgentTracePanel.vue'
@@ -276,13 +252,11 @@ import ExportDialog from '@/components/report/ExportDialog.vue'
 import ReportEvidence from '@/components/report/ReportEvidence.vue'
 import ReportStatusSummary from '@/components/report/ReportStatusSummary.vue'
 import type { ComplianceRow } from '@/api/endpoints/tasks'
-import type { ComplianceStatus } from '@/api/endpoints/compliance'
 import { useTaskStore } from '@/stores/task'
 import { deriveSectionStates, useTaskStream } from '@/composables/useTaskStream'
 import { isSerialWorkflow, reportSection, reportStages, reviewBlockReason, STAGE_ICONS, STAGE_LABELS } from '@/data/reportWorkflow'
 import ReportReleasePanel from '@/components/report/ReportReleasePanel.vue'
 import { reportRelease, recheckMessage } from '@/components/report/reportRelease'
-import { workspaceIcons } from '@/data/workspaceIcons'
 
 const keyTerms = REPORT_KEY_TERMS.map(findGlossaryTerm).filter((term) => term !== undefined)
 const termGroups = [
@@ -323,7 +297,7 @@ const reportMeta = computed(() => {
   return [current.info?.platform, current.info?.market, current.created ? evidenceTime(current.created) : '']
     .filter(Boolean).join(' · ')
 })
-const busy = computed(() => recheckingCompliance.value || rechecking.value || revising.value || Boolean(complianceUpdating.value))
+const busy = computed(() => recheckingCompliance.value || rechecking.value || revising.value)
 const pendingMismatch = computed(() => typeof releaseReview.value?.pending_count === 'number'
   && releaseReview.value.pending_count !== store.pendingCount)
 const release = computed(() => reportRelease({
@@ -472,7 +446,7 @@ const mountedComplianceTask = ref<string>()
 watch([() => task.value?.id, complianceVisible], ([id, visible]) => {
   if (id && visible) mountedComplianceTask.value = id
 })
-const complianceTable = ref<InstanceType<typeof ComplianceTable> | null>(null)
+const complianceWorkbench = ref<InstanceType<typeof ComplianceWorkbench> | null>(null)
 const executionPanel = ref<InstanceType<typeof ExecutionDetails> | null>(null)
 const traceOpen = ref(false)
 watch([taskId, () => route.query?.evidence], ([, requested]) => {
@@ -490,7 +464,6 @@ async function jumpTrace(target: TaskSection | 'locate' | 'records' | 'decision'
 
 const reviewExpanded = ref(false)
 watch(taskId, () => { reviewExpanded.value = false })
-const complianceUpdating = ref<string | null>(null)
 const complianceError = ref('')
 const recheckingCompliance = ref(false)
 const complianceNotice = ref('')
@@ -498,7 +471,7 @@ const complianceNotice = ref('')
 async function onLocatePending(): Promise<void> {
   if (serial.value) store.section = 'compliance'
   await nextTick()
-  await complianceTable.value?.locateFirst()
+  complianceWorkbench.value?.locatePending?.()
 }
 
 async function inspectSource(section: TaskSection): Promise<void> {
@@ -520,8 +493,7 @@ async function showReview(): Promise<void> {
 async function openHumanReview(): Promise<void> {
   if (serial.value) store.section = 'compliance'
   await nextTick()
-  if (await complianceTable.value?.locateReview()) return
-  openExecution(true)
+  complianceWorkbench.value?.focusRiskList?.()
 }
 
 function openExecution(withDecision = false): void {
@@ -546,7 +518,8 @@ async function refreshTask(): Promise<void> {
 async function recheckFromSummary(): Promise<void> {
   if (serial.value) store.section = 'compliance'
   await nextTick()
-  document.querySelector<HTMLButtonElement>('#compliance-region .recheck-btn')?.scrollIntoView?.({ block: 'center' })
+  const workbench = complianceWorkbench.value
+  if (workbench?.recheck) { await workbench.recheck(); return }
   await onRecheckCompliance()
 }
 
@@ -588,12 +561,12 @@ async function openReportExport(): Promise<void> {
 }
 
 let locatedRiskReport: string | null = null
-watch([() => route.query?.pending, taskId, complianceTable, routeTransitionActive], ([pending, id, table, transitioning]) => {
+watch([() => route.query?.pending, taskId, complianceWorkbench, routeTransitionActive], ([pending, id, workbench, transitioning]) => {
   if (pending !== '1') {
     locatedRiskReport = null
     return
   }
-  if (!id || !table || task.value?.id !== id || transitioning || locatedRiskReport === id) return
+  if (!id || !workbench || task.value?.id !== id || transitioning || locatedRiskReport === id) return
   locatedRiskReport = id
   void onLocatePending()
 }, { flush: 'post' })
@@ -614,21 +587,6 @@ async function onRecheckCompliance(): Promise<void> {
   }
   complianceNotice.value = complianceBlock.value ? '尚未取得当前版本的核验结果。'
     : recheckMessage(before, complianceRows.value, result, serial.value)
-}
-
-/** 状态变更即落库并回填 pending；失败保留原值并提示。 */
-async function onComplianceChange(rowKey: string, status: ComplianceStatus): Promise<void> {
-  if (busy.value) return
-  complianceNotice.value = ''
-  complianceError.value = ''
-  complianceUpdating.value = rowKey
-  try {
-    await store.setComplianceStatus(rowKey, status)
-  } catch (err) {
-    complianceError.value = err instanceof Error ? err.message : '状态更新失败，请重试。'
-  } finally {
-    complianceUpdating.value = null
-  }
 }
 
 const canRevise = computed(() => activeSection.value !== 'compliance')

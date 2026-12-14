@@ -20,6 +20,21 @@ vi.mock('@/api/endpoints/compliance', () => ({
   updateComplianceStatus: vi.fn(),
 }))
 
+vi.mock('@/api/endpoints/complianceWorkflow', async () => {
+  const actual = await vi.importActual<typeof import('@/api/endpoints/complianceWorkflow')>('@/api/endpoints/complianceWorkflow')
+  return {
+    ...actual,
+    getRiskStatistics: vi.fn(),
+    getTaskAgents: vi.fn(),
+    getTaskAudit: vi.fn(),
+    listRisks: vi.fn(),
+    listReports: vi.fn(),
+    recheckComplianceTask: vi.fn(),
+    listenHandlerOptions: vi.fn(),
+    listHandlerOptions: vi.fn(),
+  }
+})
+
 vi.mock('@/api/endpoints/chat', () => ({
   chat: vi.fn(),
 }))
@@ -42,7 +57,10 @@ vi.mock('vue-router', () => ({
 
 import { getTask, type ComplianceRow, type Task, type TaskInfo, type TaskSections } from '@/api/endpoints/tasks'
 import { getRevisions } from '@/api/endpoints/sections'
-import { recheckCompliance } from '@/api/endpoints/compliance'
+import { ApiError } from '@/api/client'
+import {
+  getRiskStatistics, getTaskAgents, getTaskAudit, listRisks, listReports, recheckComplianceTask,
+} from '@/api/endpoints/complianceWorkflow'
 import { GLOSSARY, REPORT_KEY_TERMS } from '@/data/glossary'
 import GlossaryPanel from '@/components/report/GlossaryPanel.vue'
 import Help from '@/views/Help.vue'
@@ -94,8 +112,13 @@ function makeTask(rows: ComplianceRow[]): Task {
 }
 
 const mockedGetTask = vi.mocked(getTask)
-const mockedRecheck = vi.mocked(recheckCompliance)
+const mockedRecheckTask = vi.mocked(recheckComplianceTask)
 const mockedRevisions = vi.mocked(getRevisions)
+const mockedStats = vi.mocked(getRiskStatistics)
+const mockedAgents = vi.mocked(getTaskAgents)
+const mockedAudit = vi.mocked(getTaskAudit)
+const mockedRisks = vi.mocked(listRisks)
+const mockedReports = vi.mocked(listReports)
 
 let mounted: VueWrapper[] = []
 
@@ -108,8 +131,30 @@ beforeEach(() => {
   routeState.taskId = 'task-1'
   routeState.section = undefined
   mockedGetTask.mockReset()
-  mockedRecheck.mockReset()
+  mockedRecheckTask.mockReset()
   mockedRevisions.mockReset()
+  mockedStats.mockReset().mockResolvedValue({
+    total: 2, high: 1, medium: 1, low: 0, pending: 2, processing: 0, awaiting_review: 0,
+    verified: 0, rejected: 0, further_review: 0, no_action_required: 0, processing_rate: 0, review_pass_rate: 0,
+    by_level: { 红: 1, 黄: 1, 绿: 0 },
+    by_status: { pending: 2, processing: 0, awaiting_review: 0, verified: 0, rejected: 0, further_review: 0, no_action_required: 0 },
+  })
+  mockedAgents.mockReset().mockResolvedValue({
+    task_id: 'task-1', status: 'done', workflow_version: 1,
+    sections: [
+      { section: 'product', label: '产品分析', has_content: true, content_length: 12, version: 1 },
+      { section: 'insight', label: '市场洞察', has_content: true, content_length: 12, version: 1 },
+      { section: 'listing', label: 'Listing 优化', has_content: true, content_length: 12, version: 1 },
+      { section: 'compliance', label: '合规核验', has_content: true, content_length: 12, version: 1 },
+    ],
+    agent_audits: [], compliance_review: { state: 'current', checks: {} },
+  })
+  mockedAudit.mockReset().mockResolvedValue({
+    task_id: 'task-1', compliance_review: { state: 'current', checks: {} },
+    agent_audits: [], needs_review: [], recheck_history: [],
+  })
+  mockedRisks.mockReset().mockResolvedValue({ items: [], page: 1, page_size: 100, total: 0 })
+  mockedReports.mockReset().mockResolvedValue({ items: [], total: 0 })
   mockedRevisions.mockResolvedValue({
     current: DONE_SECTIONS.insight,
     current_time: 0,
@@ -202,47 +247,36 @@ describe('Report 关键术语行', () => {
   })
 })
 
-describe('Report 合规重跑提示', () => {
-  it('按前后待处理风险标识提示新增项，而不是按净变化', async () => {
-    const initial = [row('k1', '红'), row('k2', '黄'), row('k3', '绿')]
-    const updated = [row('k1', '红'), row('k4', '红'), row('k5', '红'), row('k2', '黄', '已整改')]
-    let afterRecheck = false
-    mockedGetTask.mockImplementation(async () => ({ task: makeTask(afterRecheck ? updated : initial) }))
-    mockedRecheck.mockImplementation(async () => {
-      afterRecheck = true
-      return { rows: updated, preserved: ['k1'] }
-    })
+describe('Report 合规重新审查（工作台 · 新 recheck 接口）', () => {
+  it('点击重新审查调用合规复核接口，成功后展示刷新提示', async () => {
+    mockedGetTask.mockResolvedValue({ task: makeTask([row('k1', '红'), row('k2', '黄')]) })
+    mockedRecheckTask.mockResolvedValue({ rows: [], preserved: [] })
 
     const wrapper = mount(Report, { global: { plugins: [createPinia()] } })
     mounted.push(wrapper)
     await flushPromises()
 
-    await wrapper.find('.recheck-btn').trigger('click')
+    const button = wrapper.find('#cw-agents .cw-btn--primary')
+    expect(button.exists()).toBe(true)
+    await button.trigger('click')
     await flushPromises()
 
-    expect(mockedRecheck).toHaveBeenCalledWith('task-1')
-    // k2 已处理；新出现的是 k4 / k5。
-    expect(wrapper.find('.recheck-notice').text()).toBe('合规重跑完成，新增 2 项需处理')
-    expect(wrapper.findAll('tbody .risk-row')).toHaveLength(4)
+    expect(mockedRecheckTask).toHaveBeenCalledWith('task-1')
+    expect(wrapper.find('#cw-agents').text()).toContain('已重新完成合规审查')
   })
 
-  it('待处理数未增加时提示无新增待处理项', async () => {
-    const initial = [row('k1', '红'), row('k2', '黄')]
-    const updated = [row('k1', '红'), row('k2', '黄', '已确认')]
-    let afterRecheck = false
-    mockedGetTask.mockImplementation(async () => ({ task: makeTask(afterRecheck ? updated : initial) }))
-    mockedRecheck.mockImplementation(async () => {
-      afterRecheck = true
-      return { rows: updated, preserved: [] }
-    })
+  it('任务执行中返回 409 冲突时展示冲突提示，不伪造成功', async () => {
+    mockedGetTask.mockResolvedValue({ task: makeTask([row('k1', '红')]) })
+    mockedRecheckTask.mockRejectedValue(new ApiError('COMPLIANCE_RECHECK_CONFLICT', '任务正在执行中', undefined, 409))
 
     const wrapper = mount(Report, { global: { plugins: [createPinia()] } })
     mounted.push(wrapper)
     await flushPromises()
 
-    await wrapper.find('.recheck-btn').trigger('click')
+    await wrapper.find('#cw-agents .cw-btn--primary').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.recheck-notice').text()).toBe('合规重跑完成，无新增待处理项')
+    expect(wrapper.find('#cw-agents').text()).toContain('任务正在执行中（409 冲突）')
+    expect(wrapper.find('#cw-agents').text()).not.toContain('已重新完成合规审查')
   })
 })
