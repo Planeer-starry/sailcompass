@@ -233,3 +233,8 @@
 - `release_review.evaluate_review` 返回新增 `blocking_status`（不含 advisory 的 findings 汇总）与 `delivery_blocking`（blocking_status∈{BLOCKED,NEEDS_REVIEW}）；**`overall_status`/dimensions 保持原口径（含 advisory/WARNING）** → `test_warning_is_disclosed_in_single_section_export` 保留通过（37 passed: agent_audit_workspace+release_review+deterministic_facts）。
 - advisory 仍进入 findings 与披露；未删 finding、未放宽 pending 红黄风险门禁。
 - **未完成**：导出/质量门禁尚未切到 `blocking_status`（gate 仍用 pending 行 + compliance_review state）；未做 HTTP 实测；未更新 API 文档/FINAL handoff。
+
+### Quality Gate 接线尝试（2026-12-15 21:xx，基于 beff477）
+- `agent_audit.audit_record` 持久化 `blocking_status` / `delivery_blocking`（from gate）。
+- 在 `tasks_v1` 导出守卫加 delivery_blocking 检查 → 既有测试期望 `COMPLIANCE_RELEASE_BLOCKED` 却得到 `COMPLIANCE_PENDING`（2 failed）→ **已回退 tasks_v1 改动**（未改测试）。45 passed。
+- **未完成**：delivery_blocking 未接入导出守卫（既有 release 门禁仍按 pending 行/state/audit 原逻辑）；未做 HTTP 验收；未更新 API 文档/FINAL handoff。

@@ -405,6 +405,7 @@ def audit_record(task_id: str, history: list, gate: dict, rules_version: int, ch
         "required_fixes": [item["finding_id"] for item in findings if item["auto_fixable"]],
         "summary": f"本次核验记录 {len(findings)} 项发现",
         "human_review_required": gate["human_review_required"], "reviewed_at": time.time(), "phase": phase,
+        "blocking_status": gate.get("blocking_status"), "delivery_blocking": gate.get("delivery_blocking"),
         "final_recommendation": {
             "PASS": "可进入报告导出流程；平台审批和法律认证另行核实",
             "WARNING": "核对已记录的提示并随报告披露限制",
