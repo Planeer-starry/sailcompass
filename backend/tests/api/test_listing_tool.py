@@ -172,8 +172,7 @@ def test_listing_generate_charges_quota_once_and_is_idempotent(client, monkeypat
 
 
 def test_listing_generate_quota_exceeded_and_release_on_failure(client, monkeypatch):
-    from app.domain import plan_limits
-    from app.domain import call_ledger
+    from app.domain import call_ledger, plan_limits
     task, owner, _other, repo, ctx = _setup(client, monkeypatch)
     assert repo is not None
 
@@ -202,3 +201,27 @@ def test_listing_generate_quota_exceeded_and_release_on_failure(client, monkeypa
         assert exc.code == "PLAN_LIMIT_REACHED"
     # 被拒后没有残留 reserved 记录
     assert call_ledger.live_reserved(repo, owner) == 0
+
+
+def test_active_regenerate_requires_new_nonce_and_new_confirmation(client, monkeypatch):
+    from app.domain import plan_limits
+    task, owner, _other, repo, ctx = _setup(client, monkeypatch)
+    monkeypatch.setattr(pipeline_agents, "localize_listing", lambda info, insight, cfg=None: NEW_TEXT)
+    before = plan_limits.usage(owner, repo=repo)["analyses_this_month"]
+    first = tool_registry.execute_tool("listing_generate", {"requirement": "v1"}, {**ctx, "confirmation": "tok-1"})
+    assert first["status"] == "completed"
+    # 不传 nonce 的同参数 → 幂等重放
+    replay = tool_registry.execute_tool("listing_generate", {"requirement": "v1"}, {**ctx, "confirmation": "tok-1"})
+    assert replay.get("idempotent_replay") is True
+    # 主动重新生成：新 nonce + 新确认凭据 → 新一次执行、新版本、再扣一次
+    again = tool_registry.execute_tool("listing_generate", {"requirement": "v1", "regenerate": "nonce-1"},
+                                       {**ctx, "confirmation": "tok-2"})
+    assert again["status"] == "completed" and not again.get("idempotent_replay")
+    assert again["listing_version"] == first["listing_version"] + 1
+    assert plan_limits.usage(owner, repo=repo)["analyses_this_month"] == before + 2
+    # 非法 regenerate
+    try:
+        tool_registry.execute_tool("listing_generate", {"regenerate": ""}, {**ctx, "confirmation": "tok-3"})
+        raise AssertionError("should reject empty regenerate")
+    except tool_registry.ToolCallError as exc:
+        assert exc.code == "INVALID_ARGUMENT"

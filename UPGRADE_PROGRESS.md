@@ -130,3 +130,9 @@
 - **真实 DeepSeek 组合任务**（复制 data/sailcompass.db 到临时库，未动原库；deepseek-chat）：read_product_context OK → evidence_read OK（keyword_extractive，2 citations）→ listing_generate（listing v2→v3，review_state stale）→ compliance_review（audit_status BLOCKED，9 findings，4 pending risks，review_state current，snapshots 2）。脱敏日志 docs/verification/sc30/agent-combo-real-2026-12-15.json。usage analyses 9→11（两次调用各扣一次）。风险未清零，正式导出门禁仍应 422（本轮未发 HTTP 导出请求验证，门禁逻辑未改）。
 - 未跑全量回归（见后续补记）。
 - 全量回归（@10a9ea9）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1577 passed**（317.33s）。较 1572@6a45f95 增加 5（test_compliance_review_tool）。ruff 注意：pipeline.py 既有 E501/I001 未清（本轮新增代码无新 lint）；改动的 tool_registry/call_ledger/新测试文件 ruff 通过。
+
+### Phase 5a-2c 追加（2026-12-15 18:xx，基于 1b23362）
+- **正式交付门禁 HTTP 实测**：在临时库副本（组合任务后的状态）用 TestClient 登录 admin 后 `POST /api/v1/tasks/c340…/export {format:"md"}` → **422 COMPLIANCE_PENDING, details.pending=4**（未绕过）；已记入 docs/verification/sc30/agent-combo-real-2026-12-15.json 的 gate_check。
+- **主动重新生成 vs 幂等**：listing_generate / compliance_review 新增可选 `regenerate`（1..64 字 nonce）。不传 → 同 digest 幂等重放；传新的 nonce + 新确认凭据 → 新 digest 新一次执行（再扣 1 次额度、生成新版本/新审查）。空串或非字符串 → INVALID_ARGUMENT。
+- 新增 test_listing_tool 用例（主动重新生成 + 非法 regenerate）→ 45 passed（listing+compliance_review+unified+agent_registry+function_calling+planner）；ruff 通过。
+- 仍未做：并发执行时对同一 digest 的强锁（`selection.put` 为原子 upsert 但无 CAS；并发首发仍可能双调模型）；额度预留 TTL(10min) 过期后运行中的调用仍会 settle —— 这两项为已知限制，未在本轮修复。`_repair_after_audit` 未接入 FC 路径。

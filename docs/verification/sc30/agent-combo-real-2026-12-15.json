@@ -77,5 +77,11 @@
   "projects": 9,
   "analyses_this_month": 11,
   "images_this_month": 1
+ },
+ "gate_check": {
+  "method": "POST /api/v1/tasks/{id}/export {format:md} via TestClient on temp DB copy",
+  "status": 422,
+  "code": "COMPLIANCE_PENDING",
+  "pending": 4
  }
 }

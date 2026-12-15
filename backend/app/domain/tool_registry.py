@@ -102,7 +102,7 @@ def _exec_listing_generate(args: dict, ctx: dict) -> dict:
         return {"status": "missing_input", "missing": ["市场洞察（insight）"], "note": "请先生成市场洞察再生成 Listing"}
     # 幂等键绑定：工具 + 参数 + 输入版本（product、insight）；商品资料/市场分析更新后不会复用旧结果
     input_versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight")}
-    args_digest = fingerprint([args.get("requirement") or "", input_versions])[:32]
+    args_digest = fingerprint([args.get("requirement") or "", args.get("regenerate") or "", input_versions])[:32]
     digest = fingerprint([owner, project_id, "listing_generate", args_digest])[:32]
     token = ctx.get("confirmation") or ""
     try:
@@ -150,7 +150,7 @@ def _exec_compliance_review(args: dict, ctx: dict) -> dict:
     project_id, repo, task = ctx["project_id"], ctx["repo"], ctx["task"]
     owner = ctx.get("owner") or ""
     versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
-    digest = fingerprint([owner, project_id, "compliance_review", versions])[:32]
+    digest = fingerprint([owner, project_id, "compliance_review", args.get("regenerate") or "", versions])[:32]
     token = ctx.get("confirmation") or ""
     try:
         call_ledger.claim_confirmation(repo, owner, project_id, token, "compliance_review", digest)
@@ -214,11 +214,16 @@ _FC_TOOLS: dict[str, dict] = {
         "description": "调用 Listing Agent（Agent 3）生成新的 Listing 版本（需确认；新版本使旧审查失效）。",
         "input_schema": {"type": "object", "properties": {
             "requirement": {"type": "string", "maxLength": 300, "description": "可选：本次生成的补充要求"},
+            "regenerate": {"type": "string", "maxLength": 64,
+                           "description": "可选：主动重新生成时传入新的 nonce（UUID）；不传=幂等重放"},
         }, "additionalProperties": False},
         "execute": _exec_listing_generate, "timeout_seconds": 120},
     "compliance_review": {
         "display_name": "独立合规审查", "description": "调用 Agent 4 对当前正文做新的独立审查并保存快照（需确认）。",
-        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "input_schema": {"type": "object", "properties": {
+            "regenerate": {"type": "string", "maxLength": 64,
+                           "description": "可选：主动重新审查时传入新的 nonce（UUID）；不传=同版本幂等重放"},
+        }, "additionalProperties": False},
         "execute": _exec_compliance_review, "timeout_seconds": 180},
 }
 FC_TOOL_NAMES = frozenset(_FC_TOOLS)
@@ -282,6 +287,9 @@ def validate_fc_arguments(name: str, arguments) -> dict:
             raise ToolCallError("INVALID_ARGUMENT", "on_hand 必须是 0..1e9 的整数")
         if isinstance(daily, bool) or not isinstance(daily, (int, float)) or not (0 <= daily <= 1000000):
             raise ToolCallError("INVALID_ARGUMENT", "daily_sales 必须是 0..1e6 的非负数")
+    regen = arguments.get("regenerate")
+    if regen is not None and (not isinstance(regen, str) or not (1 <= len(regen) <= 64)):
+        raise ToolCallError("INVALID_ARGUMENT", "regenerate 必须是 1..64 字的字符串")
     if name == "listing_generate":
         req = arguments.get("requirement")
         if req is not None and (not isinstance(req, str) or len(req) > 300):

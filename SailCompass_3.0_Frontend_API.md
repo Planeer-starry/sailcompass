@@ -382,5 +382,7 @@
 - 结果 `tool_calls[].result`：`{status:"completed", tool:"compliance_review", audit_id, audit_status:"PASS|WARNING|NEEDS_REVIEW|BLOCKED", review_state:"current", source_versions:{product,insight,listing}, findings_count, risk_count, result_reference:"audit:<audit_id>", human_review_required, quota_settled:true, note}`。
 - 幂等：digest 含 product/insight/listing 版本 → 同版本重放 `idempotent_replay:true`（不重复扣费）；版本变化后需重新审查（新 digest 新扣费）。
 - 错误码：新增 `AUDIT_STALE`（审查期间正文版本变化）；沿用 `CONFIRMATION_REQUIRED`/`CONFIRMATION_BINDING_MISMATCH`/`PLAN_LIMIT_REACHED`。
+- 主动重新生成：两个工具的可选参数 `regenerate`（1..64 字，非空字符串 nonce）。不传 → 幂等重放；传新 nonce（且使用新的确认凭据）→ 新的一次执行/新版本/再扣额度。
+- 门禁实测（临时库）：待处理风险 pending=4 时 `POST /api/v1/tasks/{id}/export` → 422 `COMPLIANCE_PENDING`。
 - listing_generate 的幂等 digest 也纳入了 product/insight 版本 → 原始资料/市场分析更新后不会复用旧 Listing。
 - 真实组合任务（deepseek-chat，临时库）：listing v2→v3、audit BLOCKED（9 findings、4 pending risks）、review_state current、snapshots 2；见 docs/verification/sc30/agent-combo-real-2026-12-15.json。
