@@ -1,0 +1,81 @@
+{
+ "mode": "real_deepseek",
+ "model": "deepseek-chat",
+ "task_id": "c340ed5529673a36258fc4a0ae0a66b1",
+ "steps": [
+  {
+   "tool": "read_product_context",
+   "status": "completed",
+   "elapsed_s": 0.0,
+   "result": {
+    "product": "316 不锈钢保温杯",
+    "market": "美国",
+    "platform": "Amazon"
+   }
+  },
+  {
+   "tool": "evidence_read",
+   "status": "completed",
+   "elapsed_s": 0.0,
+   "result": {
+    "status": "ok",
+    "retrieval": "keyword_extractive",
+    "count": 2
+   }
+  },
+  {
+   "tool": "listing_generate",
+   "status": "completed",
+   "elapsed_s": 3.4,
+   "result": {
+    "status": "completed",
+    "listing_version": 3,
+    "previous_version": 2,
+    "result_reference": "section:listing@3",
+    "review_state": "stale"
+   }
+  },
+  {
+   "tool": "compliance_review",
+   "status": "completed",
+   "elapsed_s": 2.8,
+   "result": {
+    "status": "completed",
+    "audit_id": "9f58a63b644f493e8c466017646f0d01",
+    "audit_status": "BLOCKED",
+    "review_state": "current",
+    "findings_count": 9,
+    "risk_count": 4,
+    "result_reference": "audit:9f58a63b644f493e8c466017646f0d01"
+   }
+  }
+ ],
+ "usage_before": {
+  "projects": 9,
+  "analyses_this_month": 9,
+  "images_this_month": 1
+ },
+ "versions_before": {
+  "product": 1,
+  "insight": 1,
+  "listing": 2
+ },
+ "evidence_count": 2,
+ "retrieval": "keyword_extractive",
+ "version_after": {
+  "product": 1,
+  "insight": 1,
+  "listing": 3
+ },
+ "review_state": "current",
+ "audit_status": "BLOCKED",
+ "audit_id": "9f58a63b644f493e8c466017646f0d01",
+ "findings_count": 9,
+ "risk_count": 4,
+ "snapshots": 2,
+ "usage_after": {
+  "projects": 9,
+  "analyses_this_month": 11,
+  "images_this_month": 1
+ }
+}

@@ -120,3 +120,12 @@
 - 真实 DeepSeek 验证（本机 .env deepseek-chat，**复制 data/sailcompass.db 到临时库执行**，未动原库）：316 不锈钢保温杯项目 listing v2→v3，chars=1935，review_state 变 stale，quota_settled=True，usage analyses 9→10，耗时 3.7s；脱敏结果 `docs/verification/sc30/listing-tool-real-2026-12-15.json`。
 - 未做：Agent 4 `compliance_review` 工具化（本轮未实现）；真实组合任务未含 Agent 4 审查；未跑全量回归。
 - 全量回归（@0da8cf2）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1572 passed**（292.24s）。较 1569@27ca4bc 增加 3（test_listing_tool）。
+
+### Phase 5a-2c · Agent 4 compliance_review 工具化 + 真实组合任务（2026-12-15 18:xx，起点 6a45f95）
+- pipeline 新增 `run_standalone_audit(task_id, info, cfg, phase="re-audit")`：与 `_run_audit` 同一路径（取当前版本正文 → active_ruleset → compliance_check → 版本再校验 → build_agent_audit → `_save_stage_version(compliance)` → write_compliance_snapshot → compliance_review=current → review_sources），不伪造 execution/lease/preview；审查期间正文版本变化 → ValueError → 工具报 AUDIT_STALE 且不置 current。
+- tool_registry 新增 `compliance_review`（exposed_to_fc, side_effect=generate, approval_required, timeout 180s，无参数）；执行函数：确认 → claim_confirmation（按 tool 绑定 digest）→ quota reserve → run_standalone_audit → settle（异常 release），返回 {audit_id, audit_status, review_state, source_versions, findings_count, risk_count, result_reference: audit:<id>, human_review_required, quota_settled}。
+- 幂等 digest 更新：listing_generate = owner+project+tool+requirement+**product/insight 版本**；compliance_review = owner+project+tool+**product/insight/listing 版本**。资料/分析更新后不复用旧结果；同版本重放返回 idempotent_replay。
+- claim_confirmation 变为按 tool 绑定（同凭据同工具换参数 → CONFIRMATION_BINDING_MISMATCH；不同工具可在同一确认下依次执行）。
+- 测试：新增 tests/api/test_compliance_review_tool.py 5 项（注册/需确认/执行+快照+扣费一次+重放/并发版本变化→AUDIT_STALE/缺正文）；test_unified_registry FC 集合更新为 6。定向 16 passed（compliance_review+listing+unified）；更大定向 55 passed（+agent_registry/function_calling/planner/m51）。
+- **真实 DeepSeek 组合任务**（复制 data/sailcompass.db 到临时库，未动原库；deepseek-chat）：read_product_context OK → evidence_read OK（keyword_extractive，2 citations）→ listing_generate（listing v2→v3，review_state stale）→ compliance_review（audit_status BLOCKED，9 findings，4 pending risks，review_state current，snapshots 2）。脱敏日志 docs/verification/sc30/agent-combo-real-2026-12-15.json。usage analyses 9→11（两次调用各扣一次）。风险未清零，正式导出门禁仍应 422（本轮未发 HTTP 导出请求验证，门禁逻辑未改）。
+- 未跑全量回归（见后续补记）。

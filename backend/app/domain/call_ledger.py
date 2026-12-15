@@ -85,11 +85,16 @@ def confirm_key(owner: str, project_id: str, token: str) -> str:
     return "confirm:" + fingerprint([owner, project_id, token])[:32]
 
 
-def claim_confirmation(repo, owner: str, project_id: str, token: str, digest: str) -> None:
-    """确认凭据首次使用绑定 digest；同凭据再次用于不同 参数/版本/工具 → 拒绝。"""
+def claim_confirmation(repo, owner: str, project_id: str, token: str, tool: str, digest: str) -> None:
+    """确认凭据绑定：一个凭据对同一工具只绑定一个 (args+输入版本) digest；
+    同凭据换参数/版本再用同一工具 → CONFIRMATION_BINDING_MISMATCH；
+    不同工具（如 listing_generate 后 compliance_review）可在同一确认下依次执行。"""
     key = confirm_key(owner, project_id, token)
     rec = repo.selection.get(owner, SPACE, key)
-    if isinstance(rec, dict) and rec.get("digest") not in (None, digest):
+    tools = dict(rec.get("tools") or {}) if isinstance(rec, dict) else {}
+    if tool in tools and tools[tool] != digest:
         raise PermissionError("CONFIRMATION_BINDING_MISMATCH")
-    if not isinstance(rec, dict):
-        repo.selection.put(owner, SPACE, key, {"digest": digest, "owner": owner, "project_id": project_id})
+    if tools.get(tool) == digest:
+        return
+    tools[tool] = digest
+    repo.selection.put(owner, SPACE, key, {"tools": tools, "owner": owner, "project_id": project_id})

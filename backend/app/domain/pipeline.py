@@ -337,6 +337,45 @@ def _run_audit(task_id, info, bodies, cfg, execution, preview, ruleset, word_res
     return audit
 
 
+def run_standalone_audit(task_id: str, info: dict, cfg=None, *, phase: str = "re-audit") -> dict:
+    """Function Calling `compliance_review`：复用与 _run_audit 相同的核验 + 快照写入路径。
+
+    不伪造 execution / lease / preview；只用当前已保存的正文版本做独立审查。
+    审查期间正文版本被改动（并发）→ 抛 ValueError，不把旧版本结果标成 current。
+    """
+    repo = get_repository()
+    versions = {section: repo.get_current_version(task_id, section) for section in SOURCES}
+    bodies = {}
+    for section in SOURCES:
+        content = repo.get_section_content_by_version(task_id, section, versions[section])
+        if not str(content or "").strip():
+            raise ValueError(f"缺少正文：{section} v{versions[section]}，请先生成对应段落")
+        bodies[section] = content
+    ruleset = active_ruleset()
+    word_result = tools.check_text(bodies["listing"], info.get("platform", ""), ruleset)
+    with llm_scope(task_id, "compliance_review"):
+        rows, raw, checks = compliance_check(
+            info, bodies["listing"], cfg=cfg, word_result=word_result,
+            review_context={name: bodies[name] for name in ("product", "insight")},
+        )
+    if any(repo.get_current_version(task_id, section) != current for section, current in versions.items()):
+        raise ValueError("核验时正文版本发生变化")
+    checks = {section: {**check, "version": versions[section]} for section, check in checks.items()}
+    history, audit = build_agent_audit(repo, task_id, info, checks, rows, bodies, versions, raw,
+                                       ruleset["version"], phase)
+    task_manager.append_result(task_id, compliance=rows, compliance_raw=raw, agent_audits=history)
+    _save_stage_version(task_id, "compliance", compliance_markdown(rows, checks=checks), True)
+    write_compliance_snapshot(task_id, rules_version=ruleset["version"],
+                              checks=audited_snapshot_checks(checks, audit["audit_id"]))
+    task_manager.update_task(task_id, compliance_review={"state": "current", "checks": checks},
+                             needs_review=[], _audit_resume_stage="")
+    task_manager.append_result(task_id, review_sources={
+        "rules_version": ruleset["version"], "versions": versions, "audit_id": audit["audit_id"],
+        "items": registry_evidence(ruleset.get("rules", []), info, word_result),
+    })
+    return audit
+
+
 def _repair_after_audit(task_id, info, bodies, cfg, execution, ruleset, audit):
     repo = get_repository()
     repairs = list((repo.get_task(task_id)["result"] or {}).get("agent_repairs") or [])

@@ -58,3 +58,11 @@ brand.operations, image.generate, certificate.verify, report.export, product.sel
 
 - `listing_generate`：额度 = 当月 AI 分析额度（预留→结算/释放，账本 ai-call/v1）；幂等 digest = owner+project+tool+requirement；确认凭据绑定首次使用 digest。
 - 新错误码：`PLAN_LIMIT_REACHED`、`CONFIRMATION_BINDING_MISMATCH`、`EMPTY_RESULT`。
+
+
+## Phase 5a-2c 更新
+
+- FC 工具 +1：`compliance_review`（generate / approval_required / 180s）。
+- 幂等 digest：listing_generate = owner+project+tool+requirement+product/insight 版本；compliance_review = owner+project+tool+product/insight/listing 版本。
+- 确认凭据按 tool 绑定 digest：同凭据同工具换参数 → `CONFIRMATION_BINDING_MISMATCH`；不同工具可依次使用同一确认。
+- 新错误码：`AUDIT_STALE`。

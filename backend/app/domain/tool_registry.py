@@ -100,13 +100,13 @@ def _exec_listing_generate(args: dict, ctx: dict) -> dict:
     insight = (task.get("result") or {}).get("insight") or ""
     if not str(insight).strip():
         return {"status": "missing_input", "missing": ["市场洞察（insight）"], "note": "请先生成市场洞察再生成 Listing"}
-    versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
-    # 幂等键/确认绑定基于「工具 + 参数」；版本在工作前由调用方核对（版本变化不影响同参数重放）
-    args_digest = fingerprint([args.get("requirement") or ""])[:32]
+    # 幂等键绑定：工具 + 参数 + 输入版本（product、insight）；商品资料/市场分析更新后不会复用旧结果
+    input_versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight")}
+    args_digest = fingerprint([args.get("requirement") or "", input_versions])[:32]
     digest = fingerprint([owner, project_id, "listing_generate", args_digest])[:32]
     token = ctx.get("confirmation") or ""
     try:
-        call_ledger.claim_confirmation(repo, owner, project_id, token, digest)
+        call_ledger.claim_confirmation(repo, owner, project_id, token, "listing_generate", digest)
     except PermissionError as exc:
         raise ToolCallError("CONFIRMATION_BINDING_MISMATCH",
                             "该确认凭据已绑定其它参数或内容版本，请重新预览并确认") from exc
@@ -134,6 +134,51 @@ def _exec_listing_generate(args: dict, ctx: dict) -> dict:
                "result_reference": f"section:listing@{after}", "chars": len(content), "excerpt": content[:300],
                "review_state": "stale", "quota_settled": True,
                "note": "新 Listing 版本已保存；旧审查快照失效，导出前需重新执行独立审查"}
+    except Exception:
+        call_ledger.release(repo, owner, digest)
+        raise
+    call_ledger.settle(repo, owner, digest, out)
+    return out
+
+
+def _exec_compliance_review(args: dict, ctx: dict) -> dict:
+    """Agent 4 工具化：走 pipeline.run_standalone_audit（与 _run_audit 同一套审查/快照路径，不伪造 execution）。"""
+    from . import call_ledger, pipeline, plan_limits
+
+    if not ctx.get("confirmation_ok"):
+        raise ToolCallError("CONFIRMATION_REQUIRED", "compliance_review 需要有效的用户确认凭据（由计划预览签发）")
+    project_id, repo, task = ctx["project_id"], ctx["repo"], ctx["task"]
+    owner = ctx.get("owner") or ""
+    versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
+    digest = fingerprint([owner, project_id, "compliance_review", versions])[:32]
+    token = ctx.get("confirmation") or ""
+    try:
+        call_ledger.claim_confirmation(repo, owner, project_id, token, "compliance_review", digest)
+    except PermissionError as exc:
+        raise ToolCallError("CONFIRMATION_BINDING_MISMATCH",
+                            "该确认凭据已绑定其它参数或内容版本，请重新预览并确认") from exc
+    try:
+        created = call_ledger.reserve(repo, owner, digest, "compliance_review")
+    except plan_limits.QuotaExceeded as exc:
+        raise ToolCallError("PLAN_LIMIT_REACHED", exc.message) from exc
+    if not created:
+        previous = (call_ledger.get_call(repo, owner, digest) or {}).get("result") or {}
+        return {**previous, "idempotent_replay": True}
+    try:
+        audit = pipeline.run_standalone_audit(project_id, task.get("info") or {}, ctx.get("cfg"), phase="re-audit")
+        latest = repo.get_task(project_id) or {}
+        review = latest.get("compliance_review") or {}
+        out = {"status": "completed", "tool": "compliance_review", "audit_id": audit.get("audit_id"),
+               "audit_status": audit.get("overall_status"), "review_state": review.get("state"),
+               "source_versions": audit.get("source_versions"),
+               "findings_count": len(audit.get("findings") or []),
+               "risk_count": repo.pending_compliance_count(project_id),
+               "result_reference": f"audit:{audit.get('audit_id')}",
+               "human_review_required": bool(audit.get("human_review_required")), "quota_settled": True,
+               "note": "独立审查快照已保存（版本绑定）；仍有待处理风险时正式导出仍被 422 门禁拦截"}
+    except ValueError as exc:
+        call_ledger.release(repo, owner, digest)
+        raise ToolCallError("AUDIT_STALE", str(exc)) from exc
     except Exception:
         call_ledger.release(repo, owner, digest)
         raise
@@ -171,6 +216,10 @@ _FC_TOOLS: dict[str, dict] = {
             "requirement": {"type": "string", "maxLength": 300, "description": "可选：本次生成的补充要求"},
         }, "additionalProperties": False},
         "execute": _exec_listing_generate, "timeout_seconds": 120},
+    "compliance_review": {
+        "display_name": "独立合规审查", "description": "调用 Agent 4 对当前正文做新的独立审查并保存快照（需确认）。",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "execute": _exec_compliance_review, "timeout_seconds": 180},
 }
 FC_TOOL_NAMES = frozenset(_FC_TOOLS)
 # OpenAI function name 只允许 [a-zA-Z0-9_-]；evidence.read 的 FC 别名为 evidence_read（planner 名保持不变）
@@ -191,8 +240,8 @@ def _fc_entry(name: str) -> dict:
         "tool_name": name, "display_name": meta["display_name"], "description": meta["description"],
         "input_schema": meta["input_schema"], "output_schema": _OUTPUT_SCHEMA,
         "required_permissions": ["owner"],
-        "side_effect_level": "generate" if name == "listing_generate" else "none",
-        "approval_required": name == "listing_generate",
+        "side_effect_level": "generate" if name in ("listing_generate", "compliance_review") else "none",
+        "approval_required": name in ("listing_generate", "compliance_review"),
         "timeout_seconds": meta["timeout_seconds"], "estimated_cost": None, "enabled": True,
         "version": CATALOG_VERSION, "dependencies": [], "kind": "tool", "exposed_to_fc": True,
     }

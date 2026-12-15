@@ -372,3 +372,15 @@
 - 成功结果新增 `quota_settled: true`。
 - 真实模型验证（deepseek-chat，复制库执行）：listing v2→v3、review_state stale、analyses 9→10；见 docs/verification/sc30/listing-tool-real-2026-12-15.json。
 - 仍未提供：`compliance_review` 工具。
+
+
+## 14. Phase 5a-2c · compliance_review 工具（已实现）
+
+- FC 工具增至 6：read_product_context / inventory_coverage / compliance_risk_query / evidence_read / listing_generate / compliance_review。
+- `compliance_review`：入参 `{}`（无参数）；需要有效 `confirmation`（与 listing_generate 同一确认可依次调用）；消耗 1 次当月 AI 分析额度。
+- 语义：**实际执行新的独立审查**（Agent 4：compliance_check → 审查快照 → compliance 版本 → `compliance_review.state="current"`）；`compliance_risk_query` 只是只读查询。
+- 结果 `tool_calls[].result`：`{status:"completed", tool:"compliance_review", audit_id, audit_status:"PASS|WARNING|NEEDS_REVIEW|BLOCKED", review_state:"current", source_versions:{product,insight,listing}, findings_count, risk_count, result_reference:"audit:<audit_id>", human_review_required, quota_settled:true, note}`。
+- 幂等：digest 含 product/insight/listing 版本 → 同版本重放 `idempotent_replay:true`（不重复扣费）；版本变化后需重新审查（新 digest 新扣费）。
+- 错误码：新增 `AUDIT_STALE`（审查期间正文版本变化）；沿用 `CONFIRMATION_REQUIRED`/`CONFIRMATION_BINDING_MISMATCH`/`PLAN_LIMIT_REACHED`。
+- listing_generate 的幂等 digest 也纳入了 product/insight 版本 → 原始资料/市场分析更新后不会复用旧 Listing。
+- 真实组合任务（deepseek-chat，临时库）：listing v2→v3、audit BLOCKED（9 findings、4 pending risks）、review_state current、snapshots 2；见 docs/verification/sc30/agent-combo-real-2026-12-15.json。
