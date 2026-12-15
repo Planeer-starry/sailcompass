@@ -153,10 +153,20 @@
             小罗盘正在回复…
           </p>
           <ProjectPlanner v-if="contextId" :key="contextId" ref="planner" :project-id="contextId"
-            :intent="question.trim()" :open="isOpen" :disabled="pending || !!attachment" @close="close" />
+            :owner="session.user?.id" :product="context?.info.product"
+            :intent="question.trim()" :open="isOpen" :disabled="pending || !!attachment || !!inquiry?.busy" @close="close" />
+          <ToolInquiry v-if="contextId" :key="'ask-' + contextId" ref="inquiry" :project-id="contextId"
+            :product="context?.info.product || ''" :intent="question.trim()" />
         </div>
 
         <div class="assistant-composer">
+          <select v-if="session.user && !routeProject" v-model="selected" aria-label="选择最近商品项目"
+            :disabled="pending || !!attachment || inquiry?.busy || planner?.locked" class="project-choice">
+            <option value="">{{ selectionLabel }}</option>
+            <option v-for="task in choices" :key="task.id" :value="task.id">
+              {{ task.info.product }} · {{ task.info.market }} · {{ task.id.slice(-6) }}
+            </option>
+          </select>
           <div class="assistant-controls">
           <button type="button" class="assistant-tools-toggle" :aria-expanded="toolsOpen" aria-controls="compass-tools"
             @click="toolsOpen = !toolsOpen">
@@ -165,8 +175,11 @@
             <AppIcon class="assistant-tools-chevron" name="chevron" />
           </button>
           <button v-if="contextId" type="button" class="assistant-tools-toggle plan-trigger"
-            :disabled="pending || !!attachment || planner?.locked"
-            @click="toolsOpen = false; planner?.preview()">预览任务计划</button>
+            :disabled="pending || !!attachment || planner?.locked || inquiry?.busy"
+            @click="toolsOpen = false; inquiry?.clear(); planner?.preview()">预览任务计划</button>
+          <button v-if="context && session.user" type="button" class="assistant-tools-toggle plan-trigger"
+            :disabled="pending || !!attachment || planner?.locked || inquiry?.busy || !question.trim()"
+            @click="toolsOpen = false; inquiry?.query()">模型查询</button>
           </div>
           <div id="compass-tools" class="assistant-tools" :data-expanded="toolsOpen || undefined"
             :aria-hidden="!toolsOpen" :inert="!toolsOpen">
@@ -219,7 +232,9 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { inject } from 'vue'
 import { RouterLink, routeLocationKey, type RouteLocationRaw } from 'vue-router'
-import { getTask, type Task } from '@/api/endpoints/tasks'
+import { getTask, listTasks, type Task, type TaskLite } from '@/api/endpoints/tasks'
+import { useSessionStore } from '@/stores/session'
+import ToolInquiry from './ToolInquiry.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
 import ProjectPlanner from './ProjectPlanner.vue'
@@ -278,14 +293,34 @@ const toolsOpen = ref(false)
 const closing = ref(false)
 const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
 const route = inject(routeLocationKey, null)
-const contextId = computed(() => {
+const session = useSessionStore()
+const inquiry = ref<InstanceType<typeof ToolInquiry>>()
+const choices = ref<TaskLite[]>([])
+const selected = ref('')
+const selectionLabel = ref('选择商品后可预览任务计划')
+const routeProject = computed(() => {
   const id = route?.params.taskId || route?.query.report
   return typeof id === 'string' ? id : ''
 })
+const contextId = computed(() => routeProject.value || selected.value)
 const context = ref<Task>()
+watch(isOpen, async (open, _, cleanup) => {
+  if (!open || routeProject.value || !session.user) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  try {
+    const { tasks } = await listTasks(30, request.signal)
+    if (request.signal.aborted) return
+    choices.value = tasks
+    selectionLabel.value = tasks.length ? '选择最近商品 · 预览任务计划' : '暂无商品项目，可直接提问'
+  } catch {
+    if (!request.signal.aborted) selectionLabel.value = '项目加载失败，重新打开可重试'
+  }
+})
 const draft = ref<RouteLocationRaw>()
 let localReply = 0
 const { question, messages, history, pending, preview, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation(prepareDraft)
+
 
 async function prepareDraft(content: string) {
   draft.value = undefined
@@ -312,6 +347,7 @@ function includeReport() {
 watch(contextId, () => {
   context.value = draft.value = undefined
   history.value.length = 0
+  messages.value.length = 0
   if (attachment.value?.name.startsWith('报告摘录 · ')) removeAttachment()
 })
 watch([isOpen, contextId], async ([open, id], _, cleanup) => {
@@ -1155,7 +1191,9 @@ defineExpose({ open })
   border-top: 1px solid var(--c-line);
 }
 
-.assistant-controls { display: flex; gap: 6px; }
+.project-choice { width: 100%; min-width: 0; margin-bottom: 6px; font-size: 13px; }
+.assistant-controls { display: flex; gap: 6px; flex-wrap: wrap; }
+.assistant-controls > :first-child { flex: 1 1 126px; }
 .assistant-controls .plan-trigger { width: auto; flex: none; color: var(--c-ink); }
 .assistant-controls .plan-trigger:disabled { opacity: .55; cursor: default; }
 .assistant-tools-toggle {
