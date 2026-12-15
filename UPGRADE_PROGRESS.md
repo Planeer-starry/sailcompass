@@ -136,3 +136,4 @@
 - **主动重新生成 vs 幂等**：listing_generate / compliance_review 新增可选 `regenerate`（1..64 字 nonce）。不传 → 同 digest 幂等重放；传新的 nonce + 新确认凭据 → 新 digest 新一次执行（再扣 1 次额度、生成新版本/新审查）。空串或非字符串 → INVALID_ARGUMENT。
 - 新增 test_listing_tool 用例（主动重新生成 + 非法 regenerate）→ 45 passed（listing+compliance_review+unified+agent_registry+function_calling+planner）；ruff 通过。
 - 仍未做：并发执行时对同一 digest 的强锁（`selection.put` 为原子 upsert 但无 CAS；并发首发仍可能双调模型）；额度预留 TTL(10min) 过期后运行中的调用仍会 settle —— 这两项为已知限制，未在本轮修复。`_repair_after_audit` 未接入 FC 路径。
+- 全量回归（@9266ebc）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1578 passed**（342.00s）。较 1577@10a9ea9 增加 1（主动重新生成用例）。
