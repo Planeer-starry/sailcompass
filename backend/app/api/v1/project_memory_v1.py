@@ -32,11 +32,18 @@ def _context(request, response, project_id):
     return owner, task, get_repository()
 
 
+def _snapshot(repo, owner, task, project_id):
+    try:
+        return project_memory.snapshot(repo, owner, task, project_id)
+    except project_memory.MemoryError as exc:
+        raise ApiError("NOT_FOUND", "项目不存在", 404) from exc
+
+
 @router.get("")
 def read_memory(project_id: str, request: Request, response: Response):
     """读取商品级长期记忆快照（实时事实 + 用户确认 + 审查修复；stale 条目带 stale 标记）。"""
     owner, task, repo = _context(request, response, project_id)
-    return project_memory.snapshot(repo, owner, task, project_id)
+    return _snapshot(repo, owner, task, project_id)
 
 
 @router.post("")
@@ -48,7 +55,7 @@ def remember(project_id: str, body: MemoryCreate, request: Request, response: Re
             repo, owner, task, project_id, kind=body.kind, key=body.key, text=body.text, label=body.label)
     except project_memory.MemoryError as exc:
         raise ApiError("VALIDATION_ERROR", str(exc), 400) from exc
-    return {"entry": entry, "created": created, "snapshot": project_memory.snapshot(repo, owner, task, project_id)}
+    return {"entry": entry, "created": created, "snapshot": _snapshot(repo, owner, task, project_id)}
 
 
 @router.delete("/{memory_id}")
@@ -57,4 +64,4 @@ def forget(project_id: str, memory_id: str, request: Request, response: Response
     owner, task, repo = _context(request, response, project_id)
     if not project_memory.forget(repo, owner, task, project_id, memory_id):
         raise ApiError("NOT_FOUND", "记忆不存在或不可删除", 404)
-    return {"deleted": memory_id, "snapshot": project_memory.snapshot(repo, owner, task, project_id)}
+    return {"deleted": memory_id, "snapshot": _snapshot(repo, owner, task, project_id)}

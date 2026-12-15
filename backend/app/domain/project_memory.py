@@ -1,16 +1,17 @@
 """商品级长期记忆（3.0）：按商品项目保存可追溯、可失效的事实与用户确认的偏好。
 
-存储沿用账号级 JSON 存储（``storage.selection``），命名空间 ``project-memory/v1``，
-identifier = 项目（task）id。只保存**用户显式确认**的长期偏好/约束/决策；其余条目由真实
-项目数据实时推导，不落库，不编造：
+存储沿用账号级 JSON 存储（``storage.selection``），命名空间 ``project-memory/v1``：
+**每条用户确认记忆一个独立记录**（identifier = memory_id），靠仓储的原子 upsert 写入，
+避免并发读改写丢数据。其余条目由真实项目数据实时推导，不落库，不编造：
 
 * ``user_input``     —— 任务当前资料（商品名称/市场/平台/类目/卖点/规格/语言），实时读取。
 * ``audit_repair``   —— 「审查 → 定向修复 → 再审查」产生的修订事实（task.result.agent_repairs），
-                         实时推导，绑定 audit_id；对应审查已不在当前审查历史时标为 ``stale``。
-* ``user_confirmed`` —— 用户通过接口显式保存的偏好/约束/决策（落库，带 recorded_at / revision）。
+  实时推导；只有 ``state == "reviewed"`` 且复审 audit 存在、source_versions[section] 与
+  ``task.current_versions[section]`` 都等于该修订的 to_version、且 compliance_review 仍为
+  ``current`` 时才是 active，否则 ``stale``（不当作当前事实）。
+* ``user_confirmed`` —— 用户经接口显式保存的偏好/约束/决策/事实（落库，同 (kind,key) 唯一）。
 
-读取时**重新校验来源是否仍然有效**：过期/stale 的条目不当作当前事实使用。
-调用方必须已校验 owner（本模块的函数也做 owner 存在性检查，不依赖调用方记忆）。
+读取时重新校验来源是否仍然有效。所有函数都做 owner 校验（不依赖调用方记忆）。
 """
 from __future__ import annotations
 
@@ -40,20 +41,16 @@ KEY_RE = re.compile(rf"^[A-Za-z0-9_\-\u4e00-\u9fff]{{1,{MAX_KEY}}}$")
 
 
 class MemoryError(ValueError):
-    """记忆内容不合法（API 层转为 VALIDATION_ERROR）。"""
+    """记忆内容不合法，或项目归属不匹配。"""
 
 
 def _memory_id(*parts) -> str:
     return "mem-" + fingerprint(list(parts))[:16]
 
 
-def _stored(repo, owner: str, project: str) -> dict:
-    raw = repo.selection.get(owner, SPACE, project)
-    if not isinstance(raw, dict) or not isinstance(raw.get("entries"), list):
-        return {"revision": 0, "updated_at": None, "entries": []}
-    if raw.get("project_id") not in (None, project):
-        return {"revision": 0, "updated_at": None, "entries": []}
-    return raw
+def _guard(owner: str, task: dict) -> None:
+    if not owner or not isinstance(task, dict) or task.get("owner_id") != owner:
+        raise MemoryError("项目归属不匹配")
 
 
 def _value_text(value) -> str:
@@ -82,37 +79,48 @@ def input_entries(task: dict, project: str = "") -> list[dict]:
 
 
 def audit_entries(task: dict, project: str = "") -> list[dict]:
-    """审查修复事实：来自 task.result.agent_repairs；对应审查不在当前历史 → stale。"""
+    """审查修复事实：来自 task.result.agent_repairs；只有被复审确认且仍对应当前正文版本才算 active。"""
     project = str(project or task.get("id") or "")
     result = task.get("result") or {}
-    audit_ids = {a.get("audit_id") for a in (result.get("agent_audits") or [])
-                 if isinstance(a, dict) and a.get("audit_id")}
+    audits = [a for a in (result.get("agent_audits") or []) if isinstance(a, dict)]
+    by_id = {a.get("audit_id"): a for a in audits if a.get("audit_id")}
+    current = task.get("current_versions") or {}
+    review = task.get("compliance_review") or {}
+    review_current = isinstance(review, dict) and review.get("state") == "current"
     entries = []
     for repair in result.get("agent_repairs") or []:
         if not isinstance(repair, dict) or repair.get("state") not in ("reviewed", "unchanged", "failed"):
             continue
-        followup = repair.get("followup_audit_id") or repair.get("audit_id")
-        alive = bool(followup) and followup in audit_ids
+        followed = by_id.get(repair.get("followup_audit_id")) if repair.get("state") == "reviewed" else None
         for change in repair.get("changes") or []:
             if not isinstance(change, dict):
                 continue
             section = str(change.get("section") or "")
+            to_version = change.get("to_version")
+            followup_versions = (followed or {}).get("source_versions") or {}
+            alive = bool(
+                followed is not None and review_current
+                and followup_versions.get(section) == to_version
+                and current.get(section) == to_version
+            )
             entries.append({
                 "memory_id": _memory_id("audit_repair", project, repair.get("audit_id"),
                                         repair.get("attempt"), section),
                 "kind": "decision", "key": "repair:" + section,
                 "label": "审查修复记录",
                 "text": (f"第 {repair.get('attempt')} 轮定向修订：{SECTION_LABELS.get(section, section)} "
-                         f"从 v{change.get('from_version')} 修订到 v{change.get('to_version')}"),
+                         f"从 v{change.get('from_version')} 修订到 v{to_version}"
+                         + ("" if alive else "（已不是当前版本，需复核）")),
                 "source": "audit_repair",
                 "source_ref": {
                     "task_id": project, "section": section,
-                    "from_version": change.get("from_version"), "to_version": change.get("to_version"),
+                    "from_version": change.get("from_version"), "to_version": to_version,
                     "attempt": repair.get("attempt"), "audit_id": repair.get("audit_id"),
                     "followup_audit_id": repair.get("followup_audit_id"),
+                    "state": repair.get("state"),
                 },
                 "value_hash": fingerprint([repair.get("audit_id"), section,
-                                           change.get("from_version"), change.get("to_version")])[:16],
+                                           change.get("from_version"), to_version])[:16],
                 "recorded_at": repair.get("finished_at"),
                 "status": "active" if alive else "stale",
                 "stale": not alive, "editable": False,
@@ -120,36 +128,42 @@ def audit_entries(task: dict, project: str = "") -> list[dict]:
     return entries
 
 
-def _confirmed_entries(raw: dict) -> list[dict]:
-    out = []
-    for item in raw.get("entries") or []:
-        if not isinstance(item, dict) or item.get("forgotten"):
+def _normalize_confirmed(item: dict) -> dict:
+    text = str(item.get("text") or "").strip()
+    return {
+        "memory_id": str(item.get("memory_id") or ""),
+        "kind": item.get("kind") if item.get("kind") in KINDS else "preference",
+        "key": str(item.get("key") or ""), "label": str(item.get("label") or "用户确认"),
+        "text": text[:MAX_TEXT], "source": "user_confirmed",
+        "source_ref": {"task_id": item.get("project_id"), "confirmed_at": item.get("recorded_at")},
+        "value_hash": item.get("value_hash") or fingerprint(text)[:16],
+        "recorded_at": item.get("recorded_at"), "status": "active", "stale": False, "editable": True,
+    }
+
+
+def confirmed_entries(repo, owner: str, project: str) -> list[dict]:
+    rows = []
+    for item in repo.selection.list(owner, SPACE):
+        if not isinstance(item, dict) or item.get("project_id") != project:
             continue
-        text = str(item.get("text") or "").strip()
-        if not text:
+        if not str(item.get("text") or "").strip():
             continue
-        out.append({
-            "memory_id": str(item.get("memory_id") or ""),
-            "kind": item.get("kind") if item.get("kind") in KINDS else "preference",
-            "key": str(item.get("key") or ""), "label": str(item.get("label") or "用户确认"),
-            "text": text[:MAX_TEXT], "source": "user_confirmed",
-            "source_ref": {"task_id": item.get("task_id"), "confirmed_at": item.get("recorded_at")},
-            "value_hash": item.get("value_hash") or fingerprint(text)[:16],
-            "recorded_at": item.get("recorded_at"), "status": "active", "stale": False, "editable": True,
-        })
-    return out
+        rows.append(_normalize_confirmed(item))
+    rows.sort(key=lambda row: row.get("recorded_at") or 0)
+    return rows
 
 
 def snapshot(repo, owner: str, task: dict, project: str = "") -> dict:
-    """完整记忆快照：实时推导条目 + 用户确认条目。project 由调用方传入（task dict 不含 id）。"""
+    """完整记忆快照：实时推导条目 + 用户确认条目。"""
+    _guard(owner, task)
     project = str(project or task.get("id") or "")
-    raw = _stored(repo, owner, project)
-    facts, repairs, confirmed = input_entries(task, project), audit_entries(task, project), _confirmed_entries(raw)
-    entries = [*facts, *repairs, *confirmed]
+    confirmed = confirmed_entries(repo, owner, project)
+    entries = [*input_entries(task, project), *audit_entries(task, project), *confirmed]
+    times = [e["recorded_at"] for e in confirmed if isinstance(e.get("recorded_at"), (int, float))]
     return {
         "project_id": project,
-        "revision": int(raw.get("revision") or 0),
-        "updated_at": raw.get("updated_at"),
+        "updated_at": max(times) if times else None,
+        "confirmed_count": len(confirmed),
         "entries": entries,
         "counts": {
             "total": len(entries), "active": sum(1 for e in entries if not e.get("stale")),
@@ -172,10 +186,9 @@ def recall(repo, owner: str, task: dict, project: str = "", query: str | None = 
 
 def add_confirmed(repo, owner: str, task: dict, project: str, *, kind: str, key: str, text: str,
                   label: str = "") -> tuple[dict, bool]:
-    """保存一条用户确认的长期记忆。返回 (entry, created)；同内容重复提交幂等。"""
+    """保存一条用户确认的长期记忆。同 (kind,key) 唯一：同文本幂等；新文本覆盖旧值（返回 created=True）。"""
+    _guard(owner, task)
     project = str(project or task.get("id") or "")
-    if not owner or task.get("owner_id") != owner:
-        raise MemoryError("项目归属不匹配")
     kind = (kind or "").strip()
     if kind not in KINDS:
         raise MemoryError("kind 只允许 " + "、".join(KINDS))
@@ -188,36 +201,27 @@ def add_confirmed(repo, owner: str, task: dict, project: str, *, kind: str, key:
     if len(text) > MAX_TEXT:
         raise MemoryError(f"记忆内容不超过 {MAX_TEXT} 字")
     label = (label or "").strip()[:MAX_LABEL] or "用户确认"
-    raw = _stored(repo, owner, project)
-    entries = [e for e in raw.get("entries") or [] if isinstance(e, dict) and not e.get("forgotten")]
-    memory_id = _memory_id("user_confirmed", project, kind, key, fingerprint(text))
-    for existing in entries:
-        if existing.get("memory_id") == memory_id:
-            return existing, False
-    if len(entries) >= MAX_STORED:
-        raise MemoryError(f"每个项目最多保存 {MAX_STORED} 条用户确认记忆，请先删除不需要的条目")
-    entry = {
-        "memory_id": memory_id, "task_id": project, "kind": kind, "key": key, "label": label,
+    memory_id = _memory_id("user_confirmed", project, kind, key)
+    existing = repo.selection.get(owner, SPACE, memory_id)
+    if isinstance(existing, dict) and existing.get("project_id") == project:
+        if str(existing.get("text") or "").strip() == text and existing.get("label") == label:
+            return _normalize_confirmed(existing), False
+    else:
+        if len(confirmed_entries(repo, owner, project)) >= MAX_STORED:
+            raise MemoryError(f"每个项目最多保存 {MAX_STORED} 条用户确认记忆，请先删除不需要的条目")
+    record = {
+        "project_id": project, "memory_id": memory_id, "kind": kind, "key": key, "label": label,
         "text": text, "value_hash": fingerprint(text)[:16], "recorded_at": time.time(),
     }
-    entries.append(entry)
-    repo.selection.put(owner, SPACE, project, {
-        "project_id": project, "revision": int(raw.get("revision") or 0) + 1,
-        "updated_at": time.time(), "entries": entries,
-    })
-    return entry, True
+    repo.selection.put(owner, SPACE, memory_id, record)
+    return _normalize_confirmed(record), True
 
 
 def forget(repo, owner: str, task: dict, project: str, memory_id: str) -> bool:
     """删除一条用户确认的记忆（实时推导的 user_input / audit_repair 不可删）。"""
+    _guard(owner, task)
     project = str(project or task.get("id") or "")
-    raw = _stored(repo, owner, project)
-    entries = [e for e in raw.get("entries") or [] if isinstance(e, dict)]
-    kept = [e for e in entries if e.get("memory_id") != memory_id]
-    if len(kept) == len(entries):
+    record = repo.selection.get(owner, SPACE, memory_id)
+    if not isinstance(record, dict) or record.get("project_id") != project:
         return False
-    repo.selection.put(owner, SPACE, project, {
-        "project_id": project, "revision": int(raw.get("revision") or 0) + 1,
-        "updated_at": time.time(), "entries": kept,
-    })
-    return True
+    return repo.selection.delete(owner, SPACE, memory_id)

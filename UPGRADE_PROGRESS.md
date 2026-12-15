@@ -39,3 +39,9 @@
 - API：`GET /api/v1/projects/{id}/memory`、`POST .../memory`（kind/key/text/label）、`DELETE .../memory/{memory_id}`。仅项目所有者（登录 user/admin 且 owner_id 一致）可读写，否则 404；未登录 401。
 - 验收：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= tests/api/test_project_memory.py` → 10 passed（5 场景 × memory/sql 双后端）；ruff 通过。全量回归见本轮日志。
 - 未做/下一步：记忆尚未接入 planner 读取（planner.py / planner_v1.py 是队友 WIP，本轮未改）；`跨工具商品上下文共享` 的 memory 视图待前端；Agent 4 来源定位（finding 的 source/field/quote）与有界定向纠错已在既有 pipeline/agent_audit 中，本轮未改。
+
+#### 独立评审（只读代理）与修复
+- 评审拦下 3 个 P1：① 只看 followup_audit_id 在累积历史里 → 旧修订被覆盖后仍 active；② failed 的修复也有 changes，被当作已审查；③ 整文档读改写无 CAS，并发 POST 会丢记忆/revision 重复。另有 2 个 P2（同 key 不同文本并存矛盾；POST 返回结构不一致）。
+- 已修：alive = `state=="reviewed"` ∧ followup audit 存在 ∧ `followup.source_versions[section]==to_version` ∧ `task.current_versions[section]==to_version` ∧ `compliance_review.state=="current"`；failed 的修复永远 stale；**每条用户确认记忆一条独立 selection 记录**（identifier=memory_id，原子 upsert，不再整文档读改写；snapshot 用 `confirmed_count`/`updated_at` 取代 revision）；同 (kind,key) 唯一（新文本覆盖）；POST 返回归一化 entry；模块内部 `_guard` 校验 owner。
+- 测试扩到 5 场景 × memory/sql = 10：新增 admin 不能读他人、版本变化/审查 stale 两条 stale 路径、failed 修复 stale、同 key 覆盖、MAX_STORED 上限、400/422 校验。
+- 验证：ruff 通过；`pytest tests/api/test_project_memory.py tests/api/test_planner.py tests/api/test_agent_audit_workspace.py tests/api/test_v1_m51_plan_limits.py tests/api/test_report_jobs.py` → 78 passed。全量（修复前）1541 passed。
