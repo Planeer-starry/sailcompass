@@ -97,3 +97,4 @@
 - 测试：新增 `tests/api/test_unified_registry.py` 4 项；调整 test_agent_registry 期望（enabled 含 FC 工具、evidence.read 别名只留一条）。定向 `test_unified_registry + test_agent_registry + test_function_calling + test_planner + test_agent_trace + test_plan_steps + test_project_memory` → 53 passed。
 - 真实模型复验：重构后再跑 3 场景（coverage/context/risk）→ 全部 native_tool_calling rounds=2（已更新 docs/verification/sc30/function-calling-real-2026-12-15.json）。首次重构尝试用 `evidence.read` 作 function name 被 DeepSeek 400 拒绝（名称含点号），已改为 `evidence_read` 修复。
 - 全量回归见下条。
+- 全量回归（@ca15af0）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1565 passed**（309.16s）。较 1555@90ef100 增加 10（m56 function_calling 6 + m57 unified_registry 4）；ruff 通过。
