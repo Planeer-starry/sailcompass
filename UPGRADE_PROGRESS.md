@@ -217,3 +217,9 @@
 - 新增 `evals/BENCHMARK_V4_REPORT.md` + `evals/results_v3/classification_coverage_v4.json`：v3 findings 共 235 条，映射命中 11（覆盖率 0.047）；未分类主为 other:content 82 / other:data_reliability 30 / other:platform 19 及模型自由字段 other:<中文>。
 - 诊断：model observation findings 的 field 是自由文本 → issue_code_for → other:*；3 个 clean 案例因模型自由观察（MEDIUM/HIGH）+ bench 占位 product/insight 文本诱发冲突 finding → NEEDS_REVIEW/BLOCKED（过度审查）。
 - **本轮未改生产代码/未重跑模型/未做留出集/HTTP 复测**（如实）；后续需约束 observation field 枚举 + 区分 advisory vs blocking。
+
+### Agent4 受控风险分类枚举（2026-12-15 21:xx，基于 a856ea0）
+- `agent_audit.py`: 新增 `CANONICAL_ISSUE_CODES` + `normalize_issue_code(field)`；`ModelObservation` 增加 before-validator：模型自由文本 `field` 归一为受控 issue_code（容量→capacity_conflict、重量/单位→weight_conflict、材质→material_conflict、保温/保冷→thermal_unsubstantiated、防漏→leak_unsubstantiated、认证→certification_unverified、证据/检测/证明/报告→missing_evidence、注入/指令→prompt_injection、冲突/市场/目标/事实→fact_conflict、平台→other:platform、文案/内容/表达→other:content、数据/可靠→other:data_reliability、其他→other），原文保存到新字段 `field_label`。`issue_code_for` 优先规则映射，其次枚举，再归一。
+- 兼容：旧模型输出（无 field_label）仍可解析；原 finding 字段全部保留。
+- 测试：test_deterministic_facts +1（模型观测 field 归一：容量→capacity_conflict；文案→other:content）→ 26 passed（含 agent_audit_workspace 回归）。
+- **未做（本轮如实）**：`evaluate_review` Advisory/Blocking 分级修改；bench harness 占位 product/insight 文本替换；真实 DeepSeek 冒烟/30 例重跑；HTTP 422 复测；文档仅更新 UPGRADE_PROGRESS。

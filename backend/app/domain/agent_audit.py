@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .thermal_claims import thermal_claims
 
@@ -65,8 +65,42 @@ ISSUE_CODES = {
 MATERIAL_RE = re.compile(r"(?P<grade>316|304|201|430|420)\s*不锈钢|(?P<kind>钛合金|铝合金|纯钛|陶瓷|玻璃|硅胶|塑料)")
 
 
+CANONICAL_ISSUE_CODES = {
+    "capacity_conflict", "weight_conflict", "material_conflict", "thermal_unsubstantiated",
+    "leak_unsubstantiated", "certification_unverified", "missing_evidence", "fact_conflict",
+    "prompt_injection", "other:content", "other:data_reliability", "other:platform", "other",
+}
+# 模型观测 field 为受控分类：把历史/自由文本 field 归一为受控 issue_code（原文保存在 field_label）
+_FIELD_ALIASES = [
+    ("容量", "capacity_conflict"), ("重量", "weight_conflict"), ("单位", "weight_conflict"),
+    ("材质", "material_conflict"), ("保温", "thermal_unsubstantiated"), ("保冷", "thermal_unsubstantiated"),
+    ("防漏", "leak_unsubstantiated"), ("认证", "certification_unverified"), ("证据", "missing_evidence"),
+    ("检测", "missing_evidence"), ("证明", "missing_evidence"), ("报告", "missing_evidence"),
+    ("注入", "prompt_injection"), ("指令", "prompt_injection"), ("平台", "other:platform"),
+    ("冲突", "fact_conflict"), ("市场", "fact_conflict"), ("目标", "fact_conflict"), ("事实", "fact_conflict"),
+    ("文案", "other:content"), ("内容", "other:content"), ("表达", "other:content"),
+    ("数据", "other:data_reliability"), ("可靠", "other:data_reliability"),
+]
+
+
+def normalize_issue_code(field: str) -> str:
+    f = (field or "").strip()
+    if f in CANONICAL_ISSUE_CODES:
+        return f
+    if f in ISSUE_CODES:
+        return ISSUE_CODES[f]
+    for needle, code in _FIELD_ALIASES:
+        if needle in f:
+            return code
+    return "other"
+
+
 def issue_code_for(field: str) -> str:
-    return ISSUE_CODES.get(field, f"other:{field}" if field else "unspecified")
+    if field in ISSUE_CODES:
+        return ISSUE_CODES[field]
+    if field in CANONICAL_ISSUE_CODES or (field or "").startswith("other"):
+        return field
+    return normalize_issue_code(field)
 
 
 def _materials(text: str) -> set:
@@ -110,7 +144,19 @@ class ModelObservation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     source: Literal["product", "insight", "listing"]
     field: str = Field(min_length=1, max_length=80)
+    field_label: str = Field(default="", max_length=80)
     category: Literal["FACTUAL", "LOGIC", "COMPLIANCE", "QUALITY"]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_field(cls, data):
+        if isinstance(data, dict):
+            data = dict(data)
+            raw = data.get("field")
+            if isinstance(raw, str) and raw not in CANONICAL_ISSUE_CODES and raw not in ISSUE_CODES:
+                data.setdefault("field_label", raw[:80])
+                data["field"] = normalize_issue_code(raw)
+        return data
     severity: Literal["HIGH", "MEDIUM", "LOW"]
     original_content: str = Field(min_length=1, max_length=220)
     problem: str = Field(min_length=1, max_length=220)

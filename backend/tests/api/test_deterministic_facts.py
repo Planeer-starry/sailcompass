@@ -1,5 +1,7 @@
 """P0-1/P0-2：确定性商品事实校验 + 结构化 issue_code / evidence_refs / 去重。"""
-from app.domain.agent_audit import audit_record, independent_findings
+import json
+
+from app.domain.agent_audit import audit_record, independent_findings, observation_findings
 
 INFO = {"product": "316 不锈钢保温杯", "market": "美国", "platform": "Amazon",
         "params": "容量 500 mL，重量 280 g，材质 316 不锈钢", "selling_points": "防漏杯盖、双层隔热"}
@@ -47,3 +49,16 @@ def test_duplicate_findings_are_deduped_in_audit_record():
             "overall_status": "BLOCKED", "human_review_required": True}
     audit = audit_record("t1", [], gate, 1, {}, phase="initial")
     assert len(audit["findings"]) == 1 and audit["duplicate_findings_removed"] == 1
+
+
+def test_model_observation_field_normalized_to_controlled_issue_code():
+    raw = json.dumps({"findings": [{
+        "source": "listing", "field": "容量与资料不符", "category": "FACTUAL", "severity": "HIGH",
+        "original_content": "容量 750 mL", "problem": "容量与资料不一致", "recommended_fix": "改为 500 mL"}]})
+    found = observation_findings(raw, {"product": "", "insight": "", "listing": "容量 750 mL"})
+    assert found and found[0]["issue_code"] == "capacity_conflict"
+    listed = observation_findings(json.dumps({"findings": [{
+        "source": "listing", "field": "文案表达可优化", "category": "QUALITY", "severity": "LOW",
+        "original_content": "容量 750 mL", "problem": "表达可更清晰", "recommended_fix": "调整措辞"}]}),
+        {"product": "", "insight": "", "listing": "容量 750 mL"})
+    assert listed and listed[0]["issue_code"] == "other:content"
