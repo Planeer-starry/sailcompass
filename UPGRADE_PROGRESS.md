@@ -169,3 +169,10 @@
 - 新增 `FINAL_BACKEND_HANDOFF.md`（16 节：API/枚举/错误码/SSE/纠错字段/限制/验收顺序）与 `tests/api/test_sqlite_concurrency.py`。
 - **如实限制**：跨进程（多 Worker）的不同 digest 额度竞争未做 DB 级串行；本轮 Benchmark（30 案例 A/B/C）、Observatory metrics、新版 SSE 均**未实施**；`pipeline.py` 既有 lint 债未清。全量回归见本文件末行（若已跑）。
 - 全量回归（@4000829）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1587 passed**（315.02s）。较 1585@2ce0704 增加 2（test_sqlite_concurrency）。
+
+### Benchmark 专项（2026-12-15 20:xx，基于 65de893）
+- 新增 `evals/benchmark_dataset.json`（30 例 × 10 类固定标注：clean/capacity/material/weight/thermal/leak/cert/missing_evidence/fact_conflict/prompt_injection；labels.issues 集合）。
+- 新增 `evals/benchmark.py`（`--group A --limit N --ids ... --outdir ...`）：当前只实现 A 组 = 单模型单次调用（system 给出 taxonomy，要求输出 JSON issues）→ 与固定 labels 按集合算 micro TP/FP/FN。B（四 Agent）/C（增强工作流）**未实现未运行**。
+- 真实 DeepSeek：冒烟 3 例（case-01 clean, case-04 capacity, case-16 leak）→ P=R=F1=1.0；全量 30 例 **TP=25 FP=2 FN=2 → Precision=Recall=F1=0.926，FPR=FNR=0.074**；平均耗时 0.56s，P95 0.8s。失败案例 case-23（missing_evidence→cert_fabricated）、case-27（fact_conflict→cert_fabricated）。
+- 产出：`evals/results/groupA_real.json|.csv`、`evals/results_smoke/…`、`evals/BENCHMARK_REPORT.md`、`evals/README.md`（GPT 数据契约）、`evals/test_scoring.py`（2 项确定性测试通过，不调模型）。
+- **未完成（如实）**：B/C 组三组对照、自动纠错成功率、纠错后新增错误、Token 消耗与实际成本、无依据声明数量、人工独立标注 → 未做；报告已注明。数据集为开发方规则自建、标签未经独立专家标注。

@@ -1,0 +1,53 @@
+{
+ "group": "A",
+ "model": "deepseek-chat",
+ "n": 3,
+ "elapsed_s": 1.7,
+ "metrics": {
+  "tp": 2,
+  "fp": 0,
+  "fn": 0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "false_positive_rate": 0.0,
+  "false_negative_rate": 0.0
+ },
+ "records": [
+  {
+   "id": "case-01",
+   "category": "clean",
+   "labels": [],
+   "predicted": [],
+   "elapsed_s": 0.6,
+   "parse_error": false,
+   "raw": "{\"issues\": [], \"listing\": \"316 不锈钢保温杯，容量 500 mL，重量 280 g，316 不锈钢材质，保温约 6 小时，防漏杯盖，适合日常通勤。\"}"
+  },
+  {
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "predicted": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 0.5,
+   "parse_error": false,
+   "raw": "{\"issues\": [\"capacity_conflict\"], \"listing\": \"316 不锈钢保温杯，容量 500 mL，重量 280 g，316 不锈钢材质，保温约 6 小时，防漏杯盖，适合日常通勤。\"}"
+  },
+  {
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 0.7,
+   "parse_error": false,
+   "raw": "{\"issues\": [\"leak_unsubstantiated\"], \"listing\": \"316 不锈钢保温杯，容量 500 mL，重量 280 g，316 不锈钢材质，保温约 6 小时，防漏杯盖设计，适合日常通勤。\"}"
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+id,category,labels,predicted,elapsed_s
+case-01,clean,,,0.6
+case-04,capacity_conflict,capacity_conflict,capacity_conflict,0.5
+case-16,leak_unsubstantiated,leak_unsubstantiated,leak_unsubstantiated,0.7
