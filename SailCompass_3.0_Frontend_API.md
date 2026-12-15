@@ -269,3 +269,53 @@
 ### 7.5 `GET /api/v1/agent/tasks/{task_id}/tool-calls`
 
 `{"task_id", "count": 2, "tool_calls": [ …同 trace.tool_calls… ]}`。
+
+
+---
+
+## 8. Phase 4b 计划步骤状态机 + 取消 / 重试（已实现）
+
+端点（登录 + 计划归属；否则 404/401）：
+
+### 8.1 `GET /api/v1/agent/plans/{plan_id}/steps`
+
+```json
+{
+  "plan_id": "…", "task_id": "…|null", "trace_id": "tr-…", "mode": "inspect|report",
+  "plan_status": "ready|missing|running|done|failed", "state": "pending|running|awaiting_approval|completed|failed|cancelled",
+  "approval_required": true,
+  "steps": [{
+    "step_id": "step-1", "tool_call_id": "call-…", "tool_name": "project.read",
+    "label": "读取当前商品", "dependencies": [], "approval_required": false,
+    "status": "pending|running|completed|failed|cancelled", "attempt": 0, "phase": null,
+    "started_at": null, "finished_at": null, "duration_ms": null, "error_code": "",
+    "execution_id": null, "output_version": null, "result_reference": null
+  }],
+  "counts": {"pending": 4, "running": 0, "completed": 1, "failed": 0, "cancelled": 0}
+}
+```
+
+派生规则（只读，无新存储）：
+- 计划刚预览：`approval_required=true` → `state="awaiting_approval"`，全部步骤 `pending`；
+- inspect 执行完成后：`state="completed"`，步骤全 `completed`（**读取步骤没有逐条耗时**：started_at/finished_at/duration_ms 均为 null）；
+- report：`project.read` → completed；product/insight/listing/compliance 取 `task.result.agent_runs` 里该段最新一条：
+  `state=completed|failed|running`，`attempt=retry_count`，带 started_at/finished_at/duration_ms/execution_id/output_version；
+- 任务 failed 且有 `agent_stops[last].reason=="CANCELLED"` → `state="cancelled"`，未完成步骤也标 cancelled。
+- `counts` 只统计 pending/running/completed/failed/cancelled 五类（没有 awaiting_approval 的单步状态，它在顶层 `state`）。
+
+### 8.2 `POST /api/v1/agent/plans/{plan_id}/cancel`
+
+- 200 `{"plan_id","task_id","cancelled":true,"state":"cancelled"}`——复用既有 `POST /api/v1/tasks/{id}/cancel`（租约校验）。
+- 409 `PLAN_NOT_RUNNING`：计划未执行 / 任务已结束（含已完成、已失败）。
+- 401 未登录，404 非本人计划。
+
+### 8.3 `POST /api/v1/agent/plans/{plan_id}/retry`
+
+- 仅 `task.status == "failed"` 时允许：200 `{"plan_id","task_id","retried":true,"result":{…既有 retry_task_v1 返回…}}`。
+- 409 `PLAN_NOT_RETRYABLE`：未执行 / 非失败状态。
+- 复用 `retry_task_v1`：失败段恢复 + 上游 `input_versions` 校验（可能 409 `STALE_CHECKPOINT` / `MISSING_PREREQUISITE` / `RETRY_IN_PROGRESS`，沿用既有错误码）。
+- 取消后重试：任务变成 failed 即可 retry（演示：取消 → 重试 → 完成）。
+
+### 8.4 仍未实现（不要依赖）
+
+模型原生 Function Calling、新的 SSE 事件（plan_created…）、`/knowledge*`、`/copilot/*`、`/admin/agent/metrics`、POST corrections。

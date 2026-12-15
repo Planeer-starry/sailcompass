@@ -67,3 +67,9 @@
 - 仍未做：模型原生 Function Calling（原确定性 Planner 保持）、step 状态机新枚举（pending/awaiting_approval/cancelled）、plan cancel/retry 接口、`/knowledge*` 索引/检索接口、`/copilot/*`、`/admin/agent/metrics`、POST 触发 corrections、新 SSE 事件、Benchmark evals。
 - 验证：定向 `pytest tests/api/test_agent_trace.py` 3 passed；ruff 通过。
 - 全量回归（@8d1940f）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1547 passed**（294.46s）。较 9ceff43 的 1541 增加 6（28dd7ce +3 agent_registry；8d1940f +3 agent_trace）。
+
+### Phase 4b · 计划步骤状态机 + 计划取消/重试（2026-12-15 17:xx）
+- 新增 `api/v1/agent_plan_steps_v1.py`（注册）：`GET /api/v1/agent/plans/{plan_id}/steps`（派生状态 pending/running/awaiting_approval/completed/failed/cancelled；step_id/tool_call_id/trace_id/attempt/duration_ms/output_version/error_code）、`POST …/{plan_id}/cancel`（复用 tasks_v1.cancel_report）、`POST …/{plan_id}/retry`（复用 retry_task_v1，仅失败任务）。
+- 无新表/迁移；只读派生 + 转发既有接口。
+- 新增 `tests/api/test_plan_steps.py` 4 场景 × memory/sql = 8 passed（inspect 生命周期、report awaiting→completed、cancel→retry、owner 隔离）。
+- 仍未做：模型原生 Function Calling、新 SSE 事件、/knowledge*、/copilot/*、/admin/agent/metrics、POST corrections。

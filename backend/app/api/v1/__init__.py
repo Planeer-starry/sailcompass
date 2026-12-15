@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from . import (
     account_models,
     admin_v1,
+    agent_plan_steps_v1,
     agent_trace_v1,
     agent_v1,
     ask,
@@ -67,6 +68,7 @@ router.include_router(tasks.router)
 router.include_router(planner_v1.router)
 router.include_router(agent_v1.router)
 router.include_router(agent_trace_v1.router)
+router.include_router(agent_plan_steps_v1.router)
 router.include_router(stream.router)
 router.include_router(chat.router)
 router.include_router(ask.router)
