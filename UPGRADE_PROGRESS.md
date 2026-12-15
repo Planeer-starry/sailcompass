@@ -161,3 +161,10 @@
 - **真实 DeepSeek 纠错实验**（临时库副本，deepseek-chat）：构造 Listing（保温24小时/100%防漏/FDA认证/容量750mL）为 v3 → compliance_review(auto_fix) → Agent4 审查 BLOCKED → 可自动修正问题 → repair_agent_output 生成 v4（500 mL、exact hours to be confirmed、去认证）→ 复审 re-audit BLOCKED（11 findings，risk 6，human_review_required true）。attempts=1，state=reviewed，llm_calls_added=2，elapsed 10.3s，usage 9→10。脱敏日志 docs/verification/sc30/agent-auto-repair-real-2026-12-15.json。
 - 未做：SQLite 独立连接并发专项（P0-1 余项）；真实实验未单独验证 422 门禁（同一 DB 状态下预计仍 422 由待处理风险）。
 - 全量回归（@a68c3c8）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1585 passed**（330.70s）。较 1582@31fb5dc 增加 3（test_auto_repair）。
+
+### 国赛最终收尾 · SQLite 并发验收 + FINAL_BACKEND_HANDOFF（2026-12-15 19:xx，起点 2ce0704）
+- 新增 `tests/api/test_sqlite_concurrency.py`（真实 SQLite 文件 + 独立 Session/线程）：6 线程同 digest→1 claimed/5 in_progress；8 线程×5 轮 不同 digest 限额2→**首次复现 4 claimed 超额**（修复前）。
+- 修复：`call_ledger.reserve` 加模块级 `_RESERVE_LOCK` 串行化「检查+领取」（同 digest 跨进程仍由 `selection.create` 唯一约束保证）。修复后 SQLite 并发测试通过；内存并发 4 项仍过。
+- 定向 22 passed；ruff（call_ledger、新测试）通过。
+- 新增 `FINAL_BACKEND_HANDOFF.md`（16 节：API/枚举/错误码/SSE/纠错字段/限制/验收顺序）与 `tests/api/test_sqlite_concurrency.py`。
+- **如实限制**：跨进程（多 Worker）的不同 digest 额度竞争未做 DB 级串行；本轮 Benchmark（30 案例 A/B/C）、Observatory metrics、新版 SSE 均**未实施**；`pipeline.py` 既有 lint 债未清。全量回归见本文件末行（若已跑）。

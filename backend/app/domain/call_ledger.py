@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import threading
 import time
 
 from . import plan_limits
@@ -17,6 +18,8 @@ from .agent_audit import fingerprint
 
 SPACE = "ai-call/v1"
 RESERVE_TTL = 600.0
+# 同进程内串行化「额度检查 + 领取」（跨进程的同 digest 由 selection.create 唯一约束保证）。
+_RESERVE_LOCK = threading.Lock()
 
 
 def _now(now):
@@ -46,6 +49,11 @@ def get_call(repo, owner: str, digest: str):
 
 def reserve(repo, owner: str, digest: str, tool: str, *, now: float | None = None) -> str:
     """原子领取一个 AI 分析名额。返回 claimed（本次领取）/ replay（已结算，历史结果）/ in_progress（他人执行中）。"""
+    with _RESERVE_LOCK:
+        return _reserve_locked(repo, owner, digest, tool, now=now)
+
+
+def _reserve_locked(repo, owner: str, digest: str, tool: str, *, now: float | None = None) -> str:
     t = _now(now)
     rec = get_call(repo, owner, digest)
     if rec and rec.get("status") == "settled":
