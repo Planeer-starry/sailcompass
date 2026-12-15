@@ -5,15 +5,15 @@
         <component :is="portal && !personalized ? 'h2' : 'h1'" id="workspace-welcome" class="workspace-welcome-title">{{ welcomeTitle }}</component>
         <p>{{ intro }}</p>
       </div>
-      <aside v-if="plan" class="member-strip" aria-label="当前会员">
-        <span><AppIcon name="spark" /> {{ plan.name }}</span>
-        <RouterLink :to="{ name: 'Plans' }">{{ upgradeAvailable ? '升级会员' : '查看会员权益' }}</RouterLink>
+      <details v-if="plan" class="member-strip">
+        <summary><AppIcon name="spark" /> <span>{{ plan.name }}</span> · 额度与权益 <AppIcon name="chevron" /></summary>
         <small v-if="plan.features?.length">{{ plan.features.slice(0, 2).join(' · ') }}</small>
         <small v-if="overview?.archive">非演示存档 · 已完成报告 {{ overview.archive.reports }} 份 · 生成图 {{ overview.archive.images }} 张</small>
         <small v-if="overview?.membership?.expires_at">{{ overview.membership.status === 'active' ? '有效期至' : '上期到期时间' }} {{ workspaceDate(overview.membership.expires_at) }}</small>
         <small v-if="quotaText" class="member-quota" :data-exhausted="quotaExhausted(quota) || undefined">{{ quotaText.analyses }} · {{ quotaText.images }}</small>
         <small v-if="quotaText" class="member-unlocked">已解锁：{{ unlockedFeatureLabels(quota?.limits).join(' · ') }}</small>
-      </aside>
+        <RouterLink :to="{ name: 'Plans' }">{{ upgradeAvailable ? '升级会员' : '查看会员权益' }}</RouterLink>
+      </details>
       <div class="launch-desk">
         <div class="launch-entry">
           <form class="launch-form" :aria-busy="starting" @submit.prevent="start">
@@ -554,15 +554,29 @@ onBeforeUnmount(() => {
 }
 .next-step :is(a,button):hover { background: #dbf3ff; }
 .next-step :is(a,button):focus-visible { outline: 2px solid white; outline-offset: 3px; }
-.launch-block { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) auto; gap: 18px 24px; }
-.launch-block > :not(.welcome-copy, .member-strip) { grid-column: 1 / -1; }
+.launch-block { display: grid; align-items: start; grid-template-columns: minmax(0,1fr); gap: 14px; }
+@media (min-width: 960px) {
+  .launch-block { grid-template-columns: minmax(0,1fr) auto; }
+  .launch-desk { grid-column: 1 / -1; }
+  .member-strip { max-width: 320px; }
+}
 h1, h2, h3, p, ul { margin: 0; overflow-wrap: anywhere; }
 .workspace-welcome-title { font-size: clamp(1.65rem, 2.55vw, 2.15rem); line-height: 1.18; letter-spacing: -.035em; }
 h2 { font-size: clamp(1.2rem, 2.5vw, 1.5rem); }
 h3 { font-size: 1.04rem; }
 .welcome-copy p { margin-top: 8px; color: var(--c-ink-2); }
-.member-strip { display: grid; min-width: min(100%, 164px); gap: 4px 12px; grid-template-columns: auto auto; align-items: center; max-width: min(320px, 100%); padding: 8px 12px; border-radius: 10px; background: var(--tool-bg); border: 1px solid var(--tool-line); }
-.member-strip span { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.is-portal .launch-block {
+  background: linear-gradient(95deg, #fff 2%, #f2f8fcf5 42%, #eaf6fc52),
+    url('../../assets/sail-harbor.webp') right center / cover no-repeat #f2f8fc;
+  color: #17364a;
+  border-color: #dceaf1;
+}
+.is-portal .next-step { background: #17364ae6; }
+.member-strip { min-width: 0; justify-self: start; border-radius: 10px; background: #ffffffde; padding-inline: 10px; }
+.member-strip summary { display: flex; align-items: center; gap: 7px; min-height: 40px; font-size: 14px; color: #286f9c; font-weight: 650; cursor: pointer; list-style: none; }
+.member-strip[open] summary .app-icon:last-child { transform: rotate(90deg); }
+.member-strip small { display: block; margin-bottom: 5px; }
+.member-strip a { display: inline-block; margin-block: 5px 10px; }
 .member-strip small { grid-column: 1 / -1; color: var(--c-ink-2); overflow-wrap: anywhere; }
 .member-strip a, .tool-actions a, .quick-links a, .task-list a { color: var(--tool-blue); font-weight: 650; }
 .launch-form { display: grid; gap: 10px; padding: 12px 15px; border: 1px solid #b9d8e9; border-radius: 14px; background: white; }
@@ -620,7 +634,7 @@ h3 { font-size: 1.04rem; }
 .tool-entry:hover .entry-arrow { transform: translateX(2px); }
 .tool-entry, .entry-arrow { transition: background .17s ease, transform .17s ease; }
 .collection-head { align-items: end; }
-.project-grid { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.project-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill,minmax(min(100%,245px),1fr)); }
 .project-card { display: grid; gap: 10px; align-content: start; }
 .project-card header { display: flex; gap: 8px; align-items: start; }
 .project-icon.cover { display: block; object-fit: cover; }
@@ -666,7 +680,6 @@ h3 { font-size: 1.04rem; }
   .launch-block, .center-grid { grid-template-columns: minmax(0,1fr); }
   .home-workspace .launch-block { padding: 14px; gap: 12px; }
   .launch-form { padding: 10px; }
-  .member-strip { display: flex; gap: 10px; padding: 4px 10px; flex-wrap: wrap; align-items: center; max-width: 100%; font-size: 14px; }
   .member-strip a { display: inline-flex; align-items: center; min-height: 34px; }
   .member-strip small { font-size: 13px; }
   .launch-entry { gap: 6px; }

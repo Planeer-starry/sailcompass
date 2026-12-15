@@ -27,8 +27,8 @@
         </template>
         <span v-if="currentPage" aria-current="page">{{ currentPage }}</span>
       </nav>
-      <WorkspaceSearch :key="'search-' + (user?.id ?? 'guest')" />
     </template>
+    <WorkspaceSearch :class="{ 'workspace-search--hero': landing }" :key="'search-' + (user?.id ?? 'guest')" />
     <div class="account-tools">
       <NotificationBell :key="'notice-' + (user?.id ?? 'guest')" />
       <ModeBadge class="mode" :account-policy="accountPolicy" :live-ai="liveAi" />
@@ -280,6 +280,25 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown)
   .topbar--landing { padding-inline: 20px; gap: 8px; }
   .landing-navigation { gap: 12px; }
   .topbar--landing .account-tools { gap: 6px; }
+}
+.topbar--landing :deep(.workspace-search) { width: auto; }
+@media (max-width: 920px) {
+  .topbar--landing :deep(.workspace-search > summary) { width: var(--h-control); justify-content: center; padding: 0; }
+  .topbar--landing :deep(.workspace-search > summary span) { display: none; }
+}
+@media (min-width: 921px) {
+  .topbar--landing :deep(.workspace-search > summary) { width: 262px; background: #f2f8fc; }
+}
+@media (min-width: 1024px) and (max-width: 1350px) {
+  .topbar--landing .brand-en, .topbar--landing :deep(.workspace-search > summary span) { display: none; }
+  .topbar--landing :deep(.workspace-search > summary) { width: auto; }
+}
+@media (max-width: 420px) {
+  .topbar--landing { padding-inline: 6px; gap: 2px; }
+  .topbar--landing .account-tools { gap: 2px; }
+}
+@media (max-width: 350px) {
+  .topbar--landing, .topbar--landing .account-tools { gap: 0; padding-inline: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   /* The global reduced-motion reset sets a tiny duration on every property.

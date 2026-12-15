@@ -12,7 +12,6 @@
           <RouterLink class="action-button action-button--primary" :to="{ name: 'Workbench' }">开始制作报告 <AppIcon name="arrow" /></RouterLink>
           <RouterLink class="action-button" :to="{ hash: '#home-tools' }">浏览 AI 工具</RouterLink>
         </div>
-        <WorkspaceSearch hero data-home-reveal="intro" style="--home-reveal-delay: 155ms" />
       </div>
       <HomeProductDemo data-home-reveal="intro" style="--home-reveal-delay: 210ms" />
       <button v-if="enabled" class="replay-intro" type="button" aria-label="重播首页动画" title="重播首页动画" @click="intro?.play()">
@@ -131,7 +130,6 @@ import HomeProductDemo from '@/components/dashboard/HomeProductDemo.vue'
 import HomeReportCards from '@/components/dashboard/HomeReportCards.vue'
 import HomeToolCenter from '@/components/dashboard/HomeToolCenter.vue'
 import HomeWorkspace from '@/components/dashboard/HomeWorkspace.vue'
-import WorkspaceSearch from '@/components/dashboard/WorkspaceSearch.vue'
 import { FILL_ENTRIES } from '@/components/workbench/fillEntries'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { homeIntroKey } from '@/composables/useHomeIntro'
@@ -227,7 +225,7 @@ onBeforeUnmount(() => {
   --c-primary-hover: #09496c;
   --c-on-action: #103549;
   min-width: 0;
-  gap: clamp(28px, 3vw, 44px);
+  gap: clamp(22px, 2.4vw, 36px);
 }
 .hero-copy, .landing-band, .landing-band header { display: grid; gap: var(--sp-3); min-width: 0; }
 .guide-button { justify-self: start; }
@@ -265,7 +263,6 @@ p { color: var(--c-ink-2); }
 .hero-actions .action-button--primary:hover { background: #09496c; color: white; }
 .final-cta .action-button { background: white; color: #115d86; }
 .final-cta .action-button:hover { background: #dbf3ff; }
-.hero-copy :deep(.workspace-search--hero summary) { background: rgb(255 255 255 / 90%); border-color: #c3ddeb; border-radius: 12px; }
 .replay-intro { position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--c-selected-line); border-radius: 50%; background: var(--c-card); color: var(--c-primary); cursor: pointer; }
 .replay-intro:hover { background: var(--c-selected); }
 .platform-strip { display: grid; grid-template-columns: auto minmax(0,1fr); gap: var(--sp-4) var(--sp-8); align-items: center; padding: var(--sp-4) 0; border-block: 1px solid var(--glacier-line); }
