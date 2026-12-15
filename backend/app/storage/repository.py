@@ -143,6 +143,8 @@ class SkillImportNotFoundError(Exception):
 
 class TaskRepository(Protocol):
     def archive_counts(self, owner_id: str) -> dict[str, int]: ...
+
+    def quota_usage(self, owner_id: str, month_start: float) -> dict: ...
     """任务 / 版本 / 追问读写的统一接口。"""
 
     warehouse: MemoryWarehouse | SqlWarehouse
@@ -259,7 +261,8 @@ class TaskRepository(Protocol):
     def admin_list_memberships(self, q: str, limit: int, after_key) -> dict: ...
 
     def admin_membership_action(self, user_id: str, action: str, duration_days,
-                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict: ...
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float,
+                                plan_id: str = "pro") -> dict: ...
 
     def admin_list_audit(self, q: str, actions, limit: int, after_key, *,
                          actor: str = "", action: str = "", since: str = "", before: str = "") -> dict: ...
@@ -984,6 +987,22 @@ class MemoryRepository:
         return {
             "reports": sum(1 for t in list(self._tasks.values()) if owned(t) and t["status"] == "done"),
             "images": sum(1 for i in list(self._images) if owned(i) and i["kind"] != "source"),
+        }
+
+    def quota_usage(self, owner_id: str, month_start: float) -> dict:
+        """M51：当月用量统计（本人、未删除；项目/分析按 task 行，生图按 image 行，source 原图不计）。"""
+        tasks = [
+            t for t in list(self._tasks.values())
+            if t.get("owner_id") == owner_id and not t.get("deleted_at")
+        ]
+        images = [
+            i for i in list(self._images)
+            if i.get("owner_id") == owner_id and not i.get("deleted_at") and i.get("kind") != "source"
+        ]
+        return {
+            "projects": len(tasks),
+            "analyses_this_month": sum(1 for t in tasks if float(t.get("created") or 0) >= month_start),
+            "images_this_month": sum(1 for i in images if float(i.get("created_at") or 0) >= month_start),
         }
 
     """纯内存实现：进程重启即清空。"""
@@ -2105,7 +2124,8 @@ class MemoryRepository:
         return page
 
     def admin_membership_action(self, user_id: str, action: str, duration_days,
-                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict:
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float,
+                                plan_id: str = "pro") -> dict:
         user = self._users.get(user_id)
         if user is None:
             raise AdminOpError("NOT_FOUND", "账号不存在", 404)
@@ -2140,7 +2160,7 @@ class MemoryRepository:
         else:
             old = {"status": derived, "version": current_version, "expires_at": membership.get("expires_at")}
         if action == "grant":
-            new = {"plan_id": "pro", "status": "active", "version": current_version + 1,
+            new = {"plan_id": plan_id, "status": "active", "version": current_version + 1,
                    "expires_at": now + duration_days * DAY_SECONDS}
         elif action == "extend":
             new = {"plan_id": membership["plan_id"], "status": "active", "version": current_version + 1,
@@ -2152,12 +2172,12 @@ class MemoryRepository:
                      old_value=old, new_value=new, reason=reason, now=now, repo=self)
         if membership is None:
             membership = {
-                "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                "user_id": user_id, "plan_id": plan_id, "status": "active", "starts_at": now,
                 "expires_at": now + duration_days * DAY_SECONDS, "version": 1, "created_at": now,
             }
             self._plan_memberships[user_id] = membership
         elif action == "grant":
-            membership.update({"plan_id": "pro", "status": "active", "starts_at": now,
+            membership.update({"plan_id": plan_id, "status": "active", "starts_at": now,
                                "expires_at": now + duration_days * DAY_SECONDS, "version": current_version + 1})
         elif action == "extend":
             membership["expires_at"] = membership["expires_at"] + duration_days * DAY_SECONDS
@@ -2375,6 +2395,22 @@ class SqlRepository:
                 )).one()
             return {"reports": count(Task, Task.status == "done"),
                     "images": count(ImageAsset, ImageAsset.kind != "source")}
+
+    def quota_usage(self, owner_id: str, month_start: float) -> dict:
+        """M51：当月用量统计（SQL 实现；与 MemoryRepository.quota_usage 口径一致）。"""
+        with self._session() as session:
+            projects = session.exec(select(func.count()).select_from(Task).where(
+                Task.owner_id == owner_id, Task.deleted_at == 0,
+            )).one()
+            analyses = session.exec(select(func.count()).select_from(Task).where(
+                Task.owner_id == owner_id, Task.deleted_at == 0, Task.created_at >= month_start,
+            )).one()
+            images = session.exec(select(func.count()).select_from(ImageAsset).where(
+                ImageAsset.owner_id == owner_id, ImageAsset.deleted_at == 0,
+                ImageAsset.kind != "source", ImageAsset.created_at >= month_start,
+            )).one()
+            return {"projects": int(projects), "analyses_this_month": int(analyses),
+                    "images_this_month": int(images)}
 
     """SQLModel 实现：每方法一个短事务会话。"""
 
@@ -3957,7 +3993,8 @@ class SqlRepository:
             return {"rows": page, "has_more": len(rows) > limit}
 
     def admin_membership_action(self, user_id: str, action: str, duration_days,
-                                expected_version: int, actor: dict, request_id: str, reason: str, now: float) -> dict:
+                                expected_version: int, actor: dict, request_id: str, reason: str, now: float,
+                                plan_id: str = "pro") -> dict:
         with self._session() as session:
             user = session.get(User, user_id)
             if user is None:
@@ -4000,20 +4037,20 @@ class SqlRepository:
             if action == "grant" and membership is None:
                 # 首次开通：账号唯一约束保证并发开通只有一次成功（冲突 → 409）
                 row = PlanMembership(
-                    user_id=user_id, plan_id="pro", status="active", starts_at=now,
+                    user_id=user_id, plan_id=plan_id, status="active", starts_at=now,
                     expires_at=now + duration_days * DAY_SECONDS, version=1, created_at=now,
                 )
                 session.add(row)
-                new = {"plan_id": "pro", "status": "active", "version": 1,
+                new = {"plan_id": plan_id, "status": "active", "version": 1,
                        "expires_at": now + duration_days * DAY_SECONDS}
             elif action == "grant":
                 result = session.execute(
                     update(PlanMembership)
                     .where(PlanMembership.user_id == user_id, PlanMembership.version == expected_version)
-                    .values(plan_id="pro", status="active", starts_at=now,
+                    .values(plan_id=plan_id, status="active", starts_at=now,
                             expires_at=now + duration_days * DAY_SECONDS, version=expected_version + 1)
                 )
-                new = {"plan_id": "pro", "status": "active", "version": expected_version + 1,
+                new = {"plan_id": plan_id, "status": "active", "version": expected_version + 1,
                        "expires_at": now + duration_days * DAY_SECONDS}
             elif action == "extend":
                 # 从原到期时刻追加（保留开始时间）；投影值在 bulk update 前计算——
@@ -4049,7 +4086,7 @@ class SqlRepository:
                                        {"field": "expected_version"}) from exc
                 if action == "grant":
                     projection = {
-                        "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                        "user_id": user_id, "plan_id": plan_id, "status": "active", "starts_at": now,
                         "expires_at": now + duration_days * DAY_SECONDS, "version": expected_version + 1,
                         "created_at": membership.created_at,
                     }
@@ -4069,7 +4106,7 @@ class SqlRepository:
             else:
                 # 首次开通：全新权益行
                 projection = {
-                    "user_id": user_id, "plan_id": "pro", "status": "active", "starts_at": now,
+                    "user_id": user_id, "plan_id": plan_id, "status": "active", "starts_at": now,
                     "expires_at": now + duration_days * DAY_SECONDS, "version": 1, "created_at": now,
                 }
             return {

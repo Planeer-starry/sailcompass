@@ -183,9 +183,13 @@ def admin_membership_action_v1(user_id: str, req: AdminMembershipActionRequest,
         reason = admin_console.validate_reason(req.reason, minimum=2)
         if req.expected_version < 0:
             raise admin_console.AdminConsoleError("VALIDATION_ERROR", "expected_version 需为非负整数", 400, {"field": "expected_version"})
+        plan_id = (getattr(req, "plan", "") or "").strip()
+        if plan_id and plan_id not in ("pro", "team"):
+            raise admin_console.AdminConsoleError(
+                "VALIDATION_ERROR", "plan 只允许 pro 或 team", 400, {"field": "plan"})
         result = repo.admin_membership_action(
             user_id, (req.action or "").strip(), req.duration_days, req.expected_version,
-            actor, request_id, reason, now,
+            actor, request_id, reason, now, plan_id=plan_id or "pro",
         )
     except AdminOpError as exc:
         _rejected_audit(repo, actor, action if action.startswith("membership.") else "membership.grant",

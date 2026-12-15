@@ -33,6 +33,13 @@ PLANS: tuple[dict, ...] = (
         "price_label": "¥99/月",
         "features": ["基础版全部能力", "品牌运营 Agent", "证书核验", "优先算力队列"],
     },
+    {
+        "id": "team",
+        "name": "团队版",
+        "description": "面向多成员协作团队：更高的项目、分析与生图额度（团队协作席位规划中）。",
+        "price_label": "¥299/月",
+        "features": ["专业版全部能力", "更高项目与生图额度", "团队协作席位（规划）", "专属支持"],
+    },
 )
 CURRENT_PLAN_ID = "basic"
 
@@ -350,8 +357,14 @@ def _request_status(user_id: str | None, plan_id: str, repo) -> str | None:
 
 
 def build_plans(user_id: str | None, repo) -> dict:
-    """内置套餐列表；request_status 用服务端记录恢复刷新后的待审 / 已通过状态。"""
-    current_plan = PRO_PLAN_ID if user_id and has_pro_entitlement(user_id, repo=repo) else CURRENT_PLAN_ID
+    """内置套餐列表（基础版/专业版/团队版）+ 当前账号等级与额度快照。
+
+    request_status 用服务端记录恢复刷新后的待审 / 已通过状态；
+    can_request 只对「比当前等级更高的付费档」为真（basic→pro/team，pro→team）。
+    """
+    from . import plan_limits
+
+    current_plan = plan_limits.current_tier(user_id, repo=repo) if user_id else CURRENT_PLAN_ID
     plans = []
     for plan in PLANS:
         plans.append({
@@ -360,10 +373,11 @@ def build_plans(user_id: str | None, repo) -> dict:
             "description": plan["description"],
             "price_label": plan["price_label"],
             "features": list(plan["features"]),
-            "can_request": plan["id"] == PRO_PLAN_ID and current_plan != PRO_PLAN_ID,
+            "can_request": plan["id"] in plan_limits.PLAN_IDS and plan_limits.can_request_plan(current_plan, plan["id"]),
             "request_status": _request_status(user_id, plan["id"], repo),
         })
-    return {"current_plan_id": current_plan, "plans": plans}
+    quota = plan_limits.quota_snapshot(user_id, repo=repo) if user_id else None
+    return {"current_plan_id": current_plan, "plans": plans, "quota": quota}
 
 
 def plan_exists(plan_id: str) -> bool:

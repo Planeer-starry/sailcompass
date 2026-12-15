@@ -91,7 +91,9 @@ def list_plans(request: Request):
     viewer(request)
     identity, user_id = _identity(request)
     if identity == "admin":
-        return {"current_plan_id": entitlements.PRO_PLAN_ID, "plans": []}
+        from ...domain import plan_limits
+        return {"current_plan_id": plan_limits.TIER_TEAM, "plans": [],
+                "quota": plan_limits.quota_snapshot(user_id, repo=get_repository()) if user_id else None}
     return dash.build_plans(user_id or None, get_repository())
 
 
@@ -110,8 +112,10 @@ def create_upgrade_request(req: UpgradeRequestModel, request: Request):
     if plan_id == dash.CURRENT_PLAN_ID:
         raise ApiError("VALIDATION_ERROR", "当前已是该套餐", 400, {"field": "plan_id"})
     repo = get_repository()
-    if entitlements.has_pro_entitlement(user_id, repo=repo):
-        raise ApiError("PLAN_ALREADY_ACTIVE", "专业版已经开通，请刷新套餐状态", 409)
+    from ...domain import plan_limits
+    current_tier = plan_limits.current_tier(user_id, repo=repo)
+    if current_tier != plan_limits.TIER_BASIC and not plan_limits.can_request_plan(current_tier, plan_id):
+        raise ApiError("PLAN_ALREADY_ACTIVE", "该套餐已开通或低于当前等级，请刷新套餐状态", 409)
     existing = repo.get_upgrade_request(user_id, plan_id)
     if existing is not None:
         return {"request_id": existing["request_id"], "status": existing["status"]}

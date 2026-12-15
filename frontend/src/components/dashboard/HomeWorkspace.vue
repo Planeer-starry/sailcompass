@@ -11,6 +11,8 @@
         <small v-if="plan.features?.length">{{ plan.features.slice(0, 2).join(' · ') }}</small>
         <small v-if="overview?.archive">非演示存档 · 已完成报告 {{ overview.archive.reports }} 份 · 生成图 {{ overview.archive.images }} 张</small>
         <small v-if="overview?.membership?.expires_at">{{ overview.membership.status === 'active' ? '有效期至' : '上期到期时间' }} {{ workspaceDate(overview.membership.expires_at) }}</small>
+        <small v-if="quotaText" class="member-quota" :data-exhausted="quotaExhausted(quota) || undefined">{{ quotaText.analyses }} · {{ quotaText.images }}</small>
+        <small v-if="quotaText" class="member-unlocked">已解锁：{{ unlockedFeatureLabels(quota?.limits).join(' · ') }}</small>
       </aside>
       <div class="launch-desk">
         <div class="launch-entry">
@@ -226,6 +228,7 @@ import HomeReportCards from './HomeReportCards.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'
 import { useReportDraftScope } from '@/composables/useReportDraftScope'
 import { readProductAttachment } from '@/data/productAttachment'
+import { quotaExhausted, quotaSummary, unlockedFeatureLabels } from '@/data/planQuota'
 import { emptyReportInfo, listReportDrafts, type ReportDraft } from '@/data/reportDrafts'
 import { sourceUrl } from '@/data/competitorProducts'
 import { reportExample } from '@/data/reportExample'
@@ -335,6 +338,8 @@ const welcomeTitle = computed(() => !props.portal ? 'AI 工作台' : personalize
 const { data: plans, load: loadPlans } = useDashboardResource(getPlans)
 const plan = computed(() => plans.value?.plans?.find(value => value.id === plans.value?.current_plan_id))
 const upgradeAvailable = computed(() => plans.value?.plans?.some(option => option.id !== plan.value?.id && option.can_request))
+const quota = computed(() => plans.value?.quota ?? null)
+const quotaText = computed(() => quotaSummary(quota.value))
 const overviewOpen = ref(false)
 
 function progressText(task: TaskLite) {

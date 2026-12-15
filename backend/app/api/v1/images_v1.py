@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Request, Response, UploadFile
 
 from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
-from ...domain import degrade, market_styles, request_queue
+from ...domain import degrade, market_styles, plan_limits, request_queue
 from ...observability import mask_secret
 from ...security import sniff_image_kind
 from ...storage import objects
@@ -241,9 +241,15 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
         field, message = problem
         raise ApiError("VALIDATION_ERROR", message, 422, {"field": field})
     count = max(1, min(6, req.count))
-    viewer(request)
+    identity = viewer(request)
     owner = owner_key(request)
     repo = get_repository()
+    if identity == "user" and owner:
+        # M51：按月生图额度（仅已登录普通账号；管理员/访客不受限）
+        try:
+            plan_limits.ensure_image_quota(owner, count, repo)
+        except plan_limits.QuotaExceeded as exc:
+            raise ApiError("PLAN_LIMIT_REACHED", exc.message, 403, exc.details) from exc
 
     if forced or not llm_config.image_ready(cfg):
         # 演示结果同样保存为持久资产（demo: true 保留），字节不落公开静态目录

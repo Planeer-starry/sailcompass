@@ -389,8 +389,12 @@ class AdminUserStatusRequest(BaseModel):
 
 
 class AdminMembershipActionRequest(BaseModel):
-    """专业版开通、续期或撤销。开通、续期传 30 或 90 天。撤销省略有效期。"""
+    """会员开通、续期或撤销。开通、续期传 30 或 90 天。撤销省略有效期。
+
+    plan：开通时可指定套餐（pro=专业版，team=团队版；缺省 pro）。
+    """
     action: str
     duration_days: int | None = None
     reason: str = Field(description="去除首尾空白后须为 2–300 个字")
     expected_version: int
+    plan: str = ""

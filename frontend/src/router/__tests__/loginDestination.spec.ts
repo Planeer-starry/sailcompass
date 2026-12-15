@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, type RouteLocationNormalized, type Router } from 'vue-router'
 import {
   entryOptions,
   loginDestination,
@@ -57,17 +57,17 @@ describe('默认登录页偏好（5.5 默认首页机制）', () => {
   it('上次访问：只记住工作区页面，登录时回到该路径', async () => {
     const router = buildRouter()
     saveEntryPreference(OWNER, 'last')
-    rememberWorkspacePage(OWNER, router.resolve('/warehouse-risk'))
+    rememberWorkspacePage(OWNER, router.resolve('/warehouse-risk') as unknown as RouteLocationNormalized)
     expect(loginDestination(OWNER, router)).toBe('/warehouse-risk')
-    rememberWorkspacePage(OWNER, router.resolve('/report/abc123'))
+    rememberWorkspacePage(OWNER, router.resolve('/report/abc123') as unknown as RouteLocationNormalized)
     expect(loginDestination(OWNER, router)).toBe('/report/abc123')
   })
 
   it('非工作区页面（Plans / 未知路径）不会被记成上次访问；无记录时回首页', async () => {
     const router = buildRouter()
     saveEntryPreference(OWNER, 'last')
-    rememberWorkspacePage(OWNER, router.resolve('/plans'))
-    rememberWorkspacePage(OWNER, router.resolve('/not-a-real-page'))
+    rememberWorkspacePage(OWNER, router.resolve('/plans') as unknown as RouteLocationNormalized)
+    rememberWorkspacePage(OWNER, router.resolve('/not-a-real-page') as unknown as RouteLocationNormalized)
     expect(loginDestination(OWNER, router)).toEqual({ name: 'UserHome' })
   })
 

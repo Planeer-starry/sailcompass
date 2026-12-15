@@ -64,6 +64,7 @@ export const readNotification = (id: string, signal: AbortSignal) =>
 export const getStrategies = (signal: AbortSignal) =>
   get<{ items: Strategy[]; demo: boolean }>('/api/v1/dashboard/strategies', { signal })
 export const getPlans = (signal: AbortSignal) =>
-  get<{ current_plan_id: string | null; plans: Plan[] }>('/api/v1/plans', { signal })
+  get<{ current_plan_id: string | null; plans: Plan[]; quota?: import('@/data/planQuota').PlanQuota | null }>(
+    '/api/v1/plans', { signal })
 export const requestUpgrade = (plan_id: string, signal: AbortSignal) =>
   post<{ request_id: string; status: 'pending' | 'approved' }>('/api/v1/plans/upgrade-requests', { plan_id }, { signal })

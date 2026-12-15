@@ -131,7 +131,8 @@ def test_task_activity_excludes_demos_and_buckets_by_beijing_date(env):
 def test_admin_catalog_uses_existing_published_plans(env):
     with _admin_client() as admin:
         plans = admin.get("/api/v1/admin/plans").json()["plans"]
-    assert {plan["id"] for plan in plans} == {"basic", "pro"}
+    # M51：新增团队版套餐（基础版 / 专业版 / 团队版）
+    assert {plan["id"] for plan in plans} == {"basic", "pro", "team"}
     assert all(set(plan) == {"id", "name", "description", "price_label", "features"} for plan in plans)
 
 
@@ -385,8 +386,9 @@ def test_memberships_list_left_join_and_search(env):
     alice_row = next(row for row in items if row["username"] == "alice")
     bob_row = next(row for row in items if row["username"] == "bob")
     assert alice_row == {"user_id": alice, "username": "alice", "account_status": "active",
-                         "status": "none", "expires_at": None, "version": 0}
+                         "status": "none", "plan": "", "expires_at": None, "version": 0}
     assert bob_row["status"] == "active" and bob_row["version"] == 1 and bob_row["expires_at"]
+    assert bob_row["plan"] == "pro"  # M51：会员列表带套餐（默认开通为专业版）
     # 搜索
     assert client.get("/api/v1/admin/memberships?q=BOB").json()["items"][0]["user_id"] == bob
     assert client.get(f"/api/v1/admin/memberships?q={alice}").json()["items"][0]["user_id"] == alice

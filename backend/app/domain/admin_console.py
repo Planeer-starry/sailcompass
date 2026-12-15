@@ -155,6 +155,8 @@ def admin_membership_view(user: dict, membership: Optional[dict], now: float) ->
         "username": user["username"],
         "account_status": user.get("status") or "active",
         "status": status,
+        # M51：会员套餐（pro / team / 空=从未开通）
+        "plan": (membership.get("plan_id") or "") if membership is not None else "",
         "expires_at": expires_at,
         "version": version,
     }
