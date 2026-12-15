@@ -19,6 +19,7 @@ export interface ProjectFiles {
 }
 
 export interface ProjectOverview {
+  archive?: { reports: number; images: number }
   projects: { id: string; pending: number; review: string; missing_market: boolean; cover: string; actions: number; completed: number; demo: boolean }[]
   membership: { expires_at: number | null; status: string }
 }

@@ -100,7 +100,8 @@ def overview(request: Request, response: Response):
     state = member.get("status", "none")
     if state == "active" and (expires or 0) <= time.time():
         state = "expired"
-    return {"projects": projects, "membership": {"expires_at": expires, "status": state}}
+    return {"projects": projects, "membership": {"expires_at": expires, "status": state},
+            "archive": repo.archive_counts(owner)}
 
 
 @router.get("/{task_id}")

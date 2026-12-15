@@ -9,6 +9,7 @@
         <span><AppIcon name="spark" /> {{ plan.name }}</span>
         <RouterLink :to="{ name: 'Plans' }">{{ upgradeAvailable ? '升级会员' : '查看会员权益' }}</RouterLink>
         <small v-if="plan.features?.length">{{ plan.features.slice(0, 2).join(' · ') }}</small>
+        <small v-if="overview?.archive">非演示存档 · 已完成报告 {{ overview.archive.reports }} 份 · 生成图 {{ overview.archive.images }} 张</small>
         <small v-if="overview?.membership?.expires_at">{{ overview.membership.status === 'active' ? '有效期至' : '上期到期时间' }} {{ workspaceDate(overview.membership.expires_at) }}</small>
       </aside>
       <div class="launch-desk">

@@ -88,3 +88,34 @@ def test_estimates_require_complete_data(client, project):
 def test_guests_cannot_access_private_projects(client):
     assert client.get("/api/v1/projects/overview").status_code == 401
     assert client.get("/api/v1/projects/any").status_code == 401
+
+
+def test_overview_archive_counts_only_owned_real_items(client, project):
+    """overview.archive 只统计本人、非演示、未删除的已完成报告与生成图（source 原图不计）。"""
+    url, task, repo, owner, other = project
+    demo = repo.create_task(owner_id=owner)
+    repo.update_task(demo, status="done", demo=True)
+    foreign = repo.create_task(owner_id=other)
+    repo.update_task(foreign, status="done")
+    running = repo.create_task(owner_id=owner)
+    repo.update_task(running, status="running")
+    gone = repo.create_task(owner_id=owner)
+    repo.update_task(gone, status="done")
+    repo.delete_task(gone, owner)
+
+    repo.add_image("main", "home", "/api/v1/images/1/content/original.png", False, owner_id=owner)
+    repo.add_image("source", "home", "/api/v1/images/2/content/original.png", False, owner_id=owner)
+    repo.add_image("scene", "home", "/api/v1/images/3/content/original.png", True, owner_id=owner)
+    repo.add_image("scene", "home", "/api/v1/images/4/content/original.png", False, owner_id=other)
+    dead = repo.add_image("scene", "home", "/api/v1/images/5/content/original.png", False, owner_id=owner)["id"]
+    repo.soft_delete_images([dead])
+
+    data = client.get("/api/v1/projects/overview").json()
+    assert data["archive"] == {"reports": 1, "images": 1}
+
+    # 换一个账号登录：只能看到自己的存档计数（其完成报告 1 份、生成图 1 张），互不串号
+    client.cookies.clear()
+    login = client.post("/api/v1/auth/session", json={"username": "another-owner", "password": "other-pass"})
+    assert login.status_code == 200
+    other_data = client.get("/api/v1/projects/overview").json()
+    assert other_data["archive"] == {"reports": 1, "images": 1}

@@ -142,6 +142,7 @@ class SkillImportNotFoundError(Exception):
 
 
 class TaskRepository(Protocol):
+    def archive_counts(self, owner_id: str) -> dict[str, int]: ...
     """任务 / 版本 / 追问读写的统一接口。"""
 
     warehouse: MemoryWarehouse | SqlWarehouse
@@ -976,6 +977,15 @@ def _admin_usage_sql_fragments(dialect: str) -> dict:
 
 
 class MemoryRepository:
+    def archive_counts(self, owner_id: str) -> dict[str, int]:
+        def owned(item):
+            # 新建任务未显式写 demo 键（默认缺省 = 非演示），这里不能要求 `is False`
+            return item.get("owner_id") == owner_id and not item.get("deleted_at") and not item.get("demo")
+        return {
+            "reports": sum(1 for t in list(self._tasks.values()) if owned(t) and t["status"] == "done"),
+            "images": sum(1 for i in list(self._images) if owned(i) and i["kind"] != "source"),
+        }
+
     """纯内存实现：进程重启即清空。"""
 
     def __init__(self) -> None:
@@ -2357,6 +2367,15 @@ class MemoryRepository:
 
 
 class SqlRepository:
+    def archive_counts(self, owner_id: str) -> dict[str, int]:
+        with self._session() as session:
+            def count(model, condition):
+                return session.exec(select(func.count()).select_from(model).where(
+                    model.owner_id == owner_id, model.deleted_at == 0, model.demo == False, condition
+                )).one()
+            return {"reports": count(Task, Task.status == "done"),
+                    "images": count(ImageAsset, ImageAsset.kind != "source")}
+
     """SQLModel 实现：每方法一个短事务会话。"""
 
     def __init__(self, engine=None) -> None:

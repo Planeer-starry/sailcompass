@@ -124,7 +124,7 @@
       <template v-else>
         <div ref="transcript" class="assistant-scroll" role="region" aria-label="小罗盘对话" tabindex="0">
           <section v-if="!messages.length" class="assistant-welcome" aria-labelledby="assistant-welcome-title">
-            <h3 id="assistant-welcome-title">你想了解什么？</h3>
+            <h3 id="assistant-welcome-title">{{ context?.info.product || '你想了解什么？' }}</h3>
             <p>从选品、平台规则到认证和物流，都可以问我。</p>
           </section>
 
@@ -143,6 +143,7 @@
               </div>
             </template>
           </div>
+          <RouterLink v-if="draft" class="action-button" :to="draft" @click="close">核对生图草稿 →</RouterLink>
           <div v-if="preview" class="assistant-response" aria-live="off">
             <ModeIndicator v-if="preview.demo" class="assistant-demo" demo compact>演示回复</ModeIndicator>
             <p class="assistant-stream">{{ preview.text }}</p>
@@ -163,6 +164,9 @@
           <div id="compass-tools" class="assistant-tools" :data-expanded="toolsOpen || undefined"
             :aria-hidden="!toolsOpen" :inert="!toolsOpen">
             <div class="assistant-tools-content">
+              <button v-if="context" class="action-button" type="button" :disabled="pending || !!attachment" @click="includeReport">
+                附上{{ context.demo ? '演示' : '' }}报告摘录 · {{ context.info.product }}
+              </button>
               <FileDrop :accept="documentFileTypes" title="拖入附件提问" :disabled="pending" :read="attachFile" />
               <section class="assistant-examples" aria-labelledby="assistant-examples-title">
                 <h3 id="assistant-examples-title">示例问题</h3>
@@ -206,7 +210,9 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { inject } from 'vue'
+import { RouterLink, routeLocationKey, type RouteLocationRaw } from 'vue-router'
+import { getTask, type Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
 import { hotkeyHelpOpen } from '@/composables/globalHotkeys'
@@ -262,7 +268,54 @@ const isOpen = ref(false)
 const toolsOpen = ref(false)
 const closing = ref(false)
 const showShortcuts = computed(() => !isOpen.value && shortcutMode.value !== 'closed')
-const { question, messages, pending, preview, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation()
+const route = inject(routeLocationKey, null)
+const contextId = computed(() => {
+  const id = route?.params.taskId || route?.query.report
+  return typeof id === 'string' ? id : ''
+})
+const context = ref<Task>()
+const draft = ref<RouteLocationRaw>()
+let localReply = 0
+const { question, messages, history, pending, preview, attachment, attachFile, removeAttachment, submit, retry } = useAskConversation(prepareDraft)
+
+async function prepareDraft(content: string) {
+  draft.value = undefined
+  const id = contextId.value
+  if (!id || !/(生图|(?:生成|制作|创建|设计|做).{0,60}(图片|主图|商品图|场景图|宣传图))/.test(content)) return
+  const targetMarket = content.match(/美国|英国|德国|日本|加拿大|法国|澳大利亚/)?.[0]
+  return async () => {
+    if (id !== contextId.value) return
+    draft.value = { name: 'ImageStudio', query: { report: id, project: '1', assistant: 'visual', targetMarket,
+      mode: content.includes('场景图') ? 'scene' : undefined } }
+    messages.value.push({ id: --localReply, role: 'assistant',
+      content: '可用当前商品的卖点和同市场分析准备草稿。请在智能生图页核对参数，点击生成后才会调用图片模型。' })
+  }
+}
+
+function includeReport() {
+  const task = context.value
+  if (!task || attachment.value) return
+  const text = [task.demo ? '演示报告' : '商品报告', task.info.product, task.info.market, task.info.selling_points,
+    task.sections?.insight?.slice(0, 3000), task.sections?.listing?.slice(0, 3000)].filter(Boolean).join('\n')
+  attachment.value = { name: '报告摘录 · ' + task.info.product, text: text.slice(0, 8000) }
+}
+
+watch(contextId, () => {
+  context.value = draft.value = undefined
+  history.value.length = 0
+  if (attachment.value?.name.startsWith('报告摘录 · ')) removeAttachment()
+})
+watch([isOpen, contextId], async ([open, id], _, cleanup) => {
+  if (!open || !id) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  try {
+    const { task } = await getTask(id, request.signal)
+    if (!request.signal.aborted && task.id === id) context.value = task
+  } catch {
+    if (!request.signal.aborted) context.value = undefined
+  }
+})
 
 let opener: HTMLElement | null = null
 let panelMotion: Animation | undefined
