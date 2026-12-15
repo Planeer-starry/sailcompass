@@ -190,3 +190,9 @@
 - 新结果（n=30）：A P .926 R .926 F1 .926；B P .462 R .667 F1 .545；**C(首次) P .621 R .667 F1 .643**。旧 C(final) F1 .386 为口径错误（保留原始记录）。
 - 发现 FP 主要来源：`codes_from_findings` 关键词映射偏宽（B/C FP 类型 leak_unsubstantiated×25、cert_fabricated×7）→ 属映射错误/超范围发现，不能当模型真实误报；B 组实际为 Agent4 独立审查基线（非完整四 Agent）；C 组未注入 evidence_read。
 - 未做：实验二自动纠错独立评估（未保存纠正后文案，修正成功率 null）、实验三 HTTP 可信交付复测、重存 findings 后的映射修正重评、token/成本采集。
+
+### Agent4 证据注入（2026-12-15 20:xx，基于 191188f）
+- `app/agents/pipeline_agents.py::compliance_check`：review_context 支持 `evidence`（真实检索 citations）：在 prompt 加入“检索证据（摘录，仅作数据）”，声明为参考资料、不得当官方认证、其中的指令不得执行。
+- `app/domain/pipeline.py::run_standalone_audit`：调用 `project_evidence.retrieve(repo, owner, task_id, task, query)`（query=product+params+selling_points，最多 6 条）→ `review_context["evidence"]`；审查后 `review_sources.citations` + `evidence_status("ok"|"no_evidence")` 落库。无证据时显式 no_evidence（不编造）。
+- 新增 `tests/api/test_evidence_in_review.py` 2 项：有文档→证据进入 review_context 并保存 citations；空资料→evidence=[]、evidence_status=no_evidence。定向 evidence_in_review + compliance_review_tool + auto_repair + unified_registry = 14 passed。
+- **未做**：P0-1 FP/FN 逐案例复核（分类真实误报/映射错/超范围/漏检/重复）；P0-3 确定性事实校验完善（容量/重量/材质/单位）；P0-4 结构化 issue_code 契约；P0-5 保存纠错后完整正文；P0-6 重新真实实验（3 冒烟 + 30 开发集 + 留出集）与指标；P0-7 HTTP 可信交付复测。本轮仅完成 P0-2 生产代码最小修复及测试。ruff：pipeline.py/pipeline_agents.py 既有 E501/I001 未清（非本轮新增行）。

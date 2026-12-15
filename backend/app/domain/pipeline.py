@@ -353,10 +353,21 @@ def run_standalone_audit(task_id: str, info: dict, cfg=None, *, phase: str = "re
         bodies[section] = content
     ruleset = active_ruleset()
     word_result = tools.check_text(bodies["listing"], info.get("platform", ""), ruleset)
+    # P0-2：把真实检索证据（项目资料/文档摘录/已核验规则）注入 Agent 4 的审查上下文（owner-scoped）。
+    citations = []
+    try:
+        from . import project_evidence
+        owner = (repo.get_task(task_id) or {}).get("owner_id") or ""
+        query = " ".join(str(info.get(k) or "") for k in ("product", "params", "selling_points"))[:200]
+        if owner and query.strip():
+            citations = list(project_evidence.retrieve(repo, owner, task_id, repo.get_task(task_id), query) or [])[:6]
+    except Exception:
+        citations = []
+    review_context = {name: bodies[name] for name in ("product", "insight")}
+    review_context["evidence"] = citations
     with llm_scope(task_id, "compliance_review"):
         rows, raw, checks = compliance_check(
-            info, bodies["listing"], cfg=cfg, word_result=word_result,
-            review_context={name: bodies[name] for name in ("product", "insight")},
+            info, bodies["listing"], cfg=cfg, word_result=word_result, review_context=review_context,
         )
     if any(repo.get_current_version(task_id, section) != current for section, current in versions.items()):
         raise ValueError("核验时正文版本发生变化")
@@ -372,6 +383,7 @@ def run_standalone_audit(task_id: str, info: dict, cfg=None, *, phase: str = "re
     task_manager.append_result(task_id, review_sources={
         "rules_version": ruleset["version"], "versions": versions, "audit_id": audit["audit_id"],
         "items": registry_evidence(ruleset.get("rules", []), info, word_result),
+        "citations": citations, "evidence_status": "ok" if citations else "no_evidence",
     })
     return audit
 
