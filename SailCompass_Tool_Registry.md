@@ -66,3 +66,9 @@ brand.operations, image.generate, certificate.verify, report.export, product.sel
 - 幂等 digest：listing_generate = owner+project+tool+requirement+product/insight 版本；compliance_review = owner+project+tool+product/insight/listing 版本。
 - 确认凭据按 tool 绑定 digest：同凭据同工具换参数 → `CONFIRMATION_BINDING_MISMATCH`；不同工具可依次使用同一确认。
 - 新错误码：`AUDIT_STALE`。
+
+
+## Phase 6b 更新
+
+- `compliance_review` 输入新增可选 `auto_fix`（boolean，默认 true）；timeout 300s；digest 含 auto_fix。
+- 自动纠错复用 `repair_agent_output` + 版本保存 + `run_standalone_audit` 复审，受 repair_budget()/120s/无进展限制。

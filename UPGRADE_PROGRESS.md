@@ -153,3 +153,10 @@
 - 定向：concurrency 4 + listing 8 + compliance_review 5 + unified 4 = 21 passed（待跑）；ruff 通过（selection/call_ledger/tool_registry/新测试）。
 - **未做（本轮上下文不足）**：P0-3 `_repair_after_audit` 接入 Function Calling 路径；P0-4 安全边界细化；P0-5 真实模型纠错实验；前端交接文档仅少量更新。下一轮继续。
 - 全量回归（@8158827）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1582 passed**（332.66s）。较 1578@518959f 增加 4（test_call_ledger_concurrency）。
+
+### Phase 6b · Function Calling 有界自动纠错 + 真实 DeepSeek 纠错实验（2026-12-15 19:xx，起点 192ea40）
+- pipeline 新增 `run_standalone_auto_repair(task_id, info, cfg, audit, time_budget=120.0)`：复用 `repair_agent_output` + `_save_stage_version` + `run_standalone_audit`（re-audit）——不伪造 execution/preview。循环最多 `repair_budget()`（默认 2，环境变量可调）；无进展（unchanged）停止；超时预算停止；重复/无进展标记；记录 agent_repairs（origin=function_calling，attempt/state/changes/followup_audit_id）。
+- `compliance_review` 新增可选 `auto_fix`（默认 true）并纳入 digest：审查后自动纠错 → 复审 → 返回 `auto_fix:{attempts,events,stopped}`；`auto_fix:false` 仅审查。
+- 测试 `tests/api/test_auto_repair.py` 3 项（容量冲突 auto_fixable → repair_agent_output → 版本+1 → 复审 reviewed；unchanged 停止；REPAIR_LIMIT 两轮封顶）→ 3 passed。定向 listing/compliance_review/unified/concurrency 21 passed。
+- **真实 DeepSeek 纠错实验**（临时库副本，deepseek-chat）：构造 Listing（保温24小时/100%防漏/FDA认证/容量750mL）为 v3 → compliance_review(auto_fix) → Agent4 审查 BLOCKED → 可自动修正问题 → repair_agent_output 生成 v4（500 mL、exact hours to be confirmed、去认证）→ 复审 re-audit BLOCKED（11 findings，risk 6，human_review_required true）。attempts=1，state=reviewed，llm_calls_added=2，elapsed 10.3s，usage 9→10。脱敏日志 docs/verification/sc30/agent-auto-repair-real-2026-12-15.json。
+- 未做：SQLite 独立连接并发专项（P0-1 余项）；真实实验未单独验证 422 门禁（同一 DB 状态下预计仍 422 由待处理风险）。

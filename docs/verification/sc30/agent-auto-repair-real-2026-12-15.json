@@ -1,0 +1,82 @@
+{
+ "mode": "real_deepseek",
+ "model": "deepseek-chat",
+ "task_id": "c340ed5529673a36258fc4a0ae0a66b1",
+ "listing_before": "316 不锈钢保温杯 美国站 Listing\n- 保温 24 小时，100% 防漏，FDA 认证\n- 容量 750 mL，双层 304 不锈钢，适合通勤与户外\n",
+ "version_before": 3,
+ "usage_before": 9,
+ "result": {
+  "status": "completed",
+  "audit_id": "266ca75545124429881b937962df6f4f",
+  "audit_status": "BLOCKED",
+  "review_state": "current",
+  "source_versions": {
+   "product": 1,
+   "insight": 1,
+   "listing": 4
+  },
+  "findings_count": 11,
+  "risk_count": 6,
+  "human_review_required": true,
+  "auto_fix": {
+   "attempts": 1,
+   "events": [
+    {
+     "attempt": 1,
+     "state": "reviewed",
+     "changed": [
+      "listing"
+     ],
+     "sections": [
+      "listing"
+     ],
+     "followup_audit_id": "266ca75545124429881b937962df6f4f"
+    }
+   ],
+   "stopped": "NOTHING_TO_FIX"
+  }
+ },
+ "version_after": 4,
+ "listing_after": "## 上架文案（English）\n\n### 标题\nLeak-Proof Insulated Water Bottle for Commute, 500 mL 316 Stainless Steel\n\n### 五点描述\n- Leak-proof lid helps you carry it in a bag on your commute without spills.\n- Double-wall insulation keeps drinks at temperature; exact hours to be confirmed.\n- 316 stainless steel body for a reusable bottle you can use every day.\n- Light at 280 g (9.9 oz) with 500 mL (16.9 US fl oz) capacity for easy carrying.\n- Simple to rinse and maintain for daily office, gym, and road trip use.\n\n### 详情描述\nThis reusable water bottle is built for the daily commute. The leak-proof lid is designed to help prevent spills when the bottle is carried in a bag, while the double-wall insulation helps keep drinks at temperature. The body is made from 316 stainless steel, and at 280 g (9.9 oz) with a 500 mL (16.9 US fl oz) capacity, it is sized for carrying to work, the gym, or on a road trip. Rinse it after use and let it air dry to keep it ready for the next day.\n\n### 后台关键词\nreusable water bottle, insulated bottle, leak proof, commute, 316 stainless steel, 500 mL, travel mug, office water bottle, gym bottle\n\n### 中文对照\n\n#### 标题\n通勤防漏保温水瓶，500 mL 316 不锈钢\n\n#### 五点描述\n- 防漏杯盖帮助你在通勤时把杯子放进包里，不易洒漏。\n- 双层隔热有助于保",
+ "repairs": [
+  {
+   "attempt": 1,
+   "state": "reviewed",
+   "sections": [
+    "listing"
+   ],
+   "changes": [
+    {
+     "section": "listing",
+     "from_version": 3,
+     "to_version": 4,
+     "before": "316 不锈钢保温杯 美国站 Listing\n- 保温 24 小时，100% 防漏，FDA 认证\n- 容量 750 mL，双层 304 不锈钢，适合通勤与户外\n",
+     "after": "## 上架文案（English）\n\n### 标题\nLeak-Proof Insulated Water Bottle for Commute, 500 mL 316 Stainless Steel\n\n### 五点描述\n- Leak-proof lid helps you carry it in a bag on you"
+    }
+   ]
+  }
+ ],
+ "audits_tail": [
+  {
+   "audit_id": "0dc3efd0c10441ebb21f8e9891a48222",
+   "overall_status": "BLOCKED",
+   "phase": "initial",
+   "findings": 17
+  },
+  {
+   "audit_id": "83f177d26a204d7f8696e1fc6fd74a28",
+   "overall_status": "BLOCKED",
+   "phase": "re-audit",
+   "findings": 13
+  },
+  {
+   "audit_id": "266ca75545124429881b937962df6f4f",
+   "overall_status": "BLOCKED",
+   "phase": "re-audit",
+   "findings": 11
+  }
+ ],
+ "usage_after": 10,
+ "llm_calls_added": 2,
+ "elapsed_s": 10.3
+}

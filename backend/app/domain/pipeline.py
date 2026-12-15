@@ -376,6 +376,88 @@ def run_standalone_audit(task_id: str, info: dict, cfg=None, *, phase: str = "re
     return audit
 
 
+def run_standalone_auto_repair(task_id: str, info: dict, cfg=None, audit: dict | None = None, *,
+                               time_budget: float = 120.0) -> dict:
+    """Function Calling 路径的有界自动纠错：复用 repair_agent_output + 版本保存 + run_standalone_audit 复审。
+
+    不伪造 execution / lease / preview。默认最多 repair_budget() 轮（≤2，环境变量可调）；
+    受总耗时预算限制；无进展（unchanged）立即停止；失败记录 failed 不抛（已保存的新版本仍有效）。
+    """
+    repo = get_repository()
+    task = repo.get_task(task_id) or {}
+    result = task.get("result") or {}
+    if audit is None:
+        audits = result.get("agent_audits") or []
+        audit = audits[-1] if audits else None
+    summary = {"attempts": 0, "events": [], "stopped": None}
+    if not audit:
+        summary["stopped"] = "NO_AUDIT"
+        return summary
+    repairs = list(result.get("agent_repairs") or [])
+    started = time.time()
+    for attempt in range(len(repairs) + 1, repair_budget() + 1):
+        actionable = [item for item in audit["findings"] if item.get("auto_fixable")]
+        if not actionable or audit["overall_status"] in ("PASS", "WARNING"):
+            summary["stopped"] = "NOTHING_TO_FIX"
+            break
+        if time.time() - started > time_budget:
+            summary["stopped"] = "TIME_BUDGET"
+            break
+        versions = dict(audit["source_versions"])
+        bodies = {sec: repo.get_section_content_by_version(task_id, sec, versions[sec]) for sec in SOURCES}
+        first = min(SOURCES.index(item["source"]) for item in actionable)
+        affected = SOURCES[first:]
+        repair = {"attempt": attempt, "audit_id": audit["audit_id"], "state": "running",
+                  "finding_ids": [item["finding_id"] for item in actionable], "sections": list(affected),
+                  "input_versions": versions, "started_at": time.time(), "changes": [],
+                  "origin": "function_calling"}
+        repairs.append(repair)
+        repo.append_result(task_id, agent_repairs=repairs)
+        changed = []
+        previous_review = repo.get_task(task_id).get("compliance_review") or {}
+        try:
+            for section in affected:
+                targets = [item for item in actionable if item["source"] == section]
+                if not targets and not changed:
+                    continue
+                context = {name: bodies[name] for name in SOURCES[:SOURCES.index(section)]}
+                content = _valid_text(
+                    repair_agent_output(section, info, bodies[section], targets, context, cfg=cfg), True)
+                if content.strip() != bodies[section].strip():
+                    repo.update_task(task_id, compliance_review={"state": "stale",
+                                                                 "checks": previous_review.get("checks") or {}})
+                    changed.append(section)
+                    _save_stage_version(task_id, section, content, True, f"审查定向修订 · 第 {attempt} 轮")
+                    repair["changes"].append(repair_excerpt(
+                        section, bodies[section], content, versions[section],
+                        repo.get_current_version(task_id, section)))
+                    repo.append_result(task_id, agent_repairs=repairs, **{section: content})
+                    bodies[section] = content
+            if changed:
+                audit = run_standalone_audit(task_id, info, cfg, phase="re-audit")
+                repair.update(state="reviewed", followup_audit_id=audit["audit_id"],
+                              output_versions=audit["source_versions"])
+            else:
+                repair["state"] = "unchanged"
+                summary["events"].append({"attempt": attempt, "state": "unchanged", "changed": []})
+                summary["attempts"] = attempt
+                break
+        except Exception:
+            repair.update(state="failed", error_code="REPAIR_FAILED")
+            summary["events"].append({"attempt": attempt, "state": "failed"})
+            summary["attempts"] = attempt
+            break
+        finally:
+            repair["finished_at"] = time.time()
+            repo.append_result(task_id, agent_repairs=repairs)
+        summary["attempts"] = attempt
+        summary["events"].append({"attempt": attempt, "state": repair["state"], "changed": changed,
+                                  "sections": list(affected), "followup_audit_id": repair.get("followup_audit_id")})
+    if summary["stopped"] is None:
+        summary["stopped"] = "REPAIR_LIMIT"
+    return summary
+
+
 def _repair_after_audit(task_id, info, bodies, cfg, execution, ruleset, audit):
     repo = get_repository()
     repairs = list((repo.get_task(task_id)["result"] or {}).get("agent_repairs") or [])

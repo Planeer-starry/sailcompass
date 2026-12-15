@@ -396,3 +396,18 @@
 - 已完成 → `idempotent_replay:true` + 历史 result；失败/释放/过期占用（异常退出）→ 可安全重试（重新领取）；执行中心跳延长预留（默认 600s）。
 - 新错误码：`TOOL_CALL_IN_PROGRESS`。
 - 仍未提供：Function Calling 路径下的自动纠错（`_repair_after_audit` 仍只在 pipeline 全流程内）。
+
+
+## 16. Phase 6b · compliance_review 的 auto_fix（有界自动纠错）
+
+- `compliance_review` 新增可选参数 `auto_fix`（boolean，默认 **true**）：独立审查后，若存在 `auto_fixable` 的结构化问题 → 复用 `repair_agent_output` 定向修正 → 保存新内容版本 → 自动重新独立审查（re-audit）。默认最多 **2 轮**（`repair_budget()`，环境变量 `SAILCOMPASS_MAX_REPAIR_ATTEMPTS` 可调），总耗时预算 120s；无进展（内容未变化）立即停止。
+- 结果新增 `auto_fix` 字段：
+```json
+"auto_fix": {"attempts": 1,
+  "events": [{"attempt": 1, "state": "reviewed|unchanged|failed", "changed": ["listing"], "sections": ["listing"], "followup_audit_id": "…"}],
+  "stopped": "NOTHING_TO_FIX|TIME_BUDGET|REPAIR_LIMIT|NO_AUDIT"}
+```
+- 纠错记录写在任务 `result.agent_repairs[]`（`attempt, audit_id, state, finding_ids, sections, input_versions, changes:[{section, from_version, to_version, before, after}], followup_audit_id, output_versions, origin:"function_calling"`）——通过既有 `GET /api/v1/tasks/{id}/execution` 或 `GET /api/v1/agent/tasks/{id}/corrections` 读取。
+- 响应字段（顶层）与之前相同：`audit_id / audit_status / source_versions / findings_count / risk_count / human_review_required / review_state` 为**最终（纠错后）**状态。
+- 边界：只处理 `auto_fixable` 的问题；不能自动编造证明、不能改人工复核状态；`auto_fix:false` → 仅审查。
+- 真实 DeepSeek 实验：v3（含 24h/100%防漏/FDA/750mL）→ Agent4 BLOCKED → 定向修正 v4（500 mL，删认证）→ re-audit BLOCKED（11 findings，risk 6，待人工）。日志 `docs/verification/sc30/agent-auto-repair-real-2026-12-15.json`。

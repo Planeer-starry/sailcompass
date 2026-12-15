@@ -153,7 +153,9 @@ def _exec_compliance_review(args: dict, ctx: dict) -> dict:
     project_id, repo, task = ctx["project_id"], ctx["repo"], ctx["task"]
     owner = ctx.get("owner") or ""
     versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
-    digest = fingerprint([owner, project_id, "compliance_review", args.get("regenerate") or "", versions])[:32]
+    auto_fix = bool(args.get("auto_fix", True))
+    digest = fingerprint([owner, project_id, "compliance_review", args.get("regenerate") or "",
+                          auto_fix, versions])[:32]
     token = ctx.get("confirmation") or ""
     try:
         call_ledger.claim_confirmation(repo, owner, project_id, token, "compliance_review", digest)
@@ -172,6 +174,13 @@ def _exec_compliance_review(args: dict, ctx: dict) -> dict:
     call_ledger.touch(repo, owner, digest)
     try:
         audit = pipeline.run_standalone_audit(project_id, task.get("info") or {}, ctx.get("cfg"), phase="re-audit")
+        repair_summary = None
+        if auto_fix:
+            repair_summary = pipeline.run_standalone_auto_repair(
+                project_id, task.get("info") or {}, ctx.get("cfg"), audit)
+            latest_audits = ((repo.get_task(project_id) or {}).get("result") or {}).get("agent_audits") or []
+            if latest_audits:
+                audit = latest_audits[-1]
         latest = repo.get_task(project_id) or {}
         review = latest.get("compliance_review") or {}
         out = {"status": "completed", "tool": "compliance_review", "audit_id": audit.get("audit_id"),
@@ -181,6 +190,7 @@ def _exec_compliance_review(args: dict, ctx: dict) -> dict:
                "risk_count": repo.pending_compliance_count(project_id),
                "result_reference": f"audit:{audit.get('audit_id')}",
                "human_review_required": bool(audit.get("human_review_required")), "quota_settled": True,
+               "auto_fix": repair_summary,
                "note": "独立审查快照已保存（版本绑定）；仍有待处理风险时正式导出仍被 422 门禁拦截"}
     except ValueError as exc:
         call_ledger.release(repo, owner, digest)
@@ -225,12 +235,13 @@ _FC_TOOLS: dict[str, dict] = {
         }, "additionalProperties": False},
         "execute": _exec_listing_generate, "timeout_seconds": 120},
     "compliance_review": {
-        "display_name": "独立合规审查", "description": "调用 Agent 4 对当前正文做新的独立审查并保存快照（需确认）。",
+        "display_name": "独立合规审查", "description": "Agent 4 独立审查，可选有界自动纠错并复审。",
         "input_schema": {"type": "object", "properties": {
             "regenerate": {"type": "string", "maxLength": 64,
                            "description": "可选：主动重新审查时传入新的 nonce（UUID）；不传=同版本幂等重放"},
+            "auto_fix": {"type": "boolean", "description": "默认 true：自动定向修正并复审（最多 2 轮）"},
         }, "additionalProperties": False},
-        "execute": _exec_compliance_review, "timeout_seconds": 180},
+        "execute": _exec_compliance_review, "timeout_seconds": 300},
 }
 FC_TOOL_NAMES = frozenset(_FC_TOOLS)
 # OpenAI function name 只允许 [a-zA-Z0-9_-]；evidence.read 的 FC 别名为 evidence_read（planner 名保持不变）
@@ -296,6 +307,8 @@ def validate_fc_arguments(name: str, arguments) -> dict:
     regen = arguments.get("regenerate")
     if regen is not None and (not isinstance(regen, str) or not (1 <= len(regen) <= 64)):
         raise ToolCallError("INVALID_ARGUMENT", "regenerate 必须是 1..64 字的字符串")
+    if name == "compliance_review" and "auto_fix" in arguments and not isinstance(arguments["auto_fix"], bool):
+        raise ToolCallError("INVALID_ARGUMENT", "auto_fix 必须是布尔值")
     if name == "listing_generate":
         req = arguments.get("requirement")
         if req is not None and (not isinstance(req, str) or len(req) > 300):
