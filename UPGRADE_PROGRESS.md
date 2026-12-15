@@ -85,3 +85,7 @@
 - 本机 .env 实际可用（text_ready=True, deepseek-chat）。用与 `POST /api/v1/agent/function-calling` 同一实现 `run_tool_loop` 跑 3 个场景，全部 `native_tool_calling`、rounds=2、tool 调用 completed：inventory_coverage(100,20)→5.0 天；read_product_context→真实项目资料；compliance_risk_query→audit_status=null（未知）。
 - 脱敏原始结果：`docs/verification/sc30/function-calling-real-2026-12-15.json`，报告 `SailCompass_FunctionCalling_Real_Validation.md`。未改配置、未输出 Key。
 - 本轮未新增接口；未跑全量回归（仅沿用上轮 1555 @c900c0d 记录，不代表本轮）。ruff 对 __init__.py 已通过。
+
+### Phase 5a · 未开始（续跑起点 2cba702）
+- 本轮仅确认 Git 状态（HEAD 2cba702，13 项未提交为队友 WIP + test-results-tool），未做代码修改。
+- 下一轮第一步：统一 tool_registry.py 与 function_calling.TOOL_SPECS（当前两套定义），再接入 evidence.read（队友未提交 WIP，需先看契约）、Listing、Agent 4 审查工具化；随后 copilot 接口 + SSE 事件 + 全量回归。原有 3 个 FC 工具与真实验证结果见 §Phase 4d。
