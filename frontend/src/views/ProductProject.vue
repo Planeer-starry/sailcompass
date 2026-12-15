@@ -44,6 +44,7 @@
         <template v-if="active === 'product'">
           <p>目标语言 · {{ project.info.languages?.join('、') || '未填写' }}</p>
           <RouterLink :to="reportLink('product')" v-if="workflow.includes('product')">查看产品分析</RouterLink>
+          <ProductMemory :key="taskId" :id="taskId" />
           <h2>项目附件</h2>
           <FileDrop :accept="documentFileTypes" :read="attach" title="拖入资料，归档文字摘录" hint="支持表格、文字版 PDF、DOCX、TXT 和 Markdown。仅保存提取的文字，不保留原文件。" />
           <details v-for="doc in archive?.documents" :key="doc.id">
@@ -99,6 +100,7 @@ import FileDrop from '@/components/common/FileDrop.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import PageTabs from '@/components/common/PageTabs.vue'
 import ProjectArchive from '@/components/dashboard/ProjectArchive.vue'
+import ProductMemory from '@/components/dashboard/ProductMemory.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import { useDashboardResource } from '@/composables/useDashboardResource'

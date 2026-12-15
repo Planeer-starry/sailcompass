@@ -26,12 +26,15 @@
       :open="audit.audit_id === audits[0]?.audit_id">
       <summary>
         <strong>第 {{ audit.audit_version }} 次 · {{ phaseLabels[audit.phase] }}</strong>
-        <span :data-verdict="audit.overall_status">{{ reviewLabels[audit.overall_status] }}</span>
+        <span v-if="audit.audit_id !== audits[0]?.audit_id || reviewState !== 'current'">
+          {{ reviewState === 'stale' ? '旧版 · 需重审' : '审查快照' }} · {{ audit.overall_status === 'PASS' ? '当时通过' : reviewLabels[audit.overall_status] }}
+        </span>
+        <span v-else :data-verdict="audit.overall_status">{{ reviewLabels[audit.overall_status] }}</span>
       </summary>
       <p class="audit-meta">{{ evidenceTime(audit.reviewed_at) }} · {{ audit.summary }}</p>
       <ul class="version-list" aria-label="各段受审版本">
         <li v-for="(version, source) in audit.source_versions" :key="source">
-          {{ STAGE_LABELS[source] }} v{{ version }} · {{ reviewLabels[audit.agent_results[agentIds[source]]] }}
+          {{ STAGE_LABELS[source] }} v{{ version }} · {{ audit.agent_results[agentIds[source]] === 'PASS' ? '该版通过' : reviewLabels[audit.agent_results[agentIds[source]]] }}
         </li>
       </ul>
       <details v-if="audit.lineage?.length" class="audit-finding">
@@ -49,7 +52,9 @@
           <span>{{ severityLabels[finding.severity] }} · {{ confidenceLabels[finding.confidence] }}</span>
         </summary>
         <dl>
-          <div><dt>来源</dt><dd>{{ sectionLabel(finding.source) }} · {{ fieldLabels[finding.field] || finding.field }}</dd></div>
+          <div><dt>来源</dt><dd>{{ sectionLabel(finding.source) }}
+            <template v-if="sourceVersion(audit.source_versions, finding.source) != null">v{{ sourceVersion(audit.source_versions, finding.source) }}</template>
+            · {{ fieldLabels[finding.field] || finding.field }}</dd></div>
           <div v-if="finding.origin"><dt>发现方式</dt><dd>{{ finding.origin === 'rule' ? '规则对照' : '模型观察 · 待核实' }}</dd></div>
           <div><dt>审查分类</dt><dd>{{ categoryLabels[finding.category] }}</dd></div>
           <div v-if="finding.quote"><dt>原文</dt><dd><blockquote>{{ finding.quote }}</blockquote></dd></div>
@@ -105,7 +110,10 @@ import { evidenceTime, reviewLabels, saveAuditAction, type AuditAction, type Rep
 import type { ReviewSource } from '@/api/endpoints/tasks'
 import { STAGE_LABELS } from '@/data/reportWorkflow'
 
-const props = defineProps<{ taskId: string; taskStatus: string; data: ReportExecution; busy?: boolean }>()
+const props = defineProps<{ taskId: string; taskStatus: string; data: ReportExecution; busy?: boolean; reviewState?: string }>()
+function sourceVersion(versions: Record<ReviewSource, number>, source: string) {
+  return source === 'listing' || source === 'insight' || source === 'product' ? versions[source] : null
+}
 const emit = defineEmits<{ recheck: []; edit: [source: ReviewSource] }>()
 const audits = computed(() => [...(props.data.audits ?? [])].reverse())
 const repairs = computed(() => props.data.repairs ?? [])

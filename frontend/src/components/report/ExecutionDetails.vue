@@ -86,13 +86,15 @@
       </details>
     </section>
     <details v-if="data?.review" aria-label="发布判断" class="review-evidence">
-      <summary>发布判断 <span>{{ reviewLabels[data.review.overall_status] }}</span></summary>
+      <summary>发布判断 <span>{{ task.compliance_review?.state === 'stale' ? '正文已更新，需重新核验'
+        : task.compliance_review?.state !== 'current' && data.review.overall_status === 'PASS' ? '当前版本待核验'
+        : reviewLabels[data.review.overall_status] }}</span></summary>
       <p v-if="data.review.rules_version != null">规则库快照版本 {{ data.review.rules_version }}</p>
       <p v-if="data.review.demo">演示数据 · 可用于流程展示</p>
       <ReportEvidence :findings="data.review.findings" :sources="data.review.evidence" />
     </details>
     <AgentAuditCenter v-if="data?.audits?.length" :key="task.id" :task-id="task.id" :task-status="task.status"
-      :data="data" :busy="busy" @recheck="emit('recheck')" @edit="emit('edit', $event)" />
+      :data="data" :review-state="task.compliance_review?.state" :busy="busy" @recheck="emit('recheck')" @edit="emit('edit', $event)" />
   </details>
 </template>
 
