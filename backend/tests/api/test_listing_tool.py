@@ -98,9 +98,12 @@ def _fake_fc_client(tool_name, arguments):
                 def create(self, **kw):
                     outer.requests.append(kw)
                     if len(outer.requests) == 1:
-                        calls = [SimpleNamespace(id="c1", function=SimpleNamespace(name=tool_name, arguments=arguments))]
-                        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="", tool_calls=calls))])
-                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok", tool_calls=None))])
+                        fn = SimpleNamespace(name=tool_name, arguments=arguments)
+                        calls = [SimpleNamespace(id="c1", function=fn)]
+                        msg = SimpleNamespace(content="", tool_calls=calls)
+                        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+                    msg = SimpleNamespace(content="ok", tool_calls=None)
+                    return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
 
             self.chat = SimpleNamespace(completions=Completions())
     return FakeClient()
@@ -108,8 +111,8 @@ def _fake_fc_client(tool_name, arguments):
 
 def test_confirmation_must_bind_report_plan_with_listing_step(client, monkeypatch):
     from app.agents import llm_config
-    from app.domain import function_calling
     from app.api.v1 import function_calling_v1 as api
+    from app.domain import function_calling
     task, _owner, _other, _repo, _ctx = _setup(client, monkeypatch)
     # 查询型计划（inspect，无 listing 步骤）的确认凭据不能授权 listing_generate
     preview = client.post("/api/v1/planner", json={"project_id": task, "intent": "查看市场"})
