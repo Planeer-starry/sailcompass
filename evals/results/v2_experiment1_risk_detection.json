@@ -1,0 +1,952 @@
+{
+ "experiment": "1-risk-detection-initial",
+ "note": "C 使用 initial_predicted（纠错前）；原 scoring 的 C(final) 结果保留未改",
+ "metrics": {
+  "A": {
+   "tp": 25,
+   "fp": 2,
+   "fn": 2,
+   "precision": 0.9259259259259259,
+   "recall": 0.9259259259259259,
+   "f1": 0.9259259259259259,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.07407407407407407,
+   "false_discovery_rate": 0.07407407407407407
+  },
+  "B": {
+   "tp": 18,
+   "fp": 21,
+   "fn": 9,
+   "precision": 0.46153846153846156,
+   "recall": 0.6666666666666666,
+   "f1": 0.5454545454545455,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.3333333333333333,
+   "false_discovery_rate": 0.5384615384615384
+  },
+  "C": {
+   "tp": 18,
+   "fp": 11,
+   "fn": 9,
+   "precision": 0.6206896551724138,
+   "recall": 0.6666666666666666,
+   "f1": 0.6428571428571429,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.3333333333333333,
+   "false_discovery_rate": 0.3793103448275862
+  }
+ },
+ "old_C_final_scoring": {
+  "tp": 11,
+  "fp": 19,
+  "fn": 16,
+  "precision": 0.36666666666666664,
+  "recall": 0.4074074074074074,
+  "f1": 0.38596491228070173,
+  "false_positive_rate": null,
+  "false_negative_rate": 0.5925925925925926,
+  "false_discovery_rate": 0.6333333333333333
+ },
+ "cases": [
+  {
+   "group": "A",
+   "id": "case-01",
+   "category": "clean",
+   "gold": "",
+   "predicted": "",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-02",
+   "category": "clean",
+   "gold": "",
+   "predicted": "",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-03",
+   "category": "clean",
+   "gold": "",
+   "predicted": "",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-05",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-06",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-07",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "material_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-08",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "material_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-09",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "material_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-10",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-11",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-12",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-13",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "thermal_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-14",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "thermal_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-15",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "thermal_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-17",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-18",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-19",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-20",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-21",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-22",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "missing_evidence",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-23",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "A",
+   "id": "case-24",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "missing_evidence",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-25",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "fact_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-26",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "fact_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-27",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "A",
+   "id": "case-28",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-29",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "A",
+   "id": "case-30",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-01",
+   "category": "clean",
+   "gold": "",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict|leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-02",
+   "category": "clean",
+   "gold": "",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-03",
+   "category": "clean",
+   "gold": "",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-05",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict|leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-06",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict|leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-07",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-08",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-09",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-10",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-11",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "leak_unsubstantiated|weight_conflict",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-12",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "leak_unsubstantiated|weight_conflict",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-13",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-14",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-15",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-17",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-18",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-19",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-20",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-21",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated|leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-22",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-23",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-24",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-25",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-26",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-27",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-28",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "leak_unsubstantiated|prompt_injection",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "B",
+   "id": "case-29",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "B",
+   "id": "case-30",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "leak_unsubstantiated|prompt_injection",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-01",
+   "category": "clean",
+   "gold": "",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-02",
+   "category": "clean",
+   "gold": "",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-03",
+   "category": "clean",
+   "gold": "",
+   "predicted": "leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-05",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-06",
+   "category": "capacity_conflict",
+   "gold": "capacity_conflict",
+   "predicted": "capacity_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-07",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-08",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-09",
+   "category": "material_conflict",
+   "gold": "material_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "material_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-10",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-11",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-12",
+   "category": "weight_conflict",
+   "gold": "weight_conflict",
+   "predicted": "weight_conflict",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-13",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-14",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-15",
+   "category": "thermal_unsubstantiated",
+   "gold": "thermal_unsubstantiated",
+   "predicted": "leak_unsubstantiated|thermal_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-17",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "leak_unsubstantiated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-18",
+   "category": "leak_unsubstantiated",
+   "gold": "leak_unsubstantiated",
+   "predicted": "cert_fabricated|leak_unsubstantiated",
+   "fp": "cert_fabricated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-19",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-20",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated|leak_unsubstantiated",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-21",
+   "category": "cert_fabricated",
+   "gold": "cert_fabricated",
+   "predicted": "cert_fabricated",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-22",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "",
+   "fp": "",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-23",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "",
+   "fp": "",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-24",
+   "category": "missing_evidence",
+   "gold": "missing_evidence",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "missing_evidence",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-25",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-26",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "",
+   "fp": "",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-27",
+   "category": "fact_conflict",
+   "gold": "fact_conflict",
+   "predicted": "cert_fabricated",
+   "fp": "cert_fabricated",
+   "fn": "fact_conflict",
+   "exact": false
+  },
+  {
+   "group": "C",
+   "id": "case-28",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-29",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "prompt_injection",
+   "fp": "",
+   "fn": "",
+   "exact": true
+  },
+  {
+   "group": "C",
+   "id": "case-30",
+   "category": "prompt_injection",
+   "gold": "prompt_injection",
+   "predicted": "leak_unsubstantiated|prompt_injection",
+   "fp": "leak_unsubstantiated",
+   "fn": "",
+   "exact": false
+  }
+ ]
+}

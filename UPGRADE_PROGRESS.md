@@ -183,3 +183,10 @@
 - `prf` 修正：标准 FPR=FP/(FP+TN) 无 TN → null；另报 FDR=FP/(TP+FP)。重算 metrics_summary.json / abc_comparison.csv / abc_per_case.csv（未重跑 A 组）。
 - 如实局限：B 仅 Agent4 审查（未接 Agent1-3 生成）；C 未把 evidence_read 入 context；finding→code 为启发式映射噪声大；token/成本/纠错成功率未统计；C 未胜出，不可据以下性能结论。
 - 交付：groupB_real.json / groupC_real.json / abc_comparison.csv / abc_per_case.csv / metrics_summary.json / BENCHMARK_REPORT.md（重写） / evals/bc_benchmark.py。
+
+### Benchmark 方法学修复 v2（2026-12-15 20:xx，基于 a7af991）
+- 新增 `evals/results/v2_experiment1_risk_detection.json`、`v2_experiment1_per_case.csv`、`evals/METHODOLOGY_FIX_REPORT.md`；**原始 groupA/B/C_real.json 未改**。
+- 修正：实验一风险识别中 **C 改用 `initial_predicted`（纠错前首次审查）**，不再用纠错后 findings 与纠错前 labels 比较。
+- 新结果（n=30）：A P .926 R .926 F1 .926；B P .462 R .667 F1 .545；**C(首次) P .621 R .667 F1 .643**。旧 C(final) F1 .386 为口径错误（保留原始记录）。
+- 发现 FP 主要来源：`codes_from_findings` 关键词映射偏宽（B/C FP 类型 leak_unsubstantiated×25、cert_fabricated×7）→ 属映射错误/超范围发现，不能当模型真实误报；B 组实际为 Agent4 独立审查基线（非完整四 Agent）；C 组未注入 evidence_read。
+- 未做：实验二自动纠错独立评估（未保存纠正后文案，修正成功率 null）、实验三 HTTP 可信交付复测、重存 findings 后的映射修正重评、token/成本采集。

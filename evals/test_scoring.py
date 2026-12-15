@@ -31,3 +31,10 @@ def test_prf_metrics_and_null_on_empty():
     assert abs(m["precision"] - 0.5) < 1e-9 and abs(m["recall"] - 0.5) < 1e-9
     empty = prf([])
     assert empty["precision"] is None and empty["recall"] is None
+
+
+def test_v2_uses_initial_c_for_risk_detection():
+    import json as _json
+    v2 = _json.loads((ROOT / "evals" / "results" / "v2_experiment1_risk_detection.json").read_text(encoding="utf-8"))
+    assert v2["metrics"]["C"]["tp"] == 18 and v2["metrics"]["C"]["f1"] > 0.6
+    assert abs(v2["old_C_final_scoring"]["f1"] - 0.38596491228070173) < 1e-9
