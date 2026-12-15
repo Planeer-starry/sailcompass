@@ -12,6 +12,7 @@ class Tool:
 
 REGISTRY = {
     "project.read": Tool("读取当前商品"),
+    "evidence.read": Tool("检索项目资料与合规依据", ("project.read",)),
     "market.read": Tool("查看市场洞察", ("project.read",)),
     "listing.read": Tool("查看上架文案", ("project.read",)),
     "gallery.read": Tool("统计已关联的商品图片", ("project.read",)),
@@ -24,6 +25,7 @@ REGISTRY = {
 }
 REPORT = ("project.read", "product", "insight", "listing", "compliance")
 READS = {
+    "evidence.read": "证据|依据|来源|规则|附件|规格|参数|检索",
     "market.read": "市场|调研|洞察|market",
     "listing.read": "listing|标题|文案|卖点",
     "gallery.read": "图片|图集|素材",

@@ -427,6 +427,8 @@ def _repair_after_audit(task_id, info, bodies, cfg, execution, ruleset, audit):
                               output_versions=audit["source_versions"])
             else:
                 repair["state"] = "unchanged"
+                # Identical input and audit cannot justify another billed attempt.
+                break
         except ExecutionLeaseLost:
             raise
         except Exception:

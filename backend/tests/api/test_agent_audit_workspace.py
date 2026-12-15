@@ -97,8 +97,8 @@ def test_no_change_is_bounded_and_configurable(client, monkeypatch):
     _, root = create_run()
     trace = client.get(root + "/execution").json()
     assert trace["review"]["overall_status"] == "NEEDS_REVIEW"
-    assert [call[0] for call in calls] == ["audit", "insight", "insight"]
-    assert [repair["state"] for repair in trace["repairs"]] == ["unchanged", "unchanged"]
+    assert [call[0] for call in calls] == ["audit", "insight"]
+    assert [repair["state"] for repair in trace["repairs"]] == ["unchanged"]
     monkeypatch.setenv("SAILCOMPASS_MAX_REPAIR_ATTEMPTS", "1")
     _, second = create_run()
     assert len(client.get(second + "/execution").json()["repairs"]) == 1

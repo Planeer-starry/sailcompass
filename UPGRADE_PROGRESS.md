@@ -137,3 +137,9 @@
 - 新增 test_listing_tool 用例（主动重新生成 + 非法 regenerate）→ 45 passed（listing+compliance_review+unified+agent_registry+function_calling+planner）；ruff 通过。
 - 仍未做：并发执行时对同一 digest 的强锁（`selection.put` 为原子 upsert 但无 CAS；并发首发仍可能双调模型）；额度预留 TTL(10min) 过期后运行中的调用仍会 settle —— 这两项为已知限制，未在本轮修复。`_repair_after_audit` 未接入 FC 路径。
 - 全量回归（@9266ebc）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1578 passed**（342.00s）。较 1577@10a9ea9 增加 1（主动重新生成用例）。
+
+### 3.0 续跑 · 项目证据与纠错收尾
+- 检索实时读取归属项目，按关键词分块返回最多 6 条商品、附件和适用的已核实规则引用。删除附件后重新查询即失效。属于抽取式检索，未引入向量库。
+- 定向修复没有正文变化时提前停止，保留原审查与人工处理要求。正文改变仍需重新审查。
+- planner / project_memory / agent_registry / unified_registry / function_calling / compliance_review_tool / agent_audit_workspace 专项 65 通过。未连接生产和真实付费模型。
+- 下一步前端接入计划步骤、状态恢复与证据展示。保留并发额度与确认范围限制。

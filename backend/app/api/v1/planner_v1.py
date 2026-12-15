@@ -8,6 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...agents import llm_config
+from ...domain.project_evidence import retrieve
 from ...domain.agent_audit import fingerprint
 from ...domain.planner import REPORT, compile_tools, validated_steps
 from ...storage.repository import get_repository
@@ -133,6 +134,12 @@ def inspect(plan, task, owner, request, response):
     result = task["result"]
     for step in plan["steps"][1:]:
         name = step["tool"]
+        if name == "evidence.read":
+            citations = retrieve(repo, owner, project, task, plan["intent"])
+            plan["results"].append({"tool": name, "citations": citations, "text":
+                "用户资料未独立核实，规则仅供参考，请核对适用范围和时效。" if citations
+                else "证据不足，请在商品资料中补充原始文件或核对检索词。"})
+            continue
         if name == "risk.read":
             plan["results"].append(risk_result(project, request, response))
             continue
