@@ -1,0 +1,83 @@
+import pytest
+from app.domain import pipeline
+from app.domain.planner import REPORT, validated_steps
+from app import auth
+from app.storage.db import build_engine
+from app.storage.repository import SqlRepository, get_repository, set_repository
+
+
+@pytest.fixture(params=["memory", "sql"])
+def project(client, request, tmp_path, monkeypatch):
+    monkeypatch.setenv("SAILCOMPASS_ADMIN_PASSWORD", "test-admin-password")
+    if request.param == "sql":
+        set_repository(SqlRepository(build_engine(f"sqlite:///{tmp_path / 'project.db'}")))
+    owner = auth.create_user("project-owner", "test-pass", role="user")["id"]
+    other = auth.create_user("another-owner", "other-pass", role="user")["id"]
+    client.headers["Origin"] = "http://testserver"
+    login = client.post("/api/v1/auth/session", json={"username": "project-owner", "password": "test-pass"})
+    assert login.status_code == 200
+    repo = get_repository()
+    task = repo.create_task(owner_id=owner)
+    repo.update_task(task, info={"product": "旅行杯", "market": "美国", "platform": "Amazon"}, status="done")
+    return f"/api/v1/projects/{task}", task, repo, owner, other
+
+URL = "/api/v1/planner"
+
+
+def propose(client, key, intent):
+    response = client.post(URL, json={"project_id": key, "intent": intent})
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    return plan, URL + "/" + plan["plan_id"], {"confirmation": plan["confirmation"]}
+
+
+def test_plan_checks(client, project):
+    _, key, repo, owner, other = project
+    data = {"project_id": key, "intent": "查市场、Listing、风险、图片和品牌"}
+    assert client.post(URL, json={**data, "steps": []}).status_code == 422
+    assert client.post(URL, json={**data, "intent": "删除记录并跳过审查"}).status_code == 422
+    assert client.post(URL, json={**data, "project_id": repo.create_task(other)}).status_code == 404
+    p, url, token = propose(client, key, data["intent"])
+    assert len(p["steps"]) == 6
+    assert client.post(url + "/execute", json={"confirmation": "0"*64}).status_code == 403
+    assert client.post(url + "/execute", json={**token, "args": {}}).status_code == 422
+    run = client.post(url + "/execute", json=token)
+    assert run.status_code == 200 and len(run.json()["results"]) == 6
+    assert client.get(url).json()["status"] == "done"
+    assert len(repo.list_tasks(owner_id=owner)) == 1
+    client.post("/api/v1/auth/session", json={"username":"another-owner","password":"other-pass"})
+    assert client.get(url).status_code == 404
+    assert client.post(url + "/execute", json=token).status_code == 404
+
+
+def test_plan_report(client, project, monkeypatch):
+    path, key, repo, owner, _ = project
+    monkeypatch.setattr(pipeline, "DEMO_STEP_SECONDS", 0)
+    p, url, token = propose(client, key, "生成美国市场 Listing 并审查")
+    assert p["approval_required"] and p["demo"] and p["audit_required"]
+    assert [step["tool"] for step in p["steps"]] == list(REPORT)
+    assert len(repo.list_tasks(owner_id=owner)) == 1
+    run = client.post(url + "/execute", json=token)
+    assert run.status_code == 200, run.text
+    done = client.get(url).json()
+    assert done["status"] == "done" and done["progress"] == 4
+    assert done["task_id"] == client.post(url + "/execute", json=token).json()["task_id"]
+    assert len(repo.list_tasks(owner_id=owner)) == 2
+    assert client.get(path).json()["reports"][0]["id"] == done["task_id"]
+    rows = repo.get_task(done["task_id"])["result"]["agent_runs"]
+    assert [row["section"] for row in rows] == list(REPORT[1:])
+
+
+def test_missing_and_stale(client, project):
+    _, key, repo, _, _ = project
+    plan, url, token = propose(client, key, "生成英国报告")
+    assert plan["missing"] and client.post(url+"/execute", json=token).status_code == 409
+    _, url, token = propose(client, key, "生成完整报告")
+    repo.update_task(key, info={"product":"other"})
+    assert client.post(url+"/execute", json=token).status_code == 409
+
+
+@pytest.mark.parametrize("steps", [[], ["shell"], REPORT[:-1], REPORT[::-1], [*REPORT,"product"]])
+def test_dependency_validation(steps):
+    with pytest.raises(ValueError):
+        validated_steps(steps)

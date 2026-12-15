@@ -19,3 +19,9 @@
 先查看 Git 状态与本文件，保留其他未提交修改。先补 Phase 1 剩余问题，验收后进入 Phase 2。
 - 待做：访客共享范围的兼容迁移、对上传关联和人工复核做幂等复查、跨月与删除后的计费策略、供应商超时不确定状态与重试确认、真实代理断线及浏览器回归。当前任务仍由进程内后台执行，过期后明确失败，手动恢复。未建立独立执行队列。
 - 后续：受控 Planner + 工具注册和确认协议，项目证据检索、商品记忆和受控修复增强，合成评测与观测，最后做高级编排、全平台体验和独立验收。尚未开展三组真实模型对照。不能把本次工程测试计为智能体效果指标。
+
+## Phase 2 · 受控计划与执行
+- 基于 b965dfa 增加 domain/planner.py、api/v1/planner_v1.py、report_admission、tasks_v1 共享入口及小罗盘 ProjectPlanner。只提交 FloatingAssistant 本轮新增片段，未提交原先的工作区变更。
+- 登录用户在项目或报告页输入“查看市场、风险和品牌”或“生成美国市场 Listing”，点击预览。POST /api/v1/planner 仅传 project_id 和 intent。POST /api/v1/planner/{plan_id}/execute 仅传 confirmation。GET 同计划地址同步状态。服务端重算依赖、项目版本与模型配置，预览有效 15 分钟，完整报告沿用四阶段、额度和导出门禁。同计划重复执行复用任务。
+- 当前为确定性意图编译与结构化协议，不是模型原生 Function Calling。不能发布、审批、删除或跳过审查。没有可信成本时返回 null。后台任务取消、恢复沿用报告页。
+- backend 执行 python -m pytest -p no:cacheprovider -q -o addopts= -ra tests/api/test_planner.py tests/api/test_v1_m51_plan_limits.py tests/api/test_report_jobs.py，42 通过；frontend ProjectPlanner 3 项单测、定向 ESLint 和 build 通过。内存和 SQLite、演示模型，未调用付费服务。下一步检索、证据与复评。

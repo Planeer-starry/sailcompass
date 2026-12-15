@@ -152,15 +152,22 @@
             <span class="pending-dot" aria-hidden="true"></span>
             小罗盘正在回复…
           </p>
+          <ProjectPlanner v-if="contextId" :key="contextId" ref="planner" :project-id="contextId"
+            :intent="question.trim()" :open="isOpen" :disabled="pending || !!attachment" @close="close" />
         </div>
 
         <div class="assistant-composer">
+          <div class="assistant-controls">
           <button type="button" class="assistant-tools-toggle" :aria-expanded="toolsOpen" aria-controls="compass-tools"
             @click="toolsOpen = !toolsOpen">
             <AppIcon name="upload" />
             附件与示例问题
             <AppIcon class="assistant-tools-chevron" name="chevron" />
           </button>
+          <button v-if="contextId" type="button" class="assistant-tools-toggle plan-trigger"
+            :disabled="pending || !!attachment || planner?.locked"
+            @click="toolsOpen = false; planner?.preview()">预览任务计划</button>
+          </div>
           <div id="compass-tools" class="assistant-tools" :data-expanded="toolsOpen || undefined"
             :aria-hidden="!toolsOpen" :inert="!toolsOpen">
             <div class="assistant-tools-content">
@@ -215,6 +222,7 @@ import { RouterLink, routeLocationKey, type RouteLocationRaw } from 'vue-router'
 import { getTask, type Task } from '@/api/endpoints/tasks'
 import AppIcon from '@/components/common/AppIcon.vue'
 import ProductSuggestion from '@/components/report/ProductSuggestion.vue'
+import ProjectPlanner from './ProjectPlanner.vue'
 import { hotkeyHelpOpen } from '@/composables/globalHotkeys'
 import { workspaceIcons } from '@/data/workspaceIcons'
 import FileDrop from '@/components/common/FileDrop.vue'
@@ -264,6 +272,7 @@ const currentShortcut = computed(() => shortcuts.find((link) => link.to === acti
 const dialog = ref<HTMLDialogElement | null>(null)
 const input = ref<HTMLTextAreaElement | null>(null)
 const transcript = ref<HTMLElement | null>(null)
+const planner = ref<InstanceType<typeof ProjectPlanner> | null>(null)
 const isOpen = ref(false)
 const toolsOpen = ref(false)
 const closing = ref(false)
@@ -1146,6 +1155,9 @@ defineExpose({ open })
   border-top: 1px solid var(--c-line);
 }
 
+.assistant-controls { display: flex; gap: 6px; }
+.assistant-controls .plan-trigger { width: auto; flex: none; color: var(--c-ink); }
+.assistant-controls .plan-trigger:disabled { opacity: .55; cursor: default; }
 .assistant-tools-toggle {
   display: flex;
   align-items: center;

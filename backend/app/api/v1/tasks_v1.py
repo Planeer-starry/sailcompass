@@ -239,10 +239,14 @@ def create_task_v1(
         raise ApiError("VALIDATION_ERROR", "请先填写产品名称", 400)
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
+    return schedule_report(req, request, background_tasks, forced, cfg)
+
+
+def schedule_report(req, request, background_tasks, forced, cfg, *, plan_id=None):
     info = generate_to_info(req)
     repo = get_repository()
     demo = forced or not llm_config.text_ready(cfg)
-    task_id, reservation = admit_report(request, info, forced, demo)
+    task_id, reservation = admit_report(request, info, forced, demo, plan_id=plan_id)
     if reservation:
         if demo:
             background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)

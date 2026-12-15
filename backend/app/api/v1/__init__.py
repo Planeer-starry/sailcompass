@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from . import (
     account_models,
+    planner_v1,
     admin_v1,
     ask,
     ask_v1,
@@ -60,6 +61,7 @@ router.include_router(catalog.router)
 router.include_router(auth.router)
 router.include_router(compat.router)
 router.include_router(tasks.router)
+router.include_router(planner_v1.router)
 router.include_router(stream.router)
 router.include_router(chat.router)
 router.include_router(ask.router)
