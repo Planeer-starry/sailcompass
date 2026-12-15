@@ -66,3 +66,4 @@
 - 文档：`SailCompass_3.0_Frontend_API.md` 增 §7（字段/枚举/权限/语义），`SailCompass_3.0_Frontend_Integration_Guide.md` 增 §7 用法并更新未实现清单。
 - 仍未做：模型原生 Function Calling（原确定性 Planner 保持）、step 状态机新枚举（pending/awaiting_approval/cancelled）、plan cancel/retry 接口、`/knowledge*` 索引/检索接口、`/copilot/*`、`/admin/agent/metrics`、POST 触发 corrections、新 SSE 事件、Benchmark evals。
 - 验证：定向 `pytest tests/api/test_agent_trace.py` 3 passed；ruff 通过。
+- 全量回归（@8d1940f）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1547 passed**（294.46s）。较 9ceff43 的 1541 增加 6（28dd7ce +3 agent_registry；8d1940f +3 agent_trace）。
