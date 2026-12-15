@@ -47,7 +47,7 @@
 现有只读接口：trace（steps/tool_calls/audits/findings/corrections）、tool-calls。**没有** `/api/v1/admin/agent/metrics` 全局观测接口（未实现）；token/成本来自既有 `llm_call` 表 / `/execution.calls`，未知为 null。
 
 ## 9. Benchmark
-**部分完成**：`evals/benchmark_dataset.json`（30 例固定标注）+ `evals/benchmark.py`（仅 A 组单模型）+ 真实 A 组结果（n=30，P=R=F1=0.926，FPR/FNR=0.074）+ `evals/BENCHMARK_REPORT.md` + `evals/results/groupA_real.json|csv`。**B（四 Agent）/C（增强工作流）组未实现未运行**；Token/成本/纠错成功率未统计。已有真实实验日志（非 benchmark）：`SailCompass_FunctionCalling_Real_Validation.md`、`docs/verification/sc30/*real*.json`（FC 3 场景、listing_generate、组合任务、自动纠错）。
+**部分完成**：`evals/benchmark_dataset.json`（30 例固定标注）+ `evals/benchmark.py`（仅 A 组单模型）+ 真实 A 组结果（n=30，P=R=F1=0.926，FPR/FNR=0.074）+ `evals/BENCHMARK_REPORT.md` + `evals/results/groupA_real.json|csv`。**B/C 组已运行 n=30 真实评测**：B(Agent4 审查基线) P .462 R .667 F1 .545；C(有界纠错+复审) P .367 R .407 F1 .386（C 未胜出；映射噪声大，见报告局限）。已有真实实验日志（非 benchmark）：`SailCompass_FunctionCalling_Real_Validation.md`、`docs/verification/sc30/*real*.json`（FC 3 场景、listing_generate、组合任务、自动纠错）。
 
 ## 10. 真实模型实验（deepseek-chat，临时库副本）
 - FC 三场景：native_tool_calling rounds=2（inventory 5.0 天 / 商品读取 / 风险 null）。

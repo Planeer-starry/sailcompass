@@ -176,3 +176,10 @@
 - 真实 DeepSeek：冒烟 3 例（case-01 clean, case-04 capacity, case-16 leak）→ P=R=F1=1.0；全量 30 例 **TP=25 FP=2 FN=2 → Precision=Recall=F1=0.926，FPR=FNR=0.074**；平均耗时 0.56s，P95 0.8s。失败案例 case-23（missing_evidence→cert_fabricated）、case-27（fact_conflict→cert_fabricated）。
 - 产出：`evals/results/groupA_real.json|.csv`、`evals/results_smoke/…`、`evals/BENCHMARK_REPORT.md`、`evals/README.md`（GPT 数据契约）、`evals/test_scoring.py`（2 项确定性测试通过，不调模型）。
 - **未完成（如实）**：B/C 组三组对照、自动纠错成功率、纠错后新增错误、Token 消耗与实际成本、无依据声明数量、人工独立标注 → 未做；报告已注明。数据集为开发方规则自建、标签未经独立专家标注。
+
+### Benchmark B/C 组真实评测（2026-12-15 20:xx，基于 385ce54）
+- 新增 `evals/bc_benchmark.py`：B=`compliance_check`+`evaluate_review`（Agent 4 独立审查 draft）；C=`run_standalone_audit`→`run_standalone_auto_repair`（有界纠错+复审）on 同一 draft；`--group B|C --ids`，逐案例持久化断点续跑；`codes_from_findings` 映射 finding→issue code。
+- 真实 DeepSeek n=30：A TP25 FP2 FN2（P/R/F1 .926）；B TP18 FP21 FN9（P .462 R .667 F1 .545）；C TP11 FP19 FN16（P .367 R .407 F1 .386）。C 出现 auto_fix attempts 的案例 9/30，listing_version>1 共 9，audit_status BLOCKED 17/NEEDS_REVIEW 13。
+- `prf` 修正：标准 FPR=FP/(FP+TN) 无 TN → null；另报 FDR=FP/(TP+FP)。重算 metrics_summary.json / abc_comparison.csv / abc_per_case.csv（未重跑 A 组）。
+- 如实局限：B 仅 Agent4 审查（未接 Agent1-3 生成）；C 未把 evidence_read 入 context；finding→code 为启发式映射噪声大；token/成本/纠错成功率未统计；C 未胜出，不可据以下性能结论。
+- 交付：groupB_real.json / groupC_real.json / abc_comparison.csv / abc_per_case.csv / metrics_summary.json / BENCHMARK_REPORT.md（重写） / evals/bc_benchmark.py。
