@@ -160,3 +160,4 @@
 - 测试 `tests/api/test_auto_repair.py` 3 项（容量冲突 auto_fixable → repair_agent_output → 版本+1 → 复审 reviewed；unchanged 停止；REPAIR_LIMIT 两轮封顶）→ 3 passed。定向 listing/compliance_review/unified/concurrency 21 passed。
 - **真实 DeepSeek 纠错实验**（临时库副本，deepseek-chat）：构造 Listing（保温24小时/100%防漏/FDA认证/容量750mL）为 v3 → compliance_review(auto_fix) → Agent4 审查 BLOCKED → 可自动修正问题 → repair_agent_output 生成 v4（500 mL、exact hours to be confirmed、去认证）→ 复审 re-audit BLOCKED（11 findings，risk 6，human_review_required true）。attempts=1，state=reviewed，llm_calls_added=2，elapsed 10.3s，usage 9→10。脱敏日志 docs/verification/sc30/agent-auto-repair-real-2026-12-15.json。
 - 未做：SQLite 独立连接并发专项（P0-1 余项）；真实实验未单独验证 422 门禁（同一 DB 状态下预计仍 422 由待处理风险）。
+- 全量回归（@a68c3c8）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1585 passed**（330.70s）。较 1582@31fb5dc 增加 3（test_auto_repair）。
