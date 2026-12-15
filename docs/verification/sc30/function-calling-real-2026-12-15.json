@@ -1,12 +1,12 @@
 {
  "coverage": {
-  "elapsed_s": 1.2,
+  "elapsed_s": 1.3,
   "mode": "native_tool_calling",
   "rounds": 2,
-  "final_text": "根据你提供的库存 100 件、日均销量 20 件，库存可售天数为 **5 天**。\n\n- 计算方式：可售库存 ÷ 日均销量 = 100 ÷ 20 = 5 天\n- 数据来源：库存与日均销量由你提供；计算结果来自库存可售天数工具（inventory_coverage），该工具未核实数据真实性。",
+  "final_text": "根据您提供的库存 100 件、日均销量 20 件，按公式「可售库存 ÷ 日均销量」计算：\n\n**库存可售天数 = 100 ÷ 20 = 5 天**\n\n数据来源：inventory_coverage 工具计算结果（coverage_days = 5.0）。该结果基于您提供的库存与销量数据，未对数据真实性进行核实。",
   "tool_calls": [
    {
-    "tool_call_id": "call_00_ytBftCV8Biaq4Jyf2WXM7026",
+    "tool_call_id": "call_00_kl7QgRbBPnH2IcVcXis25792",
     "tool_name": "inventory_coverage",
     "arguments": {
      "on_hand": 100,
@@ -28,13 +28,13 @@
   "model": "deepseek-chat"
  },
  "context": {
-  "elapsed_s": 1.0,
+  "elapsed_s": 1.5,
   "mode": "native_tool_calling",
   "rounds": 2,
-  "final_text": "已读取当前商品项目资料（来源：read_product_context 工具返回）：\n\n- **商品名称**：316 不锈钢保温杯\n- **目标市场**：美国\n- **销售平台**：Amazon\n- **卖点**：双层隔热、防漏杯盖\n- **商品参数**：容量 500 mL\n\n以上为当前项目资料中的全部字段。如需进一步查看库存可售天数或合规审查结论，可以继续告诉我。",
+  "final_text": "已读取项目资料，但商品参数检索受限，结果如下：\n\n**项目资料（来源：read_product_context）**\n- 商品：316 不锈钢保温杯\n- 市场：美国\n- 平台：Amazon\n- 卖点：双层隔热、防漏杯盖\n- 参数：容量 500 mL\n\n**商品参数检索（来源：evidence_read，检索词“商品参数 规格 卖点”）**\n- 返回错误 `PROJECT_SCOPE`，即该检索超出本人授权项目范围，未能取得文档摘录或已核验规则的引用。\n\n因此，目前可确认的参数只有“容量 500 mL”，其余规格（如尺寸、重量、颜色、材质细节等）暂无授权来源可查。如需补充，请确认授权范围或提供可",
   "tool_calls": [
    {
-    "tool_call_id": "call_00_nOtHeNhRqAs4mW7rOODa6460",
+    "tool_call_id": "call_00_qlyDvHePx5mQe6PymXyi6509",
     "tool_name": "read_product_context",
     "arguments": {},
     "status": "completed",
@@ -47,19 +47,28 @@
      "params": "容量 500 mL"
     },
     "duration_ms": 0
+   },
+   {
+    "tool_call_id": "call_01_ha8RpL1y9n6QOqdXfwxO3448",
+    "tool_name": "evidence_read",
+    "arguments": {},
+    "status": "rejected",
+    "error_code": "PROJECT_SCOPE",
+    "result": null,
+    "duration_ms": 8
    }
   ],
   "error": null,
   "model": "deepseek-chat"
  },
  "risk": {
-  "elapsed_s": 1.8,
+  "elapsed_s": 1.7,
   "mode": "native_tool_calling",
   "rounds": 2,
-  "final_text": "根据合规风险查询工具返回的结果：\n\n- **审查状态**：`audit_status` 为 null，`review_state` 为 null，即**当前没有审查记录，状态未知**。\n- **待处理风险数量**：`findings_count` 为 0，`findings` 列表为空。\n- **重要提示**：工具明确说明，没有审查记录时状态为 null（未知），**不代表 0 风险**。\n\n也就是说，目前无法确认该商品是否存在合规风险，因为尚未进行过独立审查。建议先完成一次合规审查，再依据审查结论判断风险情况。\n\n数据来源：`compliance_risk_query` 工具返回的当前项目最",
+  "final_text": "根据合规风险查询工具返回的结果：\n\n- **审查状态（audit_status）**：null，即**未知**，当前没有审查记录\n- **复核状态（review_state）**：null，即**未知**\n- **待处理风险数量（findings_count）**：0，但**没有审查记录时该值为 0 并不代表没有风险**，只是尚未有审查结论\n- **风险明细（findings）**：空\n\n**结论**：当前商品项目**尚无独立审查记录**，因此无法确认合规风险状况。建议先完成一次合规审查，再据此判断风险；在此之前，不应把“0 条风险”理解为“无风险”。\n\n数据来源：`compliance_ri",
   "tool_calls": [
    {
-    "tool_call_id": "call_00_29cKoBzpjjotRncXIOUV5812",
+    "tool_call_id": "call_00_zxiPoV5fZ1qDERfpTSHh2626",
     "tool_name": "compliance_risk_query",
     "arguments": {},
     "status": "completed",

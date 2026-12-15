@@ -27,7 +27,9 @@ def test_tools_catalog_requires_login_and_is_honest(client, monkeypatch):
                 "estimated_cost", "enabled", "version"}
     assert required <= set(tools["project.read"])
     enabled = {name for name, row in tools.items() if row["enabled"]}
-    assert enabled == set(planner.REGISTRY)
+    # evidence.read 的 Function Calling 别名是 evidence_read（OpenAI 名称不允许点号）；目录里只保留一条
+    expected = (set(planner.REGISTRY) | set(tool_registry.FC_TOOL_NAMES)) - {"evidence.read"}
+    assert enabled == expected
     assert body["enabled"] == len(enabled)
     # 四 Agent 工具需要审批；读工具不需要
     assert tools["compliance"]["approval_required"] is True and tools["compliance"]["kind"] == "agent"

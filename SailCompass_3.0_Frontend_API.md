@@ -328,3 +328,16 @@
 - 脱敏结果：`docs/verification/sc30/function-calling-real-2026-12-15.json`。
 - 前端可依赖的 `tool_calls[]` 字段：`tool_call_id, tool_name, arguments, status(completed|rejected|failed), error_code, result, duration_ms, started_at`。
 - 注意：真实模型实验是脚本直调同一实现，不是通过 HTTP 端点；端点行为由 Mock 测试覆盖（6 passed）。
+
+
+## 11. Phase 5a-1 · 统一 Tool Registry + evidence_read（已实现）
+
+- 唯一工具定义来源：`domain/tool_registry.py`。`function_calling.TOOL_SPECS` 现由 `tool_registry.openai_tools()` 导出（同一份），不再有第二套。
+- `GET /api/v1/agent/tools` 返回新增字段：`fc_tools`（供模型原生 Function Calling 调用的工具名，现为 4 个）、每个工具 `exposed_to_fc` (bool)。
+- FC 工具名（`function.name`，OpenAI 限制 `[a-zA-Z0-9_-]`）：`read_product_context`、`inventory_coverage`、`compliance_risk_query`、`evidence_read`。
+- 新增 `evidence_read`：参数 `{"query": "1..200 字"}`。结果 `{"status":"ok|empty|unavailable","retrieval":"keyword_extractive","citations":[{project_id,document_id,name,chunk_id,source_type,source_url,version,recorded_at,market,platform,excerpt}],"count":n,"note":"…"}`。
+  - 关键词/摘录检索（extractive，**非向量语义检索**）；无匹配 → `status:"empty", citations:[]`。
+  - 权限：owner + 项目归属由后端 ctx 绑定（模型不能传 owner/project）；不属于本人 → `error_code:"PROJECT_SCOPE"`。
+  - 依赖队友 `domain/project_evidence.py`（工作区未提交）；未就绪时 `status:"unavailable", citations:[]`（不报错）。
+- 错误码不变：TOOL_NOT_ALLOWED / MISSING_ARGUMENT / UNKNOWN_ARGUMENT / INVALID_ARGUMENT / INVALID_ARGUMENTS / TOOL_CALL_LIMIT / MAX_ROUNDS_EXCEEDED / MODEL_CALL_FAILED；新增 PROJECT_SCOPE。
+- `POST /api/v1/agent/function-calling` 响应 `tool_calls[]` 结构不变；真实模型复验：3 场景仍 `mode:"native_tool_calling"`。

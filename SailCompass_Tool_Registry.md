@@ -37,3 +37,11 @@ brand.operations, image.generate, certificate.verify, report.export, product.sel
 ## 测试
 
 `tests/api/test_agent_registry.py::test_tools_catalog_requires_login_and_is_honest`、`test_registry_argument_validation`。
+
+
+## Phase 5a-1 更新（统一注册中心）
+
+- `tool_registry.py` 成为唯一来源：`openai_tools()` 导出 4 个 FC 工具的 OpenAI JSON Schema；`validate_fc_arguments` / `execute_tool` 也在注册中心；`function_calling.py` 仅负责循环（`TOOL_SPECS == tool_registry.openai_tools()`）。
+- FC 工具（`exposed_to_fc=true`）：`read_product_context`、`inventory_coverage`、`compliance_risk_query`、`evidence_read`（别名；planner 名 `evidence.read` 保留，映射 `FC_ALIASES`）。
+- Planner 工具仍为 10 个（project.read/market.read/listing.read/gallery.read/brand.read/risk.read/product/insight/listing/compliance）+ evidence（见 FC 条目）→ catalog enabled=14。
+- `summary()` 新增 `fc_tools`；每个条目新增 `exposed_to_fc`。`CATALOG_VERSION="2"`。

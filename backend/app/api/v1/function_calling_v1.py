@@ -38,7 +38,7 @@ def function_calling_chat(body: FunctionCallRequest, request: Request, response:
                                       "工具结果以外的数字不要编造。回答用中文，并说明数据来源。"},
         {"role": "user", "content": body.message},
     ]
-    ctx = {"task": task, "owner": owner, "repo": get_repository()}
+    ctx = {"task": task, "owner": owner, "repo": get_repository(), "project_id": body.project_id}
     result = function_calling.run_tool_loop(cfg, messages, ctx)
     result = {**result, "project_id": body.project_id, "message": body.message}
     return result

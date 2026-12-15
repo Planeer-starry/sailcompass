@@ -1,35 +1,191 @@
-"""受限工具注册中心（3.0）。
+"""受限工具注册中心（3.0）——**唯一可信的工具定义来源**。
 
-Planner 可调度工具的唯一对外元数据来源：`planner.REGISTRY` 的依赖/顺序仍是执行唯一依据，
-这里补全对外描述的字段（display_name / description / input_schema / output_schema /
-required_permissions / side_effect_level / approval_required / timeout_seconds /
-estimated_cost / enabled / version）。
+Planner（`planner.REGISTRY` 的依赖/顺序）、Function Calling（OpenAI tools JSON Schema）、
+工具目录 API（`GET /api/v1/agent/tools`）都从这里读取元数据与执行函数。
 
-- enabled=True：Planner 可调度的受限工具（读取类 + 四 Agent）。
-- enabled=False：已有业务服务只做目录登记，**未接入受限计划执行**；不能把模型文本当成执行结果。
-- estimated_cost 未知一律为 None（不估算、不编造金额）。
+- `enabled=True` 且 `exposed_to_fc=True`：模型可经原生 Function Calling 调用（首批 4 个）。
+- `enabled=True, exposed_to_fc=False`：仅 Planner 可调度（读取类 + 四 Agent 步骤）。
+- `enabled=False`（catalog_only）：已有业务服务但**未接入受限计划执行**。
+- `estimated_cost` 未知一律 None（不估算、不编造金额）。
 """
 from __future__ import annotations
+
+import json
+from decimal import Decimal, InvalidOperation
 
 from .planner import REGISTRY, REPORT
 
 PROTOCOL = "sailcompass.tool-call/1"
-CATALOG_VERSION = "1"
+CATALOG_VERSION = "2"
 
-_READ_INPUT = {
-    "type": "object",
-    "properties": {"source": {"type": "string", "enum": ["current_project"]}},
-    "required": ["source"], "additionalProperties": False,
+
+class ToolCallError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _evidence_module():
+    """队友的 project_evidence.py（Phase 2 WIP）。未就绪时返回 None（不阻断其它工具）。"""
+    try:
+        from . import project_evidence
+        return project_evidence if hasattr(project_evidence, "retrieve") else None
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Function Calling 工具（唯一 Schema 来源；function_calling.TOOL_SPECS 从这里导出）
+# ---------------------------------------------------------------------------
+def _exec_read_product_context(args: dict, ctx: dict) -> dict:
+    info = ctx["task"].get("info") or {}
+    return {key: info.get(key) for key in ("product", "market", "platform", "selling_points", "params")}
+
+
+def _exec_inventory_coverage(args: dict, ctx: dict) -> dict:
+    try:
+        daily = Decimal(str(args["daily_sales"]))
+    except (InvalidOperation, ValueError) as exc:
+        raise ToolCallError("INVALID_ARGUMENT", "daily_sales 不是合法数字") from exc
+    if daily <= 0:
+        return {"coverage_days": None, "status": "insufficient_data",
+                "note": "日均销量为 0，无法计算可售天数，请补充真实销量数据"}
+    days = (Decimal(args["on_hand"]) / daily).quantize(Decimal("0.1"))
+    return {"coverage_days": float(days), "on_hand": args["on_hand"], "daily_sales": args["daily_sales"],
+            "formula": "on_hand / daily_sales", "note": "按用户提供的库存与日均销量计算，未核实数据真实性"}
+
+
+def _exec_compliance_risk_query(args: dict, ctx: dict) -> dict:
+    task = ctx["task"]
+    result = task.get("result") or {}
+    audits = [a for a in (result.get("agent_audits") or []) if isinstance(a, dict)]
+    audit = audits[-1] if audits else None
+    issues = [{"finding_id": f.get("finding_id"), "severity": f.get("severity"), "status": f.get("status"),
+               "problem": f.get("problem"), "auto_fixable": f.get("auto_fixable")}
+              for f in ((audit or {}).get("findings") or []) if isinstance(f, dict)]
+    review = task.get("compliance_review") or {}
+    return {"audit_status": (audit or {}).get("overall_status"), "review_state": review.get("state"),
+            "findings": issues[:10], "findings_count": len(issues),
+            "note": "没有审查记录时 audit_status 为 null（未知），不代表 0 风险"}
+
+
+def _exec_evidence_read(args: dict, ctx: dict) -> dict:
+    module = _evidence_module()
+    if module is None:
+        return {"status": "unavailable", "retrieval": "keyword_extractive", "citations": [], "count": 0,
+                "note": "证据检索模块（project_evidence）尚未就绪"}
+    owner, project_id = ctx.get("owner"), ctx.get("project_id")
+    try:
+        citations = module.retrieve(ctx["repo"], owner, project_id, ctx["task"], args["query"])
+    except PermissionError as exc:
+        raise ToolCallError("PROJECT_SCOPE", "无权访问该商品项目") from exc
+    citations = list(citations or [])
+    return {"status": "ok" if citations else "empty", "retrieval": "keyword_extractive",
+            "citations": citations, "count": len(citations),
+            "note": "关键词/摘录检索（非向量语义检索）；用户资料未独立核实，规则仅供参考"}
+
+
+_FC_TOOLS: dict[str, dict] = {
+    "read_product_context": {
+        "display_name": "读取商品资料", "description": "读取当前商品项目的资料（名称/市场/平台/卖点/规格）。无参数。",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "execute": _exec_read_product_context, "timeout_seconds": 5},
+    "inventory_coverage": {
+        "display_name": "库存可售天数", "description": "计算库存可售天数（可售库存 / 日均销量）。",
+        "input_schema": {"type": "object", "properties": {
+            "on_hand": {"type": "integer", "minimum": 0, "maximum": 1000000000, "description": "当前可售库存件数"},
+            "daily_sales": {"type": "number", "minimum": 0, "maximum": 1000000, "description": "日均销量（件/天）"},
+        }, "required": ["on_hand", "daily_sales"], "additionalProperties": False},
+        "execute": _exec_inventory_coverage, "timeout_seconds": 5},
+    "compliance_risk_query": {
+        "display_name": "合规风险查询", "description": "查询当前项目最新一次独立审查结论与待处理风险数量。无参数。",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "execute": _exec_compliance_risk_query, "timeout_seconds": 5},
+    "evidence_read": {
+        "planner_name": "evidence.read",
+        "display_name": "证据检索", "description": "在本人项目内检索商品资料、文档摘录与已核验规则，返回结构化引用。",
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "检索关键词"},
+        }, "required": ["query"], "additionalProperties": False},
+        "execute": _exec_evidence_read, "timeout_seconds": 10},
 }
+FC_TOOL_NAMES = frozenset(_FC_TOOLS)
+# OpenAI function name 只允许 [a-zA-Z0-9_-]；evidence.read 的 FC 别名为 evidence_read（planner 名保持不变）
+FC_ALIASES = {"evidence.read": "evidence_read"}
+_PLANNER_NAMES_COVERED = {meta.get("planner_name") for meta in _FC_TOOLS.values() if meta.get("planner_name")}
+
+_OUTPUT_SCHEMA = {"type": "object", "properties": {"tool": {"type": "string"}, "text": {"type": "string"},
+                                                   "citations": {"type": "array", "items": {"type": "object"}}},
+                  "required": ["tool", "text"]}
+_READ_INPUT = {"type": "object", "properties": {"source": {"type": "string", "enum": ["current_project"]}},
+               "required": ["source"], "additionalProperties": False}
 _AGENT_INPUT = dict(_READ_INPUT)
-_TEXT_OUTPUT = {
-    "type": "object",
-    "properties": {"tool": {"type": "string"}, "text": {"type": "string"},
-                   "citations": {"type": "array", "items": {"type": "object"}}},
-    "required": ["tool", "text"],
-}
 
-# 每个已接入 planner 的工具：对外字段（按 planner.REGISTRY 的顺序生成）
+
+def _fc_entry(name: str) -> dict:
+    meta = _FC_TOOLS[name]
+    return {
+        "tool_name": name, "display_name": meta["display_name"], "description": meta["description"],
+        "input_schema": meta["input_schema"], "output_schema": _OUTPUT_SCHEMA,
+        "required_permissions": ["owner"], "side_effect_level": "none", "approval_required": False,
+        "timeout_seconds": meta["timeout_seconds"], "estimated_cost": None, "enabled": True,
+        "version": CATALOG_VERSION, "dependencies": [], "kind": "tool", "exposed_to_fc": True,
+    }
+
+
+def openai_tools() -> list[dict]:
+    """导出 OpenAI tools JSON Schema（唯一来源 = 本注册中心）。"""
+    return [{"type": "function", "function": {"name": name, "description": meta["description"],
+                                               "parameters": meta["input_schema"]}}
+            for name, meta in _FC_TOOLS.items()]
+
+
+def validate_fc_arguments(name: str, arguments) -> dict:
+    """Function Calling 参数校验（白名单 + JSON Schema 子集）。返回规范化后的参数 dict。"""
+    name = FC_ALIASES.get(name, name)
+    if name not in _FC_TOOLS:
+        raise ToolCallError("TOOL_NOT_ALLOWED", f"工具未注册或不在白名单：{name}")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except ValueError as exc:
+            raise ToolCallError("INVALID_ARGUMENTS", "工具参数不是合法 JSON") from exc
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ToolCallError("INVALID_ARGUMENTS", "工具参数必须是对象")
+    schema = _FC_TOOLS[name]["input_schema"]
+    properties = schema.get("properties") or {}
+    for key in arguments:
+        if key not in properties:
+            raise ToolCallError("UNKNOWN_ARGUMENT", f"未知参数：{key}")
+    for key in schema.get("required", []):
+        if key not in arguments:
+            raise ToolCallError("MISSING_ARGUMENT", f"缺少参数：{key}")
+    if name == "inventory_coverage":
+        on_hand, daily = arguments.get("on_hand"), arguments.get("daily_sales")
+        if isinstance(on_hand, bool) or not isinstance(on_hand, int) or not (0 <= on_hand <= 10**9):
+            raise ToolCallError("INVALID_ARGUMENT", "on_hand 必须是 0..1e9 的整数")
+        if isinstance(daily, bool) or not isinstance(daily, (int, float)) or not (0 <= daily <= 1000000):
+            raise ToolCallError("INVALID_ARGUMENT", "daily_sales 必须是 0..1e6 的非负数")
+    if name == "evidence_read":
+        query = arguments.get("query")
+        if not isinstance(query, str) or not (1 <= len(query.strip()) <= 200):
+            raise ToolCallError("INVALID_ARGUMENT", "query 必须是 1..200 字的字符串")
+        arguments = {**arguments, "query": query.strip()}
+    return arguments
+
+
+def execute_tool(name: str, arguments, ctx: dict) -> dict:
+    """执行真实业务函数（ctx: owner/task/repo/project_id 由端点绑定，模型无法伪造）。"""
+    args = validate_fc_arguments(name, arguments)
+    return _FC_TOOLS[FC_ALIASES.get(name, name)]["execute"](args, ctx)
+
+
+# ---------------------------------------------------------------------------
+# 已接入 planner 的工具（依赖/顺序来自 planner.REGISTRY）
+# ---------------------------------------------------------------------------
 _ENABLED_META = {
     "project.read": {"description": "读取当前商品项目的基础资料（商品名称/市场/平台/类目/卖点/规格）。",
                      "timeout_seconds": 5},
@@ -47,27 +203,19 @@ _ENABLED_META = {
 }
 
 
-def _entry(name: str) -> dict:
+def _planner_entry(name: str) -> dict:
     tool = REGISTRY[name]
     meta = _ENABLED_META.get(name, {})
     return {
-        "tool_name": name,
-        "display_name": tool.label,
-        "description": meta.get("description", tool.label),
-        "input_schema": _AGENT_INPUT if tool.agent else _READ_INPUT,
-        "output_schema": _TEXT_OUTPUT, "required_permissions": ["owner"],
-        "side_effect_level": "generate" if tool.agent else "none",
-        "approval_required": bool(tool.agent),
-        "timeout_seconds": int(meta.get("timeout_seconds", 30)),
-        "estimated_cost": None,
-        "enabled": True,
-        "version": CATALOG_VERSION,
-        "dependencies": list(tool.requires),
-        "kind": "agent" if tool.agent else "tool",
+        "tool_name": name, "display_name": tool.label, "description": meta.get("description", tool.label),
+        "input_schema": _AGENT_INPUT if tool.agent else _READ_INPUT, "output_schema": _OUTPUT_SCHEMA,
+        "required_permissions": ["owner"], "side_effect_level": "generate" if tool.agent else "none",
+        "approval_required": bool(tool.agent), "timeout_seconds": int(meta.get("timeout_seconds", 30)),
+        "estimated_cost": None, "enabled": True, "version": CATALOG_VERSION,
+        "dependencies": list(tool.requires), "kind": "agent" if tool.agent else "tool", "exposed_to_fc": False,
     }
 
 
-# 已有服务但**未接入** Planner 受限执行：仅登记元数据（enabled=False），不声称可执行。
 _CATALOG_ONLY = (
     ("competitor.analysis", "竞品分析", "竞品对比服务（对应「竞品分析」页面），尚未接入受限计划执行。", "read"),
     ("sales.forecast", "销量预测", "销量预测服务，需要真实销量数据；尚未接入受限计划执行。", "read"),
@@ -82,42 +230,47 @@ _CATALOG_ONLY = (
 )
 
 
+def _catalog_only_entry(name: str, label: str, description: str, side_effect: str) -> dict:
+    return {"tool_name": name, "display_name": label, "description": description,
+            "input_schema": None, "output_schema": None, "required_permissions": ["owner"],
+            "side_effect_level": side_effect, "approval_required": side_effect != "read",
+            "timeout_seconds": None, "estimated_cost": None, "enabled": False, "version": CATALOG_VERSION,
+            "dependencies": [], "kind": "catalog_only", "exposed_to_fc": False,
+            "unavailable_reason": "尚未接入受限计划执行（请在对应工具页面使用）"}
+
+
 def catalog(include_disabled: bool = True) -> list[dict]:
-    rows = [_entry(name) for name in REGISTRY]
+    rows = [_fc_entry(name) for name in _FC_TOOLS]
+    rows += [_planner_entry(name) for name in REGISTRY if name not in _FC_TOOLS and name not in _PLANNER_NAMES_COVERED]
     if include_disabled:
-        for name, label, description, side_effect in _CATALOG_ONLY:
-            rows.append({
-                "tool_name": name, "display_name": label, "description": description,
-                "input_schema": None, "output_schema": None, "required_permissions": ["owner"],
-                "side_effect_level": side_effect, "approval_required": side_effect != "read",
-                "timeout_seconds": None, "estimated_cost": None, "enabled": False,
-                "version": CATALOG_VERSION, "dependencies": [], "kind": "catalog_only",
-                "unavailable_reason": "尚未接入受限计划执行（请在对应工具页面使用）",
-            })
+        rows += [_catalog_only_entry(*item) for item in _CATALOG_ONLY]
     return rows
 
 
 def get_tool(tool_name: str) -> dict | None:
+    if tool_name in _FC_TOOLS or tool_name in FC_ALIASES:
+        return _fc_entry(FC_ALIASES.get(tool_name, tool_name))
     if tool_name in REGISTRY:
-        return _entry(tool_name)
-    for name, label, description, side_effect in _CATALOG_ONLY:
-        if name == tool_name:
-            return {"tool_name": name, "display_name": label, "description": description,
-                    "input_schema": None, "output_schema": None, "required_permissions": ["owner"],
-                    "side_effect_level": side_effect, "approval_required": side_effect != "read",
-                    "timeout_seconds": None, "estimated_cost": None, "enabled": False,
-                    "version": CATALOG_VERSION, "dependencies": [], "kind": "catalog_only",
-                    "unavailable_reason": "尚未接入受限计划执行（请在对应工具页面使用）"}
+        return _planner_entry(tool_name)
+    for item in _CATALOG_ONLY:
+        if item[0] == tool_name:
+            return _catalog_only_entry(*item)
     return None
 
 
 def validate_arguments(tool_name: str, arguments: dict) -> list[str]:
-    """校验工具入参（当前协议只有 source=current_project）。返回错误字符串列表。"""
+    """Planner 调度工具的入参校验（source=current_project）。"""
     spec = get_tool(tool_name)
     if spec is None:
         return ["UNKNOWN_TOOL: 工具未注册"]
     if not spec.get("enabled"):
         return ["TOOL_DISABLED: 工具未接入受限计划执行"]
+    if tool_name in _FC_TOOLS or tool_name in FC_ALIASES:
+        try:
+            validate_fc_arguments(tool_name, arguments)
+            return []
+        except ToolCallError as exc:
+            return [f"{exc.code}: {exc.message}"]
     if not isinstance(arguments, dict):
         return ["INVALID_ARGUMENTS: 参数必须是对象"]
     schema = spec.get("input_schema") or {}
@@ -140,4 +293,5 @@ def summary() -> dict:
     return {"catalog_version": CATALOG_VERSION, "protocol": PROTOCOL,
             "total": len(rows), "enabled": sum(1 for row in rows if row["enabled"]),
             "disabled": sum(1 for row in rows if not row["enabled"]),
+            "fc_tools": sorted(FC_TOOL_NAMES),
             "report_pipeline": list(REPORT)}

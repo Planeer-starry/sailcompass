@@ -89,3 +89,11 @@
 ### Phase 5a · 未开始（续跑起点 2cba702）
 - 本轮仅确认 Git 状态（HEAD 2cba702，13 项未提交为队友 WIP + test-results-tool），未做代码修改。
 - 下一轮第一步：统一 tool_registry.py 与 function_calling.TOOL_SPECS（当前两套定义），再接入 evidence.read（队友未提交 WIP，需先看契约）、Listing、Agent 4 审查工具化；随后 copilot 接口 + SSE 事件 + 全量回归。原有 3 个 FC 工具与真实验证结果见 §Phase 4d。
+
+### Phase 5a-1 · 统一 Tool Registry + evidence_read 适配（2026-12-15 18:xx，起点 8e80610）
+- `tool_registry.py` 重写为唯一来源（CATALOG_VERSION 2）：新增 `_FC_TOOLS`（read_product_context / inventory_coverage / compliance_risk_query / evidence_read）、`openai_tools()`、`validate_fc_arguments`、`execute_tool`、`FC_ALIASES`（evidence.read → evidence_read，OpenAI 名不允许点号）、`exposed_to_fc` 字段、`summary().fc_tools`。
+- `function_calling.py` 改为只做循环：`TOOL_SPECS = tool_registry.openai_tools()`，`_validate`/`execute_tool` 委托注册中心（不再有第二套定义）。
+- evidence_read：调用队友 `project_evidence.retrieve(repo, owner, project, task, query)`（未改其文件，未提交）；返回 keyword_extractive citations；无匹配 → status empty；owner 不匹配 → ToolCallError PROJECT_SCOPE；模块缺失 → unavailable。`function_calling_v1` ctx 增加 project_id。
+- 测试：新增 `tests/api/test_unified_registry.py` 4 项；调整 test_agent_registry 期望（enabled 含 FC 工具、evidence.read 别名只留一条）。定向 `test_unified_registry + test_agent_registry + test_function_calling + test_planner + test_agent_trace + test_plan_steps + test_project_memory` → 53 passed。
+- 真实模型复验：重构后再跑 3 场景（coverage/context/risk）→ 全部 native_tool_calling rounds=2（已更新 docs/verification/sc30/function-calling-real-2026-12-15.json）。首次重构尝试用 `evidence.read` 作 function name 被 DeepSeek 400 拒绝（名称含点号），已改为 `evidence_read` 修复。
+- 全量回归见下条。
