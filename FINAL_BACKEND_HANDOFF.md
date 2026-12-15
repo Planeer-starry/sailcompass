@@ -72,3 +72,7 @@
 
 ## 14. 建议 GPT 最终验收顺序
 1) 登录 → `/api/v1/plans` quota → `/api/v1/agent/tools`；2) 项目页 planner 预览 → confirmation → execute；3) FC：POST `/api/v1/agent/function-calling`（只读三问）；写工具需带 confirmation；4) 项目 context / memory / trace / findings / corrections；5) export 门禁 422；6) 若展示 benchmark/Observatory → 标注未实现。
+
+
+## §17 Benchmark v3（2026-12-15）
+`evals/benchmark_v3.py` → `evals/results_v3/groupC_v3_real.json`（n=30, C 组含证据注入审查+有界纠错完整记录）。结构化 issue_code 映射结果：首次 P 1.000 / R 0.407 / F1 0.579（TP11 FP0 FN16）；最终 TP4 FP0 FN23。低召回源自 issue_code 多为 `other:*`（映射未覆盖），不是模型未发现。llm_calls 42、elapsed 165.6s；tokens/cost=null。详见 `evals/BENCHMARK_V3_REPORT.md`。未跑留出集与 HTTP 门禁复测。

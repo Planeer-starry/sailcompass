@@ -1,0 +1,29 @@
+{
+ "n": 30,
+ "initial": {
+  "tp": 11,
+  "fp": 0,
+  "fn": 16,
+  "precision": 1.0,
+  "recall": 0.4074074074074074,
+  "f1": 0.5789473684210525,
+  "false_negative_rate": 0.5925925925925926,
+  "false_discovery_rate": 0.0,
+  "false_positive_rate": null
+ },
+ "final": {
+  "tp": 4,
+  "fp": 0,
+  "fn": 23,
+  "precision": 1.0,
+  "recall": 0.14814814814814814,
+  "f1": 0.25806451612903225,
+  "false_negative_rate": 0.8518518518518519,
+  "false_discovery_rate": 0.0,
+  "false_positive_rate": null
+ },
+ "llm_calls": 42,
+ "elapsed_s": 165.6,
+ "tokens": null,
+ "cost": null
+}

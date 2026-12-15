@@ -204,3 +204,11 @@
 - 新增 `tests/api/test_deterministic_facts.py` 7 项（容量/重量冲突、等价单位不误报、材质冲突、正常描述无误报、认证分类、结构化字段+evidence_refs、去重）；回归 agent_audit_workspace 等 25 passed。
 - **本轮未做**：P0-3 Benchmark v3 记录（仍无纠错后完整 listing/token/成本字段；`groupC_real.json` 未动）；3 例真实模型冒烟未跑；无新增 v3 结果文件。
 - ruff：agent_audit 尚有 1 处既有 E501（observation_findings 行，非本轮新增；本轮新行已清）。
+
+### Benchmark v3 真实复测（2026-12-15 21:xx，基于 31fae15）
+- 新增 `evals/benchmark_v3.py`（逐案例持久化/断点续跑）→ `evals/results_v3/groupC_v3_real.json`（完整：info/original_listing/initial_audit findings(issue_code)/rule_findings/evidence citations/repair records before-after/final_listing/versions/final_audit/llm_calls/tokens=null）。
+- 先冒烟 3 例（case-07 material、case-01 clean、case-22 missing_evidence）→ 后全量 30 例真实 DeepSeek（n=30, llm_calls=42, elapsed 165.6s, tokens/cost null）。
+- v3 评分改用结构化 issue_code 映射（5 个同名标签；certification_unverified 不映射 cert_fabricated；other:* 不映射）：首次审查 TP11 FP0 FN16 P 1.000 R 0.407 F1 0.579；最终复审 TP4 FP0 FN23。
+- 召回低主因：findings 的 issue_code 大量为 other:*（other:content×30 等）→ 映射覆盖不足（未改标签）。
+- 自动纠错：7 案例的初始预测问题在 final 消失；attempts 合计 12；final audit NEEDS_REVIEW 18 / BLOCKED 12。
+- 未做：留出集、HTTP 可信交付复测、token/成本采集、A/B 重跑、修正后新增错误/事实保留统计（null）。

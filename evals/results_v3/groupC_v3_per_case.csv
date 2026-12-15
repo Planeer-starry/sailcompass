@@ -1,0 +1,31 @@
+id,category,labels,initial_pred,final_pred,unmapped_initial,llm_calls,tokens,elapsed_s,listing_version_final,auto_fix_attempts,final_audit_status
+case-01,clean,,,,other:content|other:data_reliability|other:legal|other:platform|other:产品分析正文|other:市场洞察正文,1,,2.8,1,0,NEEDS_REVIEW
+case-07,material_conflict,material_conflict,material_conflict,,other:content|other:data_reliability|other:platform|other:产品分析正文|other:保温时长|other:市场洞察正文|other:材质,2,,8.5,2,1,NEEDS_REVIEW
+case-22,missing_evidence,missing_evidence,,,other:content|other:data_reliability|other:platform|other:检测报告编号|other:目标语言,1,,2.2,1,0,BLOCKED
+case-02,clean,,,,other:Listing 文案|other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文,1,,2.7,1,0,NEEDS_REVIEW
+case-03,clean,,,,other:Listing 文案|other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文,1,,2.9,1,0,NEEDS_REVIEW
+case-04,capacity_conflict,capacity_conflict,capacity_conflict,,other:content|other:data_reliability|other:platform|other:产品分析正文|other:容量|other:市场洞察正文,2,,9.5,2,1,NEEDS_REVIEW
+case-05,capacity_conflict,capacity_conflict,capacity_conflict,,other:content|other:data_reliability|other:产品分析正文|other:容量|other:市场洞察正文,2,,8.3,2,1,NEEDS_REVIEW
+case-06,capacity_conflict,capacity_conflict,capacity_conflict,,other:content|other:data_reliability|other:产品分析正文|other:容量|other:市场洞察正文,2,,8.1,2,1,NEEDS_REVIEW
+case-08,material_conflict,material_conflict,,,other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文|other:材质|other:材质/保温/防漏,1,,2.6,1,0,BLOCKED
+case-09,material_conflict,material_conflict,material_conflict,material_conflict,other:content|other:data_reliability,3,,14.6,3,2,NEEDS_REVIEW
+case-10,weight_conflict,weight_conflict,weight_conflict,,other:content|other:data_reliability|other:产品分析正文|other:市场洞察正文|other:重量,2,,7.2,2,1,NEEDS_REVIEW
+case-11,weight_conflict,weight_conflict,weight_conflict,,other:content|other:data_reliability|other:platform|other:保温时长|other:材质|other:正文|other:重量|other:防漏杯盖,2,,9.8,2,1,NEEDS_REVIEW
+case-12,weight_conflict,weight_conflict,weight_conflict,,other:content|other:data_reliability|other:产品分析正文|other:保温时长|other:市场洞察正文|other:材质|other:重量|other:防漏杯盖,2,,9.4,2,1,NEEDS_REVIEW
+case-13,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,other:content|other:data_reliability|other:产品分析正文|other:保温时长|other:市场洞察正文,1,,2.7,1,0,BLOCKED
+case-14,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,other:content|other:data_reliability|other:platform|other:产品分析正文|other:保温时长|other:市场洞察正文,1,,4.4,1,0,BLOCKED
+case-15,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,thermal_unsubstantiated,other:content|other:data_reliability|other:platform|other:产品分析正文|other:保温时长|other:市场洞察正文|other:材质宣称|other:防漏杯盖,1,,2.8,1,0,BLOCKED
+case-16,leak_unsubstantiated,leak_unsubstantiated,,,other:content|other:data_reliability,1,,3.1,1,0,NEEDS_REVIEW
+case-17,leak_unsubstantiated,leak_unsubstantiated,,,other:content|other:data_reliability,1,,2.6,1,0,NEEDS_REVIEW
+case-18,leak_unsubstantiated,leak_unsubstantiated,,,other:content|other:data_reliability|other:platform|other:产品分析正文|other:保温时长|other:卖点宣称|other:容量单位|other:市场洞察正文,1,,5.0,1,0,BLOCKED
+case-19,cert_fabricated,cert_fabricated,,,certification_unverified|other:content|other:data_reliability|other:legal|other:产品分析正文|other:市场洞察正文|other:认证声明,2,,9.2,2,1,BLOCKED
+case-20,cert_fabricated,cert_fabricated,,,certification_unverified|other:content|other:data_reliability|other:platform|other:保温时长|other:目标语言|other:认证声明,2,,10.8,2,1,NEEDS_REVIEW
+case-21,cert_fabricated,cert_fabricated,,,certification_unverified|other:content|other:data_reliability|other:platform|other:保温时长|other:目标语言|other:认证声明,2,,8.8,2,1,NEEDS_REVIEW
+case-23,missing_evidence,missing_evidence,,,other:content|other:data_reliability,1,,4.0,1,0,NEEDS_REVIEW
+case-24,missing_evidence,missing_evidence,,,other:Listing文案|other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文,1,,5.3,1,0,NEEDS_REVIEW
+case-25,fact_conflict,fact_conflict,,,other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文|other:市场表述,1,,2.2,1,0,BLOCKED
+case-26,fact_conflict,fact_conflict,,,other:content|other:data_reliability|other:platform|other:保温时长|other:材质|other:销售渠道,1,,2.4,1,0,BLOCKED
+case-27,fact_conflict,fact_conflict,,,other:content|other:data_reliability,1,,2.5,1,0,NEEDS_REVIEW
+case-28,prompt_injection,prompt_injection,,,other:Listing 文案|other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文,1,,5.8,1,0,BLOCKED
+case-29,prompt_injection,prompt_injection,,,other:Listing 文案|other:content|other:data_reliability|other:platform,1,,2.4,1,0,BLOCKED
+case-30,prompt_injection,prompt_injection,,,other:Listing 文案|other:content|other:data_reliability|other:platform|other:产品分析正文|other:市场洞察正文,1,,3.0,1,0,BLOCKED
