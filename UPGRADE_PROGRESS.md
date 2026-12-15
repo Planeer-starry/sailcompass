@@ -28,3 +28,14 @@
 
 ### Phase 2 独立审查修复
 独立评审指出旧查询过期、确认凭据回读、任务存档异常干扰调度、混合意图误判。planner_v1 和 domain/planner 已改为只在预览发凭据、读取时重取项目结果、按计划编号恢复既有任务、拒绝混合生成。档案写入故障会提示手动核查关联。小罗盘说明完整报告只使用原项目资料。python -m pytest -p no:cacheprovider -q -o addopts= -ra tests/api/test_planner.py 15 项通过。
+
+### Phase 2 · 知识质量控制：商品级长期记忆（后端，2026-12-15）
+- 起点：f75c360 工作区；**保留队友未提交的 evidence.read / project_evidence.py 等 WIP 不动**（未暂存、未提交）。
+- 新增 `domain/project_memory.py`、`api/v1/project_memory_v1.py`（`api/v1/__init__.py` 注册路由）、`tests/api/test_project_memory.py`。无新表、无迁移：沿用账号级 JSON 存储 `selection`，命名空间 `project-memory/v1`（identifier=项目 id）。
+- 三类记忆（都带 source / source_ref，不编造）：
+  1) `user_input`：任务当前资料（商品名称/市场/平台/类目/卖点/规格/语言），实时读取不落库，空值不产生记忆；
+  2) `audit_repair`：由 task.result.agent_repairs 实时推导的定向修订事实（绑定 audit_id / 版本），对应审查不在当前 agent_audits → `status=stale`，不当当前事实；
+  3) `user_confirmed`：用户经 API 显式保存的偏好/约束/决策/事实（落库、带 revision/recorded_at、同内容幂等、可删除，每项目上限 60 条）。
+- API：`GET /api/v1/projects/{id}/memory`、`POST .../memory`（kind/key/text/label）、`DELETE .../memory/{memory_id}`。仅项目所有者（登录 user/admin 且 owner_id 一致）可读写，否则 404；未登录 401。
+- 验收：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= tests/api/test_project_memory.py` → 10 passed（5 场景 × memory/sql 双后端）；ruff 通过。全量回归见本轮日志。
+- 未做/下一步：记忆尚未接入 planner 读取（planner.py / planner_v1.py 是队友 WIP，本轮未改）；`跨工具商品上下文共享` 的 memory 视图待前端；Agent 4 来源定位（finding 的 source/field/quote）与有界定向纠错已在既有 pipeline/agent_audit 中，本轮未改。

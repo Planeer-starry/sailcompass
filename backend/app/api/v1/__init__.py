@@ -35,6 +35,7 @@ from . import (
     photo_intake_v1,
     plan_models,
     product_selection_v1,
+    project_memory_v1,
     projects_v1,
     revisions,
     sales_forecast_v1,
@@ -103,6 +104,7 @@ router.include_router(certificates_v1.router)
 router.include_router(sales_forecast_v1.router)
 router.include_router(product_selection_v1.router)
 router.include_router(projects_v1.router)
+router.include_router(project_memory_v1.router)
 router.include_router(market_research_v1.router)
 router.include_router(warehouse_v1.router)
 # M36：仓库补货规划（在途 / 库存池 / 促销活动 / 多 SKU 优先级 / 演示入口）
