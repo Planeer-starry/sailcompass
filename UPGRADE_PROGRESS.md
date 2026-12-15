@@ -74,3 +74,9 @@
 - 新增 `tests/api/test_plan_steps.py` 4 场景 × memory/sql = 8 passed（inspect 生命周期、report awaiting→completed、cancel→retry、owner 隔离）。
 - 仍未做：模型原生 Function Calling、新 SSE 事件、/knowledge*、/copilot/*、/admin/agent/metrics、POST corrections。
 - 全量回归（@90ef100）：`pytest -p no:cacheprovider -q -o addopts= -ra` → **1555 passed**（309.25s）。较 1547@8d1940f 增加 8（test_plan_steps）。
+
+### Phase 4c · 模型原生 Function Calling 工具循环（2026-12-15 18:xx）
+- 新增 `domain/function_calling.py`（OpenAI 兼容 tools/tool_choice="auto" → message.tool_calls 解析 → 参数校验 → 白名单 3 工具执行 → role=tool 回传 → 最多 4 轮 / 8 次调用）、`api/v1/function_calling_v1.py`（`POST /api/v1/agent/function-calling`，登录+owner；force_demo → structured_fallback 不调用模型）。
+- 工具：read_product_context / inventory_coverage（Decimal on_hand/daily_sales，daily=0 → insufficient_data，不编造）/ compliance_risk_query（最新审查+待处理风险）。模型工具参数 Schema 校验、未知工具/参数拒绝（rejected+error_code）。
+- 测试 `tests/api/test_function_calling.py` 6 passed（假 OpenAI 客户端模拟 tool_calls 两轮闭环 + 拒绝非法工具/参数 + 限轮限次 + structured_fallback + 端点权限）。**未做真实模型调用**（本地为强制演示模式；真实实验待在有模型配置的环境执行）。
+- 未改前端；四 Agent/门禁未动。

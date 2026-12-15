@@ -26,6 +26,7 @@ from . import (
     dashboard,
     exports,
     file_intake,
+    function_calling_v1,
     health,
     images,
     images_v1,
@@ -69,6 +70,7 @@ router.include_router(planner_v1.router)
 router.include_router(agent_v1.router)
 router.include_router(agent_trace_v1.router)
 router.include_router(agent_plan_steps_v1.router)
+router.include_router(function_calling_v1.router)
 router.include_router(stream.router)
 router.include_router(chat.router)
 router.include_router(ask.router)
