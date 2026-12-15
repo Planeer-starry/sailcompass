@@ -196,3 +196,11 @@
 - `app/domain/pipeline.py::run_standalone_audit`：调用 `project_evidence.retrieve(repo, owner, task_id, task, query)`（query=product+params+selling_points，最多 6 条）→ `review_context["evidence"]`；审查后 `review_sources.citations` + `evidence_status("ok"|"no_evidence")` 落库。无证据时显式 no_evidence（不编造）。
 - 新增 `tests/api/test_evidence_in_review.py` 2 项：有文档→证据进入 review_context 并保存 citations；空资料→evidence=[]、evidence_status=no_evidence。定向 evidence_in_review + compliance_review_tool + auto_repair + unified_registry = 14 passed。
 - **未做**：P0-1 FP/FN 逐案例复核（分类真实误报/映射错/超范围/漏检/重复）；P0-3 确定性事实校验完善（容量/重量/材质/单位）；P0-4 结构化 issue_code 契约；P0-5 保存纠错后完整正文；P0-6 重新真实实验（3 冒烟 + 30 开发集 + 留出集）与指标；P0-7 HTTP 可信交付复测。本轮仅完成 P0-2 生产代码最小修复及测试。ruff：pipeline.py/pipeline_agents.py 既有 E501/I001 未清（非本轮新增行）。
+
+### Agent4 混合审查：确定性事实校验 + 结构化 issue_code（2026-12-15 21:xx，基于 199def7）
+- `agent_audit.finding()` 新增结构化字段：`issue_code`（capacity→capacity_conflict、weight→weight_conflict、material→material_conflict、certification→certification_unverified、market→fact_conflict、thermal_*→thermal_unsubstantiated、gross_margin→gross_margin_conflict，其他 other:<field>）与 `evidence_refs`（ev:hash 列表）；保留全部旧字段（兼容）。
+- `independent_findings` 新增 **材质确定性校验**（不锈钢牌号 316/304/201/430、钛合金/铝合金/陶瓷/玻璃/硅胶/塑料 从提交资料 vs 文案提取比对；仅当双方都能可靠提取时判定）。沿用既有容量/重量单位换算（mL/L→1000、g/kg→1000）与thermal/cert/market 规则；正常"防漏杯盖"等描述不产生任何 finding（不靠关键词判风险）。
+- `audit_record`：findings 按 (issue_code, source, original_content[:80]) 去重，新增 `duplicate_findings_removed` 计数。
+- 新增 `tests/api/test_deterministic_facts.py` 7 项（容量/重量冲突、等价单位不误报、材质冲突、正常描述无误报、认证分类、结构化字段+evidence_refs、去重）；回归 agent_audit_workspace 等 25 passed。
+- **本轮未做**：P0-3 Benchmark v3 记录（仍无纠错后完整 listing/token/成本字段；`groupC_real.json` 未动）；3 例真实模型冒烟未跑；无新增 v3 结果文件。
+- ruff：agent_audit 尚有 1 处既有 E501（observation_findings 行，非本轮新增；本轮新行已清）。

@@ -56,6 +56,24 @@ ALIASES = {
     "france": "法国", "法国": "法国", "australia": "澳大利亚", "澳大利亚": "澳大利亚",
 }
 FIELD_LABELS = {"capacity": "容量", "weight": "重量"}
+ISSUE_CODES = {
+    "capacity": "capacity_conflict", "weight": "weight_conflict", "material": "material_conflict",
+    "certification": "certification_unverified", "market": "fact_conflict",
+    "gross_margin": "gross_margin_conflict", "thermal_hot": "thermal_unsubstantiated",
+    "thermal_cold": "thermal_unsubstantiated",
+}
+MATERIAL_RE = re.compile(r"(?P<grade>316|304|201|430|420)\s*不锈钢|(?P<kind>钛合金|铝合金|纯钛|陶瓷|玻璃|硅胶|塑料)")
+
+
+def issue_code_for(field: str) -> str:
+    return ISSUE_CODES.get(field, f"other:{field}" if field else "unspecified")
+
+
+def _materials(text: str) -> set:
+    out = set()
+    for m in MATERIAL_RE.finditer(text or ""):
+        out.add((m.group("grade") + "不锈钢") if m.group("grade") else m.group("kind"))
+    return out
 GROSS_MARGIN = re.compile(r"毛利率\s*(?:为|[:：=])?\s*(-?\d+(?:\.\d+)?)\s*[%％]")
 PRICE_INPUT = re.compile(r"(售价|单位成本)[:：]?\s*(USD|CNY|EUR|GBP|CAD|JPY)\s*(\d+(?:\.\d{1,4})?)", re.I)
 
@@ -150,6 +168,8 @@ def finding(source: str, field: str, category: str, severity: str, confidence: s
         "dimension": dimension, "status": state, "source": source,
         "basis": problem, "action": action, "quote": original[:220],
         "data_type": "RULE_CHECK" if origin == "rule" else "AI_INFERENCE",
+        "issue_code": issue_code_for(field),
+        "evidence_refs": [f"ev:{fingerprint([identity, i])[:12]}" for i in range(len(evidence or []))],
         **({"origin": origin} if origin else {}),
     }
 
@@ -205,6 +225,19 @@ def independent_findings(info: dict, bodies: dict) -> list:
                                              "data_type": "USER_INPUT", "source": "任务目标市场", "value": market,
                                          }]))
                     seen.add((source, "market"))
+            known_materials = _materials(raw_input)
+            line_materials = _materials(line)
+            if (known_materials and line_materials and line_materials - known_materials
+                    and (source, "material") not in seen):
+                submitted_m = "、".join(sorted(known_materials))
+                found.append(finding(source, "material", "LOGIC", "HIGH", "CONFIRMED",
+                                     f"材质与提交规格不一致：提交资料为 {submitted_m}，文案出现 "
+                                     + "、".join(sorted(line_materials - known_materials)),
+                                     f"以原始提交规格 {submitted_m} 为准核对或删除不实材质描述", line,
+                                     auto_fixable=True, dimension="content", origin="rule", evidence=[{
+                                         "data_type": "USER_INPUT", "source": "提交的产品资料", "value": submitted_m,
+                                     }]))
+                seen.add((source, "material"))
             if source in ("product", "listing") and (claim := UNSUPPORTED_CERTIFICATION.search(line)):
                 key = (source, "certification")
                 if key not in seen:
@@ -297,7 +330,16 @@ def observation_findings(raw: str, bodies: dict) -> list:
 def audit_record(task_id: str, history: list, gate: dict, rules_version: int, checks: dict, *, phase: str) -> dict:
     from .release_review import RANK
 
-    findings = gate["findings"]
+    deduped, seen_keys, duplicates = [], set(), 0
+    for item in gate["findings"]:
+        key = (item.get("issue_code") or item.get("field"), item.get("source"),
+               (item.get("original_content") or "")[:80])
+        if key in seen_keys:
+            duplicates += 1
+            continue
+        seen_keys.add(key)
+        deduped.append(item)
+    findings = deduped
     agent_results = {
         AGENTS[source]: max((item["status"] for item in findings if item["source"] == source),
                             default="PASS", key=RANK.get)
@@ -308,7 +350,8 @@ def audit_record(task_id: str, history: list, gate: dict, rules_version: int, ch
         "audit_id": uuid4().hex, "audit_version": len(history) + 1, "task_id": task_id,
         "source_versions": gate["versions"], "rules_version": rules_version, "checks_hash": fingerprint(checks),
         "overall_status": overall, "final_status": overall, "agent_results": agent_results,
-        "findings": findings, "required_fixes": [item["finding_id"] for item in findings if item["auto_fixable"]],
+        "findings": findings, "duplicate_findings_removed": duplicates,
+        "required_fixes": [item["finding_id"] for item in findings if item["auto_fixable"]],
         "summary": f"本次核验记录 {len(findings)} 项发现",
         "human_review_required": gate["human_review_required"], "reviewed_at": time.time(), "phase": phase,
         "final_recommendation": {
