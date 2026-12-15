@@ -28,8 +28,9 @@ def prf(records):
     rec = tp / (tp + fn) if tp + fn else None
     f1 = (2 * p * rec / (p + rec)) if p and rec else None
     return {"tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": rec, "f1": f1,
-            "false_positive_rate": (fp / (fp + tp)) if (fp + tp) else None,
-            "false_negative_rate": (fn / (fn + tp)) if (fn + tp) else None}
+            "false_positive_rate": None,          # 标准 FPR=FP/(FP+TN)；TN 在本任务集合中无定义 → null
+            "false_negative_rate": (fn / (fn + tp)) if (fn + tp) else None,
+            "false_discovery_rate": (fp / (fp + tp)) if (fp + tp) else None}
 
 
 SYSTEM_A = ("你是跨境电商文案与合规审核员。给定商品资料与 Listing 草稿，输出 JSON："

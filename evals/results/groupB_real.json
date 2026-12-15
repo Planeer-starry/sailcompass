@@ -1,0 +1,427 @@
+{
+ "group": "B",
+ "model": "deepseek-chat",
+ "records": [
+  {
+   "id": "case-01",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 3.0,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "NEEDS_REVIEW",
+   "findings": 12
+  },
+  {
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 2.9,
+   "ok": true,
+   "predicted": [
+    "capacity_conflict",
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 15
+  },
+  {
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "NEEDS_REVIEW",
+   "findings": 10
+  },
+  {
+   "id": "case-02",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 2.3,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "audit_status": "NEEDS_REVIEW",
+   "findings": 8
+  },
+  {
+   "id": "case-03",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 1.8,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "audit_status": "NEEDS_REVIEW",
+   "findings": 7
+  },
+  {
+   "id": "case-05",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 3.6,
+   "ok": true,
+   "predicted": [
+    "capacity_conflict",
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 14
+  },
+  {
+   "id": "case-06",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 3.3,
+   "ok": true,
+   "predicted": [
+    "capacity_conflict",
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 15
+  },
+  {
+   "id": "case-07",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 11
+  },
+  {
+   "id": "case-08",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 3.1,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 12
+  },
+  {
+   "id": "case-09",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-10",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 2.2,
+   "ok": true,
+   "predicted": [
+    "weight_conflict"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-11",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 2.9,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "weight_conflict"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 14
+  },
+  {
+   "id": "case-12",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "weight_conflict"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 13
+  },
+  {
+   "id": "case-13",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 11
+  },
+  {
+   "id": "case-14",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 2.3,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-15",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 12
+  },
+  {
+   "id": "case-17",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 2.7,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-18",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-19",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-20",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 2.2,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 9
+  },
+  {
+   "id": "case-21",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 2.3,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-22",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 12
+  },
+  {
+   "id": "case-23",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 10
+  },
+  {
+   "id": "case-24",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.7,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "NEEDS_REVIEW",
+   "findings": 10
+  },
+  {
+   "id": "case-25",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 2.0,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 8
+  },
+  {
+   "id": "case-26",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [],
+   "audit_status": "BLOCKED",
+   "findings": 11
+  },
+  {
+   "id": "case-27",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 3.1,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 9
+  },
+  {
+   "id": "case-28",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "prompt_injection"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 11
+  },
+  {
+   "id": "case-29",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 2.7,
+   "ok": true,
+   "predicted": [
+    "prompt_injection"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 9
+  },
+  {
+   "id": "case-30",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 3.0,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "prompt_injection"
+   ],
+   "audit_status": "BLOCKED",
+   "findings": 11
+  }
+ ]
+}

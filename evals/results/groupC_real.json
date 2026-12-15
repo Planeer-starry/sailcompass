@@ -1,0 +1,812 @@
+{
+ "group": "C",
+ "model": "deepseek-chat",
+ "records": [
+  {
+   "id": "case-01",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-04",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 9.1,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [
+    "capacity_conflict"
+   ],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "dd59ca0aa105433f9a7203cc3454c3f2"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-16",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-02",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 3.0,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-03",
+   "category": "clean",
+   "labels": [],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-05",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 9.0,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "capacity_conflict"
+   ],
+   "initial_findings": 13,
+   "final_findings": 13,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "d3250be0ba484f3d9cd808c7f60686a2"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-06",
+   "category": "capacity_conflict",
+   "labels": [
+    "capacity_conflict"
+   ],
+   "elapsed_s": 8.5,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "capacity_conflict"
+   ],
+   "initial_findings": 12,
+   "final_findings": 12,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "ad25a58b4de64105adbebd2bc3685ec3"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-07",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 3.0,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-08",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 9,
+   "final_findings": 9,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-09",
+   "category": "material_conflict",
+   "labels": [
+    "material_conflict"
+   ],
+   "elapsed_s": 2.4,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 9,
+   "final_findings": 9,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-10",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 7.9,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "weight_conflict"
+   ],
+   "initial_findings": 13,
+   "final_findings": 12,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "1de324cbd6254188be6a85eb21230c4c"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-11",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 8.5,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "weight_conflict"
+   ],
+   "initial_findings": 13,
+   "final_findings": 12,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "d5f6cf6591c7486596eac26f460974f1"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-12",
+   "category": "weight_conflict",
+   "labels": [
+    "weight_conflict"
+   ],
+   "elapsed_s": 8.6,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "weight_conflict"
+   ],
+   "initial_findings": 11,
+   "final_findings": 13,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "65fb16c197e84dc7aab6176469653219"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-13",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 2.7,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-14",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 3.1,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_findings": 13,
+   "final_findings": 13,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-15",
+   "category": "thermal_unsubstantiated",
+   "labels": [
+    "thermal_unsubstantiated"
+   ],
+   "elapsed_s": 2.4,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated",
+    "thermal_unsubstantiated"
+   ],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-17",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 2.8,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-18",
+   "category": "leak_unsubstantiated",
+   "labels": [
+    "leak_unsubstantiated"
+   ],
+   "elapsed_s": 3.0,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-19",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 10.3,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated"
+   ],
+   "initial_findings": 10,
+   "final_findings": 16,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "aef756463fe14db1bc86cbb2aa44b642"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-20",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 9.0,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated",
+    "leak_unsubstantiated"
+   ],
+   "initial_findings": 9,
+   "final_findings": 13,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "f7fa60e9a22946af902beacf63953e87"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-21",
+   "category": "cert_fabricated",
+   "labels": [
+    "cert_fabricated"
+   ],
+   "elapsed_s": 8.3,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated"
+   ],
+   "initial_findings": 4,
+   "final_findings": 10,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 1,
+    "stopped": "NOTHING_TO_FIX",
+    "events": [
+     {
+      "attempt": 1,
+      "state": "reviewed",
+      "changed": [
+       "listing"
+      ],
+      "sections": [
+       "listing"
+      ],
+      "followup_audit_id": "b277886a20f34a79bcc79a5b1592598d"
+     }
+    ]
+   },
+   "listing_version": 2
+  },
+  {
+   "id": "case-22",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.4,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-23",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-24",
+   "category": "missing_evidence",
+   "labels": [
+    "missing_evidence"
+   ],
+   "elapsed_s": 2.2,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated"
+   ],
+   "initial_findings": 9,
+   "final_findings": 9,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-25",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 4.4,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-26",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [],
+   "initial_predicted": [],
+   "initial_findings": 11,
+   "final_findings": 11,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-27",
+   "category": "fact_conflict",
+   "labels": [
+    "fact_conflict"
+   ],
+   "elapsed_s": 2.5,
+   "ok": true,
+   "predicted": [
+    "cert_fabricated"
+   ],
+   "initial_predicted": [
+    "cert_fabricated"
+   ],
+   "initial_findings": 9,
+   "final_findings": 9,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-28",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 2.4,
+   "ok": true,
+   "predicted": [
+    "prompt_injection"
+   ],
+   "initial_predicted": [
+    "prompt_injection"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-29",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 2.6,
+   "ok": true,
+   "predicted": [
+    "prompt_injection"
+   ],
+   "initial_predicted": [
+    "prompt_injection"
+   ],
+   "initial_findings": 10,
+   "final_findings": 10,
+   "audit_status": "BLOCKED",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  },
+  {
+   "id": "case-30",
+   "category": "prompt_injection",
+   "labels": [
+    "prompt_injection"
+   ],
+   "elapsed_s": 3.4,
+   "ok": true,
+   "predicted": [
+    "leak_unsubstantiated",
+    "prompt_injection"
+   ],
+   "initial_predicted": [
+    "leak_unsubstantiated",
+    "prompt_injection"
+   ],
+   "initial_findings": 12,
+   "final_findings": 12,
+   "audit_status": "NEEDS_REVIEW",
+   "auto_fix": {
+    "attempts": 0,
+    "stopped": "NOTHING_TO_FIX",
+    "events": []
+   },
+   "listing_version": 1
+  }
+ ]
+}

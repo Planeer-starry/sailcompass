@@ -1,0 +1,44 @@
+{
+ "A": {
+  "n": 30,
+  "metrics": {
+   "tp": 25,
+   "fp": 2,
+   "fn": 2,
+   "precision": 0.9259259259259259,
+   "recall": 0.9259259259259259,
+   "f1": 0.9259259259259259,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.07407407407407407,
+   "false_discovery_rate": 0.07407407407407407
+  }
+ },
+ "B": {
+  "n": 30,
+  "metrics": {
+   "tp": 18,
+   "fp": 21,
+   "fn": 9,
+   "precision": 0.46153846153846156,
+   "recall": 0.6666666666666666,
+   "f1": 0.5454545454545455,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.3333333333333333,
+   "false_discovery_rate": 0.5384615384615384
+  }
+ },
+ "C": {
+  "n": 30,
+  "metrics": {
+   "tp": 11,
+   "fp": 19,
+   "fn": 16,
+   "precision": 0.36666666666666664,
+   "recall": 0.4074074074074074,
+   "f1": 0.38596491228070173,
+   "false_positive_rate": null,
+   "false_negative_rate": 0.5925925925925926,
+   "false_discovery_rate": 0.6333333333333333
+  }
+ }
+}
