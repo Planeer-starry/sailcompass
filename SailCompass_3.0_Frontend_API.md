@@ -319,3 +319,12 @@
 ### 8.4 仍未实现（不要依赖）
 
 模型原生 Function Calling、新的 SSE 事件（plan_created…）、`/knowledge*`、`/copilot/*`、`/admin/agent/metrics`、POST corrections。
+
+
+## 10. Phase 4d · 真实模型验证（仅记录，无新接口）
+
+- `POST /api/v1/agent/function-calling` 在本机真实 DeepSeek 配置下 3 个场景均返回 `mode:"native_tool_calling"`、`rounds:2`：
+  `inventory_coverage`（coverage_days 5.0）、`read_product_context`、`compliance_risk_query`（无审查时 `audit_status:null`）。
+- 脱敏结果：`docs/verification/sc30/function-calling-real-2026-12-15.json`。
+- 前端可依赖的 `tool_calls[]` 字段：`tool_call_id, tool_name, arguments, status(completed|rejected|failed), error_code, result, duration_ms, started_at`。
+- 注意：真实模型实验是脚本直调同一实现，不是通过 HTTP 端点；端点行为由 Mock 测试覆盖（6 passed）。

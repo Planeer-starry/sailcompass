@@ -80,3 +80,8 @@
 - 工具：read_product_context / inventory_coverage（Decimal on_hand/daily_sales，daily=0 → insufficient_data，不编造）/ compliance_risk_query（最新审查+待处理风险）。模型工具参数 Schema 校验、未知工具/参数拒绝（rejected+error_code）。
 - 测试 `tests/api/test_function_calling.py` 6 passed（假 OpenAI 客户端模拟 tool_calls 两轮闭环 + 拒绝非法工具/参数 + 限轮限次 + structured_fallback + 端点权限）。**未做真实模型调用**（本地为强制演示模式；真实实验待在有模型配置的环境执行）。
 - 未改前端；四 Agent/门禁未动。
+
+### Phase 4d · 真实模型 Function Calling 验证（2026-12-15 18:xx）
+- 本机 .env 实际可用（text_ready=True, deepseek-chat）。用与 `POST /api/v1/agent/function-calling` 同一实现 `run_tool_loop` 跑 3 个场景，全部 `native_tool_calling`、rounds=2、tool 调用 completed：inventory_coverage(100,20)→5.0 天；read_product_context→真实项目资料；compliance_risk_query→audit_status=null（未知）。
+- 脱敏原始结果：`docs/verification/sc30/function-calling-real-2026-12-15.json`，报告 `SailCompass_FunctionCalling_Real_Validation.md`。未改配置、未输出 Key。
+- 本轮未新增接口；未跑全量回归（仅沿用上轮 1555 @c900c0d 记录，不代表本轮）。ruff 对 __init__.py 已通过。
