@@ -81,6 +81,18 @@ def test_stream_emits_four_sections_then_done(client) -> None:
     assert chars["compliance"] > 0
 
 
+def test_reconnect_gets_full_snapshot_and_connection_local_ids(client):
+    url = SSE_URL.format(task_id=_seed_task())
+    for headers in ({}, {"Last-Event-ID": "9999"}):
+        body = client.get(url, headers=headers).text
+        ids = [int(line[4:]) for line in body.splitlines() if line.startswith("id: ")]
+        events = _parse_events(body)
+        assert ids == list(range(1, len(events) + 1))
+        assert events[0][0] == "status"
+        assert events[-1][0] == "done"
+        assert len([name for name, _ in events if name == "section"]) == 4
+
+
 def test_stream_done_reports_failure(client) -> None:
     task_id = _seed_task(status="failed", error="模型调用失败")
 

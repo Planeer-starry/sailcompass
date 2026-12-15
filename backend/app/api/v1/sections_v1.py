@@ -133,13 +133,18 @@ def _write_section(task_id: str, task: dict, write: Callable[[], dict],
         if expected_original and latest and (latest.get("result") or {}).get(expected_original[0]) != expected_original[1]:
             raise ApiError("REVISION_VERSION_CONFLICT", "正文已有新版本，未覆盖。请保留草稿并刷新报告后再比对", 409)
         raise ApiError("REPORT_EXECUTION_IN_PROGRESS", "工作流执行结束后可以编辑或回退段落", 409)
+    from ...storage.report_jobs import ExecutionLeaseLost, worker
+    token = worker.set((task_id, reservation["id"]))
     try:
-        return write()
-    finally:
-        latest = repo.get_task(task_id) or {}
-        if (latest.get("result") or {}).get("_agent_lease") == reservation:
+        try:
+            return write()
+        finally:
             repo.update_task(task_id, status=task["status"], stage=task["stage"], error=task["error"],
-                             failed_stage=(task.get("result") or {}).get("failed_stage", ""))
+                             _agent_lease=None, failed_stage=(task.get("result") or {}).get("failed_stage", ""))
+    except ExecutionLeaseLost as exc:
+        raise ApiError("REVISION_VERSION_CONFLICT", "编辑已超时或任务已变化，请刷新并核对最新版本", 409) from exc
+    finally:
+        worker.reset(token)
 
 
 def _reject_quality_for_v2(task: dict) -> None:

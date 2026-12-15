@@ -130,3 +130,80 @@ def test_cancel_enforces_ownership_and_skips_editor_lease(repo, client, monkeypa
     assert client.get(path + "/execution").json()["cancellable_run"] is None
     assert client.post(path + "/cancel", json={"run_id": lease["id"]}).status_code == 409
     assert repo.get_task(task_id)["status"] == "running"
+
+
+def test_expired_worker_cannot_renew_before_monitor_scan(repo):
+    from app.storage.report_jobs import ExecutionLeaseLost, worker
+    task = repo.create_task()
+    expired = dict(reserve_report(), expires_at=time.time() - 1)
+    repo.append_result(task, _agent_lease=expired)
+    token = worker.set((task, expired["id"]))
+    try:
+        with pytest.raises(ExecutionLeaseLost):
+            repo.append_result(task, _agent_lease=reserve_report(), product="late")
+    finally:
+        worker.reset(token)
+    assert recover_reports() == 1
+    assert repo.get_task(task)["status"] == "failed"
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_concurrent_last_slot(repo, monkeypatch, replay):
+    from app.domain import plan_limits
+    from threading import Barrier
+
+    monkeypatch.setitem(plan_limits.PLAN_LIMITS["basic"], "projects", 1)
+    barrier = Barrier(4)
+
+    def admit(i):
+        key = "same" if replay else str(i)
+        barrier.wait(timeout=10)
+        try:
+            return repo.create_task_once(key, "owner", {"product": "cup"}, "hash",
+                                         enforce_quota=True, initial={"_agent_lease": reserve_report()})
+        except plan_limits.QuotaExceeded:
+            return "rejected"
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        outcomes = list(pool.map(admit, range(4)))
+    assert outcomes.count(True) == 1
+    assert outcomes.count(False if replay else "rejected") == 3
+    assert len(repo.list_tasks(owner_id="owner")) == 1
+
+
+def test_changed_product_requires_confirmation_before_reusing_market(repo, client, monkeypatch):
+    monkeypatch.setattr(pipeline, "DEMO_STEP_SECONDS", 0)
+    task = repo.create_task()
+    repo.update_task(task, status="failed", stage="listing", info={"product": "cup"})
+    repo.append_result(task, demo=True, product="updated", insight="old analysis", agent_runs=[
+        {"section": "insight", "state": "completed", "input_versions": {"product": 1}, "output_version": 1}
+    ])
+    repo.set_current_version(task, "product", 2)
+    repo.set_current_version(task, "insight", 1)
+    path = f"/api/v1/tasks/{task}/retry"
+    denied = client.post(path)
+    assert denied.status_code == 409 and denied.json()["error"]["details"]["stage"] == "insight"
+    assert repo.get_task(task)["status"] == "failed"
+    accepted = client.post(path, json={"from_stage": "insight"})
+    assert accepted.json()["from_stage"] == "insight"
+    assert repo.get_task(task)["status"] == "done"
+
+
+def test_image_slots_shared_across_workers_and_released_on_error(repo, monkeypatch):
+    from app.domain import plan_limits
+    monkeypatch.setitem(plan_limits.PLAN_LIMITS["basic"], "images_per_month", 2)
+    other = SqlRepository(repo._engine) if isinstance(repo, SqlRepository) else repo
+    with pytest.raises(TimeoutError):
+        with repo.image_slots("owner", 2):
+            with pytest.raises(plan_limits.QuotaExceeded):
+                with other.image_slots("owner", 1):
+                    pytest.fail("overbooked")
+            with other.image_slots("another", 1):
+                other.add_image("main", "home", "", True, owner_id="another")
+            repo.add_image("main", "home", "", True, owner_id="owner")
+            raise TimeoutError()
+    with other.image_slots("owner", 1):
+        other.add_image("main", "home", "", True, owner_id="owner")
+        with pytest.raises(RuntimeError):
+            other.add_image("main", "home", "", True, owner_id="owner")
+    assert plan_limits.usage("owner", repo)["images_this_month"] == 2

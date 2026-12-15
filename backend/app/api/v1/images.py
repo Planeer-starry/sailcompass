@@ -8,6 +8,8 @@ from ...agents import analyze_product_image, image_gen, llm_config
 from ...demo import image as demo_image
 from ._deps import agent_cfg, force_demo, load_demo_data
 from .schemas import GenerateImageRequest
+from ._access import viewer
+from .errors import ApiError
 
 router = APIRouter()
 
@@ -35,20 +37,21 @@ def analyze_image(request: Request, file: Optional[UploadFile] = File(None)):
         return JSONResponse(status_code=400, content={"error": "请选择要识别的图片"})
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         return JSONResponse(status_code=400, content={"error": "只支持 JPG / PNG 图片"})
+    if file.size is not None and file.size > MAX_IMAGE_BYTES:
+        return JSONResponse(status_code=400, content={"error": "图片超过 20MB，请压缩后重试"})
     if demo:
         # 演示模式：不读图、不调 vision，直接返回内置识别结果
         return {**load_demo_data()["image_result"], "demo": True}
-    image_bytes = file.file.read()
+    image_bytes = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(image_bytes) > MAX_IMAGE_BYTES:
         return JSONResponse(status_code=400, content={"error": "图片超过 20MB，请压缩后重试"})
     try:
         result = analyze_product_image(image_bytes, file.content_type, cfg=agent_cfg(cfg))
-    except RuntimeError as e:
+    except RuntimeError:
         # 「识图未配置」等运行时异常：按约定转 400 明文提示，不静默
-        return JSONResponse(status_code=400, content={"error": str(e)})
-    except Exception as e:
-        # vision 调用失败等：不抛 500，明文返回错误原因
-        return JSONResponse(content={"error": f"识图失败：{e}"})
+        return JSONResponse(status_code=400, content={"error": "识图服务不可用，请检查模型配置"})
+    except Exception:
+        return JSONResponse(status_code=502, content={"error": "识图失败，请稍后重试"})
     return result
 
 
@@ -57,6 +60,12 @@ def generate_image(req: GenerateImageRequest, request: Request):
     """02 生图：同步路由（约 10–30 秒，放线程池执行，不阻塞事件循环）"""
     forced = force_demo(request)
     cfg = llm_config.resolve_llm_config(request)
+    try:
+        if viewer(request) == "user":
+            from .images_v1 import generate_image_v1
+            return generate_image_v1(req, request)
+    except ApiError as exc:
+        return JSONResponse(status_code=exc.status, content={"error": exc.message})
     if req.scene not in IMAGE_SCENES:
         return JSONResponse(status_code=400, content={"error": "非法场景：" + req.scene})
     if req.image_kind not in IMAGE_KINDS:
@@ -86,5 +95,5 @@ def generate_image(req: GenerateImageRequest, request: Request):
                 item.setdefault("url", item.get("image_path") or item.get("image_url") or item.get("image_b64") or "")
             results.append(item)
         return {"images": results}
-    except RuntimeError as e:
-        return JSONResponse(status_code=400, content={"error": str(e)})
+    except RuntimeError:
+        return JSONResponse(status_code=400, content={"error": "生图失败，请检查模型配置"})

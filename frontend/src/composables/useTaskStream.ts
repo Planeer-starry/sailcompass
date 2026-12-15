@@ -39,6 +39,7 @@ export interface TaskStreamOptions {
   onUpdate?: (task: Task) => void
   onPreview?: (section: TaskSection, offset: number, text: string) => void
   onFallback?: () => void
+  onConnected?: () => void
 }
 
 export interface TaskStream {
@@ -58,8 +59,10 @@ export function useTaskStream(
   let timer: ReturnType<typeof setInterval> | null = null
   let controller: AbortController | null = null
   let activeId: string | null = null
+  let reconnect: ReturnType<typeof setTimeout> | undefined
 
   function teardown(): void {
+    clearTimeout(reconnect)
     connection?.abort()
     connection = null
     if (timer !== null) {
@@ -82,7 +85,7 @@ export function useTaskStream(
       result = await getTask(id, current.signal)
     } catch (err) {
       // 任务已不可见时停止；其余网络错误留给 SSE 事件或下一次轮询重试。
-      if (controller === current && err instanceof ApiError && err.status === 404) teardown()
+      if (controller === current && err instanceof ApiError && [401, 403, 404].includes(err.status)) teardown()
       return
     } finally {
       if (controller === current) controller = null
@@ -100,7 +103,7 @@ export function useTaskStream(
     }, POLL_INTERVAL_MS)
   }
 
-  async function connect(id: string): Promise<void> {
+  async function connect(id: string, attempt = 0): Promise<void> {
     const current = new AbortController()
     connection = current
     let terminal = false
@@ -115,6 +118,11 @@ export function useTaskStream(
           terminal = true
           return false
         }
+        if (type === 'status') {
+          options.onConnected?.()
+          if (timer !== null) clearInterval(timer)
+          timer = null
+        }
         if (type === 'status' || type === 'section') void refresh(true)
         if (type === 'section_delta' && data && typeof data === 'object') {
           const { section, offset, text } = data as Record<string, unknown>
@@ -124,14 +132,20 @@ export function useTaskStream(
             options.onPreview?.(key, offset, text)
           }
         }
-      })
-    } catch {
+      }, { numbered: true })
+    } catch (err) {
+      if (connection === current && err instanceof ApiError && [401, 403, 404].includes(err.status)) teardown()
       // A missing or interrupted stream still allows the task snapshot to be polled.
     } finally {
       if (connection === current) {
         connection = null
         if (!terminal) options.onFallback?.()
         startPolling()
+        if (!terminal && attempt < 3 && activeId === id) {
+          reconnect = setTimeout(() => {
+            if (activeId === id && !connection) void connect(id, attempt + 1)
+          }, 1000 * 2 ** attempt)
+        }
       }
     }
   }

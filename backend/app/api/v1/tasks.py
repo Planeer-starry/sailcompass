@@ -4,11 +4,13 @@ from fastapi.responses import JSONResponse
 
 from ...agents import llm_config
 from ...domain.pipeline import run_demo_pipeline, run_pipeline
-from ...domain.report_jobs import reserve_report, run_reserved
+from ...domain.report_jobs import run_reserved
+from .report_admission import admit_report
+from .errors import ApiError
 from ...domain.report_stream import PREVIEW_KEY
 from ...storage import memory as task_manager
 from ._deps import agent_cfg, force_demo
-from ._access import is_visible, owner_key, viewer
+from ._access import is_visible, viewer
 from .schemas import GenerateRequest, generate_to_info
 
 router = APIRouter()
@@ -24,11 +26,13 @@ def generate(req: GenerateRequest, background_tasks: BackgroundTasks, request: R
         # 错误格式统一 {"error": ...}，不用 HTTPException 默认的 {"detail": ...}
         return JSONResponse(status_code=400, content={"error": "请先填写产品名称"})
     info = generate_to_info(req)
-    task_id = task_manager.create_task(owner_id=owner_key(request))
-    task_manager.update_task(task_id, info=info)  # 导出 Word 需要产品名与创建时间
-    reservation = reserve_report()
     demo = forced or not llm_config.text_ready(cfg)
-    task_manager.append_result(task_id, _agent_lease=reservation, demo=demo)
+    try:
+        task_id, reservation = admit_report(request, info, forced, demo)
+    except ApiError as exc:
+        return JSONResponse(status_code=exc.status, content={"error": exc.message})
+    if not reservation:
+        return {"task_id": task_id}
     if demo:
         background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)
     else:
@@ -46,6 +50,6 @@ def get_task_status(task_id: str, request: Request):
         "status": task["status"],
         "stage": task["stage"],
         "progress": task["progress"],
-        "result": {key: value for key, value in task["result"].items() if key not in (PREVIEW_KEY, "_agent_lease")},
+        "result": {key: value for key, value in task["result"].items() if key not in (PREVIEW_KEY, "_agent_lease", "_request_hash")},
         "error": task["error"],
     }

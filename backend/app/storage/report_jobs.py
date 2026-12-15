@@ -1,4 +1,5 @@
 """Execution fencing for report writes. Network calls never hold a database lock."""
+import time
 from contextvars import ContextVar
 from functools import wraps
 
@@ -18,6 +19,11 @@ def worker_id(task_id: str) -> str | None:
     return current[1] if current and current[0] == task_id else None
 
 
+def valid_lease(lease: dict, identifier: str) -> bool:
+    expiry = lease.get("expires_at")
+    return lease.get("id") == identifier and isinstance(expiry, (float, int)) and expiry > time.time()
+
+
 def guard_memory_write(method):
     @wraps(method)
     def locked(repo, task_id, *args, **kwargs):
@@ -26,7 +32,7 @@ def guard_memory_write(method):
             if identifier:
                 task = repo._tasks.get(task_id) or {}
                 lease = (task.get("result") or {}).get("_agent_lease") or {}
-                if task.get("status") != "running" or task.get("deleted_at") or lease.get("id") != identifier:
+                if task.get("status") != "running" or task.get("deleted_at") or not valid_lease(lease, identifier):
                     raise ExecutionLeaseLost()
             return method(repo, task_id, *args, **kwargs)
     return locked
@@ -46,7 +52,13 @@ def lock_task(session, task_id: str, identifier: str | None) -> bool:
 
 def guard_sql_write(session, task_id: str) -> None:
     identifier = worker_id(task_id)
-    if identifier and not lock_task(session, task_id, identifier):
+    if not identifier:
+        return
+    if not lock_task(session, task_id, identifier):
+        raise ExecutionLeaseLost()
+    # Check after acquiring the lock: time spent waiting consumes the lease too.
+    task = session.get(Task, task_id, populate_existing=True)
+    if not valid_lease((task.meta_result or {}).get("_agent_lease") or {}, identifier):
         raise ExecutionLeaseLost()
 
 

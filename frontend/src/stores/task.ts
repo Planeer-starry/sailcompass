@@ -181,7 +181,7 @@ export const useTaskStore = defineStore('task', {
       return this.loadTask(id)
     },
     /** 沿用原资料重跑，合并状态字段并保留已有四段内容（重试返回为轻量快照）。 */
-    async retry(fromStage?: string): Promise<Task | null> {
+    async retry(fromStage?: string, onStale?: (stage: string) => void): Promise<Task | null> {
       if (!this.current) return null
       const token = ++requestSequence
       this.detailRequest = token
@@ -194,7 +194,13 @@ export const useTaskStore = defineStore('task', {
         this.pending = null
         return this.current
       } catch (err) {
-        if (this.detailRequest === token) this.error = messageOf(err)
+        if (this.detailRequest === token) {
+          this.error = messageOf(err)
+          if (err instanceof ApiError && err.code === 'STALE_CHECKPOINT') {
+            const stage = (err.details as { stage?: unknown } | undefined)?.stage
+            if (stage === 'insight' || stage === 'listing') onStale?.(stage)
+          }
+        }
         return null
       } finally {
         if (this.detailRequest === token) this.loading = false

@@ -49,7 +49,11 @@
     <div v-if="reportVisible" class="report-layout" :class="{ 'report-layout--review': store.ready }">
       <div class="report-content">
         <StageProgress v-if="!serial || task?.status === 'failed'" :task="task" @retry="onRetry" />
-        <p v-if="retryError" class="report-state report-state--error bento-card" role="alert">{{ retryError }}</p>
+        <p v-if="retryError" class="report-state report-state--error bento-card" role="alert">{{ retryError }}
+          <button v-if="staleStage" class="action-button" type="button" :disabled="store.loading" @click="onRetry(staleStage)">
+            确认从{{ staleStage === 'insight' ? '市场洞察' : 'Listing 优化' }}重新生成（可能消耗额度）
+          </button>
+        </p>
         <p v-if="task && !serial" class="legacy-workflow-note">此报告使用旧版流程。</p>
 
         <ProductSummary v-if="store.ready && task?.info && !serial" :info="task.info" />
@@ -271,6 +275,7 @@ const animateHeading = !routeTransitionActive.value
 const loaded = ref(false)
 const loadError = ref('')
 const retryError = ref('')
+const staleStage = ref('')
 const streamTaskId = ref<string | null>(null)
 const streamDrafts = ref<Partial<TaskSections>>({})
 const streamInterrupted = ref(false)
@@ -394,6 +399,7 @@ watch(
 
 const stream = useTaskStream(streamTaskId, {
   onFallback: () => { streamInterrupted.value = true },
+  onConnected: () => { streamInterrupted.value = false },
   onPreview: (section, offset, text) => {
     const current = streamDrafts.value[section] ?? ''
     if (offset === 0) streamDrafts.value[section] = text
@@ -410,7 +416,10 @@ async function onRetry(fromStage?: string): Promise<void> {
   const id = taskId.value
   if (!id || store.loading) return
   retryError.value = ''
-  const updated = await store.retry(fromStage)
+  staleStage.value = ''
+  const updated = await store.retry(fromStage, stage => {
+    if (taskId.value === id) staleStage.value = stage
+  })
   if (taskId.value !== id) return
   if (!updated) {
     retryError.value = store.error || '暂时无法重试，请稍后再试。'

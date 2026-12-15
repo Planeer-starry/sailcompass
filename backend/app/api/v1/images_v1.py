@@ -1,6 +1,7 @@
 """v1 图片路由：识图（M3a）+ 生图 / 图片列表（M5a）+ 批量删除（M26）+ 原图持久资产（M33），错误走统一模型。"""
 import base64
 import os
+from contextlib import nullcontext
 from typing import Optional
 
 from fastapi import APIRouter, File, Request, Response, UploadFile
@@ -41,21 +42,23 @@ def analyze_image_v1(request: Request, file: Optional[UploadFile] = File(None)):
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise ApiError("VALIDATION_ERROR", "只支持 JPG / PNG 图片", 400)
     # 魔数校验先于 demo 分支：演示模式也不接受伪造扩展名/Content-Type 的字节
+    if file.size is not None and file.size > MAX_IMAGE_BYTES:
+        raise ApiError("VALIDATION_ERROR", "图片超过 20MB，请压缩后重试", 400)
     head = file.file.read(16)
     file.file.seek(0)
     if sniff_image_kind(head) is None:
         raise ApiError("VALIDATION_ERROR", "只支持 JPG / PNG 图片", 400)
     if demo:
         return {**load_demo_data()["image_result"], "demo": True}
-    image_bytes = file.file.read()
+    image_bytes = file.file.read(MAX_IMAGE_BYTES + 1)
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise ApiError("VALIDATION_ERROR", "图片超过 20MB，请压缩后重试", 400)
     try:
         result = analyze_product_image(image_bytes, file.content_type, cfg=agent_cfg(cfg))
     except RuntimeError as e:
-        raise ApiError("VALIDATION_ERROR", str(e), 400)
+        raise ApiError("VALIDATION_ERROR", "识图服务不可用，请检查模型配置", 400) from e
     except Exception as e:
-        raise ApiError("IMAGE_ANALYZE_FAILED", f"识图失败：{e}", 400)
+        raise ApiError("IMAGE_ANALYZE_FAILED", "识图失败，请稍后重试", 400) from e
     # 非 demo 识别成功：原图随记录保存（kind="source"）；DB 异常直接冒泡为 500，不吞识别结果
     asset = get_repository().add_image(
         kind="source", scene="", url="", demo=False, task_id="",
@@ -106,6 +109,8 @@ def _save_asset_record(repo, data: bytes, kind: str, scene: str, demo: bool, own
     except Exception:
         objects.delete_asset(key)
         raise
+    # This file now belongs to a committed row. Later failures must not remove it.
+    created_keys.remove(key)
     return {"id": asset["id"], "url": _asset_content_url(asset["id"], ext)}
 
 
@@ -244,13 +249,15 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
     identity = viewer(request)
     owner = owner_key(request)
     repo = get_repository()
-    if identity == "user" and owner:
-        # M51：按月生图额度（仅已登录普通账号；管理员/访客不受限）
-        try:
-            plan_limits.ensure_image_quota(owner, count, repo)
-        except plan_limits.QuotaExceeded as exc:
-            raise ApiError("PLAN_LIMIT_REACHED", exc.message, 403, exc.details) from exc
+    slots = repo.image_slots(owner, count) if identity == "user" and owner else nullcontext()
+    try:
+        with slots:
+            return _generate_batch(req, request, repo, owner, forced, cfg, scene, kind, product, description, market, style, count)
+    except plan_limits.QuotaExceeded as exc:
+        raise ApiError("PLAN_LIMIT_REACHED", exc.message, 403, exc.details) from exc
 
+
+def _generate_batch(req, request, repo, owner, forced, cfg, scene, kind, product, description, market, style, count):
     if forced or not llm_config.image_ready(cfg):
         # 演示结果同样保存为持久资产（demo: true 保留），字节不落公开静态目录
         images = []
@@ -285,6 +292,11 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
                     raise ApiError(e.code, e.message, e.status) from e
                 model_busy = True
                 break
+            except Exception:
+                if not images:
+                    raise
+                return {"images": images, "consistency_degraded": degraded,
+                        "note": "生成中断，已保存成功的图片。请核对图集后再补生成。"}
             if isinstance(item, dict) and degrade.is_degradable_status(item.get("status_code")):
                 model_busy = True
                 break
@@ -301,7 +313,7 @@ def generate_image_v1(req: GenerateImageRequest, request: Request):
                 images.append(saved)
     except RuntimeError as e:
         objects.cleanup_assets(created_keys)
-        raise ApiError("VALIDATION_ERROR", str(e), 400) from e
+        raise ApiError("VALIDATION_ERROR", _safe_message(e, cfg.get("image_api_key") or ""), 400) from e
     except ApiError:
         raise
     except Exception as e:

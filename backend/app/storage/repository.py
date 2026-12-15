@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 
 from ..domain.admin_audit import record_audit
 from ..settings import get_settings
+from .image_slots import active_slot, slot_context, consume_memory_slot, consume_sql_slot, locked_plan
 from .db import build_engine, get_engine, init_db
 from .models import (
     AuditEvent,
@@ -30,6 +31,7 @@ from .models import (
     ComplianceScan,
     ComplianceSnapshot,
     ImageAsset,
+    ImageReservation,
     LlmCall,
     NotificationRead,
     PersonalModelConfig,
@@ -145,6 +147,8 @@ class TaskRepository(Protocol):
     def archive_counts(self, owner_id: str) -> dict[str, int]: ...
 
     def quota_usage(self, owner_id: str, month_start: float) -> dict: ...
+
+    def image_slots(self, owner_id: str, count: int): ...
     """任务 / 版本 / 追问读写的统一接口。"""
 
     warehouse: MemoryWarehouse | SqlWarehouse
@@ -154,7 +158,8 @@ class TaskRepository(Protocol):
 
     def create_task(self, owner_id: str = "") -> str: ...
 
-    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool: ...
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str, *,
+                         enforce_quota: bool = False, initial: dict | None = None) -> bool: ...
 
     def get_task(self, task_id: str) -> Optional[dict]: ...
 
@@ -980,6 +985,25 @@ def _admin_usage_sql_fragments(dialect: str) -> dict:
 
 
 class MemoryRepository:
+    @contextmanager
+    def image_slots(self, owner_id: str, count: int):
+        from ..domain import plan_limits
+        with self._lock:
+            now = time.time()
+            held = sum(r.remaining for r in self._image_slots.values()
+                       if r.owner_id == owner_id and r.expires_at > now)
+            tier = plan_limits.current_tier(owner_id, self, now)
+            used = self.quota_usage(owner_id, plan_limits.month_start_ts(now))
+            plan_limits.check_image_count(tier, used["images_this_month"] + held, count)
+            slot = ImageReservation(id=uuid4().hex, owner_id=owner_id, remaining=count, expires_at=now + 1800)
+            self._image_slots[slot.id] = slot
+        try:
+            with slot_context(slot.id):
+                yield
+        finally:
+            with self._lock:
+                self._image_slots.pop(slot.id, None)
+
     def archive_counts(self, owner_id: str) -> dict[str, int]:
         def owned(item):
             # 新建任务未显式写 demo 键（默认缺省 = 非演示），这里不能要求 `is False`
@@ -1020,6 +1044,7 @@ class MemoryRepository:
         self.llm_calls: list[dict] = []
         self._images: list[dict] = []
         self._next_image_id = 1
+        self._image_slots: dict[str, ImageReservation] = {}
         self._snapshots: list[dict] = []
         self._snapshot_seq = 0
         self._rules: dict[str, dict] = {}
@@ -1572,11 +1597,17 @@ class MemoryRepository:
         self.cleanup()
         return task_id
 
-    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool:
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str, *,
+                         enforce_quota: bool = False, initial: dict | None = None) -> bool:
         with self._lock:
             if task_id in self._tasks:
                 return False
+            if enforce_quota:
+                from ..domain.plan_limits import ensure_project_quota
+                ensure_project_quota(owner_id, self)
             task = self._new_task()
+            task["result"].update(copy.deepcopy(initial or {}))
+            task["demo"] = bool(task["result"].get("demo"))
             task["owner_id"] = owner_id
             task["info"].update(copy.deepcopy(info))
             task["result"]["_request_hash"] = request_hash
@@ -2250,24 +2281,28 @@ class MemoryRepository:
         format: str = "",
         object_key: str = "",
     ) -> dict:
-        image = {
-            "id": self._next_image_id,
-            "kind": kind,
-            "scene": scene,
-            "url": url,
-            "demo": bool(demo),
-            "created_at": time.time(),
-        }
-        self._next_image_id += 1
-        self._images.append({
-            **image,
-            "task_id": task_id,
-            "storage": storage,
-            "owner_id": owner_id,
-            "data": data,
-            "format": format,
-            "object_key": object_key,
-        })
+        with self._lock:
+            if active_slot.get():
+                consume_memory_slot(self._image_slots, owner_id)
+            image_id = self._next_image_id
+            self._next_image_id += 1
+            image = {
+                "id": image_id,
+                "kind": kind,
+                "scene": scene,
+                "url": url,
+                "demo": bool(demo),
+                "created_at": time.time(),
+            }
+            self._images.append({
+                **image,
+                "task_id": task_id,
+                "storage": storage,
+                "owner_id": owner_id,
+                "data": data,
+                "format": format,
+                "object_key": object_key,
+            })
         return image
 
     @staticmethod
@@ -2387,6 +2422,28 @@ class MemoryRepository:
 
 
 class SqlRepository:
+    @contextmanager
+    def image_slots(self, owner_id: str, count: int):
+        from ..domain import plan_limits
+        key = uuid4().hex
+        with self._session() as session:
+            tier, now = locked_plan(session, owner_id)
+            session.execute(delete(ImageReservation).where(
+                ImageReservation.owner_id == owner_id, ImageReservation.expires_at <= now))
+            used = session.exec(select(func.count()).select_from(ImageAsset).where(
+                ImageAsset.owner_id == owner_id, ImageAsset.deleted_at == 0, ImageAsset.kind != "source",
+                ImageAsset.created_at >= plan_limits.month_start_ts(now))).one()
+            held = session.exec(select(func.sum(ImageReservation.remaining)).where(
+                ImageReservation.owner_id == owner_id)).one() or 0
+            plan_limits.check_image_count(tier, used + held, count)
+            session.add(ImageReservation(id=key, owner_id=owner_id, remaining=count, expires_at=now + 1800))
+        try:
+            with slot_context(key):
+                yield
+        finally:
+            with self._session() as session:
+                session.execute(delete(ImageReservation).where(ImageReservation.id == key))
+
     def archive_counts(self, owner_id: str) -> dict[str, int]:
         with self._session() as session:
             def count(model, condition):
@@ -3167,11 +3224,25 @@ class SqlRepository:
         self.cleanup()
         return task_id
 
-    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str) -> bool:
+    def create_task_once(self, task_id: str, owner_id: str, info: dict, request_hash: str, *,
+                         enforce_quota: bool = False, initial: dict | None = None) -> bool:
         try:
             with self._session() as session:
+                if enforce_quota:
+                    from ..domain import plan_limits
+                    # Serialize admissions before reading counts, across worker processes.
+                    tier, now = locked_plan(session, owner_id)
+                    if session.get(Task, task_id) is not None:
+                        return False
+                    total = select(func.count()).select_from(Task).where(Task.owner_id == owner_id, Task.deleted_at == 0)
+                    plan_limits.check_report_counts(tier, {
+                        "projects": session.exec(total).one(),
+                        "analyses_this_month": session.exec(total.where(
+                            Task.created_at >= plan_limits.month_start_ts(now))).one(),
+                    })
+                meta = {**(initial or {}), "_request_hash": request_hash}
                 session.add(Task(id=task_id, status="running", owner_id=owner_id, created_at=time.time(),
-                                 workflow_version=2, meta_result={"_request_hash": request_hash},
+                                 workflow_version=2, demo=bool(meta.get("demo")), meta_result=meta,
                                  **{field: info[field] for field in INFO_FIELDS if field in info}))
         except IntegrityError:
             with self._session() as session:
@@ -4209,6 +4280,8 @@ class SqlRepository:
     ) -> dict:
         created_at = time.time()
         with self._session() as session:
+            if active_slot.get():
+                consume_sql_slot(session, owner_id)
             row = ImageAsset(
                 task_id=task_id,
                 owner_id=owner_id,

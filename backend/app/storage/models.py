@@ -209,6 +209,15 @@ class ChatMessage(SQLModel, table=True):
     created_at: float = 0.0
 
 
+class ImageReservation(SQLModel, table=True):
+    """Short-lived outstanding image slots, not a billing ledger."""
+    __tablename__ = "image_reservation"
+    id: str = Field(primary_key=True)
+    owner_id: str = Field(index=True)
+    remaining: int
+    expires_at: float
+
+
 class ImageAsset(SQLModel, table=True):
     """图片资产表（M1b 仅建表，不深度接入）。"""
 

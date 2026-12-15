@@ -620,3 +620,21 @@ def test_generate_request_params_unchanged(image_env, monkeypatch):
     resp = _generate(admin, source_asset_id=str(source["id"]), auto_source=False)
     assert resp.status_code == 200, resp.text
     assert calls[0]["reference_image"] == _data_url(PNG_BYTES)
+
+def test_second_provider_exception_keeps_committed_asset(image_env, monkeypatch):
+    admin = _login_admin()
+    items = iter([{"image_b64": _data_url(PNG_BYTES)}])
+
+    def generate(*args, **kwargs):
+        try:
+            return next(items)
+        except StopIteration:
+            raise RuntimeError("provider rejected k-image")
+
+    monkeypatch.setattr(image_gen, "generate_scene_image", generate)
+    response = _generate(admin, count=2)
+    assert response.status_code == 200 and len(response.json()["images"]) == 1
+    assert "k-image" not in response.text
+    gallery = _gallery(admin)
+    assert len(gallery) == 1
+    assert admin.get(gallery[0]["url"]).content == PNG_BYTES

@@ -2,12 +2,15 @@
 export async function readSse(
   stream: ReadableStream<Uint8Array>,
   onEvent: (type: string, data: unknown) => boolean | void,
+  options: { numbered?: boolean } = {},
 ): Promise<void> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let type = 'message'
   let data: string[] = []
+  let sequence = 0
+  let id: number | undefined
 
   try {
     while (true) {
@@ -20,7 +23,14 @@ export async function readSse(
         const line = buffer.slice(start, match.index)
         start = lines.lastIndex
         if (!line) {
-          if (data.length && onEvent(type, JSON.parse(data.join('\n'))) === false) return
+          if (data.length && (id === undefined || id > sequence)) {
+            if (id !== undefined) {
+              if (!Number.isSafeInteger(id) || id !== sequence + 1) throw new Error('Missing task event')
+              sequence = id
+            }
+            if (onEvent(type, JSON.parse(data.join('\n'))) === false) return
+          }
+          id = undefined
           type = 'message'
           data = []
           continue
@@ -30,6 +40,7 @@ export async function readSse(
         const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '')
         if (field === 'event') type = value || 'message'
         if (field === 'data') data.push(value)
+        if (field === 'id' && options.numbered && /^\d+$/.test(value)) id = Number(value)
       }
       buffer = buffer.slice(start)
       if (chunk.done) return

@@ -82,7 +82,8 @@ class _Execution:
             return
         task = task_manager.get_task(self.task_id)
         lease = ((task or {}).get("result") or {}).get("_agent_lease") or {}
-        if lease.get("id") != self.run_id:
+        from ..storage.report_jobs import valid_lease
+        if not valid_lease(lease, self.run_id):
             raise ExecutionLeaseLost("当前工作流已由另一执行接管")
 
     def start(self, section: str, phase: str = "generate", attempt: int = 0) -> None:
@@ -157,6 +158,23 @@ def write_compliance_snapshot(task_id: str, rules_version: int = 0, checks: dict
     repo.add_compliance_snapshot(
         task_id, section_versions, repo.get_compliance_rows(task_id), rules_version=rules_version, checks=checks
     )
+
+
+def stale_dependency(task: dict, start: str) -> str | None:
+    """Return the first generated prerequisite whose recorded inputs have changed."""
+    versions = task.get("current_versions") or {}
+    rows = (task.get("result") or {}).get("agent_runs") or []
+    for section in STAGE_PREREQUISITES_V2.get(start, ()):
+        row = next((entry for entry in reversed(rows)
+                    if entry.get("section") == section and entry.get("state") == "completed"
+                    and entry.get("output_version") == versions.get(section)), None)
+        if not row:
+            continue  # Historical/manual revisions have no generation lineage.
+        inputs = row.get("input_versions") or {}
+        if any(name in inputs and inputs[name] != versions.get(name)
+               for name in STAGE_PREREQUISITES_V2[section]):
+            return section
+    return None
 
 
 def check_prerequisites(task: dict, start_stage: str, workflow_version: int = 1) -> None:

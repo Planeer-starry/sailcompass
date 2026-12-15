@@ -17,12 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from ... import auth
 from ...agents import llm_config
 
-from ...domain import plan_limits
+from .report_admission import admit_report
 from ...domain.agent_audit import fingerprint, recoverable_run, repair_budget
 from ...domain.compliance import compliance_markdown
 from ...domain.pipeline import (
     MissingPrerequisiteError,
     check_prerequisites,
+    stale_dependency,
     run_demo_pipeline,
     run_pipeline,
     snapshot_sections_for,
@@ -229,28 +230,6 @@ def _require_release(gate: dict) -> None:
                        422, {"overall_status": status, "findings": gate["findings"][:12]})
 
 
-def _schedule_pipeline(repo, task_id: str, info: dict, forced: bool, cfg, background_tasks) -> None:
-    """复用生成逻辑：强制/无文本配置走示例流水线，否则跑真实四段流水线。"""
-
-    reservation = reserve_report()
-    demo = forced or not llm_config.text_ready(cfg)
-    repo.append_result(task_id, _agent_lease=reservation, demo=demo)
-    if demo:
-        background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)
-    else:
-        background_tasks.add_task(run_reserved, task_id, reservation, run_pipeline, info, agent_cfg(cfg))
-
-
-def _ensure_report_quota(identity: str, owner_id: str, repo) -> None:
-    """M51：已登录普通账号创建商品项目（报告）前的额度硬校验（项目数 + 当月分析次数）。"""
-    if identity != "user" or not owner_id:
-        return  # 管理员 / 访客 / legacy / machine 不受账号额度限制
-    try:
-        plan_limits.ensure_project_quota(owner_id, repo)
-    except plan_limits.QuotaExceeded as exc:
-        raise ApiError("PLAN_LIMIT_REACHED", exc.message, 403, exc.details) from exc
-
-
 @router.post("/api/v1/tasks", response_model=TaskCreateOut)
 def create_task_v1(
     req: TaskCreateRequest, background_tasks: BackgroundTasks, request: Request
@@ -262,33 +241,13 @@ def create_task_v1(
     cfg = llm_config.resolve_llm_config(request)
     info = generate_to_info(req)
     repo = get_repository()
-    identity = viewer(request)
-    owner_id = owner_key(request)
-    request_key = request.headers.get("Idempotency-Key")
-    if request_key is None:
-        _ensure_report_quota(identity, owner_id, repo)
-        task_id = repo.create_task(owner_id=owner_id)
-        repo.update_task(task_id, info=info)
-    else:
-        try:
-            key = str(UUID(request_key))
-        except ValueError as exc:
-            raise ApiError("VALIDATION_ERROR", "Idempotency-Key 必须为 UUID", 400) from exc
-        task_id = fingerprint(["report-create", owner_id or identity, key])[:32]
-        request_hash = fingerprint([info, forced])
-        # 幂等重放先于额度校验：同 Idempotency-Key 重试不会因额度变化被误拒
-        if repo.get_task(task_id) is not None:
-            existing = require_task(request, task_id)
-            if (existing.get("result") or {}).get("_request_hash") != request_hash:
-                raise ApiError("IDEMPOTENCY_CONFLICT", "提交标识已用于另一份报告", 409)
-            return {"task": _task_brief(task_id, existing)}
-        _ensure_report_quota(identity, owner_id, repo)
-        if not repo.create_task_once(task_id, owner_id, info, request_hash):
-            existing = require_task(request, task_id)
-            if (existing.get("result") or {}).get("_request_hash") != request_hash:
-                raise ApiError("IDEMPOTENCY_CONFLICT", "提交标识已用于另一份报告", 409)
-            return {"task": _task_brief(task_id, existing)}
-    _schedule_pipeline(repo, task_id, info, forced, cfg, background_tasks)
+    demo = forced or not llm_config.text_ready(cfg)
+    task_id, reservation = admit_report(request, info, forced, demo)
+    if reservation:
+        if demo:
+            background_tasks.add_task(run_reserved, task_id, reservation, run_demo_pipeline)
+        else:
+            background_tasks.add_task(run_reserved, task_id, reservation, run_pipeline, info, agent_cfg(cfg))
     return {"task": _task_brief(task_id, repo.get_task(task_id))}
 
 
@@ -551,6 +510,11 @@ def retry_task_v1(
     )
     if start not in stages:
         start = stages[0]
+
+    stale = stale_dependency(task, start) if workflow_version == 2 else None
+    if stale:
+        raise ApiError("STALE_CHECKPOINT", "上游资料已更新，请确认从受影响的阶段重新生成。", 409,
+                       {"stage": stale})
 
     if not try_begin_retry(task_id):
         raise ApiError("RETRY_IN_PROGRESS", "该任务正在重跑，请稍后再试", 409)

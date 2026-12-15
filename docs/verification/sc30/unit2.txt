@@ -1,0 +1,87 @@
+
+> sailcompass-frontend@0.1.0 test
+> vitest run --run
+
+
+ RUN  v2.1.9 E:/dev/SailCompass-6.0/SailCompass-code/frontend
+
+ ✓ src/api/__tests__/endpoints.spec.ts (31 tests) 19ms
+ ✓ src/components/compliance/__tests__/manualProcessing.spec.ts (11 tests) 213ms
+ ✓ src/components/workbench/__tests__/productform.spec.ts (13 tests) 268ms
+ ✓ src/components/compliance/workbench/__tests__/complianceWorkbench.spec.ts (12 tests) 585ms
+ ✓ src/views/__tests__/settings_about.spec.ts (12 tests) 365ms
+ ✓ src/router/__tests__/glacierFlow.spec.ts (29 tests) 85ms
+ ✓ src/components/fill/__tests__/fill.spec.ts (12 tests) 556ms
+ ✓ src/components/report/__tests__/agentTrace.spec.ts (7 tests) 220ms
+ ✓ src/components/report/__tests__/glossary.spec.ts (7 tests) 799ms
+   ✓ Report 关键术语行 > 展示 7 个关键术语，点击站点展开释义 308ms
+ ✓ src/components/report/__tests__/chatpanel.spec.ts (10 tests) 810ms
+ ✓ src/components/report/__tests__/report.spec.ts (13 tests) 1065ms
+   ✓ Report > 新版报告默认打开产品分析，并在合规检测逐项展示三个已核验版本 311ms
+ ✓ src/views/__tests__/translate_image.spec.ts (10 tests) 1203ms
+ ✓ src/components/report/__tests__/revision.spec.ts (9 tests) 1174ms
+   ✓ Report 改写流程 > 正文保存携带打开时的原稿，写入冲突时保留草稿并禁止覆盖，放弃前需要再次确认 387ms
+ ✓ src/components/report/__tests__/reportDecisions.spec.ts (10 tests) 106ms
+ ✓ src/components/compliance/__tests__/compliance.spec.ts (10 tests) 259ms
+ ✓ src/components/report/__tests__/a11y.spec.ts (7 tests) 340ms
+ ✓ src/components/admin/__tests__/adminOverview.spec.ts (10 tests) 408ms
+ ✓ src/components/fill/__tests__/photoIntake.spec.ts (4 tests) 222ms
+ ✓ src/views/__tests__/ask.spec.ts (7 tests) 359ms
+ ✓ src/api/__tests__/client.spec.ts (8 tests) 13ms
+ ✓ src/composables/__tests__/globalHotkeys.spec.ts (7 tests) 30ms
+ ✓ src/components/dashboard/__tests__/dashboardSkeleton.spec.ts (2 tests) 258ms
+ ✓ src/components/common/__tests__/languageChips.spec.ts (8 tests) 154ms
+ ✓ src/composables/__tests__/useHotkeys.spec.ts (6 tests) 44ms
+ ✓ src/components/layout/__tests__/layout.spec.ts (8 tests) 259ms
+ ✓ src/components/common/__tests__/pageChrome.spec.ts (6 tests) 140ms
+ ✓ src/components/report/__tests__/revisionImpactPreview.spec.ts (3 tests) 84ms
+stderr | src/components/report/__tests__/exportDialog.spec.ts > ExportDialog 历史版本导出 > 选择历史版本时请求携带 versions 而不是 contents
+Error: Not implemented: navigation (except hash changes)
+    at module.exports (<REPO>\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at navigateFetch (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\window\navigation.js:77:3)
+    at exports.navigate (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\window\navigation.js:55:3)
+    at Timeout._onTimeout (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLHyperlinkElementUtils-impl.js:81:7)
+    at listOnTimeout (node:internal/timers:685:17)
+    at processTimers (node:internal/timers:618:7) undefined
+
+stderr | src/components/report/__tests__/exportDialog.spec.ts > ExportDialog 历史版本导出 > 未选择版本时按当前正文导出，请求不含 versions
+Error: Not implemented: navigation (except hash changes)
+    at module.exports (<REPO>\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at navigateFetch (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\window\navigation.js:77:3)
+    at exports.navigate (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\window\navigation.js:55:3)
+    at Timeout._onTimeout (<REPO>\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLHyperlinkElementUtils-impl.js:81:7)
+    at listOnTimeout (node:internal/timers:685:17)
+    at processTimers (node:internal/timers:618:7) undefined
+
+ ✓ src/components/report/__tests__/exportDialog.spec.ts (5 tests) 273ms
+ ✓ src/router/__tests__/loginDestination.spec.ts (6 tests) 21ms
+ ✓ src/stores/__tests__/catalog.spec.ts (4 tests) 13ms
+ ✓ src/composables/__tests__/homeIntro.spec.ts (3 tests) 42ms
+ ✓ src/data/__tests__/toolProject.spec.ts (4 tests) 23ms
+ ✓ src/stores/__tests__/session.spec.ts (2 tests) 12ms
+ ✓ src/composables/__tests__/useToast.spec.ts (4 tests) 25ms
+ ✓ src/components/admin/__tests__/adminPanel.spec.ts (2 tests) 271ms
+ ✓ src/data/__tests__/errorMessages.spec.ts (3 tests) 5ms
+ ✓ src/data/__tests__/planQuota.spec.ts (3 tests) 6ms
+ ✓ src/components/common/__tests__/hotkeyHelp.spec.ts (3 tests) 77ms
+ ✓ src/api/__tests__/sse.spec.ts (3 tests) 17ms
+ ✓ src/components/report/__tests__/sectionFeedback.spec.ts (1 test) 75ms
+ ✓ src/components/common/__tests__/errorBanner.spec.ts (3 tests) 54ms
+ ✓ src/components/common/__tests__/skeleton.spec.ts (3 tests) 39ms
+ ✓ src/api/__tests__/brandOperations.spec.ts (2 tests) 18ms
+ ✓ src/components/common/__tests__/streamText.spec.ts (2 tests) 37ms
+ ✓ src/composables/__tests__/recognitionNotice.spec.ts (3 tests) 7ms
+ ✓ src/composables/__tests__/dashboardResource.spec.ts (1 test) 17ms
+ ✓ src/components/report/__tests__/taskUsagePanel.spec.ts (1 test) 55ms
+ ✓ src/api/__tests__/taskReconnect.spec.ts (1 test) 10ms
+
+ Test Files  48 passed (48)
+      Tests  331 passed (331)
+   Start at  15:01:54
+   Duration  12.28s (transform 9.55s, setup 0ms, collect 30.84s, tests 11.14s, environment 55.74s, prepare 8.17s)
+
+npm notice
+npm notice New major version of npm available! 11.19.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

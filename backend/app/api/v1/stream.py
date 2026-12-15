@@ -2,6 +2,7 @@
 import json
 import time
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 import anyio
 from fastapi import APIRouter, Request
@@ -99,6 +100,19 @@ async def _event_stream(task_id: str) -> AsyncIterator[str]:
         await anyio.sleep(POLL_INTERVAL_SECONDS)
 
 
+async def _numbered_stream(task_id: str) -> AsyncIterator[str]:
+    """Sequence numbers are connection-local. Reconnects sync a fresh snapshot,
+    including the full current preview from offset zero, not historical deltas.
+    """
+    sequence = 0
+    async with aclosing(_event_stream(task_id)) as events:
+        async for frame in events:
+            if frame.startswith("event:"):
+                sequence += 1
+                frame = f"id: {sequence}\n{frame}"
+            yield frame
+
+
 @router.get("/api/v1/tasks/{task_id}/stream", responses={
     200: {"content": {"text/event-stream": {"schema": {"type": "string"}}},
           "description": "JSON SSE events: status, section_delta, section, done"},
@@ -109,4 +123,4 @@ def stream_task(task_id: str, request: Request):
     task = task_manager.get_task(task_id)
     if task is None or not is_visible(request, task):
         return JSONResponse(status_code=404, content={"error": "任务不存在"})
-    return EventStreamResponse(_event_stream(task_id))
+    return EventStreamResponse(_numbered_stream(task_id))

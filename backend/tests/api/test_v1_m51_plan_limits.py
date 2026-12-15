@@ -227,3 +227,32 @@ def test_sql_quota_usage_matches_memory_semantics(client, monkeypatch, tmp_path)
     assert quota["usage"]["projects"] == 1
     assert quota["usage"]["analyses_this_month"] == 1
     assert quota["usage"]["images_this_month"] == 1
+
+
+def test_legacy_and_v1_share_quota_and_replay(client, monkeypatch):
+    from uuid import uuid4
+    from app.domain import pipeline
+
+    monkeypatch.setattr(pipeline, "DEMO_STEP_SECONDS", 0)
+    monkeypatch.setitem(plan_limits.PLAN_LIMITS["basic"], "projects", 1)
+    _alice(client, monkeypatch)
+    headers = {"Idempotency-Key": str(uuid4())}
+    data = {"product": "cup"}
+    legacy = client.post("/api/generate", json=data, headers=headers)
+    assert legacy.status_code == 200
+    repeat = client.post("/api/v1/tasks", json=data, headers=headers)
+    assert repeat.json()["task"]["id"] == legacy.json()["task_id"]
+    denied = client.post("/api/generate", json=data)
+    assert denied.status_code == 403 and isinstance(denied.json()["error"], str)
+    assert client.post("/api/generate", json={"product": "other"}, headers=headers).status_code == 409
+
+
+def test_legacy_images_share_monthly_budget(client, monkeypatch):
+    _alice(client, monkeypatch)
+    monkeypatch.setitem(plan_limits.PLAN_LIMITS["basic"], "images_per_month", 1)
+    data = {"product": "cup", "scene": "home", "image_kind": "main", "count": 1}
+    response = client.post("/api/generate-image", json=data)
+    assert response.status_code == 200 and len(response.json()["images"]) == 1
+    assert client.post("/api/v1/images/generate", json=data).status_code == 403
+    denied = client.post("/api/generate-image", json=data)
+    assert denied.status_code == 403 and isinstance(denied.json()["error"], str)

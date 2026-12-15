@@ -88,7 +88,10 @@ def current_tier(user_id: str, repo=None, now: float | None = None) -> str:
     user = repo.get_user_by_id(user_id)
     if user is not None and user.get("role") == "admin":
         return TIER_TEAM
-    membership = repo.get_plan_membership(user_id) or {}
+    return membership_tier(repo.get_plan_membership(user_id) or {}, now)
+
+
+def membership_tier(membership: dict, now: float | None = None) -> str:
     plan_id = str(membership.get("plan_id") or "")
     if membership.get("status") == "active" and plan_id in PLAN_IDS:
         if float(membership.get("expires_at") or 0) > _now(now):
@@ -147,8 +150,11 @@ def ensure_project_quota(user_id: str, repo=None, now: float | None = None) -> N
     """创建商品项目（任务）前校验：项目总数 + 当月分析次数。"""
     repo = repo or get_repository()
     tier = current_tier(user_id, repo=repo, now=now)
+    check_report_counts(tier, usage(user_id, repo=repo, now=now))
+
+
+def check_report_counts(tier: str, used: dict) -> None:
     limits = limits_for_tier(tier)
-    used = usage(user_id, repo=repo, now=now)
     if used["projects"] >= limits["projects"]:
         raise QuotaExceeded(
             "PLAN_PROJECT_LIMIT", _message(tier, "projects"),
@@ -166,8 +172,11 @@ def ensure_image_quota(user_id: str, count: int, repo=None, now: float | None = 
     """生图前校验：当月已生成张数 + 本次张数 ≤ 上限。"""
     repo = repo or get_repository()
     tier = current_tier(user_id, repo=repo, now=now)
+    check_image_count(tier, usage(user_id, repo=repo, now=now)["images_this_month"], count)
+
+
+def check_image_count(tier: str, used: int, count: int) -> None:
     limits = limits_for_tier(tier)
-    used = usage(user_id, repo=repo, now=now)["images_this_month"]
     want = max(0, int(count))
     if used + want > limits["images_per_month"]:
         raise QuotaExceeded(
