@@ -370,7 +370,12 @@ def observation_findings(raw: str, bodies: dict) -> list:
             item["problem"], item["recommended_fix"], item["original_content"],
             state=risk, origin="model", dimension="content" if item["category"] in ("QUALITY", "LOGIC") else "data_reliability",
         ))
-    return list({entry["finding_id"]: entry for entry in findings}.values())
+    unique = list({entry["finding_id"]: entry for entry in findings}.values())
+    for entry in unique:
+        if entry.get("origin") == "model" and entry.get("category") == "QUALITY" and entry.get("severity") != "HIGH":
+            entry["advisory"] = True          # 后端判定：一般文案/表达建议，非阻断
+            entry["status"] = "WARNING"
+    return unique
 
 
 def audit_record(task_id: str, history: list, gate: dict, rules_version: int, checks: dict, *, phase: str) -> dict:

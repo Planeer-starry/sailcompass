@@ -223,3 +223,8 @@
 - 兼容：旧模型输出（无 field_label）仍可解析；原 finding 字段全部保留。
 - 测试：test_deterministic_facts +1（模型观测 field 归一：容量→capacity_conflict；文案→other:content）→ 26 passed（含 agent_audit_workspace 回归）。
 - **未做（本轮如实）**：`evaluate_review` Advisory/Blocking 分级修改；bench harness 占位 product/insight 文本替换；真实 DeepSeek 冒烟/30 例重跑；HTTP 422 复测；文档仅更新 UPGRADE_PROGRESS。
+
+### Agent4 Advisory 标记（2026-12-15 21:xx，基于 41d2fbe）
+- `agent_audit.observation_findings`: 模型观察 category=QUALITY 且 severity≠HIGH → 加 `advisory: True`、status=WARNING（后端判定，仅记录不删 finding）；其余 observation 保持原 NEEDS_REVIEW。
+- 尝试在 `evaluate_review` 让 advisory 不参与 overall/维度汇总 → 既有测试 `test_warning_is_disclosed_in_single_section_export` 失败（warning 披露契约被破坏）→ **已回退**该改动，仅保留 advisory 标记。45 passed（release_review+agent_audit_workspace+compliance_review_tool+auto_repair+deterministic_facts）。
+- **未完成**：advisory 不阻断 gate 的实际行为、bench 占位 product/insight 替换、真实 DeepSeek 冒烟、HTTP 422/合法导出/旧快照复测、API 文档更新。

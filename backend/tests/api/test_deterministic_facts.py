@@ -62,3 +62,14 @@ def test_model_observation_field_normalized_to_controlled_issue_code():
         "original_content": "容量 750 mL", "problem": "表达可更清晰", "recommended_fix": "调整措辞"}]}),
         {"product": "", "insight": "", "listing": "容量 750 mL"})
     assert listed and listed[0]["issue_code"] == "other:content"
+
+
+
+def test_quality_observation_marked_advisory_but_still_recorded():
+    bodies = {"product": "产品", "insight": "洞察", "listing": "容量 500 mL"}
+    raw = json.dumps({"findings": [{"source": "listing", "field": "文案表达可优化", "category": "QUALITY",
+                                    "severity": "LOW", "original_content": "容量 500 mL",
+                                    "problem": "措辞可更清晰", "recommended_fix": "调整措辞"}]})
+    obs = observation_findings(raw, bodies)
+    assert obs and obs[0].get("advisory") is True and obs[0]["status"] == "WARNING"
+    assert obs[0]["issue_code"] == "other:content"
