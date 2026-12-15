@@ -119,8 +119,13 @@ def evaluate_review(checks: dict | None, rows: list, bodies: dict, versions: dic
         findings.extend(observations or [])
 
     overall = max((finding["status"] for finding in findings), default="WARNING" if demo else "PASS", key=RANK.get)
+    # 展示/披露状态 overall_status 保留完整 findings（含 advisory）；交付资格用 blocking_status 单独计算（advisory 不阻断）。
+    blocking_status = max((f["status"] for f in findings if not f.get("advisory")),
+                          default="WARNING" if demo else "PASS", key=RANK.get)
     return {
         "overall_status": overall,
+        "blocking_status": blocking_status,
+        "delivery_blocking": blocking_status in ("BLOCKED", "NEEDS_REVIEW"),
         "dimensions": {
             dimension: max((item["status"] for item in findings if item["dimension"] == dimension),
                            default="NOT_ASSESSED", key=RANK.get)

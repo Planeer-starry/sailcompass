@@ -228,3 +228,8 @@
 - `agent_audit.observation_findings`: 模型观察 category=QUALITY 且 severity≠HIGH → 加 `advisory: True`、status=WARNING（后端判定，仅记录不删 finding）；其余 observation 保持原 NEEDS_REVIEW。
 - 尝试在 `evaluate_review` 让 advisory 不参与 overall/维度汇总 → 既有测试 `test_warning_is_disclosed_in_single_section_export` 失败（warning 披露契约被破坏）→ **已回退**该改动，仅保留 advisory 标记。45 passed（release_review+agent_audit_workspace+compliance_review_tool+auto_repair+deterministic_facts）。
 - **未完成**：advisory 不阻断 gate 的实际行为、bench 占位 product/insight 替换、真实 DeepSeek 冒烟、HTTP 422/合法导出/旧快照复测、API 文档更新。
+
+### 审查展示与交付资格字段分离（2026-12-15 21:xx，基于 0ad3ca4）
+- `release_review.evaluate_review` 返回新增 `blocking_status`（不含 advisory 的 findings 汇总）与 `delivery_blocking`（blocking_status∈{BLOCKED,NEEDS_REVIEW}）；**`overall_status`/dimensions 保持原口径（含 advisory/WARNING）** → `test_warning_is_disclosed_in_single_section_export` 保留通过（37 passed: agent_audit_workspace+release_review+deterministic_facts）。
+- advisory 仍进入 findings 与披露；未删 finding、未放宽 pending 红黄风险门禁。
+- **未完成**：导出/质量门禁尚未切到 `blocking_status`（gate 仍用 pending 行 + compliance_review state）；未做 HTTP 实测；未更新 API 文档/FINAL handoff。
