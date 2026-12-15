@@ -52,3 +52,9 @@ brand.operations, image.generate, certificate.verify, report.export, product.sel
 - FC 工具 +1：`listing_generate`（`side_effect_level:"generate"`, `approval_required:true`, timeout 120s，输入可选 `requirement`）。
 - 新增错误码 `CONFIRMATION_REQUIRED`（缺有效确认凭据时工具记录 rejected）。
 - 现 FC 工具 5 个：read_product_context, inventory_coverage, compliance_risk_query, evidence_read, listing_generate。
+
+
+## Phase 5a-2b 更新
+
+- `listing_generate`：额度 = 当月 AI 分析额度（预留→结算/释放，账本 ai-call/v1）；幂等 digest = owner+project+tool+requirement；确认凭据绑定首次使用 digest。
+- 新错误码：`PLAN_LIMIT_REACHED`、`CONFIRMATION_BINDING_MISMATCH`、`EMPTY_RESULT`。

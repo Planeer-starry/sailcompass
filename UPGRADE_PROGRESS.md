@@ -111,3 +111,11 @@
 - `function_calling.run_tool_loop`: 同一轮循环内 `listing_generate` 最多执行一次，重复调用 → rejected `DUPLICATE_TOOL_CALL`。
 - 测试：test_listing_tool 追加 1 项（inspect 凭据被拒 + report 凭据放行并写 v2）。定向 listing_tool(5)+function_calling(6)+unified_registry(4)+agent_registry(3) → 18 passed。
 - **仍未做**：会员额度预留/结算（listing_generate 仍未接入额度）、并发锁、确认凭据对 requirement 参数/内容版本的细粒度绑定、Agent 4 `compliance_review` 工具、真实模型组合任务。全量回归未跑（1569@8c227b0 为历史）。
+
+### Phase 5a-2b · listing_generate 额度/幂等/确认绑定 + 真实模型验证（2026-12-15 18:xx，起点 6cda722）
+- 新增 `domain/call_ledger.py`（selection 命名空间 ai-call/v1，无新表）：`reserve / settle / release / claim_confirmation`。
+  `quota_usage().analyses_this_month` 计入本月 settled 账本（Memory+SQL 两处）；预留失败释放、10 分钟超时作废；同 digest（owner+project+tool+args）已 settled → 幂等重放（不重调模型、不扣费）；确认凭据首次绑定 digest，同凭据换参数 → `CONFIRMATION_BINDING_MISMATCH`；额度不足 → `PLAN_LIMIT_REACHED`。
+- `_exec_listing_generate` 接入：确认 → 绑定 → 预留 → localize_listing → 版本保存 → stale → 结算（异常 release）。
+- 测试：test_listing_tool 增 2 项（额度+1/重放不扣费/绑定不匹配；失败释放+额度用尽 live_reserved=0）→ 7 passed；定向 listing/unified/function_calling/m51 = 28 passed；ruff 通过（call_ledger/tool_registry/test）。
+- 真实 DeepSeek 验证（本机 .env deepseek-chat，**复制 data/sailcompass.db 到临时库执行**，未动原库）：316 不锈钢保温杯项目 listing v2→v3，chars=1935，review_state 变 stale，quota_settled=True，usage analyses 9→10，耗时 3.7s；脱敏结果 `docs/verification/sc30/listing-tool-real-2026-12-15.json`。
+- 未做：Agent 4 `compliance_review` 工具化（本轮未实现）；真实组合任务未含 Agent 4 审查；未跑全量回归。

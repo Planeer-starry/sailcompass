@@ -361,3 +361,14 @@
 - 确认凭据绑定收紧：`confirmation` 必须来自 **report 模式计划**（步骤含 Agent 的 `listing`）且同项目、15 分钟内；inspect（查询型）计划的凭据不能授权 `listing_generate` → 记录 `status:"rejected", error_code:"CONFIRMATION_REQUIRED"`。
 - 同一轮 Function Calling 循环内 `listing_generate` 只能执行一次；再次调用 → `status:"rejected", error_code:"DUPLICATE_TOOL_CALL"`。
 - 仍未实现：`compliance_review` 工具；listing_generate 的会员额度预留/结算。
+
+
+## 13. Phase 5a-2b · listing_generate 额度/幂等/确认绑定
+
+- listing_generate 现在消耗 **1 次当月「AI 分析」额度**（与任务创建的 analyses_this_month 同池；`GET /api/v1/plans` 的 quota.usage.analyses_this_month 会计入）。
+- 幂等：同 owner+project+tool+requirement 重放 → 返回既有结果并带 `idempotent_replay: true`（不重调模型、不重复扣费）。
+- 确认凭据绑定：同一 `confirmation` 首次用于某组 (project, tool, requirement) 后，换 requirement 再用 → 调用的 `error_code:"CONFIRMATION_BINDING_MISMATCH"`。
+- 新错误码：`PLAN_LIMIT_REACHED`（额度用尽）、`CONFIRMATION_BINDING_MISMATCH`、`EMPTY_RESULT`。
+- 成功结果新增 `quota_settled: true`。
+- 真实模型验证（deepseek-chat，复制库执行）：listing v2→v3、review_state stale、analyses 9→10；见 docs/verification/sc30/listing-tool-real-2026-12-15.json。
+- 仍未提供：`compliance_review` 工具。

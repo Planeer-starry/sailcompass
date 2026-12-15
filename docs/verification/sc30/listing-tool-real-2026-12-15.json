@@ -1,0 +1,32 @@
+{
+ "mode": "real_deepseek",
+ "model": "deepseek-chat",
+ "elapsed_s": 3.7,
+ "result": {
+  "status": "completed",
+  "tool": "listing_generate",
+  "listing_version": 3,
+  "previous_version": 2,
+  "input_versions": {
+   "product": 1,
+   "insight": 1,
+   "listing": 3
+  },
+  "result_reference": "section:listing@3",
+  "chars": 1935,
+  "review_state": "stale",
+  "quota_settled": true,
+  "note": "新 Listing 版本已保存；旧审查快照失效，导出前需重新执行独立审查",
+  "excerpt": "## 上架文案（English）\n\n### 标题\nLeak Proof Insulated Water Bottle 16.9 oz, 316 Stainless Steel, Commute\n\n### 五点描述\n- Leak proof lid helps prevent spills in bags and backpacks on the go.\n- Double-wall insulati"
+ },
+ "usage_before": {
+  "projects": 9,
+  "analyses_this_month": 9,
+  "images_this_month": 1
+ },
+ "usage_after": {
+  "projects": 9,
+  "analyses_this_month": 10,
+  "images_this_month": 1
+ }
+}
