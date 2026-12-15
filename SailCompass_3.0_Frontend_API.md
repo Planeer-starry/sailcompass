@@ -176,8 +176,96 @@
 - **模型原生 Function Calling**（当前是确定性意图编译 + 结构化协议）。
 - **计划步骤状态 / step_id / tool_call 记录 / trace_id**：当前 plan 只留 `steps`/`results`；没有 `GET /api/v1/agent/tasks/{id}/tool-calls`，没有 agent Observatory（`/api/v1/admin/agent/metrics`）。
 - **cancel / retry 计划接口**：报告任务取消/恢复沿用既有报告页接口（`GET /execution` 里有 `recoverable`/`repair_limit`）。
-- **`/api/v1/projects/{id}/context`**、**knowledge 索引/检索 API**（`/knowledge`, `/knowledge/index`, `/knowledge/search`）未实现（检索目前只在 planner 的 `evidence.read` 内返回 `citations`：`{project_id, document_id, name, chunk_id, source_type, source_url, version, recorded_at, market, platform, excerpt}`）。
-- **`/api/v1/agent/tasks/{id}/findings`、`/corrections`、`/trace`** 未实现（用既有 `/execution`）。
+- **knowledge 索引/检索 API**（`/knowledge`, `/knowledge/index`, `/knowledge/search`）未实现（检索目前只在 planner 的 `evidence.read` 内返回 `citations`：`{project_id, document_id, name, chunk_id, source_type, source_url, version, recorded_at, market, platform, excerpt}`）。
+- `/api/v1/projects/{id}/context`、`/api/v1/agent/tasks/{id}/trace|findings|corrections|tool-calls` 已实现（见 §7）。
 - **`/api/v1/copilot/*`** 未实现。
 - Benchmark / evals 未交付。
 - 新 SSE 事件（plan_created…）未实现。
+
+
+---
+
+## 7. Phase 4 新增只读观测接口（已实现）
+
+全部只读（不修改任何业务状态）；需要登录且 `task.owner_id == 当前账号`，否则 404；未登录 401。缓存头 `private, no-store`。
+
+### 7.1 `GET /api/v1/projects/{project_id}/context`
+
+商品统一上下文（聚合既有真实数据，不新增存储）：
+
+```json
+{
+  "project_id": "…", "trace_id": "tr-…",
+  "user_input": {"product": "保温杯", "market": "美国", "platform": "Amazon",
+                  "category": null, "selling_points": "…", "params": "…", "languages": ["English"]},
+  "versions": {"product": 1, "insight": 1, "listing": 1, "compliance": 1},
+  "sections": {"product": true, "insight": true, "listing": true},
+  "report": {"status": "done", "stage": "compliance", "progress": 4, "review_state": "current",
+              "audit_status": "PASS", "findings_count": 0, "auto_fixable_count": 0},
+  "assets": {"images": 2, "documents": 1, "brand_saved": false, "operations": 0,
+             "research": 0, "comparisons": 0, "forecasts": 0},
+  "memory": { "…同 GET /memory 快照…" },
+  "sources": [{"field": "user_input", "type": "user_input", "note": "…"}]
+}
+```
+- 没有审查记录时 `audit_status: null`，`review_state` 可能是 `"pending"`；**不要显示为 0 风险/通过**。
+- `user_input.category/selling_points/params/languages` 未填时为 null（未知）。
+
+### 7.2 `GET /api/v1/agent/tasks/{task_id}/trace`
+
+```json
+{
+  "task_id": "…", "trace_id": "tr-…", "status": "done|running|failed",
+  "current_versions": {"product": 1, "insight": 1, "listing": 1, "compliance": 1},
+  "review_state": "current|stale|pending|…",
+  "steps": [{
+    "step_id": "execution_id", "tool_call_id": "execution_id", "tool_name": "product|insight|listing|compliance",
+    "agent_id": "agent_1", "agent_name": "产品分析", "phase": "generate|repair|revalidate|re-audit",
+    "status": "running|completed|failed", "attempt": 0, "execution_id": "…", "run_id": "…",
+    "started_at": 1797…, "finished_at": 1797…, "duration_ms": 1500, "error_code": "",
+    "input_versions": {"…"}, "output_version": 1, "demo": true,
+    "result_reference": "section:product@1"
+  }],
+  "tool_calls": [{"tool_call_id": "…", "tool_name": "product", "kind": "agent", "agent_name": "…",
+                   "phase": "generate", "status": "completed", "attempt": 0, "started_at": …, "finished_at": …,
+                   "duration_ms": 1500, "error_code": "", "result_reference": "section:product@1"}],
+  "findings": [ "…同 7.3 的 findings 元素…" ],
+  "corrections": [ "…agent_repairs 原样：attempt, audit_id, state, finding_ids, sections, input_versions, changes[{section,from_version,to_version,before,after}], followup_audit_id, output_versions, error_code…" ],
+  "audits": [{"audit_id": "…", "audit_version": 1, "phase": "initial|re-audit", "overall_status": "…",
+               "source_versions": {"…": 1}, "reviewed_at": 1797…}],
+  "latest_audit_id": "…"
+}
+```
+- `steps` 来自 `task.result.agent_runs`（每次 Agent 执行尝试一行）；读取类计划（inspect）步骤**不落盘**，因此不会出现在这里。
+- `status` 枚举沿用既有：`running|completed|failed`（没有 pending/awaiting_approval 等新枚举）。
+- 无执行记录时 `steps: []`、`latest_audit_id: null`。
+
+### 7.3 `GET /api/v1/agent/tasks/{task_id}/findings`
+
+```json
+{
+  "task_id": "…", "audit_id": "a1", "overall_status": "BLOCKED", "phase": "initial",
+  "review_state": "current", "source_versions": {"product": 1, "insight": 1, "listing": 1},
+  "count": 1,
+  "findings": [{
+    "finding_id": "f1", "source_agent": "agent_3", "source": "listing", "source_section": "listing",
+    "source_version": 1, "category": "COMPLIANCE", "problem_type": "COMPLIANCE", "severity": "HIGH",
+    "status": "BLOCKED", "confidence": "UNVERIFIED", "dimension": "…", "data_type": "RULE_CHECK",
+    "original_content": "FDA-approved", "problem": "…", "reason": "…", "recommended_fix": "…",
+    "correction_suggestion": "…", "evidence": [{"data_type": "RULE_CHECK", "value": "…"}],
+    "evidence_ids": ["ev-…"], "auto_fixable": true, "auto_fix_allowed": true,
+    "requires_human_review": false, "human_review_required": false
+  }]
+}
+```
+- 取 `agent_audits` 的**最后一条**（最新审查）；未审查时 `audit_id: null, findings: [], count: 0`。
+- 既有字段原样保留；Phase 4 命名（`problem_type`/`source_section`/`source_version`/`evidence_ids`/`correction_suggestion`/`auto_fix_allowed`/`human_review_required`）是映射，不是新数据。
+
+### 7.4 `GET /api/v1/agent/tasks/{task_id}/corrections`
+
+`{"task_id", "repair_limit": 2, "count": 1, "repairs": [ …agent_repairs… ]}`。
+只读查询；**没有** `POST …/corrections` 触发接口（自动纠错在流水线内：`_repair_after_audit`，最多 `repair_limit` 轮）。
+
+### 7.5 `GET /api/v1/agent/tasks/{task_id}/tool-calls`
+
+`{"task_id", "count": 2, "tool_calls": [ …同 trace.tool_calls… ]}`。

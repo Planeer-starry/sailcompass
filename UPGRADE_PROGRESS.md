@@ -53,3 +53,16 @@
 - 新增文档：`SailCompass_3.0_Frontend_API.md`（真实字段级契约 + 未实现清单）、`SailCompass_3.0_Frontend_Integration_Guide.md`、`SailCompass_Planner_Architecture.md`、`SailCompass_Tool_Registry.md`。
 - 仍未做：模型原生 Function Calling、step 状态机/tool_calls 记录、plan cancel/retry、`/context`、knowledge 索引/检索 API、`/agent/tasks/{id}/findings|corrections|trace`、`/copilot/*`、`/admin/agent/metrics`、新 SSE 事件、Benchmark evals、Agent Observatory。
 - 验证：本轮定向 `pytest tests/api/test_agent_registry.py` → 3 passed；ruff 见下条运行结果；全量回归未再跑（上一轮 1541 passed @9ceff43，本轮只新增独立模块 + 注册一行路由）。
+
+### Phase 4 · 后端（2026-12-15 17:xx）：只读 Agent 观测 + 商品统一上下文
+- 新增 `api/v1/agent_trace_v1.py`（注册进 `api/v1/__init__.py`）：
+  `GET /api/v1/agent/tasks/{id}/trace`（steps=agent_runs 归一：step_id/tool_call_id/step 状态/attempt/duration_ms/input_versions/output_version/error_code；+ findings + corrections + audits）、
+  `…/findings`（最新一次审查 findings 映射：problem_type/source_section/source_version/evidence_ids/correction_suggestion/auto_fix_allowed/human_review_required，保留原字段）、
+  `…/corrections`（agent_repairs + repair_limit）、
+  `…/tool-calls`（由 agent_runs 归一的调用记录，kind=agent）、
+  `GET /api/v1/projects/{id}/context`（user_input + versions + report/审查状态 + assets 计数 + memory 快照 + sources）。
+- 全部只读、登录 + owner 一致（否则 404），无新表/无迁移。
+- 新增 `tests/api/test_agent_trace.py` 3 项（steps/trace 字段与映射、权限 401/404 全端点、context 聚合与「无审查=unknown 不是 0 风险」）。
+- 文档：`SailCompass_3.0_Frontend_API.md` 增 §7（字段/枚举/权限/语义），`SailCompass_3.0_Frontend_Integration_Guide.md` 增 §7 用法并更新未实现清单。
+- 仍未做：模型原生 Function Calling（原确定性 Planner 保持）、step 状态机新枚举（pending/awaiting_approval/cancelled）、plan cancel/retry 接口、`/knowledge*` 索引/检索接口、`/copilot/*`、`/admin/agent/metrics`、POST 触发 corrections、新 SSE 事件、Benchmark evals。
+- 验证：定向 `pytest tests/api/test_agent_trace.py` 3 passed；ruff 通过。

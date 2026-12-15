@@ -67,6 +67,19 @@ GET  /api/v1/planner/{plan_id}  轮询（或既有任务 SSE）
 
 ## 6. 不要依赖（未实现）
 
-step 状态机 / step_id / tool_call 记录 / trace_id / cancel/retry 计划 / `/knowledge*` / `/context` /
-`/agent/tasks/{id}/findings|corrections|trace` / `/copilot/*` / `/admin/agent/metrics` / 新 SSE 事件。
-需要「审查发现 / 修复记录」时继续用既有 `GET /api/v1/tasks/{id}/execution`（见 API 文档 §4）。
+step 状态机 / `/knowledge*` / `/copilot/*` / `/admin/agent/metrics` / 新 SSE 事件 / POST corrections。
+已实现可用的只读观测接口（详见 API 文档 §7）：`GET /api/v1/projects/{id}/context`、
+`GET /api/v1/agent/tasks/{id}/trace`、`…/findings`、`…/corrections`、`…/tool-calls`；
+既有 `GET /api/v1/tasks/{id}/execution` 仍可用。
+
+
+## 7. Phase 4 观测接口用法（只读）
+
+- 任务详情「执行记录」页：`GET /api/v1/agent/tasks/{id}/trace` → `steps[]`（按 `started_at` 升序）渲染时间线；
+  `steps[].status` ∈ `running|completed|failed`；`attempt>0` 表示重试/修复轮次；`error_code` 非空时显示失败原因。
+- 审查结果：`GET …/findings` → 用 `problem_type`/`severity`/`status`/`original_content`/`correction_suggestion`
+  做问题卡片；`auto_fix_allowed=true` 表示流水线会自动尝试定向修正（最多 `repair_limit` 轮）；
+  `human_review_required=true` 或 `status∈{BLOCKED,NEEDS_REVIEW}` → 需要人工复核，不能显示「已通过」。
+- 纠错历史：`GET …/corrections` → `repairs[].changes[]`（before/after 片段）做对比视图。
+- 商品项目总览：`GET /api/v1/projects/{id}/context` → 一次拿到资料、版本、审查状态、资产计数、记忆。
+- 无需 SSE：这些接口是请求即时的只读快照。
