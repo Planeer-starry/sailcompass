@@ -53,6 +53,7 @@ def run_tool_loop(cfg: dict, messages: list[dict], ctx: dict, *, client=None, ma
     api = client or _resolve_client(cfg)
     history = [dict(m) for m in messages]
     records, rounds = [], 0
+    executed_once: set[str] = set()
     for _ in range(max(1, max_rounds)):
         rounds += 1
         try:
@@ -84,8 +85,11 @@ def run_tool_loop(cfg: dict, messages: list[dict], ctx: dict, *, client=None, ma
             started = time.time()
             try:
                 args = _validate(name, raw_args)
+                if name == "listing_generate" and "listing_generate" in executed_once:
+                    raise ToolCallError("DUPLICATE_TOOL_CALL", "同一轮执行中 listing_generate 只能调用一次")
                 output = execute_tool(name, args, ctx)
                 status, error_code = "completed", None
+                executed_once.add(name)
             except ToolCallError as exc:
                 args = raw_args if isinstance(raw_args, dict) else {}
                 output, status, error_code = None, "rejected", exc.code

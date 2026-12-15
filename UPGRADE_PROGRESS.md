@@ -105,3 +105,9 @@
 - 测试：新增 `tests/api/test_listing_tool.py` 4 项（注册/Schema 属性、未确认与非法参数、新版本保存+旧审查 stale+旧版本可读、缺 insight→missing_input）；`test_unified_registry` FC 集合更新为 5。定向 listing_tool+unified_registry+agent_registry+function_calling = 17 passed。
 - **未做**：Agent 4 `compliance_review` 工具化（本轮未实现）；会员额度预留/结算未在 FC listing_generate 路径接入（复用确认凭据与版本/stale 已有）；真实模型组合任务未跑。全量回归未跑（上一轮 1565 @6b76c4d 是历史基线）。
 - 全量回归（@8c227b0）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1569 passed**（299.02s）。较 1565@ca15af0 增加 4（test_listing_tool）。ruff 通过。
+
+### Phase 5a-2b · 安全修复（部分）：确认凭据绑定收紧 + Function Calling 幂等/重复调用（2026-12-15 18:xx，起点 27ca4bc）
+- `function_calling_v1`: 确认凭据改为必须匹配 **report 模式计划且 steps 含 tool=listing**（原来只要有同项目 15 分钟内的任意计划 confirmation 即可）→ inspect 计划凭据不再能授权 listing_generate。新增可选 `idempotency_key`：命中 `agent-fc-idem/v1` 缓存直接返回首次响应（`idempotent_replay:true`），不重复调模型/不重复写版本。
+- `function_calling.run_tool_loop`: 同一轮循环内 `listing_generate` 最多执行一次，重复调用 → rejected `DUPLICATE_TOOL_CALL`。
+- 测试：test_listing_tool 追加 1 项（inspect 凭据被拒 + report 凭据放行并写 v2）。定向 listing_tool(5)+function_calling(6)+unified_registry(4)+agent_registry(3) → 18 passed。
+- **仍未做**：会员额度预留/结算（listing_generate 仍未接入额度）、并发锁、确认凭据对 requirement 参数/内容版本的细粒度绑定、Agent 4 `compliance_review` 工具、真实模型组合任务。全量回归未跑（1569@8c227b0 为历史）。

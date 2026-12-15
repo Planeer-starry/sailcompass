@@ -354,3 +354,10 @@
 - 新版本保存后 `compliance_review.state = "stale"` → 旧审查快照失效，导出需重新独立审查（422 门禁不变）。
 - 错误码新增：`CONFIRMATION_REQUIRED`；`INVALID_ARGUMENT`（requirement 非法）、`EMPTY_RESULT`。
 - **未实现**：`compliance_review` 工具（独立审查）、Agent 4 工具化，均尚未提供。
+
+### Phase 5a-2b 变更（API）
+
+- `POST /api/v1/agent/function-calling` 新增可选 **`idempotency_key`**（≤100 字）：同 owner+project 同 key 的重复请求直接返回首次响应，并带 `idempotent_replay: true`（不重复调用模型、不重复写 Listing 版本）。
+- 确认凭据绑定收紧：`confirmation` 必须来自 **report 模式计划**（步骤含 Agent 的 `listing`）且同项目、15 分钟内；inspect（查询型）计划的凭据不能授权 `listing_generate` → 记录 `status:"rejected", error_code:"CONFIRMATION_REQUIRED"`。
+- 同一轮 Function Calling 循环内 `listing_generate` 只能执行一次；再次调用 → `status:"rejected", error_code:"DUPLICATE_TOOL_CALL"`。
+- 仍未实现：`compliance_review` 工具；listing_generate 的会员额度预留/结算。

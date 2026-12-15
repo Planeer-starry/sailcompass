@@ -84,3 +84,59 @@ def test_listing_generate_missing_insight_returns_missing_input(client, monkeypa
     out = tool_registry.execute_tool("listing_generate", {}, {**ctx, "task": repo.get_task(task)})
     assert out["status"] == "missing_input" and out["missing"]
 
+
+
+def _fake_fc_client(tool_name, arguments):
+    from types import SimpleNamespace
+
+    class FakeClient:
+        def __init__(self):
+            self.requests = []
+            outer = self
+
+            class Completions:
+                def create(self, **kw):
+                    outer.requests.append(kw)
+                    if len(outer.requests) == 1:
+                        calls = [SimpleNamespace(id="c1", function=SimpleNamespace(name=tool_name, arguments=arguments))]
+                        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="", tool_calls=calls))])
+                    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok", tool_calls=None))])
+
+            self.chat = SimpleNamespace(completions=Completions())
+    return FakeClient()
+
+
+def test_confirmation_must_bind_report_plan_with_listing_step(client, monkeypatch):
+    from app.agents import llm_config
+    from app.domain import function_calling
+    from app.api.v1 import function_calling_v1 as api
+    task, _owner, _other, _repo, _ctx = _setup(client, monkeypatch)
+    # 查询型计划（inspect，无 listing 步骤）的确认凭据不能授权 listing_generate
+    preview = client.post("/api/v1/planner", json={"project_id": task, "intent": "查看市场"})
+    assert preview.status_code == 200
+    inspect_token = preview.json()["confirmation"]
+    monkeypatch.setattr(api, "force_demo", lambda request: False)
+    monkeypatch.setattr(api.llm_config, "resolve_llm_config", lambda request: {"text_model": "m", "api_key": "k",
+                                                                               "base_url": "http://x"})
+    monkeypatch.setattr(llm_config, "text_ready", lambda cfg: True)
+    monkeypatch.setattr(pipeline_agents, "localize_listing", lambda info, insight, cfg=None: NEW_TEXT)
+    fake = _fake_fc_client("listing_generate", "{}")
+    monkeypatch.setattr(function_calling, "_resolve_client", lambda cfg: fake)
+    resp = client.post("/api/v1/agent/function-calling",
+                       json={"project_id": task, "message": "生成 Listing", "confirmation": inspect_token})
+    assert resp.status_code == 200
+    rec = resp.json()["tool_calls"][0]
+    assert rec["status"] == "rejected" and rec["error_code"] == "CONFIRMATION_REQUIRED"
+    assert _repo.get_current_version(task, "listing") == 1  # 未生成新版本
+
+    # 报告型计划（含 listing 的 Agent 步骤）的确认凭据 → 允许 listing_generate
+    report = client.post("/api/v1/planner", json={"project_id": task, "intent": "生成美国市场 Listing 并审查"})
+    assert report.status_code == 200 and report.json()["mode"] == "report"
+    token = report.json()["confirmation"]
+    fake2 = _fake_fc_client("listing_generate", "{}")
+    monkeypatch.setattr(function_calling, "_resolve_client", lambda cfg: fake2)
+    resp2 = client.post("/api/v1/agent/function-calling",
+                        json={"project_id": task, "message": "生成 Listing", "confirmation": token})
+    rec2 = resp2.json()["tool_calls"][0]
+    assert rec2["status"] == "completed" and rec2["result"]["listing_version"] == 2
+    assert _repo.get_current_version(task, "listing") == 2
