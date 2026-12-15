@@ -212,3 +212,8 @@
 - 召回低主因：findings 的 issue_code 大量为 other:*（other:content×30 等）→ 映射覆盖不足（未改标签）。
 - 自动纠错：7 案例的初始预测问题在 final 消失；attempts 合计 12；final audit NEEDS_REVIEW 18 / BLOCKED 12。
 - 未做：留出集、HTTP 可信交付复测、token/成本采集、A/B 重跑、修正后新增错误/事实保留统计（null）。
+
+### Benchmark v4 诊断（2026-12-15 21:xx，基于 9e1d75e）
+- 新增 `evals/BENCHMARK_V4_REPORT.md` + `evals/results_v3/classification_coverage_v4.json`：v3 findings 共 235 条，映射命中 11（覆盖率 0.047）；未分类主为 other:content 82 / other:data_reliability 30 / other:platform 19 及模型自由字段 other:<中文>。
+- 诊断：model observation findings 的 field 是自由文本 → issue_code_for → other:*；3 个 clean 案例因模型自由观察（MEDIUM/HIGH）+ bench 占位 product/insight 文本诱发冲突 finding → NEEDS_REVIEW/BLOCKED（过度审查）。
+- **本轮未改生产代码/未重跑模型/未做留出集/HTTP 复测**（如实）；后续需约束 observation field 枚举 + 区分 advisory vs blocking。

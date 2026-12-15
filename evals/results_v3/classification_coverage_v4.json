@@ -1,0 +1,69 @@
+{
+ "n": 30,
+ "findings_total": 235,
+ "mapped": 11,
+ "unmapped": 224,
+ "coverage": 0.047,
+ "top_unmapped": [
+  [
+   "other:content",
+   82
+  ],
+  [
+   "other:data_reliability",
+   30
+  ],
+  [
+   "other:platform",
+   19
+  ],
+  [
+   "other:产品分析正文",
+   19
+  ],
+  [
+   "other:市场洞察正文",
+   19
+  ],
+  [
+   "other:保温时长",
+   10
+  ],
+  [
+   "other:Listing 文案",
+   10
+  ],
+  [
+   "other:材质",
+   5
+  ],
+  [
+   "other:目标语言",
+   3
+  ],
+  [
+   "capacity_conflict",
+   3
+  ],
+  [
+   "other:容量",
+   3
+  ],
+  [
+   "weight_conflict",
+   3
+  ],
+  [
+   "other:重量",
+   3
+  ],
+  [
+   "other:防漏杯盖",
+   3
+  ],
+  [
+   "thermal_unsubstantiated",
+   3
+  ]
+ ]
+}

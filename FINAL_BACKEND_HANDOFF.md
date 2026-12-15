@@ -76,3 +76,7 @@
 
 ## §17 Benchmark v3（2026-12-15）
 `evals/benchmark_v3.py` → `evals/results_v3/groupC_v3_real.json`（n=30, C 组含证据注入审查+有界纠错完整记录）。结构化 issue_code 映射结果：首次 P 1.000 / R 0.407 / F1 0.579（TP11 FP0 FN16）；最终 TP4 FP0 FN23。低召回源自 issue_code 多为 `other:*`（映射未覆盖），不是模型未发现。llm_calls 42、elapsed 165.6s；tokens/cost=null。详见 `evals/BENCHMARK_V3_REPORT.md`。未跑留出集与 HTTP 门禁复测。
+
+
+## §18 Benchmark v4 诊断
+见 `evals/BENCHMARK_V4_REPORT.md`：v3 findings 编号映射覆盖率低（other:* 为主，model observation field 自由文本）；3 个 clean 样本因模型观察 findings + bench 占位正文被过度审查。本轮未改业务代码/未重跑模型。
