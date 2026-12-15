@@ -80,3 +80,28 @@
 
 ## §18 Benchmark v4 诊断
 见 `evals/BENCHMARK_V4_REPORT.md`：v3 findings 编号映射覆盖率低（other:* 为主，model observation field 自由文本）；3 个 clean 样本因模型观察 findings + bench 占位正文被过度审查。本轮未改业务代码/未重跑模型。
+
+
+## §19 GPT 待修复事项（Quality Gate 接线，2026-12-15 交接）
+> 已暂停 Agent4 分类优化 / Advisory 分级 / Quality Gate 接线 / Benchmark 调优。以下问题交给 GPT 最终修复，**不要重复已失败改法**。
+
+### 现状（截至 035f4f9）
+- `app/domain/release_review.py::evaluate_review` 返回：`overall_status`/`dimensions`（含 advisory 的完整口径，不可改，WARNING 披露依赖它）、`blocking_status`（不含 advisory）、`delivery_blocking`（`blocking_status ∈ {BLOCKED, NEEDS_REVIEW}`）。
+- `app/domain/agent_audit.py::audit_record` 已持久化 `blocking_status`/`delivery_blocking`（每条 audit）；`observation_findings` 对 model category=QUALITY & severity≠HIGH 加 `advisory: True`、status=WARNING。
+- **`delivery_blocking` 尚未接入导出门禁**：`tasks_v1.py` 的导出守卫仍按 `compliance_review.state`（STALE/PENDING）→ `pending_compliance_count(task_id)` → `COMPLIANCE_PENDING 422` → 其它既有 release 门禁。
+- 历史审查记录（无 `delivery_blocking` 字段）必须安全兼容：缺字段≠放行，沿用其它门禁。
+
+### 已失败改法（禁止重复）
+1. 直接 `evaluate_review` 的 overall/dimensions 排除 advisory → 既有测试 `tests/api/test_agent_audit_workspace.py::test_warning_is_disclosed_in_single_section_export` 失败（`/execution.review.overall_status` 期望 `WARNING`，导出要含 advisory 文案）。**已回退**；overall_status 口径不要改，用 blocking_status 另算。
+2. 在 `app/api/v1/tasks_v1.py` 导出守卫 `pending = repo.pending_compliance_count(task_id)` 之后加 `if latest_audit.get("delivery_blocking") is True: raise ApiError("COMPLIANCE_PENDING", ...)` → `tests/api/test_release_review.py::test_confirming_red_row_cannot_release_copy` 等 2 个测试期望错误码 **`COMPLIANCE_RELEASE_BLOCKED`** 却得到 `COMPLIANCE_PENDING`。**该 tasks_v1 改动已 git checkout 回退**，未改测试。需在既有 `COMPLIANCE_RELEASE_BLOCKED` 判定的同一函数/同一出口扩展 delivery_blocking（保持原错误码），或先找到 `COMPLIANCE_RELEASE_BLOCKED` 的产出位置（本轮 grep `app/` 未定位到该字符串，可能由 release_review/gate 模块或动态拼接）；再统一。
+3. 不要用 `delivery_blocking == False` 短路其它安全条件（pending 红黄行、版本快照、人工复核、权限）。
+
+### 还缺的验收（TestClient HTTP，隔离库）
+合法 advisory-only → 200 且报告含 WARNING；关键风险 → 422 COMPLIANCE_PENDING；advisory+关键风险 → 422；快照过期 → 422（COMPLIANCE_REVIEW_STALE/PENDING 等既有码）；纠错后缺证明 → 拒；模型把关键风险标 advisory → 后端仍拒（后端需独立校验 advisory，不能信模型）；历史记录缺字段 → 照旧门禁。
+- 目前只做过一次早期 HTTP 实测：组合任务后 `POST /api/v1/tasks/{id}/export` → 422 COMPLIANCE_PENDING pending=4（临时库）。合法样本正常导出未实测。
+- 相关测试：`tests/api/test_agent_audit_workspace.py::test_warning_is_disclosed_in_single_section_export`、`tests/api/test_release_review.py::test_confirming_red_row_cannot_release_copy` 必须保持通过。
+
+### Benchmark 当前状态与局限
+- v1(原) → v2(口径修正) → v3(结构化 issue_code C 组 n=30) → v4(诊断) 全保留在 `evals/`。
+- v3：首次 P 1.000 / R 0.407 / F1 0.579（TP11 FP0 FN16，映射覆盖 11/235 findings）；最终 TP4 FP0 FN23；`other:*` 为主因；llm_calls 42，elapsed 165.6s，tokens/cost=null。
+- 未做：留出集、自动纠错独立评估（修正成功率/新增错误/事实保留）、Token/成本、B/C 公平重跑、A/B/C 重测；A .926 与 C 不可直接横比。

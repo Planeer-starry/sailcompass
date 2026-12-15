@@ -238,3 +238,7 @@
 - `agent_audit.audit_record` 持久化 `blocking_status` / `delivery_blocking`（from gate）。
 - 在 `tasks_v1` 导出守卫加 delivery_blocking 检查 → 既有测试期望 `COMPLIANCE_RELEASE_BLOCKED` 却得到 `COMPLIANCE_PENDING`（2 failed）→ **已回退 tasks_v1 改动**（未改测试）。45 passed。
 - **未完成**：delivery_blocking 未接入导出守卫（既有 release 门禁仍按 pending 行/state/audit 原逻辑）；未做 HTTP 验收；未更新 API 文档/FINAL handoff。
+
+### 交接补充 §19 GPT 待修复事项（2026-12-15）
+- 暂停 Agent4 分类/Advisory/Quality Gate 接线/Benchmark 调优，交 GPT。FINAL_BACKEND_HANDOFF.md §19 记录：delivery_blocking 已计算持久化未接门禁；失败测试 `test_warning_is_disclosed_in_single_section_export`、`test_confirming_red_row_cannot_release_copy` 及原因/已回退文件（release_review.py、tasks_v1.py）；HTTP 验收清单；Benchmark 局限与未完成指标。
+- 本轮未新增业务代码/测试（上下文耗尽，如实）。
