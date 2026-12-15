@@ -98,3 +98,9 @@
 - 真实模型复验：重构后再跑 3 场景（coverage/context/risk）→ 全部 native_tool_calling rounds=2（已更新 docs/verification/sc30/function-calling-real-2026-12-15.json）。首次重构尝试用 `evidence.read` 作 function name 被 DeepSeek 400 拒绝（名称含点号），已改为 `evidence_read` 修复。
 - 全量回归见下条。
 - 全量回归（@ca15af0）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1565 passed**（309.16s）。较 1555@90ef100 增加 10（m56 function_calling 6 + m57 unified_registry 4）；ruff 通过。
+
+### Phase 5a-2 · Listing Agent 工具化 listing_generate（2026-12-15 18:xx，起点 6b76c4d）
+- `tool_registry._FC_TOOLS` 新增 `listing_generate`（exposed_to_fc=true, side_effect=generate, approval_required=true, timeout 120s）；执行函数 `_exec_listing_generate` 复用 `pipeline_agents.localize_listing(info, insight, cfg=ctx["cfg"])`，用 `pipeline._save_stage_version(..., "Function Calling · listing_generate")` 写新版本 + append_result listing；把 compliance_review.state 置 `stale`（保留 checks）→ 旧审查快照失效，导出门禁继续生效。
+- 用户确认：`POST /api/v1/agent/function-calling` 新增可选 `confirmation`；服务端在 owner 的 `assistant-plan/v1` 计划里找同 project 且 created≤15min 的 confirmation → ctx.confirmation_ok；缺凭据 → ToolCallError `CONFIRMATION_REQUIRED`（模型不能自造）；ctx 增加 cfg / confirmation_ok / confirmation。
+- 测试：新增 `tests/api/test_listing_tool.py` 4 项（注册/Schema 属性、未确认与非法参数、新版本保存+旧审查 stale+旧版本可读、缺 insight→missing_input）；`test_unified_registry` FC 集合更新为 5。定向 listing_tool+unified_registry+agent_registry+function_calling = 17 passed。
+- **未做**：Agent 4 `compliance_review` 工具化（本轮未实现）；会员额度预留/结算未在 FC listing_generate 路径接入（复用确认凭据与版本/stale 已有）；真实模型组合任务未跑。全量回归未跑（上一轮 1565 @6b76c4d 是历史基线）。

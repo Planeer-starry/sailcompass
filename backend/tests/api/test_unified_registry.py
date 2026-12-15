@@ -5,7 +5,7 @@ from app import auth
 from app.domain import function_calling, tool_registry
 from app.storage.repository import get_repository
 
-FC = {"read_product_context", "inventory_coverage", "compliance_risk_query", "evidence_read"}
+FC = {"read_product_context", "inventory_coverage", "compliance_risk_query", "evidence_read", "listing_generate"}
 
 
 def _setup(client, monkeypatch):

@@ -86,6 +86,36 @@ def _exec_evidence_read(args: dict, ctx: dict) -> dict:
             "note": "关键词/摘录检索（非向量语义检索）；用户资料未独立核实，规则仅供参考"}
 
 
+def _exec_listing_generate(args: dict, ctx: dict) -> dict:
+    """Agent 3 工具化：复用 localize_listing 生成新 Listing 版本并让旧审查状态失效。"""
+    from ..agents.pipeline_agents import localize_listing
+    from . import pipeline
+
+    if not ctx.get("confirmation_ok"):
+        raise ToolCallError("CONFIRMATION_REQUIRED", "listing_generate 需要有效的用户确认凭据（由计划预览签发）")
+    project_id, repo, task = ctx["project_id"], ctx["repo"], ctx["task"]
+    info = task.get("info") or {}
+    insight = (task.get("result") or {}).get("insight") or ""
+    if not str(insight).strip():
+        return {"status": "missing_input", "missing": ["市场洞察（insight）"], "note": "请先生成市场洞察再生成 Listing"}
+    cfg = ctx.get("cfg") or {}
+    content = localize_listing(info, insight, cfg=cfg)
+    if not isinstance(content, str) or not content.strip():
+        raise ToolCallError("EMPTY_RESULT", "Listing Agent 未返回可用正文")
+    before = (task.get("current_versions") or {}).get("listing")
+    pipeline._save_stage_version(project_id, "listing", content, True, "Function Calling · listing_generate")
+    repo.append_result(project_id, listing=content)
+    review = task.get("compliance_review") or {}
+    repo.update_task(project_id, compliance_review={"state": "stale", "checks": review.get("checks") or {}})
+    after = repo.get_current_version(project_id, "listing")
+    versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
+    return {"status": "completed", "tool": "listing_generate", "listing_version": after,
+            "previous_version": before, "input_versions": versions,
+            "result_reference": f"section:listing@{after}", "chars": len(content),
+            "excerpt": content[:300], "review_state": "stale",
+            "note": "新 Listing 版本已保存；旧审查快照失效，导出前需重新执行独立审查"}
+
+
 _FC_TOOLS: dict[str, dict] = {
     "read_product_context": {
         "display_name": "读取商品资料", "description": "读取当前商品项目的资料（名称/市场/平台/卖点/规格）。无参数。",
@@ -109,6 +139,13 @@ _FC_TOOLS: dict[str, dict] = {
             "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "检索关键词"},
         }, "required": ["query"], "additionalProperties": False},
         "execute": _exec_evidence_read, "timeout_seconds": 10},
+    "listing_generate": {
+        "display_name": "生成 Listing",
+        "description": "调用 Listing Agent（Agent 3）生成新的 Listing 版本（需确认；新版本使旧审查失效）。",
+        "input_schema": {"type": "object", "properties": {
+            "requirement": {"type": "string", "maxLength": 300, "description": "可选：本次生成的补充要求"},
+        }, "additionalProperties": False},
+        "execute": _exec_listing_generate, "timeout_seconds": 120},
 }
 FC_TOOL_NAMES = frozenset(_FC_TOOLS)
 # OpenAI function name 只允许 [a-zA-Z0-9_-]；evidence.read 的 FC 别名为 evidence_read（planner 名保持不变）
@@ -128,7 +165,9 @@ def _fc_entry(name: str) -> dict:
     return {
         "tool_name": name, "display_name": meta["display_name"], "description": meta["description"],
         "input_schema": meta["input_schema"], "output_schema": _OUTPUT_SCHEMA,
-        "required_permissions": ["owner"], "side_effect_level": "none", "approval_required": False,
+        "required_permissions": ["owner"],
+        "side_effect_level": "generate" if name == "listing_generate" else "none",
+        "approval_required": name == "listing_generate",
         "timeout_seconds": meta["timeout_seconds"], "estimated_cost": None, "enabled": True,
         "version": CATALOG_VERSION, "dependencies": [], "kind": "tool", "exposed_to_fc": True,
     }
@@ -169,6 +208,10 @@ def validate_fc_arguments(name: str, arguments) -> dict:
             raise ToolCallError("INVALID_ARGUMENT", "on_hand 必须是 0..1e9 的整数")
         if isinstance(daily, bool) or not isinstance(daily, (int, float)) or not (0 <= daily <= 1000000):
             raise ToolCallError("INVALID_ARGUMENT", "daily_sales 必须是 0..1e6 的非负数")
+    if name == "listing_generate":
+        req = arguments.get("requirement")
+        if req is not None and (not isinstance(req, str) or len(req) > 300):
+            raise ToolCallError("INVALID_ARGUMENT", "requirement 必须是不超过 300 字的字符串")
     if name == "evidence_read":
         query = arguments.get("query")
         if not isinstance(query, str) or not (1 <= len(query.strip()) <= 200):

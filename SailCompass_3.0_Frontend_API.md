@@ -341,3 +341,16 @@
   - 依赖队友 `domain/project_evidence.py`（工作区未提交）；未就绪时 `status:"unavailable", citations:[]`（不报错）。
 - 错误码不变：TOOL_NOT_ALLOWED / MISSING_ARGUMENT / UNKNOWN_ARGUMENT / INVALID_ARGUMENT / INVALID_ARGUMENTS / TOOL_CALL_LIMIT / MAX_ROUNDS_EXCEEDED / MODEL_CALL_FAILED；新增 PROJECT_SCOPE。
 - `POST /api/v1/agent/function-calling` 响应 `tool_calls[]` 结构不变；真实模型复验：3 场景仍 `mode:"native_tool_calling"`。
+
+
+## 12. Phase 5a-2 · listing_generate 工具（已实现）
+
+- FC 工具名：`listing_generate`（现 5 个 FC 工具：read_product_context / inventory_coverage / compliance_risk_query / evidence_read / listing_generate）。
+- 入参：可选 `requirement`（≤300 字）；`project_id` 不在工具参数里（服务端 ctx 绑定）。
+- `POST /api/v1/agent/function-calling` 请求体新增可选 **`confirmation`**（来自 `POST /api/v1/planner` 预览返回的 64 位 hex 凭据；同项目且 15 分钟内有效）。
+- 无有效确认 → 工具调用记录 `status:"rejected", error_code:"CONFIRMATION_REQUIRED"`。
+- 成功结果（`tool_calls[].result`）：`{status:"completed", tool:"listing_generate", listing_version, previous_version, input_versions:{product,insight,listing}, result_reference:"section:listing@N", chars, excerpt, review_state:"stale", note}`。
+- 缺失市场洞察 → `{status:"missing_input", missing:["市场洞察（insight）"]}`（不算错误）。
+- 新版本保存后 `compliance_review.state = "stale"` → 旧审查快照失效，导出需重新独立审查（422 门禁不变）。
+- 错误码新增：`CONFIRMATION_REQUIRED`；`INVALID_ARGUMENT`（requirement 非法）、`EMPTY_RESULT`。
+- **未实现**：`compliance_review` 工具（独立审查）、Agent 4 工具化，均尚未提供。

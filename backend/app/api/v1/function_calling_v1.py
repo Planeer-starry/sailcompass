@@ -1,6 +1,8 @@
 """3.0 Phase 4c：模型原生 Function Calling 端点（/api/v1/agent/function-calling）。"""
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,6 +21,7 @@ class FunctionCallRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     project_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")
     message: str = Field(min_length=1, max_length=2000)
+    confirmation: str = Field(default="", max_length=128)
 
 
 @router.post("/function-calling")
@@ -38,7 +41,17 @@ def function_calling_chat(body: FunctionCallRequest, request: Request, response:
                                       "工具结果以外的数字不要编造。回答用中文，并说明数据来源。"},
         {"role": "user", "content": body.message},
     ]
-    ctx = {"task": task, "owner": owner, "repo": get_repository(), "project_id": body.project_id}
+    repo = get_repository()
+    confirmation_ok = False
+    if body.confirmation:
+        for plan in repo.selection.list(owner, "assistant-plan/v1"):
+            if (isinstance(plan, dict) and plan.get("project_id") == body.project_id
+                    and plan.get("confirmation") == body.confirmation
+                    and isinstance(plan.get("created"), (int, float)) and time.time() - plan["created"] <= 900):
+                confirmation_ok = True
+                break
+    ctx = {"task": task, "owner": owner, "repo": repo, "project_id": body.project_id,
+           "cfg": cfg, "confirmation_ok": confirmation_ok, "confirmation": body.confirmation}
     result = function_calling.run_tool_loop(cfg, messages, ctx)
     result = {**result, "project_id": body.project_id, "message": body.message}
     return result

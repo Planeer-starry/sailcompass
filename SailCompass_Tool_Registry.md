@@ -45,3 +45,10 @@ brand.operations, image.generate, certificate.verify, report.export, product.sel
 - FC 工具（`exposed_to_fc=true`）：`read_product_context`、`inventory_coverage`、`compliance_risk_query`、`evidence_read`（别名；planner 名 `evidence.read` 保留，映射 `FC_ALIASES`）。
 - Planner 工具仍为 10 个（project.read/market.read/listing.read/gallery.read/brand.read/risk.read/product/insight/listing/compliance）+ evidence（见 FC 条目）→ catalog enabled=14。
 - `summary()` 新增 `fc_tools`；每个条目新增 `exposed_to_fc`。`CATALOG_VERSION="2"`。
+
+
+## Phase 5a-2 更新
+
+- FC 工具 +1：`listing_generate`（`side_effect_level:"generate"`, `approval_required:true`, timeout 120s，输入可选 `requirement`）。
+- 新增错误码 `CONFIRMATION_REQUIRED`（缺有效确认凭据时工具记录 rejected）。
+- 现 FC 工具 5 个：read_product_context, inventory_coverage, compliance_risk_query, evidence_read, listing_generate。
