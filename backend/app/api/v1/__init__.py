@@ -3,8 +3,8 @@ from fastapi import APIRouter
 
 from . import (
     account_models,
-    planner_v1,
     admin_v1,
+    agent_v1,
     ask,
     ask_v1,
     auth,
@@ -14,13 +14,13 @@ from . import (
     chat,
     chat_v1,
     compat,
+    competitors,
+    compliance_extras_v1,
+    compliance_report_v1,
     compliance_rules_v1,
     compliance_v1,
     compliance_watch_v1,
-    compliance_extras_v1,
-    compliance_report_v1,
     compliance_workflow_v1,
-    competitors,
     dashboard,
     exports,
     file_intake,
@@ -34,6 +34,7 @@ from . import (
     market_research_v1,
     photo_intake_v1,
     plan_models,
+    planner_v1,
     product_selection_v1,
     project_memory_v1,
     projects_v1,
@@ -63,6 +64,7 @@ router.include_router(auth.router)
 router.include_router(compat.router)
 router.include_router(tasks.router)
 router.include_router(planner_v1.router)
+router.include_router(agent_v1.router)
 router.include_router(stream.router)
 router.include_router(chat.router)
 router.include_router(ask.router)

@@ -45,3 +45,11 @@
 - 已修：alive = `state=="reviewed"` ∧ followup audit 存在 ∧ `followup.source_versions[section]==to_version` ∧ `task.current_versions[section]==to_version` ∧ `compliance_review.state=="current"`；failed 的修复永远 stale；**每条用户确认记忆一条独立 selection 记录**（identifier=memory_id，原子 upsert，不再整文档读改写；snapshot 用 `confirmed_count`/`updated_at` 取代 revision）；同 (kind,key) 唯一（新文本覆盖）；POST 返回归一化 entry；模块内部 `_guard` 校验 owner。
 - 测试扩到 5 场景 × memory/sql = 10：新增 admin 不能读他人、版本变化/审查 stale 两条 stale 路径、failed 修复 stale、同 key 覆盖、MAX_STORED 上限、400/422 校验。
 - 验证：ruff 通过；`pytest tests/api/test_project_memory.py tests/api/test_planner.py tests/api/test_agent_audit_workspace.py tests/api/test_v1_m51_plan_limits.py tests/api/test_report_jobs.py` → 78 passed。全量（修复前）1541 passed。
+
+### Phase 3 · 后端（2026-12-15 17:xx）：工具注册中心 + Agent 计划别名 + 前端交接文档
+- 新增 `domain/tool_registry.py`：11 个 enabled 工具（7 读取 + 4 Agent）完整元数据（input_schema/output_schema/required_permissions/side_effect_level/approval_required/timeout_seconds/estimated_cost=null/enabled/version/dependencies/kind）；10 个 catalog_only 服务登记（enabled=false + unavailable_reason：competitor.analysis / sales.forecast / profit.calculate / warehouse.risk / translate.text / brand.operations / image.generate / certificate.verify / report.export / product.selection）。
+- 新增 `api/v1/agent_v1.py`（注册进 `api/v1/__init__.py`）：`GET /api/v1/agent/tools`（登录才可看）；`POST /api/v1/agent/plans`、`GET /api/v1/agent/plans/{id}`、`POST /api/v1/agent/plans/{id}/execute` 是既有 planner_v1 的等价别名（不新增写路径、不改既有契约）。
+- 新增 `tests/api/test_agent_registry.py` 3 项：目录登录要求/字段/启用集 == planner.REGISTRY/disabled 带原因/estimated_cost 全 null；validate_arguments；别名计划预览→执行→owner 隔离。
+- 新增文档：`SailCompass_3.0_Frontend_API.md`（真实字段级契约 + 未实现清单）、`SailCompass_3.0_Frontend_Integration_Guide.md`、`SailCompass_Planner_Architecture.md`、`SailCompass_Tool_Registry.md`。
+- 仍未做：模型原生 Function Calling、step 状态机/tool_calls 记录、plan cancel/retry、`/context`、knowledge 索引/检索 API、`/agent/tasks/{id}/findings|corrections|trace`、`/copilot/*`、`/admin/agent/metrics`、新 SSE 事件、Benchmark evals、Agent Observatory。
+- 验证：本轮定向 `pytest tests/api/test_agent_registry.py` → 3 passed；ruff 见下条运行结果；全量回归未再跑（上一轮 1541 passed @9ceff43，本轮只新增独立模块 + 注册一行路由）。
