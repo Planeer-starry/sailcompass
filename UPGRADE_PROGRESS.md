@@ -168,3 +168,4 @@
 - 定向 22 passed；ruff（call_ledger、新测试）通过。
 - 新增 `FINAL_BACKEND_HANDOFF.md`（16 节：API/枚举/错误码/SSE/纠错字段/限制/验收顺序）与 `tests/api/test_sqlite_concurrency.py`。
 - **如实限制**：跨进程（多 Worker）的不同 digest 额度竞争未做 DB 级串行；本轮 Benchmark（30 案例 A/B/C）、Observatory metrics、新版 SSE 均**未实施**；`pipeline.py` 既有 lint 债未清。全量回归见本文件末行（若已跑）。
+- 全量回归（@4000829）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1587 passed**（315.02s）。较 1585@2ce0704 增加 2（test_sqlite_concurrency）。
