@@ -119,3 +119,4 @@
 - 测试：test_listing_tool 增 2 项（额度+1/重放不扣费/绑定不匹配；失败释放+额度用尽 live_reserved=0）→ 7 passed；定向 listing/unified/function_calling/m51 = 28 passed；ruff 通过（call_ledger/tool_registry/test）。
 - 真实 DeepSeek 验证（本机 .env deepseek-chat，**复制 data/sailcompass.db 到临时库执行**，未动原库）：316 不锈钢保温杯项目 listing v2→v3，chars=1935，review_state 变 stale，quota_settled=True，usage analyses 9→10，耗时 3.7s；脱敏结果 `docs/verification/sc30/listing-tool-real-2026-12-15.json`。
 - 未做：Agent 4 `compliance_review` 工具化（本轮未实现）；真实组合任务未含 Agent 4 审查；未跑全量回归。
+- 全量回归（@0da8cf2）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1572 passed**（292.24s）。较 1569@27ca4bc 增加 3（test_listing_tool）。
