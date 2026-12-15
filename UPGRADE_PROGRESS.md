@@ -152,3 +152,4 @@
   8 线程同 digest reserve → 1 claimed + 7 in_progress；2 线程同工具调用 → 1 completed + 1 TOOL_CALL_IN_PROGRESS，模型只被调 1 次、版本只 +1、账本只 +1；TTL 过期接管 + settle 幂等只计一次；released 后可安全重试。→ 4 passed。
 - 定向：concurrency 4 + listing 8 + compliance_review 5 + unified 4 = 21 passed（待跑）；ruff 通过（selection/call_ledger/tool_registry/新测试）。
 - **未做（本轮上下文不足）**：P0-3 `_repair_after_audit` 接入 Function Calling 路径；P0-4 安全边界细化；P0-5 真实模型纠错实验；前端交接文档仅少量更新。下一轮继续。
+- 全量回归（@8158827）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1582 passed**（332.66s）。较 1578@518959f 增加 4（test_call_ledger_concurrency）。
