@@ -73,3 +73,4 @@
 - 无新表/迁移；只读派生 + 转发既有接口。
 - 新增 `tests/api/test_plan_steps.py` 4 场景 × memory/sql = 8 passed（inspect 生命周期、report awaiting→completed、cancel→retry、owner 隔离）。
 - 仍未做：模型原生 Function Calling、新 SSE 事件、/knowledge*、/copilot/*、/admin/agent/metrics、POST corrections。
+- 全量回归（@90ef100）：`pytest -p no:cacheprovider -q -o addopts= -ra` → **1555 passed**（309.25s）。较 1547@8d1940f 增加 8（test_plan_steps）。
