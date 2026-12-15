@@ -129,3 +129,4 @@
 - 测试：新增 tests/api/test_compliance_review_tool.py 5 项（注册/需确认/执行+快照+扣费一次+重放/并发版本变化→AUDIT_STALE/缺正文）；test_unified_registry FC 集合更新为 6。定向 16 passed（compliance_review+listing+unified）；更大定向 55 passed（+agent_registry/function_calling/planner/m51）。
 - **真实 DeepSeek 组合任务**（复制 data/sailcompass.db 到临时库，未动原库；deepseek-chat）：read_product_context OK → evidence_read OK（keyword_extractive，2 citations）→ listing_generate（listing v2→v3，review_state stale）→ compliance_review（audit_status BLOCKED，9 findings，4 pending risks，review_state current，snapshots 2）。脱敏日志 docs/verification/sc30/agent-combo-real-2026-12-15.json。usage analyses 9→11（两次调用各扣一次）。风险未清零，正式导出门禁仍应 422（本轮未发 HTTP 导出请求验证，门禁逻辑未改）。
 - 未跑全量回归（见后续补记）。
+- 全量回归（@10a9ea9）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1577 passed**（317.33s）。较 1572@6a45f95 增加 5（test_compliance_review_tool）。ruff 注意：pipeline.py 既有 E501/I001 未清（本轮新增代码无新 lint）；改动的 tool_registry/call_ledger/新测试文件 ruff 通过。
