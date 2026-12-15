@@ -1,0 +1,95 @@
+"""Phase 5a-2b：受限 AI 调用（listing_generate）的会员额度预留 / 结算 / 释放 / 幂等账本。
+
+存储沿用账号级 JSON 存储（selection），命名空间 `ai-call/v1`（无新表）：
+- identifier = 幂等键（`call:<digest>`）；`created_at` / `expires_at` / `status` = reserved|settled|released。
+- `quota_usage` 的 `analyses_this_month` 会计入本月 **settled** 的账本条目（一次 Listing 生成 = 一次 AI 分析额度）。
+- 预留：先检查 当前用量 + 未过期预留 < 当月上限；失败释放（released），超时预留（>10 分钟）视为作废。
+- 幂等：同 digest 已 settled → 不重复预留/扣费（返回既有记录供重放）。
+- 确认凭据绑定：`confirm:<owner|project|token>` 记录首次使用的 digest（工具+参数+版本）；
+  同凭据换参数/换版本 → CONFIRMATION_BINDING_MISMATCH（防重放挪用）。
+"""
+from __future__ import annotations
+
+import time
+
+from . import plan_limits
+from .agent_audit import fingerprint
+
+SPACE = "ai-call/v1"
+RESERVE_TTL = 600.0
+
+
+def _now(now):
+    return time.time() if now is None else now
+
+
+def _records(repo, owner: str) -> list[dict]:
+    return [r for r in repo.selection.list(owner, SPACE) if isinstance(r, dict)]
+
+
+def _key(digest: str) -> str:
+    return "call:" + digest
+
+
+def live_reserved(repo, owner: str, now: float | None = None) -> int:
+    t = _now(now)
+    start = plan_limits.month_start_ts(now)
+    return sum(1 for r in _records(repo, owner)
+               if r.get("status") == "reserved" and float(r.get("expires_at") or 0) > t
+               and float(r.get("created_at") or 0) >= start)
+
+
+def get_call(repo, owner: str, digest: str):
+    rec = repo.selection.get(owner, SPACE, _key(digest))
+    return rec if isinstance(rec, dict) else None
+
+
+def reserve(repo, owner: str, digest: str, tool: str, *, now: float | None = None) -> bool:
+    """预留一个 AI 分析名额。已 settled → 返回 False（幂等重放，不重复扣）；成功→True。"""
+    t = _now(now)
+    rec = get_call(repo, owner, digest)
+    if rec and rec.get("status") == "settled":
+        return False
+    if rec and rec.get("status") == "reserved" and float(rec.get("expires_at") or 0) > t:
+        return True
+    tier = plan_limits.current_tier(owner, repo=repo, now=t)
+    limits = plan_limits.limits_for_tier(tier)
+    used = plan_limits.usage(owner, repo=repo, now=t)["analyses_this_month"] + live_reserved(repo, owner, t)
+    if used >= limits["analyses_per_month"]:
+        raise plan_limits.QuotaExceeded(
+            "PLAN_ANALYSIS_LIMIT",
+            f"{plan_limits.PLAN_NAMES.get(tier, tier)}本月 AI 分析额度已用完"
+            f"（{limits['analyses_per_month']} 次/月），请升级会员或下月再试。",
+            {"tier": tier, "metric": "analyses_per_month", "used": used, "limit": limits["analyses_per_month"]})
+    repo.selection.put(owner, SPACE, _key(digest), {
+        "tool": tool, "owner": owner, "status": "reserved", "created_at": t, "expires_at": t + RESERVE_TTL,
+        "digest": digest,
+    })
+    return True
+
+
+def settle(repo, owner: str, digest: str, result: dict | None = None) -> None:
+    rec = get_call(repo, owner, digest) or {}
+    rec.update(status="settled", settled_at=_now(None), result=result or {})
+    repo.selection.put(owner, SPACE, _key(digest), rec)
+
+
+def release(repo, owner: str, digest: str) -> None:
+    rec = get_call(repo, owner, digest)
+    if rec and rec.get("status") == "reserved":
+        rec.update(status="released", released_at=_now(None))
+        repo.selection.put(owner, SPACE, _key(digest), rec)
+
+
+def confirm_key(owner: str, project_id: str, token: str) -> str:
+    return "confirm:" + fingerprint([owner, project_id, token])[:32]
+
+
+def claim_confirmation(repo, owner: str, project_id: str, token: str, digest: str) -> None:
+    """确认凭据首次使用绑定 digest；同凭据再次用于不同 参数/版本/工具 → 拒绝。"""
+    key = confirm_key(owner, project_id, token)
+    rec = repo.selection.get(owner, SPACE, key)
+    if isinstance(rec, dict) and rec.get("digest") not in (None, digest):
+        raise PermissionError("CONFIRMATION_BINDING_MISMATCH")
+    if not isinstance(rec, dict):
+        repo.selection.put(owner, SPACE, key, {"digest": digest, "owner": owner, "project_id": project_id})

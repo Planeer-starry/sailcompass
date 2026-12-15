@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from decimal import Decimal, InvalidOperation
 
+from .agent_audit import fingerprint
 from .planner import REGISTRY, REPORT
 
 PROTOCOL = "sailcompass.tool-call/1"
@@ -87,33 +88,57 @@ def _exec_evidence_read(args: dict, ctx: dict) -> dict:
 
 
 def _exec_listing_generate(args: dict, ctx: dict) -> dict:
-    """Agent 3 工具化：复用 localize_listing 生成新 Listing 版本并让旧审查状态失效。"""
+    """Agent 3 工具化：复用 localize_listing；确认凭据绑定 + 会员额度预留/结算/释放 + 幂等。"""
     from ..agents.pipeline_agents import localize_listing
-    from . import pipeline
+    from . import call_ledger, pipeline, plan_limits
 
     if not ctx.get("confirmation_ok"):
         raise ToolCallError("CONFIRMATION_REQUIRED", "listing_generate 需要有效的用户确认凭据（由计划预览签发）")
     project_id, repo, task = ctx["project_id"], ctx["repo"], ctx["task"]
+    owner = ctx.get("owner") or ""
     info = task.get("info") or {}
     insight = (task.get("result") or {}).get("insight") or ""
     if not str(insight).strip():
         return {"status": "missing_input", "missing": ["市场洞察（insight）"], "note": "请先生成市场洞察再生成 Listing"}
-    cfg = ctx.get("cfg") or {}
-    content = localize_listing(info, insight, cfg=cfg)
-    if not isinstance(content, str) or not content.strip():
-        raise ToolCallError("EMPTY_RESULT", "Listing Agent 未返回可用正文")
-    before = (task.get("current_versions") or {}).get("listing")
-    pipeline._save_stage_version(project_id, "listing", content, True, "Function Calling · listing_generate")
-    repo.append_result(project_id, listing=content)
-    review = task.get("compliance_review") or {}
-    repo.update_task(project_id, compliance_review={"state": "stale", "checks": review.get("checks") or {}})
-    after = repo.get_current_version(project_id, "listing")
     versions = {name: repo.get_current_version(project_id, name) for name in ("product", "insight", "listing")}
-    return {"status": "completed", "tool": "listing_generate", "listing_version": after,
-            "previous_version": before, "input_versions": versions,
-            "result_reference": f"section:listing@{after}", "chars": len(content),
-            "excerpt": content[:300], "review_state": "stale",
-            "note": "新 Listing 版本已保存；旧审查快照失效，导出前需重新执行独立审查"}
+    # 幂等键/确认绑定基于「工具 + 参数」；版本在工作前由调用方核对（版本变化不影响同参数重放）
+    args_digest = fingerprint([args.get("requirement") or ""])[:32]
+    digest = fingerprint([owner, project_id, "listing_generate", args_digest])[:32]
+    token = ctx.get("confirmation") or ""
+    try:
+        call_ledger.claim_confirmation(repo, owner, project_id, token, digest)
+    except PermissionError as exc:
+        raise ToolCallError("CONFIRMATION_BINDING_MISMATCH",
+                            "该确认凭据已绑定其它参数或内容版本，请重新预览并确认") from exc
+    try:
+        created = call_ledger.reserve(repo, owner, digest, "listing_generate")
+    except plan_limits.QuotaExceeded as exc:
+        raise ToolCallError("PLAN_LIMIT_REACHED", exc.message) from exc
+    if not created:
+        previous = (call_ledger.get_call(repo, owner, digest) or {}).get("result") or {}
+        return {**previous, "idempotent_replay": True}
+    try:
+        content = localize_listing(info, insight, cfg=ctx.get("cfg") or {})
+        if not isinstance(content, str) or not content.strip():
+            raise ToolCallError("EMPTY_RESULT", "Listing Agent 未返回可用正文")
+        before = (task.get("current_versions") or {}).get("listing")
+        pipeline._save_stage_version(project_id, "listing", content, True, "Function Calling · listing_generate")
+        repo.append_result(project_id, listing=content)
+        review = task.get("compliance_review") or {}
+        repo.update_task(project_id, compliance_review={"state": "stale", "checks": review.get("checks") or {}})
+        after = repo.get_current_version(project_id, "listing")
+        out = {"status": "completed", "tool": "listing_generate", "listing_version": after,
+               "previous_version": before,
+               "input_versions": {name: repo.get_current_version(project_id, name)
+                                  for name in ("product", "insight", "listing")},
+               "result_reference": f"section:listing@{after}", "chars": len(content), "excerpt": content[:300],
+               "review_state": "stale", "quota_settled": True,
+               "note": "新 Listing 版本已保存；旧审查快照失效，导出前需重新执行独立审查"}
+    except Exception:
+        call_ledger.release(repo, owner, digest)
+        raise
+    call_ledger.settle(repo, owner, digest, out)
+    return out
 
 
 _FC_TOOLS: dict[str, dict] = {

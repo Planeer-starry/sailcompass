@@ -143,3 +143,62 @@ def test_confirmation_must_bind_report_plan_with_listing_step(client, monkeypatc
     rec2 = resp2.json()["tool_calls"][0]
     assert rec2["status"] == "completed" and rec2["result"]["listing_version"] == 2
     assert _repo.get_current_version(task, "listing") == 2
+
+
+def test_listing_generate_charges_quota_once_and_is_idempotent(client, monkeypatch):
+    from app.domain import plan_limits
+    task, owner, _other, repo, ctx = _setup(client, monkeypatch)
+
+    monkeypatch.setattr(pipeline_agents, "localize_listing", lambda info, insight, cfg=None: NEW_TEXT)
+    before = plan_limits.usage(owner, repo=repo)["analyses_this_month"]
+    first = tool_registry.execute_tool("listing_generate", {"requirement": "v1"}, {**ctx, "confirmation": "token-a"})
+    assert first["status"] == "completed" and not first.get("idempotent_replay")
+    after = plan_limits.usage(owner, repo=repo)["analyses_this_month"]
+    assert after == before + 1
+    v = repo.get_current_version(task, "listing")
+
+    # 同一 digest 重放：不再调模型、不再生成新版本、不再扣额度
+    replay = tool_registry.execute_tool("listing_generate", {"requirement": "v1"}, {**ctx, "confirmation": "token-a"})
+    assert replay.get("idempotent_replay") is True and replay["listing_version"] == v
+    assert repo.get_current_version(task, "listing") == v
+    assert plan_limits.usage(owner, repo=repo)["analyses_this_month"] == after
+
+    # 同一确认凭据用于不同参数 → 绑定不一致，拒绝
+    try:
+        tool_registry.execute_tool("listing_generate", {"requirement": "another"}, {**ctx, "confirmation": "token-a"})
+        raise AssertionError("should reject binding mismatch")
+    except tool_registry.ToolCallError as exc:
+        assert exc.code == "CONFIRMATION_BINDING_MISMATCH"
+
+
+def test_listing_generate_quota_exceeded_and_release_on_failure(client, monkeypatch):
+    from app.domain import plan_limits
+    from app.domain import call_ledger
+    task, owner, _other, repo, ctx = _setup(client, monkeypatch)
+    assert repo is not None
+
+    # 失败 → 释放预留，不消耗额度
+    before = plan_limits.usage(owner, repo=repo)["analyses_this_month"]
+
+    def boom(info, insight, cfg=None):
+        raise RuntimeError("model down")
+
+    monkeypatch.setattr(pipeline_agents, "localize_listing", boom)
+    try:
+        tool_registry.execute_tool("listing_generate", {}, {**ctx, "confirmation": "token-b"})
+        raise AssertionError("should raise")
+    except RuntimeError:
+        pass
+    assert plan_limits.usage(owner, repo=repo)["analyses_this_month"] == before
+
+    # 额度用尽：把当月 AI 分析上限压到已用数量
+    monkeypatch.setattr(pipeline_agents, "localize_listing", lambda info, insight, cfg=None: NEW_TEXT)
+    monkeypatch.setitem(plan_limits.PLAN_LIMITS["basic"], "analyses_per_month",
+                        plan_limits.usage(owner, repo=repo)["analyses_this_month"])
+    try:
+        tool_registry.execute_tool("listing_generate", {}, {**ctx, "confirmation": "token-c"})
+        raise AssertionError("should hit quota")
+    except tool_registry.ToolCallError as exc:
+        assert exc.code == "PLAN_LIMIT_REACHED"
+    # 被拒后没有残留 reserved 记录
+    assert call_ledger.live_reserved(repo, owner) == 0

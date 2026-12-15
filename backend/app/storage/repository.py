@@ -1023,9 +1023,12 @@ class MemoryRepository:
             i for i in list(self._images)
             if i.get("owner_id") == owner_id and not i.get("deleted_at") and i.get("kind") != "source"
         ]
+        ledger = [r for r in self.selection.list(owner_id, "ai-call/v1")
+                  if isinstance(r, dict) and r.get("status") == "settled"
+                  and float(r.get("created_at") or 0) >= month_start]
         return {
             "projects": len(tasks),
-            "analyses_this_month": sum(1 for t in tasks if float(t.get("created") or 0) >= month_start),
+            "analyses_this_month": sum(1 for t in tasks if float(t.get("created") or 0) >= month_start) + len(ledger),
             "images_this_month": sum(1 for i in images if float(i.get("created_at") or 0) >= month_start),
         }
 
@@ -2466,7 +2469,10 @@ class SqlRepository:
                 ImageAsset.owner_id == owner_id, ImageAsset.deleted_at == 0,
                 ImageAsset.kind != "source", ImageAsset.created_at >= month_start,
             )).one()
-            return {"projects": int(projects), "analyses_this_month": int(analyses),
+            ledger = [r for r in self.selection.list(owner_id, "ai-call/v1")
+                      if isinstance(r, dict) and r.get("status") == "settled"
+                      and float(r.get("created_at") or 0) >= month_start]
+            return {"projects": int(projects), "analyses_this_month": int(analyses) + len(ledger),
                     "images_this_month": int(images)}
 
     """SQLModel 实现：每方法一个短事务会话。"""
