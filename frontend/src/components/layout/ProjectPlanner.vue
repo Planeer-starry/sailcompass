@@ -17,7 +17,7 @@
       <p v-if="plan.missing.length">待补充：{{ plan.missing.join('、') }}</p>
       <p v-if="plan.error" role="alert">{{ plan.error }}</p>
       <template v-if="plan.status === 'ready' && !uncertain">
-        <p v-if="plan.mode === 'report'">将新建完整报告，可能消耗分析额度。费用以实际调用为准。生成后仍需核对风险。</p>
+        <p v-if="plan.mode === 'report'">仅按当前项目资料新建完整四阶段报告，附加指令不会传给模型。可能消耗分析额度。费用以实际调用为准。生成后仍需核对风险。</p>
         <p v-if="changed">输入已更改，请重新预览计划。</p>
         <button v-else type="button" class="action-button action-button--primary"
           :disabled="disabled || !!busy" @click="execute">
@@ -79,7 +79,8 @@ async function run(kind: 'preview' | 'execute' | 'sync') {
     if (data.project_id !== props.projectId || (prior && kind !== 'preview' && data.plan_id !== prior.plan_id)) {
       throw new Error('Plan scope mismatch')
     }
-    plan.value = data
+    plan.value = kind === 'sync' && data.status === 'ready' && prior
+      ? { ...data, confirmation: prior.confirmation } : data
     uncertain.value = false
   } catch (error) {
     if (current !== request) return

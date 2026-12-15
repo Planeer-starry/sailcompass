@@ -36,6 +36,8 @@ def compile_tools(intent: str) -> tuple[str, ...]:
     text = intent.strip().lower()
     if re.search(r"删除|发布|导出|跳过|绕过|免审|批准|执行代码|https?://|不(?:要|用)生成", text):
         raise ValueError("本入口仅支持查询项目或生成需审查的完整报告")
+    if re.search(r"生图|(?:生成|制作|创建).*(?:图片|海报|主图|视频)|(?:查看|查询|读取|上次|已经).*生成|生成的|不要|不想", text):
+        raise ValueError("请将查询与生成操作分开，生图请使用创作工具")
     if re.search(r"(?:生成|制作|重做|优化|撰写|写一|创建|重跑|generate|create).*?(?:报告|listing|上架文案|出海方案|标题|report)", text):
         return REPORT
     if re.search(r"生图|生成|制作|修改|重写|上传|发送|generate|create", text):

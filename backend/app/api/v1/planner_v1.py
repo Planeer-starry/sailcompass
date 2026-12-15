@@ -1,4 +1,5 @@
 """Owner-only plan preview and execution. Intent text is never a tool argument."""
+import logging
 import secrets
 import time
 from uuid import uuid4
@@ -70,8 +71,16 @@ def compile_plan(body, task, request):
             "results": [{"tool": "project.read", "text": summary}], "binding": version}, cfg
 
 
-def display(plan, request, response):
+def display(plan, request, response, *, preview_only=False):
     out = {k: v for k, v in plan.items() if k != "binding"}
+    if not preview_only:
+        out["confirmation"] = ""
+    if plan["mode"] == "inspect" and plan["status"] == "done":
+        owner, current = context(request, response, plan["project_id"])
+        out["results"] = [{"tool": "project.read", "text": " · ".join(
+            current["info"].get(k) or "未填写" for k in ("product", "market", "platform"))}]
+        out["demo"] = current["result"].get("demo")
+        inspect(out, current, owner, request, response)
     if plan["task_id"]:
         task = require_task(request, plan["task_id"])
         out.update(status=task["status"], progress=task["progress"], demo=task["result"].get("demo"))
@@ -96,7 +105,7 @@ def preview(body: Preview, request: Request, response: Response):
     plan, _ = compile_plan(body, task, request)
     plan.update(plan_id=str(uuid4()), confirmation=secrets.token_hex(32), created=time.time())
     get_repository().selection.put(owner, SPACE, plan["plan_id"], plan)
-    return display(plan, request, response)
+    return display(plan, request, response, preview_only=True)
 
 
 def load(plan_id, request, response):
@@ -105,6 +114,11 @@ def load(plan_id, request, response):
     if not plan:
         raise ApiError("NOT_FOUND", "计划不存在", 404)
     _, task = context(request, response, plan["project_id"])
+    if plan["mode"] == "report" and not plan["task_id"]:
+        key = fingerprint(["planner-report", owner, plan_id])[:32]
+        recovered = get_repository().get_task(key)
+        if recovered and recovered["owner_id"] == owner and recovered["result"].get("_plan_id") == plan_id:
+            plan.update(task_id=key, status=recovered["status"])
     return owner, task, plan
 
 
@@ -156,8 +170,15 @@ def execute(plan_id: str, body: Approval, request: Request, response: Response, 
         created = schedule_report(TaskCreateRequest(**task["info"]), request, background,
                                   force_demo(request), cfg, plan_id=plan_id)
         plan.update(task_id=created["task"]["id"], status="running")
-        _save(repo, owner, plan["project_id"], "report", "小罗盘生成任务", {"id": plan["task_id"]}, plan["task_id"])
-    else:
-        inspect(plan, task, owner, request, response)
+        try:
+            _save(repo, owner, plan["project_id"], "report", "小罗盘生成任务", {"id": plan["task_id"]}, plan["task_id"])
+            repo.selection.put(owner, SPACE, plan_id, plan)
+        except Exception:
+            logging.getLogger(__name__).warning("Report admitted; archive link incomplete plan=%s", plan_id)
+            plan["error"] = "任务已创建，项目关联未确认，请从报告列表查看。"
+        # Do not risk losing a scheduled BackgroundTask to an extra read.
+        return {**{k: v for k, v in plan.items() if k != "binding"}, "confirmation": ""}
+    plan["status"] = "done"
+    result = display(plan, request, response)
     repo.selection.put(owner, SPACE, plan_id, plan)
-    return display(plan, request, response)
+    return result

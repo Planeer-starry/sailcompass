@@ -81,3 +81,28 @@ def test_missing_and_stale(client, project):
 def test_dependency_validation(steps):
     with pytest.raises(ValueError):
         validated_steps(steps)
+
+
+def test_archive_failure_keeps_task(client, project, monkeypatch):
+    _, key, repo, owner, _ = project
+    monkeypatch.setattr(pipeline, "DEMO_STEP_SECONDS", 0)
+    _, url, token = propose(client, key, "生成报告")
+    def fail(*args):
+        raise RuntimeError()
+    monkeypatch.setattr(repo.selection, "put", fail)
+    response = client.post(url + "/execute", json=token)
+    assert response.json()["error"]
+    assert client.get(url).json()["status"] == "done"
+    assert client.get(url).json()["confirmation"] == ""
+    assert client.post(url + "/execute", json=token).json()["task_id"] == response.json()["task_id"]
+    assert len(repo.list_tasks(owner_id=owner)) == 2
+
+
+def test_refresh_read_and_block_mixed(client, project):
+    _, key, repo, owner, _ = project
+    for intent in ("生成图片并查看 Listing", "只查看上次生成的报告"):
+        assert client.post(URL, json={"project_id": key, "intent": intent}).status_code == 422
+    _, url, token = propose(client, key, "查看市场")
+    client.post(url+"/execute", json=token)
+    repo.append_result(key, insight="新版")
+    assert "新版" in client.get(url).json()["results"][-1]["text"]

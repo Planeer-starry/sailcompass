@@ -25,3 +25,6 @@
 - 登录用户在项目或报告页输入“查看市场、风险和品牌”或“生成美国市场 Listing”，点击预览。POST /api/v1/planner 仅传 project_id 和 intent。POST /api/v1/planner/{plan_id}/execute 仅传 confirmation。GET 同计划地址同步状态。服务端重算依赖、项目版本与模型配置，预览有效 15 分钟，完整报告沿用四阶段、额度和导出门禁。同计划重复执行复用任务。
 - 当前为确定性意图编译与结构化协议，不是模型原生 Function Calling。不能发布、审批、删除或跳过审查。没有可信成本时返回 null。后台任务取消、恢复沿用报告页。
 - backend 执行 python -m pytest -p no:cacheprovider -q -o addopts= -ra tests/api/test_planner.py tests/api/test_v1_m51_plan_limits.py tests/api/test_report_jobs.py，42 通过；frontend ProjectPlanner 3 项单测、定向 ESLint 和 build 通过。内存和 SQLite、演示模型，未调用付费服务。下一步检索、证据与复评。
+
+### Phase 2 独立审查修复
+独立评审指出旧查询过期、确认凭据回读、任务存档异常干扰调度、混合意图误判。planner_v1 和 domain/planner 已改为只在预览发凭据、读取时重取项目结果、按计划编号恢复既有任务、拒绝混合生成。档案写入故障会提示手动核查关联。小罗盘说明完整报告只使用原项目资料。python -m pytest -p no:cacheprovider -q -o addopts= -ra tests/api/test_planner.py 15 项通过。
