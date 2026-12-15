@@ -104,3 +104,4 @@
 - 用户确认：`POST /api/v1/agent/function-calling` 新增可选 `confirmation`；服务端在 owner 的 `assistant-plan/v1` 计划里找同 project 且 created≤15min 的 confirmation → ctx.confirmation_ok；缺凭据 → ToolCallError `CONFIRMATION_REQUIRED`（模型不能自造）；ctx 增加 cfg / confirmation_ok / confirmation。
 - 测试：新增 `tests/api/test_listing_tool.py` 4 项（注册/Schema 属性、未确认与非法参数、新版本保存+旧审查 stale+旧版本可读、缺 insight→missing_input）；`test_unified_registry` FC 集合更新为 5。定向 listing_tool+unified_registry+agent_registry+function_calling = 17 passed。
 - **未做**：Agent 4 `compliance_review` 工具化（本轮未实现）；会员额度预留/结算未在 FC listing_generate 路径接入（复用确认凭据与版本/stale 已有）；真实模型组合任务未跑。全量回归未跑（上一轮 1565 @6b76c4d 是历史基线）。
+- 全量回归（@8c227b0）：`PYTHON_DOTENV_DISABLED=1 python -m pytest -p no:cacheprovider -q -o addopts= -ra` → **1569 passed**（299.02s）。较 1565@ca15af0 增加 4（test_listing_tool）。ruff 通过。
