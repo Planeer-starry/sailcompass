@@ -386,3 +386,13 @@
 - 门禁实测（临时库）：待处理风险 pending=4 时 `POST /api/v1/tasks/{id}/export` → 422 `COMPLIANCE_PENDING`。
 - listing_generate 的幂等 digest 也纳入了 product/insight 版本 → 原始资料/市场分析更新后不会复用旧 Listing。
 - 真实组合任务（deepseek-chat，临时库）：listing v2→v3、audit BLOCKED（9 findings、4 pending risks）、review_state current、snapshots 2；见 docs/verification/sc30/agent-combo-real-2026-12-15.json。
+
+
+---
+
+## 15. Phase 6a · 并发幂等与额度预留续期
+
+- 同一 digest 并发请求：只允许 1 个进入执行；其余在工具记录里 `status:"rejected", error_code:"TOOL_CALL_IN_PROGRESS"`（可稍后重试或读取已完成结果）。
+- 已完成 → `idempotent_replay:true` + 历史 result；失败/释放/过期占用（异常退出）→ 可安全重试（重新领取）；执行中心跳延长预留（默认 600s）。
+- 新错误码：`TOOL_CALL_IN_PROGRESS`。
+- 仍未提供：Function Calling 路径下的自动纠错（`_repair_after_audit` 仍只在 pipeline 全流程内）。

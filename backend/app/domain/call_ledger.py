@@ -44,14 +44,14 @@ def get_call(repo, owner: str, digest: str):
     return rec if isinstance(rec, dict) else None
 
 
-def reserve(repo, owner: str, digest: str, tool: str, *, now: float | None = None) -> bool:
-    """预留一个 AI 分析名额。已 settled → 返回 False（幂等重放，不重复扣）；成功→True。"""
+def reserve(repo, owner: str, digest: str, tool: str, *, now: float | None = None) -> str:
+    """原子领取一个 AI 分析名额。返回 claimed（本次领取）/ replay（已结算，历史结果）/ in_progress（他人执行中）。"""
     t = _now(now)
     rec = get_call(repo, owner, digest)
     if rec and rec.get("status") == "settled":
-        return False
+        return "replay"
     if rec and rec.get("status") == "reserved" and float(rec.get("expires_at") or 0) > t:
-        return True
+        return "in_progress"
     tier = plan_limits.current_tier(owner, repo=repo, now=t)
     limits = plan_limits.limits_for_tier(tier)
     used = plan_limits.usage(owner, repo=repo, now=t)["analyses_this_month"] + live_reserved(repo, owner, t)
@@ -61,10 +61,30 @@ def reserve(repo, owner: str, digest: str, tool: str, *, now: float | None = Non
             f"{plan_limits.PLAN_NAMES.get(tier, tier)}本月 AI 分析额度已用完"
             f"（{limits['analyses_per_month']} 次/月），请升级会员或下月再试。",
             {"tier": tier, "metric": "analyses_per_month", "used": used, "limit": limits["analyses_per_month"]})
-    repo.selection.put(owner, SPACE, _key(digest), {
-        "tool": tool, "owner": owner, "status": "reserved", "created_at": t, "expires_at": t + RESERVE_TTL,
-        "digest": digest,
-    })
+    record = {"tool": tool, "owner": owner, "status": "reserved", "created_at": t,
+              "expires_at": t + RESERVE_TTL, "digest": digest}
+    if rec is None:
+        # 原子领取：create 仅当记录不存在时插入（SQL 靠主键唯一约束；内存靠同一把锁）
+        if repo.selection.create(owner, SPACE, _key(digest), record):
+            return "claimed"
+        fresh = get_call(repo, owner, digest)
+        if fresh and fresh.get("status") == "settled":
+            return "replay"
+        return "in_progress"
+    # 已 released 或 已过期 reserved（异常退出恢复）：接管
+    repo.selection.put(owner, SPACE, _key(digest), record)
+    return "claimed"
+
+
+def touch(repo, owner: str, digest: str, *, now: float | None = None) -> bool:
+    """执行中心跳：为 reserved 记录续期（仅在未结算时）；返回是否仍持有。"""
+    t = _now(now)
+    rec = get_call(repo, owner, digest)
+    if not rec or rec.get("status") != "reserved":
+        return rec is not None and rec.get("status") == "settled"
+    rec["expires_at"] = t + RESERVE_TTL
+    rec["heartbeat_at"] = t
+    repo.selection.put(owner, SPACE, _key(digest), rec)
     return True
 
 

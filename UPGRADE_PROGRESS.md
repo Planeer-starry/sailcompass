@@ -143,3 +143,12 @@
 - 定向修复没有正文变化时提前停止，保留原审查与人工处理要求。正文改变仍需重新审查。
 - planner / project_memory / agent_registry / unified_registry / function_calling / compliance_review_tool / agent_audit_workspace 专项 65 通过。未连接生产和真实付费模型。
 - 下一步前端接入计划步骤、状态恢复与证据展示。保留并发额度与确认范围限制。
+
+### Phase 6a · 并发幂等 + 额度预留 TTL 修复（2026-12-15 19:xx，起点 d3e78cf）
+- `storage/selection.py`：MemorySelection/SqlSelection 新增 `create(owner,kind,id,data)` 原子「仅当不存在时插入」（SQL 靠主键唯一约束→IntegrityError=False；内存靠同一把 Lock）。
+- `call_ledger.reserve` 改为返回状态：`claimed`（原子领取）/ `replay`（已结算，附 result 重放）/ `in_progress`（他人执行中，未过期）。领取用 selection.create（SQL 多 Worker 安全）；已 released 或过期 reserved（异常退出）→ 接管重新领取；新增 `touch()` 心跳续期（expires_at=now+TTL）。
+- `tool_registry` listing_generate / compliance_review：`replay` → idempotent_replay；`in_progress` → 新错误码 `TOOL_CALL_IN_PROGRESS`（明确状态，不重复调模型）；claim 后 touch 续期。
+- 并发测试（新增 `tests/api/test_call_ledger_concurrency.py` 4 项，真实多线程）：
+  8 线程同 digest reserve → 1 claimed + 7 in_progress；2 线程同工具调用 → 1 completed + 1 TOOL_CALL_IN_PROGRESS，模型只被调 1 次、版本只 +1、账本只 +1；TTL 过期接管 + settle 幂等只计一次；released 后可安全重试。→ 4 passed。
+- 定向：concurrency 4 + listing 8 + compliance_review 5 + unified 4 = 21 passed（待跑）；ruff 通过（selection/call_ledger/tool_registry/新测试）。
+- **未做（本轮上下文不足）**：P0-3 `_repair_after_audit` 接入 Function Calling 路径；P0-4 安全边界细化；P0-5 真实模型纠错实验；前端交接文档仅少量更新。下一轮继续。

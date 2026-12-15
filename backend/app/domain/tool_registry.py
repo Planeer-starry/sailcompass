@@ -111,12 +111,15 @@ def _exec_listing_generate(args: dict, ctx: dict) -> dict:
         raise ToolCallError("CONFIRMATION_BINDING_MISMATCH",
                             "该确认凭据已绑定其它参数或内容版本，请重新预览并确认") from exc
     try:
-        created = call_ledger.reserve(repo, owner, digest, "listing_generate")
+        claim = call_ledger.reserve(repo, owner, digest, "listing_generate")
     except plan_limits.QuotaExceeded as exc:
         raise ToolCallError("PLAN_LIMIT_REACHED", exc.message) from exc
-    if not created:
+    if claim == "replay":
         previous = (call_ledger.get_call(repo, owner, digest) or {}).get("result") or {}
         return {**previous, "idempotent_replay": True}
+    if claim == "in_progress":
+        raise ToolCallError("TOOL_CALL_IN_PROGRESS", "同一请求正在执行，请稍后查询结果")
+    call_ledger.touch(repo, owner, digest)
     try:
         content = localize_listing(info, insight, cfg=ctx.get("cfg") or {})
         if not isinstance(content, str) or not content.strip():
@@ -158,12 +161,15 @@ def _exec_compliance_review(args: dict, ctx: dict) -> dict:
         raise ToolCallError("CONFIRMATION_BINDING_MISMATCH",
                             "该确认凭据已绑定其它参数或内容版本，请重新预览并确认") from exc
     try:
-        created = call_ledger.reserve(repo, owner, digest, "compliance_review")
+        claim = call_ledger.reserve(repo, owner, digest, "compliance_review")
     except plan_limits.QuotaExceeded as exc:
         raise ToolCallError("PLAN_LIMIT_REACHED", exc.message) from exc
-    if not created:
+    if claim == "replay":
         previous = (call_ledger.get_call(repo, owner, digest) or {}).get("result") or {}
         return {**previous, "idempotent_replay": True}
+    if claim == "in_progress":
+        raise ToolCallError("TOOL_CALL_IN_PROGRESS", "同一请求正在执行，请稍后查询结果")
+    call_ledger.touch(repo, owner, digest)
     try:
         audit = pipeline.run_standalone_audit(project_id, task.get("info") or {}, ctx.get("cfg"), phase="re-audit")
         latest = repo.get_task(project_id) or {}

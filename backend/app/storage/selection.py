@@ -26,6 +26,15 @@ class MemorySelection:
         with self._lock:
             self._records[owner, kind, identifier] = deepcopy(data)
 
+    def create(self, owner, kind, identifier, data):
+        """原子「仅当不存在时插入」：已存在返回 False（并发领取/幂等用）。"""
+        with self._lock:
+            key = owner, kind, identifier
+            if key in self._records:
+                return False
+            self._records[key] = deepcopy(data)
+            return True
+
     def replace(self, owner, kind, identifier, data):
         with self._lock:
             key = owner, kind, identifier
@@ -60,6 +69,16 @@ class SqlSelection:
             SelectionRecord.kind == kind,
             SelectionRecord.id == identifier,
         )
+
+    def create(self, owner, kind, identifier, data):
+        """原子「仅当不存在时插入」：依赖主键唯一约束；已存在（IntegrityError）返回 False。"""
+        try:
+            with Session(self._engine) as session:
+                session.add(SelectionRecord(owner_id=owner, kind=kind, id=identifier, payload=data))
+                session.commit()
+            return True
+        except IntegrityError:
+            return False
 
     def put(self, owner, kind, identifier, data):
         fields = self._matching(owner, kind, identifier)
