@@ -12,3 +12,8 @@
 ### 商品资料与独立审查
 - ProductProject / ProductMemory 对接 projects/{id}/memory 读、保存、删除，区分来源与失效标记。ExecutionDetails 与 AgentAuditCenter 将历史通过限定在受审版本，发现项增加原始段版本。
 - 本地隔离 FastAPI + Edge 四宽度下，新增记忆、刷新读取、删除及未配置模型兼容模式通过。前端 335 项通过，Lint、vue-tsc、Vite 构建通过。后续补追踪明细和引用复制。
+
+### 执行追踪与最终回归
+- AgentTrace、ExecutionDetails：按需 GET /api/v1/agent/tasks/{id}/trace，展示派生标识、执行尝试、耗时、错误和结果引用。ProjectPlanner 增加复制引用、提交前记录计划 ID、避免将阶段进度当作完成数量。toolInquiry.spec.ts 覆盖拒绝确认、隔离和无审查状态。
+- Edge 本机隔离后端四尺寸验证追踪读取、商品记忆、模型兼容降级和计划恢复。无外部推理。最终 npm run test 50 文件 337 项通过，lint 和 build（含 vue-tsc）通过。浏览器未实测剪贴板权限拒绝、付费写入、取消与重试。
+- 续跑起点：先确认队友最新自动纠错和确认授权契约，再接单次写入授权；补跨设备全局计划列表、新版 SSE 与真实 Benchmark 结果。当前未新增全局统计仪表盘，未生成评测数字。详见 FRONTEND_BACKEND_BLOCKERS.md。

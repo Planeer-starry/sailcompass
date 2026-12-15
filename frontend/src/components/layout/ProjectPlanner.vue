@@ -35,6 +35,8 @@
             {{ citation.recorded_at ? new Date(citation.recorded_at * 1000).toLocaleDateString() : '时间未知' }}</small>
           <a v-if="citation.source_url && /^https?:\/\//i.test(citation.source_url)"
             :href="citation.source_url" target="_blank" rel="noopener noreferrer">查看来源</a>
+          <button type="button" class="action-button" @click="copyCitation(citation)">复制引用</button>
+          <small v-if="feedback.id === citation.chunk_id" role="status">{{ feedback.text }}</small>
         </details>
       </div>
       <p v-if="plan.missing.length">待补充：{{ plan.missing.join('、') }}</p>
@@ -43,7 +45,7 @@
         class="action-button" type="button" :disabled="!!busy || disabled" @click="control">
         {{ plan.status === 'running' ? '取消执行' : '从失败阶段重试' }}
       </button>
-      <template v-if="plan.status === 'ready' && !uncertain">
+      <template v-if="plan.status === 'ready' && !uncertain && !problem">
         <p v-if="plan.mode === 'report'">仅按当前项目资料新建完整四阶段报告，附加指令不会传给模型。可能消耗分析额度。费用以实际调用为准。生成后仍需核对风险。</p>
         <p v-if="plan.estimated_cost != null">预计成本 {{ plan.estimated_cost }}</p>
         <p v-if="changed || !plan.confirmation">请按当前输入重新预览计划。</p>
@@ -53,7 +55,7 @@
         </button>
       </template>
       <p v-if="plan.mode === 'report' && plan.status === 'running' && plan.progress != null">
-        报告进度 · 已完成 {{ plan.progress }} / 4 个阶段
+        报告进度 · {{ plan.progress }} / 4
       </p>
       <RouterLink v-if="plan.task_id && plan.mode === 'report' && plan.status !== 'ready'"
         :to="{ name: 'Report', params: { taskId: plan.task_id } }" @click="$emit('close')">
@@ -73,6 +75,16 @@ import { controlPlan, executePlan, planSteps, planTask, refreshPlan, type PlanTi
 
 const props = defineProps<{ projectId: string; intent: string; open: boolean; disabled: boolean; product?: string; owner?: string }>()
 const timeline = ref<PlanTimeline>()
+const feedback = ref({ id:'', text:'' })
+async function copyCitation(item: NonNullable<ProjectPlan['results'][number]['citations']>[number]) {
+  const value = [props.product || props.projectId, item.name, item.excerpt, '版本 ' + (item.version ?? '未知'),
+    item.recorded_at ? new Date(item.recorded_at * 1000).toLocaleString() : '时间未知', item.chunk_id,
+    item.source_url && /^https?:\/\//i.test(item.source_url) ? item.source_url : ''].filter(Boolean).join('\n')
+  try {
+    await navigator.clipboard.writeText(value)
+    feedback.value = { id:item.chunk_id, text:'已复制' }
+  } catch { feedback.value = { id:item.chunk_id, text:'无法访问剪贴板，请选择文字复制' } }
+}
 const states: Record<string, string> = { pending:'等待', running:'执行中', completed:'已完成', failed:'失败', cancelled:'已取消' }
 const cacheKey = 'sc:plan:' + JSON.stringify([props.owner, props.projectId])
 function remember(id?: string) {
@@ -112,6 +124,7 @@ async function run(kind: Operation, restoreId?: string) {
   request = current
   const timeout = setTimeout(() => current.abort(), 30000)
   try {
+    if (kind === 'execute') remember(prior!.plan_id)
     if (kind === 'cancel' || kind === 'retry') await controlPlan(prior!.plan_id, kind, current.signal)
     const data = kind === 'preview' ? await planTask(props.projectId, props.intent, current.signal)
       : kind === 'execute' ? await executePlan(prior!, current.signal) : await refreshPlan(restoreId || prior!.plan_id, current.signal)
@@ -124,6 +137,7 @@ async function run(kind: Operation, restoreId?: string) {
       ? { ...data, confirmation: prior.confirmation } : data
     uncertain.value = false
     if (data.task_id || data.status === 'done') {
+      if (prior?.status !== data.status) timeline.value = undefined
       remember(data.plan_id)
       const steps = await planSteps(data.plan_id, current.signal).catch(() => null)
       if (current === request) timeline.value = steps?.plan_id === data.plan_id && steps.task_id === data.task_id ? steps : undefined

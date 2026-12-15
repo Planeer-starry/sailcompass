@@ -85,6 +85,7 @@
         </ul>
       </details>
     </section>
+    <AgentTrace v-if="task.id" :key="task.id + task.status" :id="task.id" />
     <details v-if="data?.review" aria-label="发布判断" class="review-evidence">
       <summary>发布判断 <span>{{ task.compliance_review?.state === 'stale' ? '正文已更新，需重新核验'
         : task.compliance_review?.state !== 'current' && data.review.overall_status === 'PASS' ? '当前版本待核验'
@@ -100,6 +101,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import AgentTrace from './AgentTrace.vue'
 import { cancelReport, evidenceTime, reviewLabels, type ReportExecution } from '@/api/endpoints/reportExecution'
 import type { ReviewSource, Task, TaskSection } from '@/api/endpoints/tasks'
 import { deriveSectionStates } from '@/composables/useTaskStream'
